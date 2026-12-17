@@ -1,0 +1,611 @@
+{
+ "generatedAt": "2026-12-17 21:59 (Asia/Taipei)",
+ "date": "2026-12-17",
+ "sample": true,
+ "summary": {
+  "dataDate": "範例",
+  "sample": true,
+  "indices": [
+   {
+    "name": "加權指數",
+    "value": 38267.23,
+    "change": 1400.71,
+    "changePct": 3.8
+   },
+   {
+    "name": "櫃買指數",
+    "value": 290.92,
+    "change": 12.18,
+    "changePct": 4.37
+   },
+   {
+    "name": "台指期夜盤",
+    "value": 37538,
+    "change": 671,
+    "changePct": 1.82
+   },
+   {
+    "name": "成交金額（上市）",
+    "value": 8646.17,
+    "change": null,
+    "changePct": null
+   }
+  ],
+  "turnover": 8646.17,
+  "turnoverNote": "上市成交金額",
+  "breadth": {
+   "up": 1889,
+   "flat": 86,
+   "down": 214,
+   "limitUp": 123,
+   "limitDown": 0
+  },
+  "institutional": [
+   {
+    "name": "外資",
+    "amount": -96.22
+   },
+   {
+    "name": "投信",
+    "amount": 168.78
+   },
+   {
+    "name": "自營商",
+    "amount": 56.94
+   },
+   {
+    "name": "合計",
+    "amount": 129.5
+   }
+  ],
+  "margin": {
+   "covered": 28,
+   "marginChange": -3038,
+   "shortChange": 3546,
+   "marginBalance": 260377,
+   "shortBalance": 53074
+  },
+  "sectorStrong": [
+   {
+    "name": "光電",
+    "turnoverValue": 390,
+    "changePct": 5.1
+   },
+   {
+    "name": "半導體",
+    "turnoverValue": 2860,
+    "changePct": 4.6
+   },
+   {
+    "name": "電子零組件",
+    "turnoverValue": 1120,
+    "changePct": 3.9
+   },
+   {
+    "name": "電腦及週邊",
+    "turnoverValue": 860,
+    "changePct": 3.2
+   },
+   {
+    "name": "通信網路",
+    "turnoverValue": 310,
+    "changePct": 2.8
+   }
+  ],
+  "sectorWeak": [
+   {
+    "name": "塑膠",
+    "turnoverValue": 140,
+    "changePct": -1.2
+   },
+   {
+    "name": "鋼鐵",
+    "turnoverValue": 180,
+    "changePct": -0.6
+   },
+   {
+    "name": "生技醫療",
+    "turnoverValue": 150,
+    "changePct": 0.8
+   },
+   {
+    "name": "金融保險",
+    "turnoverValue": 540,
+    "changePct": 1.4
+   },
+   {
+    "name": "電機機械",
+    "turnoverValue": 260,
+    "changePct": 1.9
+   }
+  ],
+  "leadingByChange": [
+   {
+    "code": "6416",
+    "name": "瑞祺電通",
+    "close": 146,
+    "changePct": 9.85,
+    "turnoverValue": 21.7,
+    "instNet": -5011
+   },
+   {
+    "code": "2471",
+    "name": "資通",
+    "close": 101,
+    "changePct": 9.8,
+    "turnoverValue": 306.2,
+    "instNet": 4837
+   },
+   {
+    "code": "2610",
+    "name": "華航",
+    "close": 22.2,
+    "changePct": 7.51,
+    "turnoverValue": 418.8,
+    "instNet": 9596
+   },
+   {
+    "code": "6907",
+    "name": "雅特力-KY",
+    "close": 188,
+    "changePct": 6.2,
+    "turnoverValue": 205.9,
+    "instNet": -7196
+   },
+   {
+    "code": "2353",
+    "name": "宏碁",
+    "close": 28.3,
+    "changePct": 5.99,
+    "turnoverValue": 184.7,
+    "instNet": -549
+   }
+  ],
+  "leadingByTurnover": [
+   {
+    "code": "2610",
+    "name": "華航",
+    "close": 22.2,
+    "changePct": 7.51,
+    "turnoverValue": 418.8,
+    "instNet": 9596
+   },
+   {
+    "code": "6196",
+    "name": "帆宣",
+    "close": 412,
+    "changePct": 1.4,
+    "turnoverValue": 415.4,
+    "instNet": 3971
+   },
+   {
+    "code": "3357",
+    "name": "臺慶科",
+    "close": 168,
+    "changePct": 2.1,
+    "turnoverValue": 404.0,
+    "instNet": 5306
+   },
+   {
+    "code": "3711",
+    "name": "日月光投控",
+    "close": 504,
+    "changePct": 2.86,
+    "turnoverValue": 396.4,
+    "instNet": -3703
+   },
+   {
+    "code": "2408",
+    "name": "南亞科",
+    "close": 78.4,
+    "changePct": -2.4,
+    "turnoverValue": 389.8,
+    "instNet": 5136
+   }
+  ],
+  "leadingByInstBuy": [
+   {
+    "code": "2317",
+    "name": "鴻海",
+    "close": 268,
+    "changePct": 2.3,
+    "turnoverValue": 37.1,
+    "instNet": 12369
+   },
+   {
+    "code": "2609",
+    "name": "陽明",
+    "close": 57,
+    "changePct": 3.26,
+    "turnoverValue": 350.3,
+    "instNet": 11511
+   },
+   {
+    "code": "2610",
+    "name": "華航",
+    "close": 22.2,
+    "changePct": 7.51,
+    "turnoverValue": 418.8,
+    "instNet": 9596
+   },
+   {
+    "code": "1303",
+    "name": "南亞",
+    "close": 52.3,
+    "changePct": -1.5,
+    "turnoverValue": 320.7,
+    "instNet": 9310
+   },
+   {
+    "code": "6683",
+    "name": "雍智科技",
+    "close": 520,
+    "changePct": 2.6,
+    "turnoverValue": 63.3,
+    "instNet": 9234
+   }
+  ],
+  "stockCount": 28,
+  "tomorrowWatch": [
+   "漲跌家數比偏多（上漲 1889／下跌 214），明日觀察強勢族群能否延續、追價力道是否降溫",
+   "漲停家數 123 檔，短線情緒偏熱，明日留意漲停股開盤承接與追高風險",
+   "外資賣超 96.2 億、投信買超 168.8 億，內外資方向相反，明日觀察誰主導盤勢",
+   "融資減少 3,038 張（涵蓋 28 檔），浮額退場，明日觀察籌碼沉澱後的承接",
+   "今日強勢產業：光電、半導體、電子零組件，明日觀察是否續強或輪動"
+  ],
+  "headline": "加權指數 38,267.23（▲1,400.71）；上漲 1889 檔／下跌 214 檔；三大法人買超 129.5 億元"
+ },
+ "article": {
+  "title": "1217籌碼放大鏡",
+  "headline": "指數大漲 1,401 點，外資卻賣超 96.2 億，投信買超 168.8 億撐盤",
+  "intro": "台股加權指數收 38,267.23 點，上漲 1,401 點（+3.80%），成交金額 8,646.2 億元。漲跌家數上漲 1889 檔、下跌 214 檔，漲停 123 檔。指數大漲、外資卻站在賣方，真正撐盤的是內資，籌碼出現背離：漲勢能不能延續，要看外資何時回頭、內資買盤能不能接力。",
+  "sections": [
+   {
+    "key": "taiex",
+    "title": "台股大盤",
+    "subtitle": "加權指數 38,267 點，漲 1,401 點",
+    "paragraphs": [
+     "櫃買指數收 290.92 點，上漲 12.18 點。強勢產業以光電、半導體、電子零組件為主，弱勢則是塑膠、鋼鐵、生技醫療。領漲個股：瑞祺電通（6416）+9.8%、資通（2471）+9.8%、華航（2610）+7.5%。"
+    ],
+    "verdict": "漲跌家數明顯偏多，盤面不是只靠權值股撐，買盤有擴散；但漲停家數多時短線情緒偏熱，追高要留意隔日承接。"
+   },
+   {
+    "key": "futures",
+    "title": "台指期與夜盤",
+    "subtitle": "台指期夜盤 37,538 點，漲 671 點",
+    "paragraphs": [
+     "台指期夜盤報 37,538 點，較前一交易日上漲 671 點（盤勢資料日期 範例；夜盤為公開資料彙整時點的數值，非即時行情）。"
+    ],
+    "verdict": "夜盤偏強，隔日開盤有機會延續買盤，但夜盤量能薄，開盤後還是要看現貨法人是否跟進。"
+   },
+   {
+    "key": "chips",
+    "title": "外資、主力與內資籌碼動向",
+    "subtitle": "外資賣超 96.2 億元、投信買超 168.8 億元",
+    "paragraphs": [
+     "外資賣超 96.2 億元，投信買超 168.8 億元，自營商買超 56.9 億元，三大法人合計買超 129.5 億元（上市金額）。",
+     "融資減少 3,038 張（餘額 260,377 張，涵蓋 28 檔），融券增加 3,546 張（餘額 53,074 張）。",
+     "主力（三大法人合計）買超領先：鴻海（2317）+12,369 張、陽明（2609）+11,511 張、華航（2610）+9,596 張。"
+    ],
+    "verdict": "指數大漲、外資卻站在賣方，真正撐盤的是內資，籌碼出現背離：漲勢能不能延續，要看外資何時回頭、內資買盤能不能接力。"
+   },
+   {
+    "key": "global",
+    "title": "美股、全球宏觀經濟與利率消息",
+    "subtitle": "新聞來源本次未取得",
+    "paragraphs": [
+     "本次新聞來源未取得（見文末來源狀態），美股與全球宏觀段不以推估內容替代。"
+    ],
+    "verdict": "國際面資訊缺漏時，先以國內盤勢與籌碼判讀為準。"
+   }
+  ],
+  "watchPoints": [
+   {
+    "title": "內外資誰主導",
+    "body": "外資賣超 96.2 億元、投信買超 168.8 億元，方向相反；明日看誰續買、誰先退，決定盤勢由誰主導。"
+   },
+   {
+    "title": "強勢族群能否延續",
+    "body": "上漲 1889 檔、下跌 214 檔，漲停 123 檔；明日看強勢族群與漲停股開盤承接，追價力道是否降溫。"
+   },
+   {
+    "title": "融資動向",
+    "body": "融資減少 3,038 張（涵蓋 28 檔）；浮額退場，明日觀察籌碼沉澱後的承接。"
+   }
+  ],
+  "strategyGroups": [
+   {
+    "name": "熱門籌碼",
+    "desc": "1天周轉率大於10%以上・1日RSI大於70",
+    "total": 2,
+    "stocks": [
+     {
+      "code": "2471",
+      "name": "資通",
+      "industry": "資訊服務",
+      "close": 101,
+      "changePct": 9.8,
+      "volume": 8375,
+      "foreignNet": 3367,
+      "trustNet": 1456,
+      "dealerNet": 14,
+      "instNet": 4837,
+      "marginChange": 291,
+      "shortChange": 134,
+      "shortMarginRatio": 12.0,
+      "brokerMainNet": 3120,
+      "brokerBuySellDiff": -86,
+      "brokerConcentration": 37.3,
+      "brokerDiff5d": -214,
+      "brokerDiffDays": 5,
+      "brokerDate": "範例",
+      "brokerSource": "範例示範值",
+      "foreignHoldingRatio": 7.14,
+      "foreignHoldingPrevRatio": 5.92,
+      "foreignHoldingChangePp": 1.22,
+      "bigHolder400Ratio": 24.24,
+      "bigHolder400PrevRatio": 21.8,
+      "bigHolder400ChangePp": 2.44,
+      "holderDate": "範例",
+      "ma5": 99.99,
+      "ma20": 95.95,
+      "ma60": 90.9,
+      "ma240": 85.45
+     },
+     {
+      "code": "6416",
+      "name": "瑞祺電通",
+      "industry": "通信網路",
+      "close": 146,
+      "changePct": 9.85,
+      "volume": 72794,
+      "foreignNet": -6036,
+      "trustNet": 530,
+      "dealerNet": 495,
+      "instNet": -5011,
+      "marginChange": -196,
+      "shortChange": -64,
+      "shortMarginRatio": 25.1,
+      "brokerMainNet": null,
+      "brokerBuySellDiff": null,
+      "brokerConcentration": null,
+      "brokerDiff5d": null,
+      "brokerDiffDays": null,
+      "brokerDate": null,
+      "brokerSource": null,
+      "foreignHoldingRatio": 22.98,
+      "foreignHoldingPrevRatio": null,
+      "foreignHoldingChangePp": null,
+      "bigHolder400Ratio": 26.74,
+      "bigHolder400PrevRatio": null,
+      "bigHolder400ChangePp": null,
+      "holderDate": "範例",
+      "ma5": 144.54,
+      "ma20": 138.7,
+      "ma60": 131.4,
+      "ma240": 123.52
+     }
+    ]
+   },
+   {
+    "name": "轉折策略",
+    "desc": "1日RSI大於65・近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・只選所有股票",
+    "total": 2,
+    "stocks": [
+     {
+      "code": "2353",
+      "name": "宏碁",
+      "industry": "電腦及週邊",
+      "close": 28.3,
+      "changePct": 5.99,
+      "volume": 62767,
+      "foreignNet": -2680,
+      "trustNet": 1922,
+      "dealerNet": 209,
+      "instNet": -549,
+      "marginChange": 503,
+      "shortChange": 264,
+      "shortMarginRatio": 10.7,
+      "brokerMainNet": null,
+      "brokerBuySellDiff": null,
+      "brokerConcentration": null,
+      "brokerDiff5d": null,
+      "brokerDiffDays": null,
+      "brokerDate": null,
+      "brokerSource": null,
+      "foreignHoldingRatio": 19.29,
+      "foreignHoldingPrevRatio": null,
+      "foreignHoldingChangePp": null,
+      "bigHolder400Ratio": 28.28,
+      "bigHolder400PrevRatio": null,
+      "bigHolder400ChangePp": null,
+      "holderDate": "範例",
+      "ma5": 28.02,
+      "ma20": 26.88,
+      "ma60": 25.47,
+      "ma240": 23.94
+     },
+     {
+      "code": "2377",
+      "name": "微星",
+      "industry": "電腦及週邊",
+      "close": 120,
+      "changePct": 5.26,
+      "volume": 65758,
+      "foreignNet": 3544,
+      "trustNet": -389,
+      "dealerNet": 509,
+      "instNet": 3664,
+      "marginChange": 38,
+      "shortChange": 5,
+      "shortMarginRatio": 17.8,
+      "brokerMainNet": null,
+      "brokerBuySellDiff": null,
+      "brokerConcentration": null,
+      "brokerDiff5d": null,
+      "brokerDiffDays": null,
+      "brokerDate": null,
+      "brokerSource": null,
+      "foreignHoldingRatio": 31.18,
+      "foreignHoldingPrevRatio": null,
+      "foreignHoldingChangePp": null,
+      "bigHolder400Ratio": 36.27,
+      "bigHolder400PrevRatio": null,
+      "bigHolder400ChangePp": null,
+      "holderDate": "範例",
+      "ma5": 118.8,
+      "ma20": 114.0,
+      "ma60": 108.0,
+      "ma240": 101.52
+     }
+    ]
+   },
+   {
+    "name": "營收成長及法人佈局",
+    "desc": "3個月平均營收大於12個月平均營收0%以上・近1季EPS的YoY都大於100%以上・連續1季三率三升・最近1季的毛利YoY都大於0%・最近1季的毛利QoQ都大於0%・1日RSI大於60",
+    "total": 3,
+    "stocks": [
+     {
+      "code": "3661",
+      "name": "世芯-KY",
+      "industry": "半導體",
+      "close": 3420,
+      "changePct": 5.4,
+      "volume": 6893,
+      "foreignNet": -206,
+      "trustNet": 4019,
+      "dealerNet": 16,
+      "instNet": 3829,
+      "marginChange": -516,
+      "shortChange": 48,
+      "shortMarginRatio": 2.4,
+      "brokerMainNet": null,
+      "brokerBuySellDiff": null,
+      "brokerConcentration": null,
+      "brokerDiff5d": null,
+      "brokerDiffDays": null,
+      "brokerDate": null,
+      "brokerSource": null,
+      "foreignHoldingRatio": 16.75,
+      "foreignHoldingPrevRatio": null,
+      "foreignHoldingChangePp": null,
+      "bigHolder400Ratio": 23.71,
+      "bigHolder400PrevRatio": null,
+      "bigHolder400ChangePp": null,
+      "holderDate": "範例",
+      "ma5": 3385.8,
+      "ma20": 3249.0,
+      "ma60": 3078.0,
+      "ma240": 2893.32
+     },
+     {
+      "code": "2471",
+      "name": "資通",
+      "industry": "資訊服務",
+      "close": 101,
+      "changePct": 9.8,
+      "volume": 8375,
+      "foreignNet": 3367,
+      "trustNet": 1456,
+      "dealerNet": 14,
+      "instNet": 4837,
+      "marginChange": 291,
+      "shortChange": 134,
+      "shortMarginRatio": 12.0,
+      "brokerMainNet": 3120,
+      "brokerBuySellDiff": -86,
+      "brokerConcentration": 37.3,
+      "brokerDiff5d": -214,
+      "brokerDiffDays": 5,
+      "brokerDate": "範例",
+      "brokerSource": "範例示範值",
+      "foreignHoldingRatio": 7.14,
+      "foreignHoldingPrevRatio": 5.92,
+      "foreignHoldingChangePp": 1.22,
+      "bigHolder400Ratio": 24.24,
+      "bigHolder400PrevRatio": 21.8,
+      "bigHolder400ChangePp": 2.44,
+      "holderDate": "範例",
+      "ma5": 99.99,
+      "ma20": 95.95,
+      "ma60": 90.9,
+      "ma240": 85.45
+     },
+     {
+      "code": "6416",
+      "name": "瑞祺電通",
+      "industry": "通信網路",
+      "close": 146,
+      "changePct": 9.85,
+      "volume": 72794,
+      "foreignNet": -6036,
+      "trustNet": 530,
+      "dealerNet": 495,
+      "instNet": -5011,
+      "marginChange": -196,
+      "shortChange": -64,
+      "shortMarginRatio": 25.1,
+      "brokerMainNet": null,
+      "brokerBuySellDiff": null,
+      "brokerConcentration": null,
+      "brokerDiff5d": null,
+      "brokerDiffDays": null,
+      "brokerDate": null,
+      "brokerSource": null,
+      "foreignHoldingRatio": 22.98,
+      "foreignHoldingPrevRatio": null,
+      "foreignHoldingChangePp": null,
+      "bigHolder400Ratio": 26.74,
+      "bigHolder400PrevRatio": null,
+      "bigHolder400ChangePp": null,
+      "holderDate": "範例",
+      "ma5": 144.54,
+      "ma20": 138.7,
+      "ma60": 131.4,
+      "ma240": 123.52
+     }
+    ]
+   }
+  ]
+ },
+ "news": {
+  "總經政策": [],
+  "AI半導體": [],
+  "金融產業": [],
+  "台股市場": []
+ },
+ "sources": [
+  {
+   "name": "中央社產經",
+   "ok": false,
+   "count": 0,
+   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+  },
+  {
+   "name": "中央社科技",
+   "ok": false,
+   "count": 0,
+   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+  },
+  {
+   "name": "Yahoo股市",
+   "ok": false,
+   "count": 0,
+   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+  },
+  {
+   "name": "自由時報財經",
+   "ok": false,
+   "count": 0,
+   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+  },
+  {
+   "name": "鉅亨網台股",
+   "ok": false,
+   "count": 0,
+   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+  }
+ ],
+ "note": "新聞僅取公開 RSS／公開 JSON 的標題與連結，版權屬原媒體；盤勢彙總與明日觀察依當日公開資料自動產生，僅供研究參考，非投資買賣建議。",
+ "archive": []
+}
