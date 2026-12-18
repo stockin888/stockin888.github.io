@@ -1331,8 +1331,10 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
         need_main = ((entry.get("brokerMainNet") is None
                       or (entry.get("brokerDate") or "") < data_date)
                      and now - main_at > 3600)
-        diff_retry = (3600 if entry.get("brokerBuySellDiff") is None
-                      else 3 * 3600 if s["code"] in preset else 8 * 3600)
+        # 家數差落後資料日時短間隔重抓（來源公布時間不固定，公布後盡快補齊）：
+        # 策略股 30 分鐘、其他 1 小時；缺值 30 分鐘。
+        diff_retry = (1800 if entry.get("brokerBuySellDiff") is None
+                      else 1800 if s["code"] in preset else 3600)
         need_diff = ((entry.get("brokerBuySellDiff") is None
                       or (entry.get("brokerDiffDate") or "") < data_date)
                      and now - diff_at > diff_retry)
@@ -1362,9 +1364,11 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
         if need_diff or (need_main and entry.get("brokerMainNet") is None):
             entry["diffFetchedAt"] = _time.time()
             try:
-                cm = _cmoney_diff(code); gd = 1
-                entry.update({k: v for k, v in cm.items()
-                              if not k.startswith("_")})
+                cm = _cmoney_diff(code)
+                if (cm.get("brokerDiffDate") or "") <= data_date:
+                    gd = 1
+                    entry.update({k: v for k, v in cm.items()
+                                  if not k.startswith("_")})
             except Exception as e:
                 fd = 1
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
