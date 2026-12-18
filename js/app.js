@@ -403,7 +403,7 @@ function runScreen(label) {
    外資、投信、自營商、中實戶、八大官股、融資、融券、券資比、借券賣。
    主力＝Yahoo主力進出（同日晚間）、家數差＝CMoney（隔日補齊標日期），候選股自動抓取，
    其餘「—」；中實戶＝主力－外資－投信－自營商（主力有值才算）；
-   借券賣＝證交所/櫃買官方日報自動抓取；八大官股無公開自動來源，未維護顯示「—」。
+   借券賣＝證交所/櫃買官方日報自動抓取；八大官股無公開自動來源，未抓到顯示「—」。
    標籤：大買/大賣＝|買賣超|佔成交量達門檻（主力10%、法人3%）；
    融資激增＝單日增加1,000張以上；融券激增＝增加200張以上且佔量1.5%以上；
    籌碼集中 高度≥30%、中度≥1%。紅漲綠跌。 */
@@ -442,6 +442,10 @@ function concTag(pct) {
   const level = pct >= 30 ? "高度" : pct >= 1 ? "中度" : pct <= -1 ? "賣超" : "低度";
   return chipTag(`${level}${fmt(pct, 1)}%`, pct > 0 ? "up" : pct < 0 ? "down" : "flat");
 }
+function dateSub(d) { // 欄位日期與資料日期不同時標示（如前一日資料）
+  return d && META.dataDate && d !== META.dataDate
+    ? `<span class="cell-sub">${esc(d.slice(5).replace("-","/"))} 資料</span>` : "";
+}
 function midHolderOf(s) { // 中實戶＝主力－外資－投信－自營商
   const d = dealerOf(s);
   return isNum(s.brokerMainNet) && isNum(s.foreignNet) && isNum(s.trustNet) && isNum(d)
@@ -467,7 +471,7 @@ function renderChipTable() {
   const cov = META.branchCoverage || {};
   const covered = STOCKS.filter(s => isNum(s.brokerBuySellDiff)).length;
   const dateRange = (META.dataDate ? `資料日期 ${esc(META.dataDate)}（單日）` : "資料日期 —") +
-    `・主力／家數差涵蓋 ${covered}／${STOCKS.length} 檔（自動抓取候選股${cov.date ? "，" + esc(cov.date) : ""}，未維護顯示「—」）`;
+    `・主力／家數差涵蓋 ${covered}／${STOCKS.length} 檔（自動抓取候選股${cov.date ? "，" + esc(cov.date) : ""}，未抓到顯示「—」）`;
   const sortHead = (key, text) =>
     `<th class="chip-sort" data-chip-sort="${key}" title="點欄位標題排序">${text}` +
     (chipSort.key === key ? (chipSort.dir < 0 ? " ↓" : " ↑") : "") + "</th>";
@@ -492,16 +496,16 @@ function renderChipTable() {
       <td>${buySellTag(s.brokerMainNet, s.volume, 0.10)}</td>
       <td>${diffCell}</td>
       <td>${concTag(s.brokerConcentration)}</td>
-      <td>${buySellTag(s.foreignNet, s.volume, 0.03)}</td>
-      <td>${buySellTag(s.trustNet, s.volume, 0.03)}</td>
-      <td>${buySellTag(dealerOf(s), s.volume, 0.03)}</td>
-      <td>${inOutTag(midHolderOf(s))}</td>
-      <td>${inOutTag(s.govBrokerNet)}</td>
-      <td>${changeTag(s.marginChange, s.volume, "margin")}</td>
-      <td>${changeTag(s.shortChange, s.volume, "short")}</td>
+      <td>${buySellTag(s.foreignNet, s.volume, 0.03)}${dateSub(s.instDate)}</td>
+      <td>${buySellTag(s.trustNet, s.volume, 0.03)}${dateSub(s.instDate)}</td>
+      <td>${buySellTag(dealerOf(s), s.volume, 0.03)}${dateSub(s.instDate)}</td>
+      <td>${inOutTag(midHolderOf(s))}${dateSub(s.instDate)}</td>
+      <td>${inOutTag(s.govBrokerNet)}${dateSub(s.govDate)}</td>
+      <td>${changeTag(s.marginChange, s.volume, "margin")}${dateSub(s.marginDate)}</td>
+      <td>${changeTag(s.shortChange, s.volume, "short")}${dateSub(s.marginDate)}</td>
       <td class="${isNum(s.shortMarginRatio) && s.shortMarginRatio >= 30 ? "down" : ""}">${
         isNum(s.shortMarginRatio) ? fmt(s.shortMarginRatio, 1) + "%" : "—"}</td>
-      <td>${changeTag(s.sblNet, s.volume, "sbl")}</td>
+      <td>${changeTag(s.sblNet, s.volume, "sbl")}${dateSub(s.sblDate)}</td>
     </tr>` + (open
       ? `<tr class="interp-row"><td colspan="16">${interpretStock(s)}</td></tr>` : "");
   }).join("");
@@ -719,6 +723,8 @@ function interpretStock(s) {
       "（分點主力與家數差自動抓取候選股，未抓到者顯示「—」，不推估）。";
   }
 
+  if (isNum(s.foreignNet) && s.instDate && META.dataDate && s.instDate !== META.dataDate)
+    chip += `（法人買賣超為 ${esc(s.instDate)} 資料，當日尚未發布，先以前一交易日顯示）`;
   // 融資／融券增減（附券資比）
   const marginParts = [];
   if (isNum(s.marginChange))

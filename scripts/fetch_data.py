@@ -52,9 +52,16 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 
 
 def fetch_json(url, timeout=30):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8", "replace"))
+    import time as _t
+    last=None
+    for i in range(3):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8", "replace"))
+        except Exception as e:
+            last=e; _t.sleep(2*(i+1))
+    raise last
 
 
 def fetch_text(url, timeout=60):
@@ -110,6 +117,15 @@ def roc_date_to_iso(s):
         return f"{int(s[:3]) + 1911:04d}-{s[3:5]}-{s[5:7]}"
     return None
 
+
+def trading_day_candidates(data_date, back=10):
+    """由 data_date 往前列平日候選（新→舊），供當日未發布欄位抓最近交易日。"""
+    d = parse_iso_date(data_date) or datetime.now(TPE).date()
+    out=[]
+    for i in range(back+1):
+        day=d-timedelta(days=i)
+        if day.weekday()<5: out.append(day)
+    return out
 
 # ---------------- 各資料來源 ----------------
 
@@ -206,62 +222,72 @@ def fetch_valuation(stocks):
             })
 
 
-def fetch_institutional(stocks):
-    """三大法人買賣超（上市，T86）。欄位順序以證交所公告為準，失敗則略過。"""
-    today = datetime.now(TPE).strftime("%Y%m%d")
-    url = ("https://www.twse.com.tw/rwd/zh/fund/T86"
-           f"?date={today}&selectType=ALLBUT0999&response=json")
-    data = fetch_json(url)
-    fields = data.get("fields") or []
-    idx = {name: i for i, name in enumerate(fields)}
+def fetch_institutional(stocks, data_date=None):
+    """三大法人買賣超（上市，T86）。以資料日期為準往前找最近已發布交易日，
+    避免盤前/假日用「今天」抓到空資料；實際日期寫入 instDate。"""
+    last=None
+    for day in trading_day_candidates(data_date):
+        url=("https://www.twse.com.tw/rwd/zh/fund/T86"
+             f"?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json")
+        try: data=fetch_json(url)
+        except Exception as e: last=e; continue
+        rows=data.get("data") or []
+        if not rows: continue
+        fields=data.get("fields") or []; idx={n:i for i,n in enumerate(fields)}
+        def col(row,*names):
+            for n in names:
+                if n in idx: return num(row[idx[n]])
+            return None
+        applied=0
+        for row in rows:
+            code=str(row[0]).strip()
+            if code not in stocks: continue
+            foreign=col(row,"外陸資買賣超股數(不含外資自營商)","外資買賣超股數")
+            trust=col(row,"投信買賣超股數"); dealer=col(row,"自營商買賣超股數")
+            total=col(row,"三大法人買賣超股數")
+            stocks[code].update({
+                "foreignNet": int(foreign//1000) if foreign is not None else None,
+                "trustNet": int(trust//1000) if trust is not None else None,
+                "dealerNet": int(dealer//1000) if dealer is not None else None,
+                "instNet": int(total//1000) if total is not None else None,
+                "instDate": day.isoformat(),
+            }); applied+=1
+        if applied:
+            print(f"[ok] 三大法人（上市）資料日期 {day}，{applied} 檔")
+            return day.isoformat()
+    raise ValueError(f"上市三大法人近10日皆無資料：{last}")
 
-    def col(row, *names):
-        for n in names:
-            if n in idx:
-                return num(row[idx[n]])
-        return None
-
-    for row in data.get("data") or []:
-        code = str(row[0]).strip()
-        if code not in stocks:
-            continue
-        foreign = col(row, "外陸資買賣超股數(不含外資自營商)", "外資買賣超股數")
-        trust = col(row, "投信買賣超股數")
-        dealer = col(row, "自營商買賣超股數")
-        total = col(row, "三大法人買賣超股數")
-        stocks[code].update({
-            "foreignNet": int(foreign // 1000) if foreign is not None else None,
-            "trustNet": int(trust // 1000) if trust is not None else None,
-            "dealerNet": int(dealer // 1000) if dealer is not None else None,
-            "instNet": int(total // 1000) if total is not None else None,
-        })
-
-
-def fetch_margin(stocks):
-    """融資融券增減與券資比（上市，MI_MARGN）。"""
-    today = datetime.now(TPE).strftime("%Y%m%d")
-    url = ("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN"
-           f"?date={today}&selectType=ALL&response=json")
-    data = fetch_json(url)
+def fetch_margin(stocks, data_date=None):
+    """融資融券增減與券資比（上市，MI_MARGN）。當日未發布往前抓最近交易日。"""
+    data=None; used=None
+    for day in trading_day_candidates(data_date):
+        url=("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN"
+             f"?date={day:%Y%m%d}&selectType=ALL&response=json")
+        try: cand=fetch_json(url)
+        except Exception: continue
+        if any((t.get("data") for t in cand.get("tables",[]))):
+            data,used=cand,day; break
+    if data is None: raise ValueError("上市融資融券近10日皆無資料")
     # tables 結構隨版本不同，盡力解析含「融資」字樣的表格
     for table in data.get("tables", []):
         fields = table.get("fields") or []
         flat = " ".join(str(f) for f in fields)
-        if "融資" not in flat:
+        if "融資" not in flat or "代號" not in fields:
             continue
         for row in table.get("data") or []:
             code = str(row[0]).strip()
             if code not in stocks or len(row) < 13:
                 continue
             # 依證交所欄位：融資買進/賣出/現金償還/前日餘額/今日餘額 ... 融券同理
-            m_prev, m_now = num(row[4]), num(row[5])
-            s_prev, s_now = num(row[10]), num(row[11])
+            m_prev, m_now = num(row[5]), num(row[6])
+            s_prev, s_now = num(row[11]), num(row[12])
             stocks[code].update({
                 "marginChange": int(m_now - m_prev) if None not in (m_now, m_prev) else None,
                 "shortChange": int(s_now - s_prev) if None not in (s_now, s_prev) else None,
                 "marginBalance": int(m_now) if m_now is not None else None,
                 "shortBalance": int(s_now) if s_now is not None else None,
                 "shortMarginRatio": round(s_now / m_now * 100, 1) if m_now else None,
+                "marginDate": used.isoformat() if used else None,
             })
         break
 
@@ -300,11 +326,14 @@ def fetch_indices():
     return out
 
 
-def fetch_institutional_amount():
-    """三大法人買賣金額（億元，BFI82U）。"""
-    today = datetime.now(TPE).strftime("%Y%m%d")
-    url = f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={today}&type=day&response=json"
-    data = fetch_json(url)
+def fetch_institutional_amount(data_date=None):
+    """三大法人買賣金額（億元，BFI82U）。當日未發布往前抓最近交易日。"""
+    data={"data":[]}
+    for day in trading_day_candidates(data_date):
+        url=f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={day:%Y%m%d}&type=day&response=json"
+        try: cand=fetch_json(url)
+        except Exception: continue
+        if cand.get("data"): data=cand; break
     out, total = [], 0.0
     rename = {"外資及陸資(不含外資自營商)": "外資", "投信": "投信", "自營商(自行買賣)": "自營商"}
     for row in data.get("data") or []:
@@ -328,31 +357,32 @@ def _pick_key(row, *needles):
     return None
 
 
-def fetch_tpex_institutional(stocks):
-    """上櫃三大法人買賣超（櫃買 OpenAPI）。欄位名以關鍵字比對，介面變動時留空。"""
-    rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading")
-    if not isinstance(rows, list) or not rows:
-        raise ValueError("上櫃法人資料為空或格式不符")
-    sample = rows[0]
-    code_key = _pick_key(sample, "securitiescompanycode") or _pick_key(sample, "code")
-    f_key = _pick_key(sample, "foreign", "difference") or _pick_key(sample, "foreign", "net")
-    t_key = _pick_key(sample, "trust", "difference") or _pick_key(sample, "trust", "net")
-    d_key = _pick_key(sample, "dealer", "difference") or _pick_key(sample, "dealer", "net")
-    total_key = _pick_key(sample, "total", "difference") or _pick_key(sample, "total", "net")
-    if not code_key or not (f_key or t_key):
-        raise ValueError(f"上櫃法人欄位對不上：{list(sample)[:8]}")
-    for r in rows:
-        code = str(r.get(code_key, "")).strip()
-        if code not in stocks:
-            continue
-        def lots(key):
-            v = num(r.get(key)) if key else None
-            return int(v // 1000) if v is not None else None
-        stocks[code].update({
-            "foreignNet": lots(f_key), "trustNet": lots(t_key),
-            "dealerNet": lots(d_key), "instNet": lots(total_key),
-        })
-
+def fetch_tpex_institutional(stocks, data_date=None):
+    """上櫃三大法人（櫃買 dailyTrade，可指定日期）。當日未發布往前抓最近交易日。
+    欄位組：外資合計買賣超 idx10、投信 idx13、自營商合計 idx22、三大法人合計 idx23。"""
+    last=None
+    for day in trading_day_candidates(data_date):
+        url=("https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW"
+             f"&date={day:%Y/%m/%d}&response=json")
+        try: data=fetch_json(url, timeout=40)
+        except Exception as e: last=e; continue
+        tables=data.get("tables") or []
+        rows=tables[0].get("data") if tables else []
+        if not rows: continue
+        applied=0
+        for row in rows:
+            if len(row)<24: continue
+            code=str(row[0]).strip()
+            if code not in stocks: continue
+            def lots(i):
+                v=num(row[i]); return int(v//1000) if v is not None else None
+            stocks[code].update({"foreignNet":lots(10),"trustNet":lots(13),
+                "dealerNet":lots(22),"instNet":lots(23),"instDate":day.isoformat()})
+            applied+=1
+        if applied:
+            print(f"[ok] 三大法人（上櫃）資料日期 {day}，{applied} 檔")
+            return day.isoformat()
+    raise ValueError(f"上櫃三大法人近10日皆無資料：{last}")
 
 def parse_qfiis(data):
     """解析證交所 MI_QFIIS（外資及陸資持股統計）→ {code: (持股比率%, 日期或None)}。"""
@@ -1080,6 +1110,7 @@ def fetch_tpex_margin(stocks, data_date):
                 "marginBalance": int(m_now) if m_now is not None else None,
                 "shortBalance": int(s_now) if s_now is not None else None,
                 "shortMarginRatio": round(s_now / m_now * 100, 1) if m_now else None,
+                "marginDate": used.isoformat() if used else None,
             })
             applied += 1
     print(f"[ok] 融資融券（上櫃）{applied} 檔")
@@ -1246,6 +1277,27 @@ def fetch_broker_candidates(stocks, data_date, cap=200):
     return len(cands)
 
 
+def carry_forward_previous(stocks, data_date):
+    """仍空白的籌碼欄位用上一版 data/stocks.json 的最近值補上並標日期。
+    涵蓋法人/融資融券/借券賣/八大官股（無自動來源時至少顯示最近一筆，不空白）。"""
+    prev=load_json("stocks.json",{})
+    prev_meta=prev.get("meta") or {}
+    prev_map={str(x.get("code")):x for x in prev.get("stocks") or []}
+    groups=[(["foreignNet","trustNet","dealerNet","instNet"],"instDate"),
+            (["marginChange","shortChange","marginBalance","shortBalance","shortMarginRatio"],"marginDate"),
+            (["sblNet"],"sblDate"),(["govBrokerNet"],"govDate")]
+    filled=0
+    for code,s in stocks.items():
+        old=prev_map.get(code)
+        if not old: continue
+        for fields,date_key in groups:
+            if all(s.get(f) is None for f in fields) and any(old.get(f) is not None for f in fields):
+                for f in fields: s[f]=old.get(f)
+                s[date_key]=old.get(date_key) or prev_meta.get("dataDate")
+                filled+=1
+    if filled: print(f"[ok] 前一日資料補齊 {filled} 組欄位")
+    return filled
+
 def main():
     stocks = {}
     errors = []
@@ -1255,9 +1307,9 @@ def main():
         ("上市個股", lambda: fetch_twse_stocks(stocks)),
         ("上櫃個股", lambda: fetch_tpex_stocks(stocks)),
         ("本益比/殖利率", lambda: fetch_valuation(stocks)),
-        ("三大法人（上市）", lambda: fetch_institutional(stocks)),
-        ("三大法人（上櫃）", lambda: fetch_tpex_institutional(stocks)),
-        ("融資融券", lambda: fetch_margin(stocks)),
+        ("三大法人（上市）", lambda: fetch_institutional(stocks, data_date)),
+        ("三大法人（上櫃）", lambda: fetch_tpex_institutional(stocks, data_date)),
+        ("融資融券", lambda: fetch_margin(stocks, data_date)),
         ("外資持股比（上市）", lambda: fetch_foreign_holding_twse(stocks)),
         ("外資持股比（上櫃）", lambda: fetch_foreign_holding_tpex(stocks)),
         ("集保大戶持股比（週）", lambda: fetch_tdcc_holders(stocks)),
@@ -1302,6 +1354,7 @@ def main():
             errors.append(f"{name}: {e}")
             print(f"[warn] {name} 失敗：{e}", file=sys.stderr)
 
+    carry_forward_previous(stocks, data_date)
     merge_fundamentals(stocks)
     apply_holdings_comparison(stocks, holdings_history)
     history = load_json("history.json", {})
@@ -1344,6 +1397,8 @@ def main():
         },
         # 買賣家數差覆蓋範圍（無公開自動來源，僅手動維護個股；前端據此誠實標示）
         "branchCoverage": branch_coverage,
+        "instDate": max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
+        "instDateMin": min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
     }
     save_json("stocks.json", {"meta": meta,
                               "stocks": sorted(stocks.values(), key=lambda x: x["code"])})
@@ -1355,7 +1410,7 @@ def main():
             if name == "指數":
                 indices = fn()
             else:
-                flows = fn()
+                flows = fn(data_date) if name=="法人金額" else fn()
             print(f"[ok] {name}")
         except Exception as e:
             errors.append(f"{name}: {e}")
