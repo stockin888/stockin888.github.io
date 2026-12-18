@@ -231,3 +231,5 @@ table.chip-table thead .chip-col-row th:first-child{background:var(--sticky)}
 .strategy-stock .s-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
 .strategy-stock .s-name{font-size:16px;font-weight:900}
 .strategy-stock .s-price{margin-left:auto;font-weight:700}
+
+[hidden]{display:none !important;}

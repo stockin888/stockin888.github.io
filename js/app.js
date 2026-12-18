@@ -190,11 +190,11 @@ function initAuth() {
   firebase.initializeApp(window.FIREBASE_CONFIG);
   auth = firebase.auth();
   db = firebase.firestore();
-  // 持久登入：已核准者再次進入直接進主畫面，不再顯示登入頁
-  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
   auth.onAuthStateChanged(async (user) => {
     currentUser = user;
+    const err0 = $("#gate-error");
     if (!user) { showGate("login"); return; }
+    err0.hidden = false; err0.textContent = "已登入：" + user.email + "，正在確認審核狀態…";
     try { await checkApproval(user); }
     catch (e) {
       showGate("login");
