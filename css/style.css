@@ -328,3 +328,11 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
   box-shadow:0 4px 18px rgba(0,0,0,.18);border:1px solid var(--line)}
 .note-fig figcaption{margin-top:8px;text-align:center}
 .note-dl{cursor:pointer}
+
+/* 每日彙整：圖表/筆記圖穿插段落 */
+.digest-illustration{margin:14px 0;padding:14px;border:1px solid var(--line);
+  border-radius:12px;background:var(--panel2)}
+.digest-illustration>h4{margin:0 0 10px;color:var(--accent2);font-size:15px}
+.digest-illustration>h4 .hint{font-weight:400;margin-left:8px}
+.digest-charts-single{grid-template-columns:minmax(320px,640px)}
+.note-inline{grid-template-columns:minmax(320px,760px)}

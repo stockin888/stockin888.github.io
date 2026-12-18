@@ -1548,7 +1548,7 @@ function digestArchiveHtml(d) {
 }
 
 /* 每日彙整圖表（SVG，顏色走 CSS 變數自動配合淡/深主題） */
-function digestChartsHtml(s) {
+function digestChartParts(s) {
   const b = s.breadth || {};
   // 指數走勢小圖（近60日）
   const series = ((MARKET && MARKET.taiexSeries) || []).filter(p => isNum(p.close)).slice(-60);
@@ -1607,7 +1607,11 @@ function digestChartsHtml(s) {
           <span class="amt ${cls(i.changePct)}">${signed(i.changePct)}%</span></div>`;
       }).join("") + `</div>`;
   }
-  const parts = [spark, flowHtml, breadthHtml, indHtml].filter(Boolean);
+  return {spark, flow: flowHtml, breadth: breadthHtml, industry: indHtml};
+}
+function digestChartsHtml(s) {
+  const c = digestChartParts(s);
+  const parts = [c.spark, c.flow, c.breadth, c.industry].filter(Boolean);
   return parts.length ? `<div class="panel"><h3>盤勢圖表</h3>
     <div class="digest-charts">${parts.join("")}</div></div>` : "";
 }
@@ -1698,20 +1702,27 @@ function digestNotePages() {
   return [page1, page2].filter(p => p.lines.length);
 }
 
-function digestNoteHtml() {
+function digestNoteHtml(onlyIndex = null) {
   if (!DIGEST || !DIGEST.summary) return "";
   const pages = digestNotePages();
   if (!pages.length) return "";
   const dateTag = ((DIGEST.summary.dataDate || DIGEST.date || "").slice(5).replace("-", ""));
-  return `<div class="panel"><h3>市場筆記圖
-      <span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h3>
-    <div class="note-pages">${pages.map((p, i) => `
+  const shown = pages.map((p, i) => ({p, i}))
+    .filter(x => onlyIndex === null || x.i === onlyIndex);
+  if (!shown.length) return "";
+  const figs = shown.map(({p, i}) => `
       <figure class="note-fig">
         <canvas class="note-canvas" id="digest-note-${i}" width="1200" height="1000"
           role="img" aria-label="${esc(p.title)}"></canvas>
         <figcaption><button class="btn-ghost note-dl" data-note="${i}"
           data-name="${esc(dateTag)}市場筆記-${i + 1}.png">下載筆記圖 ${i + 1}</button></figcaption>
-      </figure>`).join("")}
+      </figure>`).join("");
+  if (onlyIndex !== null) return `<div class="digest-illustration">
+    <h4>市場筆記圖（${onlyIndex + 1}/2）<span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h4>
+    <div class="note-pages note-inline">${figs}</div></div>`;
+  return `<div class="panel"><h3>市場筆記圖
+      <span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h3>
+    <div class="note-pages">${figs}
     </div>
     <p class="hint">筆記內容由當天彙整數字自動整理，僅供研究參考，非投資買賣建議。</p></div>`;
 }
@@ -1840,10 +1851,27 @@ function renderDigest() {
       isNum(i.change) ? `<span class="${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）</span>` : "")
       : "";
   };
+  const chartParts = digestChartParts(s);
+  const sectionIllustration = (sec, si) => {
+    const key = sec.key || ["taiex", "futures", "chips", "global"][si];
+    if (key === "taiex") {
+      const charts = [chartParts.spark, chartParts.breadth, chartParts.industry].filter(Boolean);
+      return (charts.length ? `<div class="digest-illustration">
+        <h4>盤勢圖表</h4><div class="digest-charts">${charts.join("")}</div></div>` : "")
+        + digestNoteHtml(0);
+    }
+    if (key === "chips") {
+      return (chartParts.flow ? `<div class="digest-illustration">
+        <h4>法人買賣超圖表</h4><div class="digest-charts digest-charts-single">${chartParts.flow}</div></div>` : "")
+        + digestNoteHtml(1);
+    }
+    return "";
+  };
   const sectionsHtml = (a.sections || []).map((sec, si) => `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
       ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
+      ${sectionIllustration(sec, si)}
       ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">判讀</span>
         <p>${esc(sec.verdict)}</p></div>` : ""}
     </section>`).join("");
@@ -1897,11 +1925,9 @@ function renderDigest() {
           inst["合計"] >= 0 ? "買超" : "賣超") : ""}
       </div>
     </div>
-    ${digestChartsHtml(s)}
     <div class="panel">${sectionsHtml}${watchHtml}</div>
     ${groupsHtml}
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
-    ${digestNoteHtml()}
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
   drawDigestNotes();
@@ -1971,8 +1997,11 @@ function renderDigestLegacy(box) {
     <div class="panel"><h3>明日觀察 <span class="hint">依當日資料自動整理，非預測、非投資建議</span></h3>
       <ul class="news-list">${(s.tomorrowWatch || []).map(w => `<li>${esc(w)}</li>`).join("")}</ul>
     </div>
+    ${digestChartsHtml(s)}
+    ${digestNoteHtml()}
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
+  drawDigestNotes();
 }
 
 /* ================= 站長審核管理 ================= */
