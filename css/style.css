@@ -107,6 +107,9 @@ canvas{width:100%;height:auto}
   background:var(--panel2);border-radius:999px;padding:7px 14px;font-size:14px;cursor:pointer}
 .cond input{accent-color:var(--accent);width:16px;height:16px}
 .cond.checked{border-color:var(--accent);color:var(--cond-checked)}
+.cond .cond-num{width:62px;height:auto;padding:2px 4px;border-radius:6px;
+  border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  font:inherit;font-weight:700;text-align:center}
 .screener-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 
 .rank-switch{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
@@ -138,6 +141,8 @@ tbody tr:hover{background:var(--hover)}
   padding:8px 16px;font-weight:700}
 .btn-reject{background:transparent;color:#fb7185;border:1px solid #fb7185;border-radius:8px;
   padding:8px 16px}
+.btn-delete{background:var(--up);color:#fff;border:none;border-radius:8px;padding:7px 16px;font-weight:700}
+.btn-delete:disabled{opacity:.5;cursor:wait}
 
 /* 主力買賣頁 */
 .mf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
@@ -176,10 +181,10 @@ details.interp summary{cursor:pointer;color:var(--accent);font-weight:700;paddin
 .preset ul.prules{margin:4px 0 0;padding-left:16px}
 
 /* 籌碼日報表格 */
-.chip-table-wrap{overflow-x:hidden;border:1px solid var(--line);border-radius:10px}
+.chip-table-wrap{overflow:auto;max-height:calc(100vh - 150px);border:1px solid var(--line);border-radius:10px}
 table.chip-table{width:100%;min-width:0;table-layout:auto;font-size:12px;text-align:center}
 table.chip-table th,table.chip-table td{text-align:center;padding:5px 3px;white-space:nowrap}
-@media(max-width:900px){.chip-table-wrap{overflow-x:auto}table.chip-table{min-width:980px}}
+@media(max-width:900px){table.chip-table{min-width:980px}}
 table.chip-table thead .chip-date-row th{background:#000;color:#fff;font-size:12px;white-space:normal}
 :root[data-theme="light"] table.chip-table thead .chip-date-row th{background:#17203a}
 table.chip-table thead .chip-col-row th{background:var(--panel2);font-size:12px}
@@ -188,6 +193,11 @@ table.chip-table th:first-child,table.chip-table td:first-child{text-align:left;
 table.chip-table thead th:first-child{z-index:3;background:#000;color:#fff}
 :root[data-theme="light"] table.chip-table thead th:first-child{background:#17203a}
 table.chip-table thead .chip-col-row th:first-child{background:var(--sticky)}
+table.chip-table thead th{position:sticky;z-index:4}
+table.chip-table thead .chip-date-row th{top:0;height:40px}
+table.chip-table thead .chip-col-row th{top:40px}
+table.chip-table thead th:first-child{z-index:5}
+table.chip-table th:first-child,table.chip-table td:first-child{box-shadow:2px 0 4px rgba(0,0,0,.12)}
 .chip-name{font-weight:800;line-height:1.25}
 .chip-code{color:var(--up);font-size:12px;line-height:1.25}
 .chip-tag{display:inline-block;white-space:nowrap;border:1px solid;border-radius:6px;
@@ -278,3 +288,16 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .chart-wrap canvas.drawing{touch-action:none;cursor:crosshair}
 .detail-holdings th{text-align:right}
 .detail-holdings td:first-child{text-align:left;font-weight:700;white-space:nowrap}
+
+/* 每日彙整圖表與圖示（顏色走主題變數） */
+.digest-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.digest-chart h4{margin:0 0 8px;color:var(--accent2);font-size:14px}
+.digest-chart svg{width:100%;height:auto;display:block}
+.dc-label{fill:var(--muted);font-size:11px}
+.sec-icon{width:20px;height:20px;vertical-align:-3px;color:var(--accent)}
+.dc-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.dc-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
+  border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700}
+.dc-meter{display:inline-block;width:70px;height:8px;border-radius:4px;
+  background:var(--panel2);overflow:hidden;vertical-align:middle}
+.dc-meter span{display:block;height:100%}

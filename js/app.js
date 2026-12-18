@@ -63,46 +63,51 @@ const CONDITIONS = [
   {group: "籌碼", id: "foreign_buy", label: "外資買超", test: s => isNum(s.foreignNet) && s.foreignNet > 0},
   {group: "籌碼", id: "trust_buy", label: "投信買超", test: s => isNum(s.trustNet) && s.trustNet > 0},
   {group: "籌碼", id: "inst_buy", label: "三大法人合計買超", test: s => isNum(s.instNet) && s.instNet > 0},
-  {group: "籌碼", id: "chip_conc_20", label: "籌碼集中度 > 20%", test: s => isNum(s.chipConcentration) && s.chipConcentration > 20},
+  {group: "籌碼", id: "chip_conc_20", label: "籌碼集中度 > {v}%", param: {def: 20, step: 1}, test: (s, v) => isNum(s.chipConcentration) && s.chipConcentration > v},
   {group: "籌碼", id: "margin_down_short_up", label: "融資減、融券增",
     test: s => isNum(s.marginChange) && isNum(s.shortChange) && s.marginChange < 0 && s.shortChange > 0},
-  {group: "籌碼", id: "short_margin_25", label: "券資比 > 25%", test: s => isNum(s.shortMarginRatio) && s.shortMarginRatio > 25},
-  {group: "籌碼", id: "turnover_10", label: "周轉率 > 10%", test: s => isNum(s.turnoverRate) && s.turnoverRate > 10},
-  {group: "籌碼", id: "diff_neg", label: "買賣家數差 < 0（未維護者保留候選）",
-    test: s => !isNum(s.brokerBuySellDiff) || s.brokerBuySellDiff < 0},
+  {group: "籌碼", id: "short_margin_25", label: "券資比 > {v}%", param: {def: 25, step: 1}, test: (s, v) => isNum(s.shortMarginRatio) && s.shortMarginRatio > v},
+  {group: "籌碼", id: "turnover_10", label: "周轉率 > {v}%", param: {def: 10, step: 0.5}, test: (s, v) => isNum(s.turnoverRate) && s.turnoverRate > v},
+  {group: "籌碼", id: "diff_neg", label: "買賣家數差 < {v}（未維護者保留候選）", param: {def: 0, step: 10},
+    test: (s, v) => !isNum(s.brokerBuySellDiff) || s.brokerBuySellDiff < v},
   {group: "籌碼", id: "main_buy", label: "主力買超 > 0（無分點主力時以三大法人合計）",
     test: s => { const m = isNum(s.brokerMainNet) ? s.brokerMainNet : instOf(s);
                  return isNum(m) && m > 0; }},
   // ---- 技術 ----
-  {group: "技術", id: "rsi_60", label: "RSI > 60", test: s => isNum(s.rsi) && s.rsi > 60},
-  {group: "技術", id: "rsi_65", label: "RSI > 65", test: s => isNum(s.rsi) && s.rsi > 65},
-  {group: "技術", id: "rsi_70", label: "RSI > 70", test: s => isNum(s.rsi) && s.rsi > 70},
-  {group: "技術", id: "above_ma20", label: "股價站上 20 日均線", test: s => s.aboveMa20 === true},
-  {group: "技術", id: "break_ma20", label: "今日突破 20 日均線", test: s => s.breakMa20 === true},
+  {group: "技術", id: "rsi_60", label: "RSI > {v}", param: {def: 60, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
+  {group: "技術", id: "rsi_65", label: "RSI > {v}", param: {def: 65, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
+  {group: "技術", id: "rsi_70", label: "RSI > {v}", param: {def: 70, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
+  {group: "技術", id: "break_ma20", label: "股價站上 20 日均線（今日突破）", test: s => s.breakMa20 === true},
   {group: "技術", id: "ma_bull", label: "均線多頭排列（5>20>60）", test: s => s.maBull === true},
-  {group: "技術", id: "volume_up", label: "量增價漲（量 > 5 日均量 1.5 倍且上漲）",
-    test: s => isNum(s.volumeRatio) && s.volumeRatio > 1.5 && isNum(s.changePct) && s.changePct > 0},
+  {group: "技術", id: "volume_up", label: "量增價漲（量 > 5 日均量 {v} 倍且上漲）", param: {def: 1.5, step: 0.1},
+    test: (s, v) => isNum(s.volumeRatio) && s.volumeRatio > v && isNum(s.changePct) && s.changePct > 0},
   {group: "技術", id: "kd_golden", label: "KD 黃金交叉", test: s => s.kdGolden === true},
   {group: "技術", id: "macd_golden", label: "MACD 黃金交叉", test: s => s.macdGolden === true},
   // ---- 基本面 ----
   {group: "基本面", id: "rev_3m_gt_12m", label: "3 個月平均營收 > 12 個月平均營收",
     test: s => isNum(s.rev3mAvg) && isNum(s.rev12mAvg) && s.rev3mAvg > s.rev12mAvg},
-  {group: "基本面", id: "eps_yoy_100", label: "近 1 季 EPS 年增 > 100%", test: s => isNum(s.epsYoY) && s.epsYoY > 100},
+  {group: "基本面", id: "eps_yoy_100", label: "近 1 季 EPS 年增 > {v}%", param: {def: 100, step: 10}, test: (s, v) => isNum(s.epsYoY) && s.epsYoY > v},
   {group: "基本面", id: "three_rates_up", label: "連續 1 季三率三升（毛利率、營益率、淨利率同升）",
     test: s => s.threeRatesUp === true},
-  {group: "基本面", id: "gross_yoy_pos", label: "最近 1 季毛利年增 > 0%", test: s => isNum(s.grossProfitYoY) && s.grossProfitYoY > 0},
-  {group: "基本面", id: "gross_qoq_pos", label: "最近 1 季毛利季增 > 0%", test: s => isNum(s.grossProfitQoQ) && s.grossProfitQoQ > 0},
+  {group: "基本面", id: "gross_yoy_pos", label: "最近 1 季毛利年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.grossProfitYoY) && s.grossProfitYoY > v},
+  {group: "基本面", id: "gross_qoq_pos", label: "最近 1 季毛利季增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.grossProfitQoQ) && s.grossProfitQoQ > v},
   {group: "基本面", id: "gross_margin_up_2q", label: "毛利率連續增加兩季", test: s => s.grossMarginUp2Q === true},
   {group: "基本面", id: "rev_3q_rising", label: "近三季營收逐季上升",
     test: s => Array.isArray(s.revenueQuarters) && s.revenueQuarters.length >= 3 &&
       s.revenueQuarters.slice(-3).every(isNum) &&
       s.revenueQuarters.at(-3) < s.revenueQuarters.at(-2) &&
       s.revenueQuarters.at(-2) < s.revenueQuarters.at(-1)},
-  {group: "基本面", id: "rev_month_yoy_pos", label: "近月營收年增 > 0%", test: s => isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0},
-  {group: "基本面", id: "yield_4", label: "殖利率 > 4%", test: s => isNum(s.dividendYield) && s.dividendYield > 4},
-  {group: "基本面", id: "pe_lt_20", label: "本益比 < 20", test: s => isNum(s.pe) && s.pe > 0 && s.pe < 20},
+  {group: "基本面", id: "rev_month_yoy_pos", label: "近月營收年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.revenueMonthYoY) && s.revenueMonthYoY > v},
+  {group: "基本面", id: "yield_4", label: "殖利率 > {v}%", param: {def: 4, step: 0.5}, test: (s, v) => isNum(s.dividendYield) && s.dividendYield > v},
+  {group: "基本面", id: "pe_lt_20", label: "本益比 < {v}", param: {def: 20, step: 1}, test: (s, v) => isNum(s.pe) && s.pe > 0 && s.pe < v},
 ];
 const COND_BY_ID = Object.fromEntries(CONDITIONS.map(c => [c.id, c]));
+let COND_VALUES = {};
+try { COND_VALUES = JSON.parse(localStorage.getItem("tidebot-cond-values") || "{}") || {}; } catch (e) {}
+function condValue(c) {
+  const v = COND_VALUES[c.id];
+  return c.param ? (isNum(v) ? v : c.param.def) : undefined;
+}
 
 /* Chia 的五個預設策略 */
 const PRESETS = [
@@ -352,6 +357,7 @@ function rsiSeries(closes, n) {
 let TREND_LINES = {};
 try { TREND_LINES = JSON.parse(localStorage.getItem("tidebot-trendlines") || "{}") || {}; } catch (e) {}
 let TREND_PENDING = {}; // key -> {a:{d,p}, preview:{d,p}|null}
+let TREND_SELECTED = null; // {key, idx} 點選中的趨勢線（可拖端點/刪除）
 function trendLinesFor(key) { return Array.isArray(TREND_LINES[key]) ? TREND_LINES[key] : []; }
 function saveTrendLines() {
   try { localStorage.setItem("tidebot-trendlines", JSON.stringify(TREND_LINES)); } catch (e) {}
@@ -369,8 +375,10 @@ function refreshTrendUI(kind) {
   status.textContent = drawing
     ? (pending && pending.a
         ? "已選起點，再點圖上任一點完成趨勢線（Esc 取消）"
-        : "點圖上任一點選起點，再點第二點成線；可連續畫多條，再按一次按鈕結束")
-    : (n ? `已畫 ${n} 條趨勢線` : "");
+        : "點圖上任一點選起點（量分布區也可以），再點第二點成線並延伸貫穿全圖；可連續畫多條，再按一次按鈕結束")
+    : (TREND_SELECTED && TREND_SELECTED.key === key
+        ? "已選取趨勢線：拖曳端點調整，按 Delete 刪除，點空白處取消選取"
+        : (n ? `已畫 ${n} 條趨勢線（拖端點可調整，點線可選取刪除）` : ""));
 }
 function attachTrendDraw(cv, kind) {
   if (!cv || cv.dataset.trendBound) return;
@@ -387,13 +395,15 @@ function attachTrendDraw(cv, kind) {
   if (drawBtn) drawBtn.addEventListener("click", () => setMode(cv.dataset.drawMode !== "1"));
   const clearBtn = $("#" + kind + "-trend-clear");
   if (clearBtn) clearBtn.addEventListener("click", () => {
-    TREND_LINES[trendKeyOf(kind)] = []; delete TREND_PENDING[trendKeyOf(kind)];
+    TREND_LINES[trendKeyOf(kind)] = []; delete TREND_PENDING[trendKeyOf(kind)]; TREND_SELECTED = null;
     saveTrendLines(); refreshTrendUI(kind); redraw();
   });
   const undoBtn = $("#" + kind + "-trend-undo");
   if (undoBtn) undoBtn.addEventListener("click", () => {
     const key = trendKeyOf(kind);
-    if (TREND_PENDING[key] && TREND_PENDING[key].a) delete TREND_PENDING[key];
+    if (TREND_SELECTED && TREND_SELECTED.key === key) {
+      trendLinesFor(key).splice(TREND_SELECTED.idx, 1); TREND_SELECTED = null;
+    } else if (TREND_PENDING[key] && TREND_PENDING[key].a) delete TREND_PENDING[key];
     else trendLinesFor(key).pop();
     saveTrendLines(); refreshTrendUI(kind); redraw();
   });
@@ -403,35 +413,83 @@ function attachTrendDraw(cv, kind) {
     const g = st.geom, rect = cv.getBoundingClientRect();
     const px = (e.clientX - rect.left) * cv.width / rect.width;
     const py = (e.clientY - rect.top) * cv.height / rect.height;
-    if (px < g.L || px > g.R || py < g.T || py > g.T + g.priceH) return null;
+    // 左界含量分布區：起點/終點可點在量分布上，dx 記相對K線的水平偏移
+    if (px < g.left || px > g.R || py < g.T || py > g.T + g.priceH) return null;
     const i = Math.max(0, Math.min(g.view.length - 1, Math.round((px - g.L) / g.step - .5)));
     const price = g.hi - (py - g.T) / g.priceH * (g.hi - g.lo);
-    return {d: g.view[i].d, p: Math.round(price * 100) / 100};
+    const dx = (px - (g.L + g.step * (i + .5))) / g.step;
+    return {d: g.view[i].d, p: Math.round(price * 100) / 100,
+            dx: Math.round(dx * 100) / 100};
   };
+  const eventXY = (e) => { const rect = cv.getBoundingClientRect();
+    return [(e.clientX - rect.left) * cv.width / rect.width,
+            (e.clientY - rect.top) * cv.height / rect.height]; };
+  const hitTest = (e) => { // 回傳 {idx, end} 拖端點 / {idx} 選線 / null
+    const st = getState(); if (!st || !st.trendXY) return null;
+    const [px, py] = eventXY(e), key = trendKeyOf(kind), lines = trendLinesFor(key);
+    for (let idx = lines.length - 1; idx >= 0; idx--) {
+      for (const end of ["a", "b"]) {
+        const xy = st.trendXY(lines[idx][end]);
+        if (xy && Math.hypot(px - xy[0], py - xy[1]) <= 14) return {idx, end};
+      }
+    }
+    for (let idx = lines.length - 1; idx >= 0; idx--) {
+      const A = st.trendXY(lines[idx].a), B = st.trendXY(lines[idx].b);
+      if (!A || !B) continue;
+      const dx = B[0] - A[0], dy = B[1] - A[1], len2 = dx*dx + dy*dy || 1;
+      const t = Math.max(0, Math.min(1, ((px-A[0])*dx + (py-A[1])*dy) / len2));
+      if (Math.hypot(px - (A[0] + t*dx), py - (A[1] + t*dy)) <= 8) return {idx};
+    }
+    return null;
+  };
+  let dragging = null; // {idx, end}
   cv.addEventListener("pointerdown", (e) => {
-    if (cv.dataset.drawMode !== "1") return;
+    const key = trendKeyOf(kind), hit = hitTest(e);
+    if (hit && hit.end) { // 拖曳端點調整（畫線模式與一般模式皆可）
+      dragging = hit; TREND_SELECTED = {key, idx: hit.idx};
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      refreshTrendUI(kind); redraw(); return;
+    }
+    if (cv.dataset.drawMode !== "1") {
+      TREND_SELECTED = hit ? {key, idx: hit.idx} : null;
+      refreshTrendUI(kind); redraw(); return;
+    }
     const pt = pointAt(e); if (!pt) return;
-    const key = trendKeyOf(kind);
     const pending = TREND_PENDING[key] || (TREND_PENDING[key] = {a: null, preview: null});
     if (!pending.a) { pending.a = pt; pending.preview = pt; }
     else {
       (TREND_LINES[key] = trendLinesFor(key)).push({a: pending.a, b: pt});
+      TREND_SELECTED = {key, idx: trendLinesFor(key).length - 1};
       saveTrendLines(); pending.a = null; pending.preview = null;
     }
     refreshTrendUI(kind); redraw();
   });
   cv.addEventListener("pointermove", (e) => {
+    if (dragging) {
+      const pt = pointAt(e); if (!pt) return;
+      const line = trendLinesFor(trendKeyOf(kind))[dragging.idx];
+      if (line) { line[dragging.end] = pt; redraw(); }
+      return;
+    }
     if (cv.dataset.drawMode !== "1") return;
     const pending = TREND_PENDING[trendKeyOf(kind)];
     if (!pending || !pending.a) return;
     const pt = pointAt(e);
     if (pt) { pending.preview = pt; redraw(); }
   });
+  const endDrag = () => { if (dragging) { dragging = null; saveTrendLines(); refreshTrendUI(kind); } };
+  cv.addEventListener("pointerup", endDrag);
+  cv.addEventListener("pointercancel", endDrag);
   cv.addEventListener("pointerleave", () => {
     const pending = TREND_PENDING[trendKeyOf(kind)];
     if (pending && pending.preview) { pending.preview = null; redraw(); }
   });
   document.addEventListener("keydown", (e) => {
+    if ((e.key === "Delete" || e.key === "Backspace") && TREND_SELECTED &&
+        TREND_SELECTED.key === trendKeyOf(kind)) {
+      trendLinesFor(TREND_SELECTED.key).splice(TREND_SELECTED.idx, 1);
+      TREND_SELECTED = null; saveTrendLines(); refreshTrendUI(kind); redraw(); return;
+    }
     if (e.key !== "Escape" || cv.dataset.drawMode !== "1") return;
     const key = trendKeyOf(kind);
     if (TREND_PENDING[key] && TREND_PENDING[key].a) {
@@ -506,23 +564,34 @@ function drawProChart(cv, rows, days, opts) {
       ctx.stroke(); });
     // 自畫趨勢線（日期＋價格錨定，超出目前期間的部分裁切）
     if (opts.trendKey) {
-      const Xat = (d) => { const gi = dateIdx.get(d);
-        return gi === undefined ? null : X(gi - off); };
+      const Xat = (pt) => { const gi = dateIdx.get(pt.d);
+        return gi === undefined ? null : X(gi - off) + (pt.dx || 0) * step; };
+      const plotLeft = opts.profile ? 8 : L; // 量分布區左緣
       ctx.save();
-      ctx.beginPath(); ctx.rect(L, T, R - L, priceH); ctx.clip();
+      ctx.beginPath(); ctx.rect(plotLeft, T, R - plotLeft, priceH); ctx.clip();
       ctx.strokeStyle = P.trend; ctx.fillStyle = P.trend; ctx.lineWidth = 2;
-      const segLine = (a, b, dashed) => {
-        const x1 = Xat(a.d), x2 = Xat(b.d);
+      const segLine = (a, b, dashed, selected) => {
+        const x1 = Xat(a), x2 = Xat(b);
         if (x1 === null || x2 === null) return;
+        // 整條線延伸貫穿量分布區＋K線區（依兩點斜率外推到圖左右緣）
+        let ex1 = x1, ey1 = Y(a.p), ex2 = x2, ey2 = Y(b.p);
+        if (!dashed && Math.abs(x2 - x1) > .5) {
+          const slope = (ey2 - ey1) / (x2 - x1);
+          ey1 = ey1 + slope * (plotLeft - x1); ex1 = plotLeft;
+          ey2 = ey2 + slope * (R - x2); ex2 = R;
+        }
         ctx.setLineDash(dashed ? [6, 5] : []);
-        ctx.beginPath(); ctx.moveTo(x1, Y(a.p)); ctx.lineTo(x2, Y(b.p)); ctx.stroke();
+        ctx.lineWidth = selected ? 3.5 : 2;
+        ctx.beginPath(); ctx.moveTo(ex1, ey1); ctx.lineTo(ex2, ey2); ctx.stroke();
+        ctx.lineWidth = 2;
         ctx.setLineDash([]);
         [ [x1, a.p], [x2, b.p] ].forEach(([x, v]) => {
-          ctx.beginPath(); ctx.arc(x, Y(v), 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x, Y(v), selected ? 6 : 4, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = P.dotStroke; ctx.lineWidth = 1.4; ctx.stroke();
           ctx.strokeStyle = P.trend; ctx.lineWidth = 2; });
       };
-      trendLinesFor(opts.trendKey).forEach(ln => segLine(ln.a, ln.b, false));
+      trendLinesFor(opts.trendKey).forEach((ln, idx) => segLine(ln.a, ln.b, false,
+        !!(TREND_SELECTED && TREND_SELECTED.key === opts.trendKey && TREND_SELECTED.idx === idx)));
       const pending = TREND_PENDING[opts.trendKey];
       if (pending && pending.a) {
         if (pending.preview) segLine(pending.a, pending.preview, true);
@@ -589,7 +658,9 @@ function drawProChart(cv, rows, days, opts) {
   if (opts.infoEl) opts.infoEl.innerHTML = infoHTML(last);
   if (opts.legendEl) opts.legendEl.innerHTML = legendHTML(last);
   return {
-    geom: {L, R, T, priceH, hi, lo, step, view},
+    geom: {L, R, T, priceH, hi, lo, step, view, left: opts.profile ? 8 : L},
+    trendXY: (pt) => { const gi = dateIdx.get(pt.d);
+      return gi === undefined ? null : [X(gi - off) + (pt.dx || 0) * step, Y(pt.p)]; },
     points: view.map((r, i) => ({x: X(i), y: Y(r.c),
       html: `<div class="tip-date">${r.d}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
     redraw: (i) => { const valid = i >= 0 && i < view.length;
@@ -751,6 +822,7 @@ function renderPresets() {
     </button>`).join("");
   $$("#preset-list .preset").forEach(btn => btn.addEventListener("click", () => {
     const preset = PRESETS[Number(btn.dataset.preset)];
+    resetCondValues();
     setCheckedConds(preset.conds);
     runScreen(preset.name);
   }));
@@ -759,20 +831,46 @@ function renderConditions() {
   const groups = [...new Set(CONDITIONS.map(c => c.group))];
   $("#condition-groups").innerHTML = groups.map(g => `
     <div class="cond-group"><h4>${g}</h4><div class="cond-list">
-      ${CONDITIONS.filter(c => c.group === g).map(c => `
-        <label class="cond"><input type="checkbox" value="${c.id}"> ${c.label}</label>`).join("")}
+      ${CONDITIONS.filter(c => c.group === g).map(c => {
+        const label = c.param
+          ? c.label.replace("{v}", `<input type="number" class="cond-num" data-cond-num="${c.id}"
+              value="${condValue(c)}" step="${c.param.step}" title="可調整數字，改了即依新數字篩選">`)
+          : c.label;
+        return `<label class="cond"><input type="checkbox" value="${c.id}"> ${label}</label>`;
+      }).join("")}
     </div></div>`).join("");
-  $$("#condition-groups input").forEach(cb => cb.addEventListener("change", () =>
+  $$("#condition-groups input[type=checkbox]").forEach(cb => cb.addEventListener("change", () =>
     cb.closest(".cond").classList.toggle("checked", cb.checked)));
+  $$("#condition-groups .cond-num").forEach(inp => {
+    inp.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); inp.focus(); inp.select(); });
+    inp.addEventListener("change", () => {
+      const c = COND_BY_ID[inp.dataset.condNum];
+      const v = Number(inp.value);
+      COND_VALUES[c.id] = isFinite(v) && inp.value !== "" ? v : c.param.def;
+      inp.value = COND_VALUES[c.id];
+      try { localStorage.setItem("tidebot-cond-values", JSON.stringify(COND_VALUES)); } catch (e) {}
+      const cb = inp.closest(".cond").querySelector("input[type=checkbox]");
+      if (cb && cb.checked && lastScreen) runScreen(lastScreen.label);
+    });
+  });
 }
 function setCheckedConds(ids) {
-  $$("#condition-groups input").forEach(cb => {
+  $$("#condition-groups input[type=checkbox]").forEach(cb => {
     cb.checked = ids.includes(cb.value);
     cb.closest(".cond").classList.toggle("checked", cb.checked);
   });
 }
 function checkedConds() {
-  return $$("#condition-groups input:checked").map(cb => COND_BY_ID[cb.value]).filter(Boolean);
+  return $$("#condition-groups input[type=checkbox]:checked")
+    .map(cb => COND_BY_ID[cb.value]).filter(Boolean)
+    .map(c => ({...c, test: s => c.test(s, condValue(c))}));
+}
+function resetCondValues() { // 預設策略用原始數字
+  COND_VALUES = {};
+  try { localStorage.removeItem("tidebot-cond-values"); } catch (e) {}
+  $$("#condition-groups .cond-num").forEach(inp => {
+    inp.value = COND_BY_ID[inp.dataset.condNum].param.def;
+  });
 }
 $("#btn-screen").addEventListener("click", () => runScreen("自訂條件"));
 $("#btn-clear-cond").addEventListener("click", () => {
@@ -878,7 +976,7 @@ function renderChipTable() {
     const open = chipOpen.has(s.code);
     const diffCell = isNum(s.brokerBuySellDiff)
       ? chipTag(`${fmtInt(s.brokerBuySellDiff)}間`,
-          s.brokerBuySellDiff < 0 ? "up" : s.brokerBuySellDiff > 0 ? "down" : "flat") +
+          s.brokerBuySellDiff < 0 ? "down" : s.brokerBuySellDiff > 0 ? "up" : "flat") +
         `<span class="cell-sub">${s.brokerBuySellDiff < 0 ? "集中" : s.brokerBuySellDiff > 0 ? "分散" : "持平"}` +
         (s.brokerDate ? `・${esc(s.brokerDate)}` : "") + "</span>"
       : '<span class="chip-missing">—</span>';
@@ -1369,6 +1467,92 @@ function digestArchiveHtml(d) {
   return `<div class="panel"><h3>歷史彙整（最近 30 天）</h3>${archiveHtml}
     <p class="hint">${esc(d.note || "")}</p></div>`;
 }
+
+/* 每日彙整圖表（SVG，顏色走 CSS 變數自動配合淡/深主題） */
+function digestChartsHtml(s) {
+  const b = s.breadth || {};
+  // 指數走勢小圖（近60日）
+  const series = ((MARKET && MARKET.taiexSeries) || []).filter(p => isNum(p.close)).slice(-60);
+  let spark = "";
+  if (series.length >= 2) {
+    const vals = series.map(p => p.close);
+    const lo = Math.min(...vals), hi = Math.max(...vals), W = 560, H = 150;
+    const X = i => 8 + i * (W - 16) / (vals.length - 1);
+    const Y = v => 10 + (hi - v) / ((hi - lo) || 1) * (H - 34);
+    const up = vals.at(-1) >= vals[0];
+    const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+    spark = `<div class="digest-chart"><h4>加權指數走勢（近 ${vals.length} 日）</h4>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="加權指數走勢">
+        <polygon points="8,${H-18} ${pts} ${W-8},${H-18}" fill="${up ? "var(--up)" : "var(--down)"}" opacity="0.14"/>
+        <polyline points="${pts}" fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="2.4"/>
+        <circle cx="${X(vals.length-1)}" cy="${Y(vals.at(-1))}" r="4" fill="${up ? "var(--up)" : "var(--down)"}"/>
+        <text x="8" y="${H-4}" class="dc-label">${esc(series[0].date)}</text>
+        <text x="${W-8}" y="${H-4}" text-anchor="end" class="dc-label">${esc(series.at(-1).date)}　${fmt(vals.at(-1),0)}</text>
+      </svg></div>`;
+  }
+  // 三大法人買賣超橫條
+  const flows = (s.institutional || []).filter(f => isNum(f.amount));
+  let flowHtml = "";
+  if (flows.length) {
+    const maxAbs = Math.max(1, ...flows.map(f => Math.abs(f.amount)));
+    flowHtml = `<div class="digest-chart"><h4>三大法人買賣超（億元）</h4>` +
+      flows.map(f => {
+        const w = Math.abs(f.amount) / maxAbs * 50;
+        const left = f.amount >= 0 ? 50 : 50 - w;
+        return `<div class="flow-row"><span class="name">${esc(f.name)}</span>
+          <div class="flow-bar-wrap"><div class="flow-bar" style="left:${left}%;width:${w}%;
+            background:${f.amount >= 0 ? "var(--up)" : "var(--down)"}"></div></div>
+          <span class="amt ${cls(f.amount)}">${signed(f.amount, 1)} 億</span></div>`;
+      }).join("") + `</div>`;
+  }
+  // 漲跌家數比例條
+  const total = (b.up || 0) + (b.flat || 0) + (b.down || 0);
+  const breadthHtml = total ? `<div class="digest-chart"><h4>漲跌家數</h4>
+    <div class="breadth-bar">
+      <div style="flex:${(b.up||0)/total};background:#be123c">上漲 ${fmtInt(b.up)}</div>
+      <div style="flex:${(b.flat||0)/total};background:#475569">平盤 ${fmtInt(b.flat)}</div>
+      <div style="flex:${(b.down||0)/total};background:#15803d">下跌 ${fmtInt(b.down)}</div>
+    </div><p class="hint">漲停 ${fmtInt(b.limitUp)} 檔・跌停 ${fmtInt(b.limitDown)} 檔</p></div>` : "";
+  // 產業強弱（成交值前段產業漲跌）
+  const inds = ((MARKET && MARKET.industries) || []).filter(i => isNum(i.changePct)).slice(0, 8);
+  let indHtml = "";
+  if (inds.length) {
+    const maxAbs = Math.max(1, ...inds.map(i => Math.abs(i.changePct)));
+    indHtml = `<div class="digest-chart"><h4>產業強弱（成交值主要產業漲跌%）</h4>` +
+      inds.map(i => {
+        const w = Math.abs(i.changePct) / maxAbs * 50;
+        const left = i.changePct >= 0 ? 50 : 50 - w;
+        return `<div class="flow-row"><span class="name">${esc(i.name)}</span>
+          <div class="flow-bar-wrap"><div class="flow-bar" style="left:${left}%;width:${w}%;
+            background:${i.changePct >= 0 ? "var(--up)" : "var(--down)"}"></div></div>
+          <span class="amt ${cls(i.changePct)}">${signed(i.changePct)}%</span></div>`;
+      }).join("") + `</div>`;
+  }
+  const parts = [spark, flowHtml, breadthHtml, indHtml].filter(Boolean);
+  return parts.length ? `<div class="panel"><h3>盤勢圖表</h3>
+    <div class="digest-charts">${parts.join("")}</div></div>` : "";
+}
+const SECTION_ICONS = [
+  '<svg viewBox="0 0 24 24" class="sec-icon"><polyline points="3,17 8,10 12,13 21,4" fill="none" stroke="currentColor" stroke-width="2.2"/><polyline points="15,4 21,4 21,10" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
+  '<svg viewBox="0 0 24 24" class="sec-icon"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><polyline points="12,7 12,12 16,14" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
+  '<svg viewBox="0 0 24 24" class="sec-icon"><rect x="4" y="10" width="4" height="9" fill="currentColor"/><rect x="10" y="5" width="4" height="14" fill="currentColor"/><rect x="16" y="13" width="4" height="6" fill="currentColor"/></svg>',
+  '<svg viewBox="0 0 24 24" class="sec-icon"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="12" cy="12" rx="4" ry="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="3.5" y1="12" x2="20.5" y2="12" stroke="currentColor" stroke-width="1.8"/></svg>',
+];
+
+function digestStockChipHtml(st) {
+  const conc = isNum(st.brokerConcentration) ? st.brokerConcentration : st.chipConcentration;
+  const items = [];
+  if (isNum(conc)) items.push(`<span class="dc-chip">集中度
+    <span class="dc-meter"><span style="width:${Math.min(100, Math.abs(conc))}%;
+      background:${conc >= 0 ? "var(--up)" : "var(--down)"}"></span></span>${fmt(conc,1)}%</span>`);
+  if (isNum(st.brokerBuySellDiff)) items.push(
+    `<span class="dc-chip ${st.brokerBuySellDiff < 0 ? "down" : "up"}">家數差 ${fmtInt(st.brokerBuySellDiff)}間 ${st.brokerBuySellDiff < 0 ? "集中" : "分散"}</span>`);
+  if (isNum(st.brokerMainNet)) items.push(
+    `<span class="dc-chip ${cls(st.brokerMainNet)}">主力 ${signed(st.brokerMainNet,0)}張</span>`);
+  if (isNum(st.foreignNet)) items.push(
+    `<span class="dc-chip ${cls(st.foreignNet)}">外資 ${signed(st.foreignNet,0)}張</span>`);
+  return items.length ? `<div class="dc-chips">${items.join("")}</div>` : "";
+}
 function renderDigest() {
   const box = $("#digest-body");
   if (!box) return;
@@ -1392,9 +1576,9 @@ function renderDigest() {
       isNum(i.change) ? `<span class="${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）</span>` : "")
       : "";
   };
-  const sectionsHtml = (a.sections || []).map(sec => `
+  const sectionsHtml = (a.sections || []).map((sec, si) => `
     <section class="digest-section">
-      <h3>${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
+      <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
       ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
       ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">判讀</span>
         <p>${esc(sec.verdict)}</p></div>` : ""}
@@ -1417,7 +1601,7 @@ function renderDigest() {
             ${st.industry ? `<span class="tag">${esc(st.industry)}</span>` : ""}
             <span class="s-price">${fmt(st.close)} 元
               <span class="${cls(st.changePct)}">${isNum(st.changePct) ? signed(st.changePct, 1) + "%" : ""}</span></span>
-          </div>${interpretStock(st)}</article>`;
+          </div>${digestStockChipHtml(st)}${interpretStock(st)}</article>`;
       }).join("") : `<p class="hint">今日無符合「${esc(g.name)}」條件的股票。</p>`}
       ${g.total > (g.stocks || []).length
         ? `<p class="hint">共 ${g.total} 檔符合，僅列前 ${(g.stocks || []).length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
@@ -1449,6 +1633,7 @@ function renderDigest() {
           inst["合計"] >= 0 ? "買超" : "賣超") : ""}
       </div>
     </div>
+    ${digestChartsHtml(s)}
     <div class="panel">${sectionsHtml}${watchHtml}</div>
     ${groupsHtml}
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
@@ -1537,11 +1722,13 @@ async function renderAdmin() {
       const u = doc.data();
       const when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleString("zh-TW") : "";
       return `<div class="admin-row">
-        <div class="who"><div class="em">${u.email || ""} ${u.displayName ? "（" + u.displayName + "）" : ""}</div>
+        <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
         <div class="meta">申請時間：${when}</div></div>
         <span class="status ${u.status}">${label[u.status] || u.status}</span>
         ${u.status !== "approved" ? `<button class="btn-approve" data-approve="${doc.id}">核准</button>` : ""}
         ${u.status !== "rejected" ? `<button class="btn-reject" data-reject="${doc.id}">拒絕</button>` : ""}
+        ${(u.email || "").toLowerCase() !== String(window.OWNER_EMAIL || "").toLowerCase()
+          ? `<button class="btn-delete" data-delete="${doc.id}" data-email="${esc(u.email || "")}">刪除</button>` : ""}
       </div>`;
     }).join("");
     box.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", async () => {
@@ -1551,6 +1738,17 @@ async function renderAdmin() {
     box.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", async () => {
       await db.collection("users").doc(b.dataset.reject).update({status: "rejected"});
       renderAdmin();
+    }));
+    box.querySelectorAll("[data-delete]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm(`確定刪除 ${b.dataset.email || "此帳號"} 的申請/審核紀錄？\n刪除後該帳號需重新申請，重新登入會回到待審核。`)) return;
+      b.disabled = true;
+      try {
+        await db.collection("users").doc(b.dataset.delete).delete();
+        renderAdmin();
+      } catch (e) {
+        b.disabled = false;
+        alert("刪除失敗：" + e.message + "\n請確認 Firestore 規則已發布且允許站長刪除。");
+      }
     }));
   } catch (e) {
     box.innerHTML = '<p class="hint">讀取失敗：' + e.message + "</p>";
@@ -1569,7 +1767,7 @@ $("#tabs").addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, detailCode = null, detailDays = 132, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, detailCode = null, detailDays = 260, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }

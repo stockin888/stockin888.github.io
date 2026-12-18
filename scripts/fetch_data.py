@@ -1154,21 +1154,22 @@ def fetch_tpex_margin(stocks, data_date):
     return applied
 
 # --- 歷史日K回補（證交所 MI_INDEX＋櫃買 dailyQuotes，全市場逐日） ---
-def backfill_price_history(stocks, history, data_date, target_days=500, max_fetch=45):
-    have_dates = set()
-    for hist in history.values():
-        for h in hist:
-            have_dates.add(h.get("date"))
+def backfill_price_history(stocks, history, data_date, target_days=500, max_fetch=90):
+    """全市場逐日回補歷史K（上市+上櫃各一請求/日），4 路平行抓取。
+
+    優先補「完全缺的日期」由新到舊，讓最近連續區段往前延伸
+    （期間切換 66/132/260 根才看得出差別、長均線才接得起來）；
+    開盤價缺漏的既有日期排在缺日之後補。
+    """
+    have_dates = {h.get("date") for hist in history.values() for h in hist}
     d = parse_iso_date(data_date)
     if not d:
         return 0
-    # 只補最近 target_days 個交易日內缺的日期；已有足夠歷史就不再往舊回補
     recent, cur = [], d
     while len(recent) < target_days and (d - cur).days < 800:
         if cur.weekday() < 5:
             recent.append(cur)
         cur -= timedelta(days=1)
-    open_missing = set()
     from collections import Counter as _Counter
     _tot, _miss = _Counter(), _Counter()
     for hist in history.values():
@@ -1176,17 +1177,15 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
             _tot[h.get("date")] += 1
             if h.get("open") is None:
                 _miss[h.get("date")] += 1
-    for dte, tot in _tot.items():
-        if tot and _miss[dte] / tot > 0.5:
-            open_missing.add(dte)
-    # recent 由新到舊：先補離現在最近的缺日，讓連續區段逐輪往前延伸，
-    # 長均線才會接續變長，而不是先補最舊一段留下中間斷層。
-    want = [day for day in recent
-            if day.isoformat() not in have_dates or day.isoformat() in open_missing][:max_fetch]
-    fetched = 0
-    for day in sorted(want):
+    open_missing = {dte for dte, tot in _tot.items() if tot and _miss[dte] / tot > 0.5}
+    missing = [day for day in recent if day.isoformat() not in have_dates]
+    reopen = [day for day in recent if day.isoformat() in open_missing]
+    want = (missing + reopen)[:max_fetch]
+    if not want:
+        return 0
+    def fetch_one(day):
         iso, ymd = day.isoformat(), day.strftime("%Y%m%d")
-        got = 0
+        entries = {}
         try:
             data = json.loads(_fetch_retry(
                 "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
@@ -1200,15 +1199,11 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
                     code = str(row[idx["證券代號"]]).strip()
                     close = num(row[idx["收盤價"]])
                     if code in stocks and close:
-                        hist = [h for h in history.get(code, []) if h.get("date") != iso]
-                        hist.append({"date": iso, "close": close,
-                                     "open": num(row[idx["開盤價"]]) if "開盤價" in idx else None,
-                                     "high": num(row[idx["最高價"]]),
-                                     "low": num(row[idx["最低價"]]),
-                                     "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)})
-                        hist.sort(key=lambda h: h["date"])
-                        history[code] = hist[-500:]
-                        got += 1
+                        entries[code] = {"date": iso, "close": close,
+                            "open": num(row[idx["開盤價"]]) if "開盤價" in idx else None,
+                            "high": num(row[idx["最高價"]]),
+                            "low": num(row[idx["最低價"]]),
+                            "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)}
         except Exception as e:
             print(f"[warn] 歷史K {iso} 上市失敗：{e}", file=sys.stderr)
         try:
@@ -1224,22 +1219,30 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
                     code = str(row[idx["代號"]]).strip()
                     close = num(row[idx["收盤"]])
                     if code in stocks and close:
-                        hist = [h for h in history.get(code, []) if h.get("date") != iso]
-                        hist.append({"date": iso, "close": close,
-                                     "open": num(row[idx["開盤"]]) if "開盤" in idx else None,
-                                     "high": num(row[idx["最高"]]) if "最高" in idx else None,
-                                     "low": num(row[idx["最低"]]) if "最低" in idx else None,
-                                     "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)
-                                     if "成交股數" in idx else None})
-                        hist.sort(key=lambda h: h["date"])
-                        history[code] = hist[-500:]
-                        got += 1
+                        entries[code] = {"date": iso, "close": close,
+                            "open": num(row[idx["開盤"]]) if "開盤" in idx else None,
+                            "high": num(row[idx["高"]]) if "高" in idx else
+                                    num(row[idx["最高"]]) if "最高" in idx else None,
+                            "low": num(row[idx["低"]]) if "低" in idx else
+                                   num(row[idx["最低"]]) if "最低" in idx else None,
+                            "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)
+                                      if "成交股數" in idx else None}
         except Exception as e:
             print(f"[warn] 歷史K {iso} 上櫃失敗：{e}", file=sys.stderr)
-        if got:
+        return iso, entries
+    from concurrent.futures import ThreadPoolExecutor as _TPE
+    fetched = 0
+    with _TPE(max_workers=2) as ex:
+        for iso, entries in ex.map(fetch_one, sorted(want)):
+            if not entries:
+                continue
+            for code, entry in entries.items():
+                hist = [h for h in history.get(code, []) if h.get("date") != iso]
+                hist.append(entry)
+                hist.sort(key=lambda h: h["date"])
+                history[code] = hist[-500:]
             fetched += 1
-            print(f"[ok] 歷史K回補 {iso}（{got} 檔）")
-        _time.sleep(0.5)
+            print(f"[ok] 歷史K回補 {iso}（{len(entries)} 檔）")
     return fetched
 
 # --- 分點主力（Yahoo 主力進出，同日晚間）＋家數差（CMoney，隔日補齊） ---
@@ -1346,7 +1349,7 @@ def fetch_broker_candidates(stocks, data_date, cap=700):
             todo.append(s)
     if todo:
         from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=6) as ex:
+        with ThreadPoolExecutor(max_workers=10) as ex:
             for code, entry, gm, gd in ex.map(_fetch_one, todo):
                 cache[code] = entry; got_main += gm; got_diff += gd
         save_json_compact("broker_cache.json", cache)
@@ -1499,7 +1502,7 @@ def _target_months(data_date, count=10):
     return out
 
 def backfill_holdings_monthly(stocks, history, data_date):
-    """增量回補董監/400張近10個月。HOLDINGS_BACKFILL_STOCKS 控制每輪檔數（預設40）。"""
+    """增量回補董監/400張近10個月。HOLDINGS_BACKFILL_STOCKS 控制每輪檔數（預設160）。"""
     months = _target_months(data_date)
     directors = history.setdefault("directors", {})
     holders = history.setdefault("holders", {})
@@ -1518,7 +1521,7 @@ def backfill_holdings_monthly(stocks, history, data_date):
             if code not in snap:
                 return False
         return True
-    budget = int(os.environ.get("HOLDINGS_BACKFILL_STOCKS", "40"))
+    budget = int(os.environ.get("HOLDINGS_BACKFILL_STOCKS", "160"))
     ranked = sorted(stocks.values(),
                     key=lambda x: -(x.get("turnoverValue") or x.get("volume") or 0))
     priority = [c.strip() for c in os.environ.get("HOLDINGS_BACKFILL_CODES", "").split(",") if c.strip()]
@@ -1561,7 +1564,7 @@ def backfill_holdings_monthly(stocks, history, data_date):
                         got_h += holders[dkey][code] is not None
         return got_d, got_h
     results = []
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=10) as ex:
         for i in range(0, len(todo), 10):  # 分批存檔，中斷不全失
             results += list(ex.map(work, todo[i:i + 10]))
             save_json_compact("holdings_history.json", history)
