@@ -419,6 +419,16 @@ def _strategy_groups(stocks):
                 and (num(s, "chipConcentration") or 0) > 20
                 and s.get("breakMa20") is True)
 
+    def rev_eps(s):
+        # 與前端預設「營收EPS成長＋三率優於大盤」一致（門檻為大盤平均預設值）
+        return ((num(s, "revenueMonthYoY") or 0) > 0
+                and (num(s, "revenueCumYoY") or 0) > 0
+                and (num(s, "epsYoY") or 0) > 0
+                and (num(s, "grossMargin") or 0) > 19.44
+                and (num(s, "operatingMargin") or 0) > 12.99
+                and (num(s, "netMargin") or 0) > 10.97
+                and (num(s, "inventoryQoQ") or 0) > 0)
+
     def growth(s):
         return (is_num(s.get("rev3mAvg")) and is_num(s.get("rev12mAvg"))
                 and s["rev3mAvg"] > s["rev12mAvg"]
@@ -436,6 +446,11 @@ def _strategy_groups(stocks):
                      "最近1天內的股價有突破20日均線・只選所有股票", turn,
          lambda s: (num(s, "brokerBuySellDiff") is None,
                     num(s, "brokerBuySellDiff") or 0)),
+        ("營收EPS成長＋三率優於大盤",
+         "單月與累月營收年增率皆大於0%・2026Q3 EPS年增率大於0%・"
+         "最新單季三率分別大於大盤平均（毛利19.44%、營益12.99%、淨利10.97%）・"
+         "最新季度存貨季增率大於0%", rev_eps,
+         lambda s: -(num(s, "epsYoY") or 0)),
         ("營收成長及法人佈局",
          "3個月平均營收大於12個月平均營收0%以上・近1季EPS的YoY都大於100%以上・"
          "連續1季三率三升・最近1季的毛利YoY都大於0%・最近1季的毛利QoQ都大於0%・"
@@ -449,10 +464,28 @@ def _strategy_groups(stocks):
         "轉折策略": "RSI 轉強、籌碼集中、股價剛突破月線的股票，"
                     "像剛轉過彎的車隊；逐檔確認主力與外資"
                     "是不是站在同一邊。",
+        "營收EPS成長＋三率優於大盤": "營收、EPS 一起成長，三率又贏過大盤平均、"
+                    "存貨還在增加備貨的股票，是基本面全面亮燈的名單；"
+                    "逐檔看籌碼有沒有跟上基本面。",
         "營收成長及法人佈局": "營收與毛利一起成長、法人又提前佈局的股票，"
                     "是基本面與籌碼面同時亮燈的名單；逐檔看"
                     "外資與大戶持股有沒有跟著增加。",
     }
+    def gm2q(s):
+        return s.get("grossMarginUp2Q") is True
+
+    def grow_type(s):
+        q = s.get("revenueQuarters") or []
+        return (len(q) >= 3 and all(is_num(x) for x in q[-3:])
+                and q[-3] < q[-2] < q[-1]
+                and (num(s, "revenueMonthYoY") or 0) > 0
+                and s.get("grossMarginUp2Q") is True)
+
+    totals = {name: sum(1 for x in stocks if test(x))
+              for name, _, test, _ in defs}
+    totals["毛利率連續增加兩季"] = sum(1 for x in stocks if gm2q(x))
+    totals["成長股類型"] = sum(1 for x in stocks if grow_type(x))
+    _strategy_groups.totals = totals
     groups = []
     for name, desc, test, sort_key in defs:
         hits = sorted([s for s in stocks if test(s)], key=sort_key)
@@ -494,6 +527,7 @@ def _futures_night(date_str):
 
 
 def build_article(summary, stocks, news, sources, date_str):
+    groups = _strategy_groups(stocks)
     taiex, otc = _idx(summary, "加權"), _idx(summary, "櫃買")
     night = _futures_night(date_str) or _idx(summary, "台指期")
     summary["futuresNight"] = night
@@ -678,11 +712,46 @@ def build_article(summary, stocks, news, sources, date_str):
             f"融券{'增加' if margin['shortChange'] >= 0 else '減少'} "
             f"{abs(margin['shortChange']):,} 張"
             f"（餘額 {margin['shortBalance']:,} 張）。")
+    # 分點主力／家數差／借券賣：整批抓到的結果一併寫入文章（標實際日期）
+    main_rows = [x for x in stocks if is_num(x.get("brokerMainNet"))]
+    if main_rows:
+        top_main = sorted(main_rows, key=lambda x: -x["brokerMainNet"])[:3]
+        bdate = max(str(x.get("brokerDate") or "") for x in main_rows)
+        chips_paras.append(
+            "分點主力（買賣超前15名）買超領先："
+            + "、".join(f"{x['name']}（{x['code']}）{x['brokerMainNet']:+,} 張"
+                        for x in top_main)
+            + f"（分點資料 {bdate or '—'}，涵蓋 {len(main_rows)} 檔）。")
+    diff_rows = [x for x in stocks if is_num(x.get("brokerBuySellDiff"))]
+    if diff_rows:
+        top_diff = sorted(diff_rows,
+                          key=lambda x: x["brokerBuySellDiff"])[:3]
+        ddate = max(str(x.get("brokerDiffDate") or "") for x in diff_rows)
+        chips_paras.append(
+            "買賣家數差最集中："
+            + "、".join(f"{x['name']}（{x['code']}）{x['brokerBuySellDiff']:+,} 間"
+                        for x in top_diff)
+            + f"（家數差資料 {ddate or '—'}，涵蓋 {len(diff_rows)} 檔；"
+              "負值代表籌碼集中）。")
+    sbl_rows = [x for x in stocks if is_num(x.get("sblNet"))]
+    if sbl_rows:
+        sbl_total = sum(x["sblNet"] for x in sbl_rows)
+        sdate = max(str(x.get("sblDate") or "") for x in sbl_rows)
+        chips_paras.append(
+            f"借券賣出合計{'增加' if sbl_total >= 0 else '減少'} "
+            f"{abs(sbl_total):,} 張（借券資料 {sdate or '—'}，"
+            f"涵蓋 {len(sbl_rows)} 檔）。")
     buy_leaders = "、".join(
         f"{x['name']}（{x['code']}）{x['instNet']:+,} 張"
         for x in summary["leadingByInstBuy"][:3] if is_num(x.get("instNet")))
     if buy_leaders:
         chips_paras.append(f"主力（三大法人合計）買超領先：{buy_leaders}。")
+    totals = getattr(_strategy_groups, "totals", {})
+    if totals:
+        chips_paras.append(
+            "今日六大策略篩選結果："
+            + "、".join(f"{k} {v} 檔" for k, v in totals.items())
+            + "（逐檔名單見下方策略分組與選股器）。")
     if not chips_paras:
         chips_paras.append("當日法人與融資融券資料未提供。")
     chips_verdict = diverge
@@ -712,6 +781,36 @@ def build_article(summary, stocks, news, sources, date_str):
                         "美股與全球宏觀段不以推估內容替代。"]
         global_verdict = "國際面資訊缺漏時，先以國內盤勢與籌碼判讀為準。"
 
+    # 五、重大訊息與除權息預告（讀重訊行事曆抓取結果）
+    cal = load_json("calendar.json", {}) or {}
+    anns = cal.get("announcements") or []
+    exdiv = [e for e in (cal.get("exdiv") or [])
+             if str(e.get("date") or "") >= str(date_str or "")]
+    cal_paras = []
+    if anns:
+        cal_paras.append(
+            f"最新重大訊息（共累積 {len(anns)} 則，更新 {cal.get('updatedAt') or '—'}）："
+            + "；".join(
+                f"{x.get('date','')} {x.get('time','')} {x.get('name','')}"
+                f"（{x.get('code','')}）{x.get('title','')}"
+                for x in anns[:5]) + "。")
+    if exdiv:
+        cal_paras.append(
+            "近期除權息預告："
+            + "；".join(
+                f"{x.get('date','')} {x.get('name','')}（{x.get('code','')}）"
+                f"{x.get('desc','')}" for x in exdiv[:5]) + "。")
+    if not cal_paras:
+        cal_paras.append("本次重訊行事曆尚無資料，排程更新後自動帶入。")
+    cal_section = {
+        "key": "calendar", "title": "重大訊息與除權息預告",
+        "subtitle": (f"重訊 {len(anns)} 則・除權息預告 {len(exdiv)} 檔"
+                     if anns or exdiv else "資料未提供"),
+        "paragraphs": cal_paras,
+        "verdict": "重訊與除權息是隔日個股波動的引線，先看有沒有持股"
+                   "在名單上，再決定要不要調整。",
+    }
+
     sections = [
         {"key": "taiex", "title": "台股大盤", "subtitle": taiex_sub,
          "paragraphs": taiex_paras, "verdict": taiex_verdict},
@@ -723,6 +822,7 @@ def build_article(summary, stocks, news, sources, date_str):
         {"key": "global", "title": "美股、全球宏觀經濟與利率消息",
          "subtitle": global_sub, "paragraphs": global_paras,
          "verdict": global_verdict},
+        cal_section,
     ]
 
     # 今晚與明日三大觀察重點（恰好 3 條，依當日訊號規則產生）
@@ -790,7 +890,8 @@ def build_article(summary, stocks, news, sources, date_str):
         "intro": intro,
         "sections": sections,
         "watchPoints": watch[:3],
-        "strategyGroups": _strategy_groups(stocks),
+        "strategyGroups": groups,
+        "strategyTotals": getattr(_strategy_groups, "totals", {}),
     }
 
 

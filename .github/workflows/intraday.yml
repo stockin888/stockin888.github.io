@@ -26,8 +26,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 scripts/fetch_intraday.py && python3 scripts/fetch_futures.py
+      # 夜盤時段（台北 15:00–05:00）彙整文章同步重產，夜盤數字跟著最新價更新
+      - run: |
+          H=$(TZ=Asia/Taipei date +%H)
+          if [ "$H" -ge 15 ] || [ "$H" -lt 5 ]; then python3 scripts/make_digest.py; else echo "非夜盤時段，不重產彙整"; fi
+        continue-on-error: true
       - run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add data/taiex_intraday.json data/txf_intraday.json data/txf_history.json
+          git add data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json
           if git diff --cached --quiet; then echo "分時無變動"; else git commit -m "data: 加權與台指期分時走勢" && git pull --rebase && git push; fi

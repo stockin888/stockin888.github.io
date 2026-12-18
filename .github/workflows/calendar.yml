@@ -25,8 +25,11 @@ jobs:
           python-version: "3.12"
       - run: python3 scripts/fetch_calendar.py
       - run: python3 scripts/fetch_stock_news.py --limit 160
+      # 重訊/個股新聞更新後，彙整文章同步重產（帶入最新重訊與新聞）
+      - run: python3 scripts/make_digest.py
+        continue-on-error: true
       - run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add data/calendar.json data/stock_news.json
+          git add data/calendar.json data/stock_news.json data/digest.json
           if git diff --cached --quiet; then echo "重訊無變動"; else git commit -m "data: 重訊行事曆更新" && git pull --rebase && git push; fi

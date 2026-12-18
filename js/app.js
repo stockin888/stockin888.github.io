@@ -2795,7 +2795,7 @@ function renderDigest() {
     </div>`).join("");
   box.innerHTML = `
     <div class="panel">
-      <p class="hint" style="margin:0">每晚 20:00 自動彙整・籌碼放大鏡版式
+      <p class="hint" style="margin:0">每次資料更新自動重產彙整・籌碼放大鏡版式（盤後/法人/夜盤/重訊/新聞同步帶入）
         ${d.sample ? '<span class="tag">範例資料</span>' : ""}</p>
       <h2 class="digest-title">${esc(((s.dataDate || d.date || "").slice(5).replace("-", "")) + "籌碼放大鏡")}</h2>
       <p class="digest-subtitle">${esc(a.headline || s.headline || "")}</p>
