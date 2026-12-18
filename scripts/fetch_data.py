@@ -1466,15 +1466,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
                 # 只進不退：來源偶爾回舊日期時，不得覆蓋已抓到的較新家數差
                 # （zip 舊快取／排程重跑也不得讓日期倒退）。
                 if ((cm.get("brokerDiffDate") or "") <= data_date
-                        and ((cm.get("brokerDiffDate") or "")
-                             > (entry.get("brokerDiffDate") or "")
-                             or ((cm.get("brokerDiffDate") or "")
-                                 == (entry.get("brokerDiffDate") or "")
-                                 and not entry.get("brokerDiffManual")))):
+                        and (cm.get("brokerDiffDate") or "")
+                        >= (entry.get("brokerDiffDate") or "")):
                     gd = 1
                     entry.update({k: v for k, v in cm.items()
                                   if not k.startswith("_")})
-                    entry["brokerDiffManual"] = False
+                    entry.pop("brokerDiffManual", None)
             except Exception as e:
                 fd = 1
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
@@ -1510,14 +1507,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
     for s in stocks.values():
         entry = cache.get(s["code"]) or {}
         # 快取套用同樣只進不退，避免舊 zip 快取覆蓋較新的家數差／主力。
-        if ((entry.get("brokerDiffDate") or "") > (s.get("brokerDiffDate") or "")
-                or ((entry.get("brokerDiffDate") or "")
-                    == (s.get("brokerDiffDate") or "")
-                    and not s.get("brokerDiffManual"))):
+        if (entry.get("brokerDiffDate") or "") >= (s.get("brokerDiffDate") or ""):
             for k in ("brokerBuySellDiff", "brokerDiffDate",
                       "brokerDiff5d", "brokerDiffDays"):
                 if entry.get(k) is not None:
                     s[k] = entry[k]
+            s.pop("brokerDiffManual", None)
         if (entry.get("brokerDate") or "") >= (s.get("brokerDate") or ""):
             for k in ("brokerMainNet", "brokerDate", "brokerSource"):
                 if entry.get(k) is not None:

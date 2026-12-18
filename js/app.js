@@ -1341,16 +1341,23 @@ function renderWatchCards(box, rows) {
         <button class="stock-link watch-card-name" data-stock="${esc(s.code)}"
           title="看K線與大戶持股">${esc(s.name)} ${esc(s.code)}</button>
         <span class="tag">${esc(s.industry || "")}</span>
-        <span class="watch-card-price">${fmt(s.close)} ${pctHtml(s.changePct, 2, "")}</span>
+        <span class="watch-card-price">${fmt(s.close)} ${(() => { const ch = isNum(s.close) && isNum(s.changePct) && s.changePct > -100 ? s.close - s.close / (1 + s.changePct / 100) : null; return isNum(ch) ? `<span class="${cls(ch)}">${signed(ch, 2)}</span> ` : ""; })()}${pctHtml(s.changePct, 2)}</span>
         <button class="watch-remove" data-remove="${esc(s.code)}"
           title="從自選股移除 ${esc(s.code)} ${esc(s.name)}">移除</button>
-      </div>
-      <div class="watch-fields">` +
-      fields.map(c => `<div class="watch-field">
+      </div>` +
+      ([["基本面", fields.filter(c => FUND_KEYS.includes(c.key))],
+       ["籌碼與技術", fields.filter(c => !FUND_KEYS.includes(c.key))]]
+      .filter(([, fs]) => fs.length)
+      .map(([title, fs]) => `<div class="watch-group">
+        <div class="watch-group-title">${title}</div>
+        <div class="watch-fields">` +
+        fs.map(c => `<div class="watch-field">
           <span class="watch-field-label">${c.label}</span>
           <span class="watch-field-value">${c.f(s)}</span>
         </div>`).join("") +
-    `</div></article>`).join("");
+      `</div></div>`).join("")) +
+      watchAnalysis(s) +
+    `</article>`).join("");
   const sel = box.querySelector("#watch-sort-key");
   if (sel) sel.addEventListener("change", () => { watchSort.key = sel.value; renderWatchlist(); });
   const dirBtn = box.querySelector("#watch-sort-dir");
@@ -1374,11 +1381,6 @@ function renderWatchlist() {
   renderWatchCards($("#watch-cards"), rows);
   if (rows.length && typeof KLINE !== "undefined" && !KLINE && typeof loadDetailData === "function")
     loadDetailData().then(() => renderWatchlist());
-  const box = $("#watch-analysis");
-  if (box) box.innerHTML = rows.length
-    ? `<h3 class="watch-analysis-title">自選股分析（產業面／基本面／技術面／籌碼面）</h3>` +
-      rows.map(s => watchAnalysis(s)).join("")
-    : "";
 }
 
 /* 自選股每檔四面白話分析：只用站上已有公開資料，缺值誠實標示、不推估 */
@@ -1445,9 +1447,8 @@ function watchAnalysis(s) {
       : "籌碼方向還不一致，先看主力與外資是否延續同一方向。";
   const chip = chipParts.length ? chipParts.join("、") + "。" + chipJudge : "籌碼資料未提供，不推估。";
   const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
-  return `<div class="panel watch-analysis-card">
-    <h3><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)} ${esc(s.code)}</button>
-      <span class="${cls(s.changePct)}">${fmt(s.close)} 元 ${signed(s.changePct, 2)}%</span></h3>
+  return `<div class="watch-analysis-in-card">
+    <div class="watch-group-title">分析（產業面／基本面／技術面／籌碼面）</div>
     <div class="watch-analysis-grid">
       ${sec("產業面", industry)}${sec("基本面", fundamental)}
       ${sec("技術面", technical)}${sec("籌碼面", chip)}
