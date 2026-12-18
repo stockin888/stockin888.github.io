@@ -1,10 +1,9 @@
 {
  "meta": {
   "dataDate": "2026-12-17",
-  "updatedAt": "2026-12-18 08:14 (Asia/Taipei)",
+  "updatedAt": "2026-12-18 09:25 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [
-   "三大法人（上櫃）: HTTP Error 525: <none>",
    "外資持股比（上櫃）: Expecting value: line 1 column 1 (char 0)"
   ],
   "foreignHoldingDate": "2026-12-17",
@@ -14,10 +13,10 @@
    "holderSnapshots": 1
   },
   "branchCoverage": {
-   "covered": 0,
+   "covered": 155,
    "total": 1996,
-   "date": null,
-   "source": null
+   "date": "2026-12-17",
+   "source": "Yahoo主力/CMoney家數差（候選股）"
   }
  },
  "indices": [

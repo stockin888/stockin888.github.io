@@ -113,10 +113,10 @@ const PRESETS = [
            "1日RSI大於60"],
    conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_60"]},
   {name: "轉折策略",
-   rules: "近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・買賣家數差小於0・只選所有股票（原規則1日RSI大於65與實際名單對不上，不以RSI過濾；公開版家數差僅手動維護，未維護者保留為候選、已維護且家數差≥0者剔除；結果預設依家數差由小到大排序）",
+   rules: "近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・買賣家數差小於0・只選所有股票（原規則1日RSI大於65與實際名單對不上，不以RSI過濾；家數差自動抓取（CMoney，隔日補齊並標日期），未抓到者保留為候選、家數差≥0者剔除；結果預設依家數差由小到大排序）",
    conds: ["chip_conc_20", "break_ma20", "diff_neg"]},
   {name: "熱門籌碼",
-   rules: "1天的周轉率大於10%以上・主力買超大於0（公開版無分點主力時以三大法人合計判斷；原規則1日RSI大於70已改以主力買超過濾）",
+   rules: "1天的周轉率大於10%以上・主力買超大於0（無分點主力時以三大法人合計判斷；原規則1日RSI大於70已改以主力買超過濾）",
    conds: ["turnover_10", "main_buy"]},
   {name: "毛利率連續增加兩季",
    rules: "毛利率連續增加兩季",
@@ -132,12 +132,14 @@ const configReady = window.FIREBASE_CONFIG &&
 let auth = null, db = null;
 
 function showGate(which) {
+  const l = $("#auth-loading"); if (l) l.hidden = true;
   $("#gate").hidden = false; $("#app").hidden = true;
   $("#gate-login").hidden = which !== "login";
   $("#gate-pending").hidden = which !== "pending";
   $("#gate-rejected").hidden = which !== "rejected";
 }
 function enterApp() {
+  const l = $("#auth-loading"); if (l) l.hidden = true;
   $("#gate").hidden = true; $("#app").hidden = false;
   $("#user-email").textContent = demoMode ? "示範模式" : (currentUser ? currentUser.email : "");
   $("#tab-admin").hidden = !isOwner;
@@ -164,6 +166,9 @@ async function checkApproval(user) {
   }
   const status = snap.data().status;
   if (status === "approved") enterApp();
+  else ref.onSnapshot(d => {
+    if (d.exists && d.data().status === "approved" && currentUser) enterApp();
+  });
   else if (status === "rejected") {
     $("#rejected-email").textContent = user.email;
     showGate("rejected");
@@ -185,6 +190,8 @@ function initAuth() {
   firebase.initializeApp(window.FIREBASE_CONFIG);
   auth = firebase.auth();
   db = firebase.firestore();
+  // 持久登入：已核准者再次進入直接進主畫面，不再顯示登入頁
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
   auth.onAuthStateChanged(async (user) => {
     currentUser = user;
     if (!user) { showGate("login"); return; }
@@ -382,9 +389,9 @@ function runScreen(label) {
 /* ================= 篩選結果：籌碼日報表格 =================
    欄位：股票名稱/代號、收盤價、漲幅、成交量、主力、家數差、籌碼集中、
    外資、投信、自營商、中實戶、八大官股、融資、融券、券資比、借券賣。
-   主力/家數差/籌碼集中＝分點統計，公開版無自動來源，僅手動維護個股有值，
+   主力＝Yahoo主力進出（同日晚間）、家數差＝CMoney（隔日補齊標日期），候選股自動抓取，
    其餘「—」；中實戶＝主力－外資－投信－自營商（主力有值才算）；
-   八大官股（govBrokerNet）/借券賣（sblNet）無自動來源，僅手動維護值。
+   借券賣＝證交所/櫃買官方日報自動抓取；八大官股無公開自動來源，未維護顯示「—」。
    標籤：大買/大賣＝|買賣超|佔成交量達門檻（主力10%、法人3%）；
    融資激增＝單日增加1,000張以上；融券激增＝增加200張以上且佔量1.5%以上；
    籌碼集中 高度≥30%、中度≥1%。紅漲綠跌。 */
@@ -448,7 +455,7 @@ function renderChipTable() {
   const cov = META.branchCoverage || {};
   const covered = STOCKS.filter(s => isNum(s.brokerBuySellDiff)).length;
   const dateRange = (META.dataDate ? `資料日期 ${esc(META.dataDate)}（單日）` : "資料日期 —") +
-    `・主力／家數差涵蓋 ${covered}／${STOCKS.length} 檔（手動維護${cov.date ? "，" + esc(cov.date) : ""}，未維護顯示「—」）`;
+    `・主力／家數差涵蓋 ${covered}／${STOCKS.length} 檔（自動抓取候選股${cov.date ? "，" + esc(cov.date) : ""}，未維護顯示「—」）`;
   const sortHead = (key, text) =>
     `<th class="chip-sort" data-chip-sort="${key}" title="點欄位標題排序">${text}` +
     (chipSort.key === key ? (chipSort.dir < 0 ? " ↓" : " ↑") : "") + "</th>";
@@ -643,7 +650,7 @@ function renderWatchlist() {
    只講籌碼重點、不複雜：主力／外資買賣超、融資融券增減（附券資比）、
    家數差、成交量、籌碼集中度、外資持股比與 400 張大戶持股比（含與上月
    增減）、技術面五日線／月線／季線／年線站上或跌破，最後一句白話判讀。
-   主力（分點前15名）、家數差、集中度公開版無自動來源，僅手動維護個股
+   主力（分點前15名，Yahoo）、家數差（CMoney隔日）、集中度自動抓取候選股
    有值，缺漏誠實註明、不推估。 */
 function buySell(v) { // 買超/賣超 + 張數
   if (!isNum(v)) return "資料未提供";
@@ -679,7 +686,7 @@ function interpretStock(s) {
     (move ? `、${move}` : "") +
     (isNum(s.volume) ? `，成交量 ${fmtInt(s.volume)} 張` : "") + "。";
 
-  // 主力（分點前15名，手動維護）／外資／家數差／集中度
+  // 主力（分點前15名，自動抓取）／外資／家數差／集中度
   let chip;
   if (isNum(s.brokerMainNet) || isNum(s.brokerBuySellDiff)) {
     const parts = [];
@@ -693,11 +700,11 @@ function interpretStock(s) {
     if (isNum(s.brokerConcentration))
       parts.push(`籌碼集中度 ${fmt(s.brokerConcentration, 1)}%（主力買賣超÷成交量）`);
     chip = parts.join("、") + "。" +
-      (s.brokerDate ? `（分點資料 ${esc(s.brokerDate)}，站長手動維護${s.brokerSource ? "，來源：" + esc(s.brokerSource) : ""}）` : sampleTag);
+      (s.brokerDate ? `（分點資料 ${esc(s.brokerDate)}，自動抓取${s.brokerSource ? "，來源：" + esc(s.brokerSource) : ""}）` : sampleTag);
   } else {
     chip = (isNum(s.foreignNet) ? `外資${lotsWord(s.foreignNet)}。` : "") +
       "主力（分點前15名）、買賣家數差與籌碼集中度資料未提供" +
-      "（證交所分點為逐檔驗證碼查詢、無全市場公開 API，公開版僅顯示站長手動維護個股，不推估）。";
+      "（分點主力與家數差自動抓取候選股，未抓到者顯示「—」，不推估）。";
   }
 
   // 融資／融券增減（附券資比）
@@ -814,7 +821,7 @@ function mfRankPanel(title, rows, valueFn, formatFn) {
     <thead><tr><th>代號</th><th>名稱</th><th>數值</th><th>漲跌%</th></tr></thead>
     <tbody>${body}</tbody></table></div></div>`;
 }
-/* 買賣家數差／分點主力排行：無公開自動來源，僅涵蓋手動維護個股，面板標示覆蓋範圍 */
+/* 買賣家數差／分點主力排行：自動抓取候選股，面板標示覆蓋範圍 */
 function branchPanels(top) {
   const covered = STOCKS.filter(s => isNum(s.brokerBuySellDiff));
   const cov = META.branchCoverage || {};
@@ -823,7 +830,7 @@ function branchPanels(top) {
     <p class="hint" style="font-size:13px;line-height:1.8">
     證交所分點資料為逐檔驗證碼查詢、櫃買中心亦同，沒有可自動抓取的全市場公開 API，
     本站不爬付費產品、不推估數字。家數差（負＝集中、正＝分散）、主力買賣超（分點前 15 名）、
-    集中度（主力買賣超÷成交量）僅顯示站長查證後手動維護的個股：
+    集中度（主力買賣超÷成交量）自動抓取候選股（Yahoo主力/CMoney家數差）：
     目前涵蓋 ${covered.length}／${STOCKS.length} 檔${dateNote}。
     維護方式見 README「買賣家數差」。</p></div>`;
   if (!covered.length) return head;
@@ -1027,7 +1034,7 @@ function renderDigest() {
     <div class="panel">${sectionsHtml}${watchHtml}</div>
     ${groupsHtml}
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度公開版無自動來源，
-      僅顯示站長手動維護個股並標示日期，未維護者於白話分析中註明未提供，不推估。</p>
+      自動抓取候選股並標示日期，未抓到者於白話分析中註明未提供，不推估。</p>
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
 }
