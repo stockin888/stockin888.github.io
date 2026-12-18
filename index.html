@@ -8,7 +8,7 @@
 try{document.documentElement.dataset.theme=
   localStorage.getItem("tidebot-theme")==="light"?"light":"dark";}catch(e){}
 </script>
-<link rel="stylesheet" href="css/style.css?v=20261218ac">
+<link rel="stylesheet" href="css/style.css?v=20261218af">
 </head>
 <body>
 
@@ -63,6 +63,7 @@ try{document.documentElement.dataset.theme=
       <button data-view="screener">選股器</button>
       <button data-view="ranking">個股排行</button>
       <button data-view="watchlist">我的自選股</button>
+      <button data-view="calendar">重訊</button>
       <button data-view="admin" id="tab-admin" hidden>審核管理</button>
     </nav>
     <div class="userbox">
@@ -193,6 +194,23 @@ try{document.documentElement.dataset.theme=
       </div>
     </section>
 
+    <section id="view-calendar" class="view" hidden>
+      <div class="panel">
+        <h3>重訊行事曆 <span class="hint" id="cal-updated"></span></h3>
+        <input id="cal-search" class="cal-search" type="search" placeholder="搜尋代號或名稱">
+      </div>
+      <div class="panel">
+        <h3>除權息行事曆</h3>
+        <p class="hint">未來除權息預告（上市）</p>
+        <div id="cal-exdiv"><p class="hint">載入中…</p></div>
+      </div>
+      <div class="panel">
+        <h3>重大訊息</h3>
+        <p class="hint">上市櫃公司即時重大訊息</p>
+        <div id="cal-ann"><p class="hint">載入中…</p></div>
+      </div>
+    </section>
+
     <section id="view-admin" class="view" hidden>
       <div class="panel">
         <h3>帳號審核管理（站長專用）</h3>
@@ -235,7 +253,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261218ac"></script>
-<script src="js/app.js?v=20261218ac"></script>
+<script src="js/firebase-config.js?v=20261218af"></script>
+<script src="js/app.js?v=20261218af"></script>
 </body>
 </html>

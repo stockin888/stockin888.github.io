@@ -258,7 +258,7 @@ async function loadData() {
     (META.updatedAt ? " 最後更新：" + META.updatedAt : "");
   renderOverview(); loadIntraday(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
   if (isOwner) renderAdmin();
-  loadDigest();
+  loadDigest(); loadCalendar();
 }
 
 /* 每日彙整（data/digest.json，每日 20:00 由 Actions 產生；缺檔時誠實標示） */
@@ -267,6 +267,8 @@ async function loadDigest() {
     const r = await fetch("data/digest.json", {cache: "no-cache"});
     DIGEST = r.ok ? await r.json() : null;
   } catch (e) { DIGEST = null; }
+  // 策略股分析下方要畫 K 線與每月大戶持股表，先載入既有歷史資料
+  try { await loadDetailData(); } catch (e) {}
   renderDigest();
 }
 
@@ -1636,6 +1638,130 @@ function digestStockChipHtml(st) {
     `<span class="dc-chip ${cls(st.foreignNet)}">外資 ${signed(st.foreignNet,0)}張</span>`);
   return items.length ? `<div class="dc-chips">${items.join("")}</div>` : "";
 }
+
+/* 每月大戶持股（外資／董監／400張以上），個股詳情表與彙整大戶表共用。
+   只取既有快照：外資與400張取該月最後一期，董監取該月申報值；缺漏回 null 不推估。 */
+function monthlyHoldings(code, baseDate) {
+  const months = [];
+  const base = baseDate || (DIGEST && DIGEST.summary && DIGEST.summary.dataDate) || META.dataDate || "2026-12-17";
+  const now = new Date(base + "T00:00:00");
+  for (let i = 9; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push(`${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
+  const pick = (snaps, conv) => months.map(mo => {
+    const key = Object.keys(snaps || {}).filter(d => d.replace("-", "/").startsWith(mo)).sort().at(-1);
+    const v = key && snaps[key] ? snaps[key][code] : null;
+    const out = conv ? conv(v) : v;
+    return isNum(out) ? out : null;
+  });
+  return {
+    months,
+    foreign: pick(HOLDINGS_M && HOLDINGS_M.foreign),
+    directors: months.map(mo => {
+      const snap = (HOLDINGS_M && HOLDINGS_M.directors || {})[mo.replace("/", "-")];
+      const v = snap && code in snap ? snap[code] : null;
+      return isNum(v) ? v : null;
+    }),
+    big400: pick(HOLDINGS_M && HOLDINGS_M.holders,
+      v => Array.isArray(v) ? (v[0] ?? null)
+        : (v && typeof v === "object") ? (v.big400 ?? v.ratio400 ?? null) : v),
+  };
+}
+
+/* 彙整策略股：左 K 線圖（近 66 個交易日＋月線＋成交量） */
+function digestKlineSvg(code) {
+  const dates = (KLINE && KLINE.dates) || [];
+  const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
+  let rows = dates.map((d, i) => ({d, v: arr[i]}))
+    .filter(r => r.v && isNum(r.v[3]))
+    .map(r => ({d: r.d, o: isNum(r.v[0]) ? r.v[0] : null,
+      h: isNum(r.v[1]) ? r.v[1] : r.v[3], l: isNum(r.v[2]) ? r.v[2] : r.v[3],
+      c: r.v[3], vol: isNum(r.v[4]) ? r.v[4] : null}));
+  let segStart = 0;
+  for (let i = 1; i < rows.length; i++)
+    if ((new Date(rows[i].d) - new Date(rows[i - 1].d)) / 864e5 > 14) segStart = i;
+  rows = rows.slice(segStart);
+  const view = rows.slice(-66);
+  if (view.length < 2)
+    return '<p class="hint">K線歷史資料累積中。</p>';
+  const W = 560, H = 300, L = 10, R = 58, T = 14, priceH = 196, volT = 226, volH = 42;
+  const hi = Math.max(...view.map(r => r.h)), lo = Math.min(...view.map(r => r.l));
+  const pad = (hi - lo) * 0.06 || 1, top = hi + pad, bot = lo - pad;
+  const step = (W - L - R) / view.length;
+  const X = i => L + step * (i + 0.5);
+  const Y = v => T + (top - v) / (top - bot) * priceH;
+  const maxVol = Math.max(1, ...view.map(r => r.vol || 0));
+  const bw = Math.max(2, Math.min(9, step * 0.62));
+  let grid = "", candles = "", vols = "";
+  for (let g = 0; g <= 4; g++) {
+    const v = bot + (top - bot) * g / 4, y = Y(v);
+    grid += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" class="dsc-grid"/>` +
+      `<text x="${W - R + 6}" y="${(y + 4).toFixed(1)}" class="dc-label">${fmt(v, v >= 100 ? 0 : 2)}</text>`;
+  }
+  view.forEach((r, i) => {
+    const prevC = i ? view[i - 1].c : r.c;
+    const open = isNum(r.o) ? r.o : prevC;
+    const up = r.c >= open, color = up ? "var(--up)" : "var(--down)";
+    const y1 = Y(Math.max(open, r.c)), y2 = Y(Math.min(open, r.c));
+    candles += `<line x1="${X(i).toFixed(1)}" y1="${Y(r.h).toFixed(1)}" x2="${X(i).toFixed(1)}" y2="${Y(r.l).toFixed(1)}" stroke="${color}" stroke-width="1.2"/>` +
+      `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.6, y2 - y1).toFixed(1)}" fill="${color}"/>`;
+    if (isNum(r.vol)) {
+      const vh = r.vol / maxVol * volH;
+      vols += `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${(volT + volH - vh).toFixed(1)}" width="${bw.toFixed(1)}" height="${vh.toFixed(1)}" fill="${color}" opacity="0.55"/>`;
+    }
+  });
+  // 月線 MA20（用顯示區間之前的收盤一起算，線從最左邊就有）
+  const maPts = [];
+  const offset = rows.length - view.length;
+  view.forEach((r, i) => {
+    const end = offset + i;
+    if (end >= 19) {
+      let sum = 0;
+      for (let j = end - 19; j <= end; j++) sum += rows[j].c;
+      maPts.push(`${X(i).toFixed(1)},${Y(sum / 20).toFixed(1)}`);
+    }
+  });
+  const ma = maPts.length > 1
+    ? `<polyline points="${maPts.join(" ")}" fill="none" stroke="#f59e0b" stroke-width="1.8"/>` : "";
+  const last = view.at(-1);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(code)} K線圖">
+    ${grid}${vols}${candles}${ma}
+    <text x="${L}" y="${volT - 6}" class="dc-label">成交量</text>
+    <text x="${L}" y="${H - 6}" class="dc-label">${esc(view[0].d)}</text>
+    <text x="${W - R}" y="${H - 6}" text-anchor="end" class="dc-label">${esc(last.d)}　收 ${fmt(last.c)}</text>
+  </svg>`;
+}
+
+/* 彙整策略股：右 每月大戶持股直立式表格（照截圖：年度/月份｜外資｜董監｜400張以上，
+   月份新到舊逐列；缺值顯示「—」，不推估補值） */
+function digestHoldingsTableHtml(code) {
+  const h = monthlyHoldings(code);
+  const cell = v => isNum(v) ? fmt(v) + "%" : "—";
+  const order = h.months.map((m, i) => i).reverse();
+  return `<div class="table-wrap strategy-holdings-wrap">
+    <table class="detail-holdings strategy-holdings">
+      <thead><tr><th>年度/月份</th><th>外資持股比率</th><th>董監持股比率</th><th>400張以上持股比率</th></tr></thead>
+      <tbody>
+      ${order.map(i => `<tr><td>${h.months[i]}</td><td>${cell(h.foreign[i])}</td>` +
+        `<td>${cell(h.directors[i])}</td><td>${cell(h.big400[i])}</td></tr>`).join("")}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function digestStockChartsHtml(st) {
+  return `<div class="strategy-charts">
+    <div class="digest-chart strategy-chart">
+      <h4>K線圖 <span class="hint">近 66 個交易日・橘線為月線</span></h4>
+      ${digestKlineSvg(st.code)}
+    </div>
+    <div class="digest-chart strategy-chart">
+      <h4>每月大戶持股 <span class="hint">近 10 個月・缺值顯示「—」</span></h4>
+      ${digestHoldingsTableHtml(st.code)}
+    </div>
+  </div>`;
+}
 /* ================= 每日彙整：手寫市場筆記圖 =================
    依當天彙整重點自動產生筆記本風格圖片（canvas），可下載 PNG。
    只用彙整已有數字；期貨空單/散戶多空比若文章有寫才擷取，沒有就不編造。 */
@@ -1720,10 +1846,19 @@ function digestNoteHtml(onlyIndex = null) {
   if (onlyIndex !== null) return `<div class="digest-illustration">
     <h4>市場筆記圖（${onlyIndex + 1}/2）<span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h4>
     <div class="note-pages note-inline">${figs}</div></div>`;
+  const rows = shown.map(({p, i}) => `<div class="digest-two-col note-row">
+      <div class="digest-visual"><figure class="note-fig">
+        <canvas class="note-canvas" id="digest-note-${i}" width="1200" height="1000"
+          role="img" aria-label="${esc(p.title)}"></canvas>
+        <figcaption><button class="btn-ghost note-dl" data-note="${i}"
+          data-name="${esc(dateTag)}市場筆記-${i + 1}.png">下載筆記圖 ${i + 1}</button></figcaption>
+      </figure></div>
+      <div class="digest-text"><h4>${esc(p.title)}</h4>
+        ${p.lines.map(l => `<p>${esc(l.text)}</p>`).join("")}</div>
+    </div>`).join("");
   return `<div class="panel"><h3>市場筆記圖
       <span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h3>
-    <div class="note-pages">${figs}
-    </div>
+    ${rows}
     <p class="hint">筆記內容由當天彙整數字自動整理，僅供研究參考，非投資買賣建議。</p></div>`;
 }
 
@@ -1867,14 +2002,20 @@ function renderDigest() {
     }
     return "";
   };
-  const sectionsHtml = (a.sections || []).map((sec, si) => `
+  const sectionsHtml = (a.sections || []).map((sec, si) => {
+    const visual = sectionIllustration(sec, si);
+    const text = `${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
+      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">判讀</span>
+        <p>${esc(sec.verdict)}</p></div>` : ""}`;
+    return `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
-      ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
-      ${sectionIllustration(sec, si)}
-      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">判讀</span>
-        <p>${esc(sec.verdict)}</p></div>` : ""}
-    </section>`).join("");
+      ${visual ? `<div class="digest-two-col">
+        <div class="digest-visual">${visual}</div>
+        <div class="digest-text">${text}</div>
+      </div>` : text}
+    </section>`;
+  }).join("");
   const watchHtml = (a.watchPoints || []).length ? `
     <section class="digest-section"><h3>今晚與明日三大觀察重點</h3>
       <ol class="watch-list">${a.watchPoints.map((w, i) => `<li>
@@ -1893,7 +2034,7 @@ function renderDigest() {
             ${st.industry ? `<span class="tag">${esc(st.industry)}</span>` : ""}
             <span class="s-price">${fmt(st.close)} 元
               <span class="${cls(st.changePct)}">${isNum(st.changePct) ? signed(st.changePct, 1) + "%" : ""}</span></span>
-          </div>${digestStockChipHtml(st)}${interpretStock(st)}</article>`;
+          </div>${digestStockChipHtml(st)}${interpretStock(st)}${digestStockChartsHtml(st)}</article>`;
       }).join("") : `<p class="hint">今日無符合「${esc(g.name)}」條件的股票。</p>`}
       ${g.total > (g.stocks || []).length
         ? `<p class="hint">共 ${g.total} 檔符合，僅列前 ${(g.stocks || []).length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
@@ -2050,14 +2191,63 @@ async function renderAdmin() {
   }
 }
 
+
+/* ================= 重訊行事曆：除權息預告＋重大訊息 ================= */
+let CALENDAR = null, calendarLoadedAt = 0;
+async function loadCalendar(force = false) {
+  if (!force && CALENDAR && Date.now() - calendarLoadedAt < 10 * 60 * 1000) {
+    renderCalendar(); return;
+  }
+  try {
+    const r = await fetch("data/calendar.json", {cache: "no-cache"});
+    CALENDAR = r.ok ? await r.json() : null;
+    calendarLoadedAt = Date.now();
+  } catch (e) { CALENDAR = CALENDAR || null; }
+  renderCalendar();
+}
+function calNameHtml(code, name) {
+  const known = STOCKS.some(x => x.code === code);
+  return known
+    ? `<button class="cal-name" data-stock="${esc(code)}" title="看技術面">${esc(name)}</button>`
+    : `<span class="cal-name">${esc(name)}</span>`;
+}
+function renderCalendar() {
+  const exBox = $("#cal-exdiv"), annBox = $("#cal-ann");
+  if (!exBox || !annBox) return;
+  if (!CALENDAR) {
+    exBox.innerHTML = annBox.innerHTML = '<p class="hint">資料載入中或尚未產生，稍後自動更新。</p>';
+    return;
+  }
+  $("#cal-updated").textContent = CALENDAR.updatedAt ? "更新 " + CALENDAR.updatedAt : "";
+  const q = ($("#cal-search").value || "").trim().toLowerCase();
+  const match = x => !q || x.code.toLowerCase().includes(q) || (x.name || "").toLowerCase().includes(q);
+  const slash = d => (d || "").replaceAll("-", "/");
+  const ex = (CALENDAR.exdiv || []).filter(match);
+  exBox.innerHTML = ex.length ? ex.map(x =>
+    `<div class="cal-row"><span class="cal-date">${slash(x.date)}</span>` +
+    `${calNameHtml(x.code, x.name)}<span class="cal-code">${esc(x.code)}</span>` +
+    `<span class="cal-desc">${esc(x.desc)}</span></div>`).join("")
+    : '<p class="hint">查無符合的除權息預告。</p>';
+  const ann = (CALENDAR.announcements || []).filter(match).slice(0, 200);
+  annBox.innerHTML = ann.length ? ann.map(x =>
+    `<div class="cal-ann-row"><div class="cal-ann-head">` +
+    `<span class="cal-date">${slash(x.date)} ${esc(x.time)}</span>` +
+    `${calNameHtml(x.code, x.name)}<span class="cal-code">${esc(x.code)}</span>` +
+    `<span class="cal-market">${esc(x.market)}</span></div>` +
+    `<div class="cal-ann-title">${esc(x.title)}</div></div>`).join("")
+    : '<p class="hint">查無符合的重大訊息。</p>';
+}
+$("#cal-search").addEventListener("input", renderCalendar);
+
 /* ================= 分頁切換 ================= */
 $("#tabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-view]");
   if (!btn) return;
   $$("#tabs button").forEach(b => b.classList.toggle("active", b === btn));
-  ["overview", "digest", "mainforce", "screener", "ranking", "watchlist", "admin", "detail"].forEach(v =>
+  ["overview", "digest", "mainforce", "screener", "ranking", "watchlist", "calendar", "admin", "detail"].forEach(v =>
     $("#view-" + v).hidden = v !== btn.dataset.view);
   if (btn.dataset.view === "admin") renderAdmin();
+  if (btn.dataset.view === "calendar") loadCalendar();
 });
 
 
@@ -2074,7 +2264,7 @@ async function loadDetailData() {
   }
 }
 function showView(name) {
-  ["overview","digest","mainforce","screener","ranking","watchlist","admin","detail"]
+  ["overview","digest","mainforce","screener","ranking","watchlist","calendar","admin","detail"]
     .forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
   $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   window.scrollTo(0, 0);
@@ -2082,7 +2272,7 @@ function showView(name) {
 async function openStock(code) {
   const s = STOCKS.find(x => x.code === code);
   if (!s) return;
-  const cur = ["overview","digest","mainforce","screener","ranking","watchlist"]
+  const cur = ["overview","digest","mainforce","screener","ranking","watchlist","calendar"]
     .find(v => !$("#view-" + v).hidden);
   if (cur) prevView = cur;
   detailCode = code;
@@ -2130,28 +2320,7 @@ function drawDetailChart() {
     (seg.length < detailDays + 239 ? "；長均線完整顯示需顯示天數＋239 日連續歷史，自動回補中" : "");
 }
 function renderDetailHoldings(s) {
-  const months = [];
-  const now = new Date((META.dataDate || "2026-12-17") + "T00:00:00");
-  for (let i = 9; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}`);
-  }
-  const pick = (snaps) => months.map(mo => {
-    const key = Object.keys(snaps || {}).filter(d => d.replace("-", "/").startsWith(mo)).sort().at(-1);
-    return key && snaps[key] ? snaps[key][s.code] : null;
-  });
-  const foreign = pick(HOLDINGS_M && HOLDINGS_M.foreign);
-  const holdersRaw = {};
-  Object.entries((HOLDINGS_M && HOLDINGS_M.holders) || {}).forEach(([d, m]) => {
-    holdersRaw[d] = {}; Object.entries(m || {}).forEach(([c, v]) =>
-      holdersRaw[d][c] = Array.isArray(v) ? (v[0] ?? null)
-        : (v && typeof v === "object") ? (v.big400 ?? v.ratio400 ?? null) : v);
-  });
-  const big = pick(holdersRaw);
-  const directors = months.map(mo => {
-    const snap = (HOLDINGS_M && HOLDINGS_M.directors || {})[mo.replace("/", "-")];
-    return snap && s.code in snap ? snap[s.code] : null;
-  });
+  const {months, foreign, directors, big400: big} = monthlyHoldings(s.code, META.dataDate);
   const cell = v => isNum(v) ? fmt(v) + "%" : "—";
   // 直立式：月份新到舊逐列（最新在最上），外資/董監/400張以上為欄
   const order = months.map((m, i) => i).reverse();

@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""抓取重訊行事曆資料：除權息預告（上市）＋重大訊息（上市櫃）。
+
+只用 Python 標準函式庫。每個來源獨立 try/except，單一來源失敗時
+保留 data/calendar.json 既有內容，不中斷、不編造。
+"""
+import json
+import re
+import os
+import time
+import urllib.request
+from datetime import datetime, timezone, timedelta
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+TPE = timezone(timedelta(hours=8))
+UA = {"User-Agent": "Mozilla/5.0 (tidebot-public calendar fetch)",
+      "Accept-Encoding": "identity", "Connection": "close"}
+
+
+def fetch_json(url, timeout=30):
+    last = None
+    for i in range(4):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8", "replace"))
+        except Exception as e:
+            last = e
+            time.sleep(2 * (i + 1))
+    raise last
+
+
+def roc_to_iso(s):
+    """民國日期 1151217 -> 2026-12-17。"""
+    s = str(s or "").replace("/", "").strip()
+    if len(s) == 7 and s.isdigit():
+        return f"{int(s[:3]) + 1911:04d}-{s[3:5]}-{s[5:7]}"
+    return None
+
+
+def fmt_time(s):
+    """發言時間 65326 / 201119 -> 06:53 / 20:11。"""
+    s = str(s or "").strip().zfill(6)
+    if len(s) == 6 and s.isdigit():
+        return f"{s[:2]}:{s[2:4]}"
+    return ""
+
+
+def num(v):
+    try:
+        return float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def fetch_exdiv():
+    rows = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL")
+    out = []
+    for r in rows or []:
+        code = str(r.get("Code") or "").strip()
+        date = roc_to_iso(r.get("Date"))
+        if not code or not date:
+            continue
+        if not re.fullmatch(r"\d{4}", code):  # ETF／受益證券不列入，照個股行事曆呈現
+            continue
+        kind = str(r.get("Exdividend") or "").strip()  # 息 / 權 / 權息
+        cash = num(r.get("CashDividend"))
+        stock_ratio = num(r.get("StockDividendRatio"))
+        sub_ratio = num(r.get("SubscriptionRatio"))
+        sub_price = num(r.get("SubscriptionPricePerShare"))
+        parts = []
+        if "息" in kind:
+            parts.append("除息" + (f"・現金股利 {cash:.2f} 元" if cash else ""))
+        if "權" in kind:
+            seg = "除權"
+            if stock_ratio:
+                seg += f"・無償配股率 {stock_ratio:g}"
+            if sub_ratio:
+                seg += f"・現金增資配股率 {sub_ratio:g}"
+                seg += f"・認購價 {sub_price:g} 元" if sub_price else "・認購價尚未公告"
+            parts.append(seg)
+        out.append({
+            "date": date, "code": code,
+            "name": str(r.get("Name") or "").strip(),
+            "type": kind, "cash": cash,
+            "desc": "；".join(parts) or kind,
+        })
+    out.sort(key=lambda x: (x["date"], x["code"]))
+    return out
+
+
+def fetch_announcements():
+    out = []
+    sources = [
+        ("上市", "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
+         "公司代號", "公司名稱"),
+        ("上櫃", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O",
+         "SecuritiesCompanyCode", "CompanyName"),
+    ]
+    for market, url, code_key, name_key in sources:
+        try:
+            rows = fetch_json(url)
+        except Exception as e:
+            print(f"重大訊息{market}抓取失敗：{e}")
+            continue
+        for r in rows or []:
+            date = roc_to_iso(r.get("發言日期"))
+            code = str(r.get(code_key) or "").strip()
+            title = " ".join(str(r.get("主旨") or r.get("主旨 ") or "").split())
+            if not date or not code or not title:
+                continue
+            out.append({
+                "date": date, "time": fmt_time(r.get("發言時間")),
+                "code": code, "name": str(r.get(name_key) or "").strip(),
+                "market": market, "title": title,
+            })
+    out.sort(key=lambda x: (x["date"], x["time"]), reverse=True)
+    return out[:300]
+
+
+def main():
+    path = os.path.join(DATA, "calendar.json")
+    old = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            old = json.load(f)
+    except Exception:
+        pass
+
+    try:
+        exdiv = fetch_exdiv()
+    except Exception as e:
+        print(f"除權息預告抓取失敗，保留既有：{e}")
+        exdiv = old.get("exdiv") or []
+    announcements = fetch_announcements()
+    if not announcements:
+        announcements = old.get("announcements") or []
+
+    obj = {
+        "updatedAt": datetime.now(TPE).strftime("%Y-%m-%d %H:%M"),
+        "exdiv": exdiv,
+        "announcements": announcements,
+    }
+    os.makedirs(DATA, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    print(f"除權息 {len(exdiv)} 筆、重大訊息 {len(announcements)} 筆，"
+          f"更新時間 {obj['updatedAt']}")
+
+
+if __name__ == "__main__":
+    main()

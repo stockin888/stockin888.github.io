@@ -336,3 +336,50 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .digest-illustration>h4 .hint{font-weight:400;margin-left:8px}
 .digest-charts-single{grid-template-columns:minmax(320px,640px)}
 .note-inline{grid-template-columns:minmax(320px,760px)}
+
+/* 每日彙整：左圖右文兩欄，手機上下排 */
+.digest-two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start;margin-top:10px}
+.digest-visual{min-width:0}
+.digest-text{min-width:0}
+.digest-text>p:first-child{margin-top:0}
+.digest-two-col .digest-illustration{margin:0 0 14px}
+.digest-two-col .digest-charts{grid-template-columns:1fr}
+.digest-two-col .note-inline{grid-template-columns:1fr}
+.note-row{margin-bottom:18px}
+.note-row .digest-text h4{margin:0 0 8px;font-size:16px;color:var(--accent2)}
+@media (max-width:900px){.digest-two-col{grid-template-columns:1fr}}
+
+/* 每日彙整策略股：分析下方左K線、右每月大戶持股直立表 */
+.strategy-charts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:14px;align-items:start}
+.strategy-chart{min-width:0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.strategy-chart h4{margin:0 0 8px;color:var(--accent2);font-size:15px}
+.strategy-chart h4 .hint{font-weight:400;margin-left:6px}
+.strategy-chart svg{width:100%;height:auto;display:block}
+.dsc-grid{stroke:var(--line);stroke-width:1}
+.strategy-holdings-wrap{max-height:none;overflow-x:auto}
+.strategy-holdings{width:100%}
+.strategy-holdings th,.strategy-holdings td{padding:7px 8px}
+@media (max-width:900px){.strategy-charts{grid-template-columns:1fr}}
+
+/* 重訊行事曆：除權息＋重大訊息，手機版面照截圖 */
+.cal-search{width:100%;max-width:420px;padding:10px 16px;border-radius:999px;
+  border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:15px}
+.cal-row{display:flex;align-items:baseline;gap:10px;padding:13px 2px;
+  border-bottom:1px solid var(--line);font-size:15px}
+.cal-row:last-child{border-bottom:none}
+.cal-date{color:var(--muted);white-space:nowrap}
+.cal-name{font-weight:700}
+.cal-code{color:var(--muted);font-size:13px}
+.cal-desc{margin-left:auto;text-align:right;white-space:nowrap}
+.cal-ann-row{padding:13px 2px;border-bottom:1px solid var(--line)}
+.cal-ann-row:last-child{border-bottom:none}
+.cal-ann-head{display:flex;align-items:baseline;gap:10px;font-size:15px;flex-wrap:wrap}
+.cal-ann-title{color:var(--muted);margin-top:5px;line-height:1.6;font-size:15px}
+.cal-market{color:var(--accent);font-size:12px;border:1px solid var(--line);
+  border-radius:999px;padding:1px 8px}
+button.cal-name{background:none;border:none;color:var(--text);padding:0;font-size:15px}
+button.cal-name:hover{color:var(--accent)}
+@media (max-width:640px){
+  .cal-row{flex-wrap:wrap}
+  .cal-desc{margin-left:0;width:100%;text-align:left}
+}
