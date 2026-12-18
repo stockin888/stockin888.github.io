@@ -210,8 +210,17 @@ $("#btn-google").addEventListener("click", async () => {
   try {
     if (!auth) throw new Error("登入服務尚未載入，請重新整理頁面");
     err.hidden = false;
-    err.textContent = "正在前往 Google 登入…";
-    await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+    err.textContent = "正在開啟 Google 登入…";
+    try {
+      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    } catch (e2) {
+      if (e2 && (e2.code === "auth/popup-blocked" || e2.code === "auth/cancelled-popup-request")) {
+        err.textContent = "彈出視窗被擋，改用跳轉登入…";
+        await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+        return;
+      }
+      throw e2;
+    }
   } catch (e) {
     err.hidden = false;
     err.textContent = "登入失敗：" + e.message;
