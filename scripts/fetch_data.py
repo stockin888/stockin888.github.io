@@ -54,20 +54,48 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 def fetch_json(url, timeout=30):
     import time as _t
     last=None
-    for i in range(3):
+    for i in range(6):
         try:
             req = urllib.request.Request(url, headers=UA)
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8", "replace"))
         except Exception as e:
             last=e; _t.sleep(2*(i+1))
+    # 大型 JSON 偶有 IncompleteRead 截斷，改用 curl（http1.1）備援
+    try:
+        import subprocess
+        out = subprocess.run(
+            ["curl", "-s", "--http1.1", "--retry", "3", "--max-time", "120",
+             "-A", UA["User-Agent"], url],
+            capture_output=True, timeout=180)
+        if out.returncode == 0 and out.stdout:
+            return json.loads(out.stdout.decode("utf-8", "replace"))
+    except Exception:
+        pass
     raise last
 
 
 def fetch_text(url, timeout=60):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8-sig", "replace")
+    import time as _t
+    last = None
+    for i in range(4):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8-sig", "replace")
+        except Exception as e:
+            last = e; _t.sleep(2 * (i + 1))
+    try:
+        import subprocess
+        out = subprocess.run(
+            ["curl", "-s", "--http1.1", "--retry", "3", "--max-time", "120",
+             "-A", UA["User-Agent"], url],
+            capture_output=True, timeout=180)
+        if out.returncode == 0 and out.stdout:
+            return out.stdout.decode("utf-8-sig", "replace")
+    except Exception:
+        pass
+    raise last
 
 
 def num(v):
@@ -130,7 +158,42 @@ def trading_day_candidates(data_date, back=10):
 # ---------------- 各資料來源 ----------------
 
 def fetch_twse_stocks(stocks):
-    """上市個股當日成交（收盤、漲跌、成交量/值）。"""
+    """上市個股當日成交（收盤、漲跌、成交量/值）。
+
+    OpenAPI STOCK_DAY_ALL 盤後公布較晚（實測 18:59 仍為前一交易日），
+    先抓證交所網站盤後檔（指定日期、當日下午即公布），抓不到才退 OpenAPI。
+    data_date 以實際抓到的日期為準，後續法人/融資才會抓同一天。"""
+    today = datetime.now(TPE).date()
+    for back in range(0, 5):
+        day = today - timedelta(days=back)
+        if day.weekday() >= 5:
+            continue
+        try:
+            text = fetch_text(
+                "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL"
+                f"?date={day:%Y%m%d}&response=json")
+            rows = list(csv.DictReader(io.StringIO(text)))
+            got = 0
+            for r in rows:
+                code = str(r.get("證券代號", "")).strip().strip('"')
+                if len(code) != 4 or not code.isdigit():
+                    continue
+                close, change = num(r.get("收盤價")), num(r.get("漲跌價差"))
+                prev = close - change if None not in (close, change) else None
+                stocks.setdefault(code, {"code": code}).update({
+                    "name": str(r.get("證券名稱", code)).strip().strip('"'),
+                    "market": "上市", "close": close,
+                    "changePct": round(change / prev * 100, 2) if prev else None,
+                    "volume": int(num(r.get("成交股數")) or 0) // 1000,
+                    "turnoverValue": round((num(r.get("成交金額")) or 0) / 1e8, 2),
+                    "high": num(r.get("最高價")), "low": num(r.get("最低價")),
+                })
+                got += 1
+            if got > 500:
+                print(f"[ok] 上市個股（盤後檔 {day}，{got} 檔）")
+                return day.isoformat()
+        except Exception:
+            continue
     rows = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL")
     date = None
     for r in rows:
@@ -223,22 +286,64 @@ def fetch_valuation(stocks):
 
 
 def fetch_dividends(stocks):
-    """股利分派（上市 t187ap45_L）＋除權息預告日（TWT48U_ALL）。"""
+    """股利分派（上市 t187ap45_L）＋除權息預告日（TWT48U_ALL）。
+
+    配息頻率依「股利所屬年(季)度」判讀：第1~4季＝季配、上/下半年＝半年配、
+    年度＝年配。dividendCash 為最近一次配發金額；dividendCashAnnual 為最近
+    一年（以最新董事會分派日往前 365 天）現金股利合計，供殖利率與持股
+    預估股息試算（季配股如台積電不能只用單季金額算年殖利率）。"""
     rows = fetch_json("https://openapi.twse.com.tw/v1/opendata/t187ap45_L")
+    by_code = {}
     for r in rows:
         code = str(r.get("公司代號", "")).strip()
-        if code not in stocks: continue
-        cash = sum(num(r.get(k)) or 0 for k in r if "現金股利(元/股)" in k or "發放之現金(元/股)" in k)
-        stock = sum(num(r.get(k)) or 0 for k in r if "轉增資配股(元/股)" in k)
+        if code in stocks:
+            by_code.setdefault(code, []).append(r)
+    for code, rs in by_code.items():
+        def board(r):
+            bd = str(r.get("董事會（擬議）股利分派日", "")).strip()
+            return bd if len(bd) == 7 and bd.isdigit() else ""
+        rs.sort(key=board)
+        periods = [str(r.get("股利所屬年(季)度", "")).strip() for r in rs]
+        if any(p.startswith("第") and p.endswith("季") for p in periods):
+            freq = "季配"
+        elif any(p in ("上半年", "下半年") for p in periods):
+            freq = "半年配"
+        elif any(p == "年度" for p in periods):
+            freq = "年配"
+        else:
+            freq = None
+        def cash_of(r):
+            return sum(num(r.get(k)) or 0 for k in r
+                       if "現金股利(元/股)" in k or "發放之現金(元/股)" in k)
+        latest = rs[-1]
+        cash = cash_of(latest)
+        stock = sum(num(latest.get(k)) or 0 for k in latest if "轉增資配股(元/股)" in k)
         s = stocks[code]
         s["dividendCash"] = round(cash, 4) if cash else None
         s["dividendStock"] = round(stock, 4) if stock else None
-        s["dividendYear"] = str(r.get("股利年度", "")).strip() or None
-        bd = str(r.get("董事會（擬議）股利分派日", "")).strip()
-        if len(bd) == 7 and bd.isdigit():
+        s["dividendFreq"] = freq
+        s["dividendPeriod"] = str(latest.get("股利所屬年(季)度", "")).strip() or None
+        s["dividendYear"] = str(latest.get("股利年度", "")).strip() or None
+        bd = board(latest)
+        if bd:
             s["dividendBoardDate"] = f"{int(bd[:3])+1911}-{bd[3:5]}-{bd[5:]}"
-        if cash and s.get("close"):
-            s["dividendYieldCalc"] = round(cash / s["close"] * 100, 2)
+            try:
+                latest_day = date(int(bd[:3]) + 1911, int(bd[3:5]), int(bd[5:]))
+                annual = 0.0
+                for r in rs:
+                    b = board(r)
+                    if not b:
+                        continue
+                    d = date(int(b[:3]) + 1911, int(b[3:5]), int(b[5:]))
+                    if 0 <= (latest_day - d).days < 365:
+                        annual += cash_of(r)
+                if annual:
+                    s["dividendCashAnnual"] = round(annual, 4)
+            except ValueError:
+                pass
+        annual = s.get("dividendCashAnnual") or cash
+        if annual and s.get("close"):
+            s["dividendYieldCalc"] = round(annual / s["close"] * 100, 2)
     try:
         ex = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL")
         for r in ex:
@@ -338,8 +443,37 @@ def fetch_monthly_revenue(stocks):
         })
 
 
-def fetch_indices():
-    """加權/櫃買等指數（MI_INDEX）。失敗回傳空清單。"""
+def fetch_indices(data_date=None):
+    """加權/櫃買等指數。先抓指定日期 MI_INDEX（盤後即公布），失敗退 OpenAPI。"""
+    wanted = {"發行量加權股價指數": "加權指數", "櫃買指數": "櫃買指數"}
+    days = trading_day_candidates(data_date) if data_date else [datetime.now(TPE).date()]
+    for day in days:
+        try:
+            data = fetch_json(
+                "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
+                f"?date={day:%Y%m%d}&type=IND&response=json")
+            out = []
+            for table in data.get("tables", []):
+                fields = table.get("fields") or []
+                if "指數" not in fields or "收盤指數" not in fields:
+                    continue
+                idx = {f: i for i, f in enumerate(fields)}
+                for row in table.get("data") or []:
+                    name = str(row[idx["指數"]]).strip()
+                    if name not in wanted:
+                        continue
+                    close = num(row[idx["收盤指數"]])
+                    change = num(row[idx["漲跌點數"]]) if "漲跌點數" in idx else None
+                    sign_raw = str(row[idx["漲跌(+/-)"]]) if "漲跌(+/-)" in idx else ""
+                    if change is not None and "-" in sign_raw:
+                        change = -abs(change)
+                    prev = close - change if None not in (close, change) else None
+                    out.append({"name": wanted[name], "value": close, "change": change,
+                                "changePct": round(change / prev * 100, 2) if prev else None})
+            if out:
+                return out
+        except Exception:
+            continue
     rows = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX")
     wanted = {"發行量加權股價指數": "加權指數", "櫃買指數": "櫃買指數"}
     out = []
@@ -906,6 +1040,17 @@ def _fetch_retry(url, timeout=30, tries=3, headers=None):
         except Exception as e:
             last = e
             _time.sleep(2 * (i + 1))
+    try:
+        import subprocess
+        cmd = ["curl", "-s", "--http1.1", "--retry", "3", "--max-time", "120",
+               "-A", UA["User-Agent"]]
+        for k, v in (headers or {}).items():
+            cmd += ["-H", f"{k}: {v}"]
+        out = subprocess.run(cmd + [url], capture_output=True, timeout=180)
+        if out.returncode == 0 and out.stdout:
+            return out.stdout.decode("utf-8-sig", "replace")
+    except Exception:
+        pass
     raise last
 
 def _html_rows(text):
@@ -1019,7 +1164,7 @@ def fetch_quarterly(stocks, data_date):
             if (entries.get(code) or {}).get("inv") is None:
                 todo.append((key, code, ry + 1911, ss))
     todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
-    todo = todo[:int(os.environ.get("INVENTORY_CAP","400"))]
+    todo = todo[:int(os.environ.get("INVENTORY_CAP","1600"))]
     if todo:
         def _inv_job(t):
             key, code, yy, ss = t
@@ -1290,7 +1435,7 @@ def fetch_tpex_margin(stocks, data_date):
                 "marginBalance": int(m_now) if m_now is not None else None,
                 "shortBalance": int(s_now) if s_now is not None else None,
                 "shortMarginRatio": round(s_now / m_now * 100, 1) if m_now else None,
-                "marginDate": used.isoformat() if used else None,
+                "marginDate": data_date,
             })
             applied += 1
     print(f"[ok] 融資融券（上櫃）{applied} 檔")
@@ -1928,12 +2073,12 @@ def main():
 
     # 市場總覽
     indices, flows, flows_date = [], [], None
-    for name, fn in [("指數", fetch_indices), ("法人金額", fetch_institutional_amount)]:
+    for name, fn in [("指數", lambda: fetch_indices(data_date)), ("法人金額", lambda: fetch_institutional_amount(data_date))]:
         try:
             if name == "指數":
                 indices = fn()
             else:
-                flows, flows_date = fn(data_date)
+                flows, flows_date = fn()
             print(f"[ok] {name}")
         except Exception as e:
             errors.append(f"{name}: {e}")

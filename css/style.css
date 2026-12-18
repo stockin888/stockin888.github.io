@@ -507,3 +507,11 @@ table.digest-chip-table thead .chip-col-row th{top:0}
 /* 自選股分析併入每檔卡片下方，不再分開區塊 */
 .watch-analysis-in-card{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .watch-analysis-in-card .hint{margin:10px 0 0}
+
+/* 自選股持股試算 */
+.holding-inputs{display:flex;flex-wrap:wrap;gap:10px}
+.holding-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);flex:1 1 140px}
+.holding-field input{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-size:16px;width:100%;box-sizing:border-box}
+.holding-result{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;line-height:1.7;font-size:15px}
+.holding-hint{color:var(--muted);font-size:13px}
+.watch-card .s-meta{margin:-6px 0 12px;font-size:13px;line-height:1.6}

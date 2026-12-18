@@ -1,11 +1,11 @@
 {
  "meta": {
-  "dataDate": "2026-12-17",
-  "updatedAt": "2026-12-18 16:56 (Asia/Taipei)",
+  "dataDate": "2026-12-18",
+  "updatedAt": "2026-12-18 19:14 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [
    "外資持股比（上櫃）: IncompleteRead(15526 bytes read)",
-   "融資融券（上櫃）: <urlopen error Remote end closed connection without response>"
+   "法人金額: main.<locals>.<lambda>() takes 0 positional arguments but 1 was given"
   ],
   "foreignHoldingDate": "2026-12-17",
   "holderDate": "2026-12-11",
@@ -14,25 +14,25 @@
    "holderSnapshots": 10
   },
   "branchCoverage": {
-   "covered": 1996,
-   "diffCovered": 1996,
-   "mainCovered": 1999,
-   "bothCovered": 1996,
-   "total": 1999,
+   "covered": 1997,
+   "diffCovered": 1997,
+   "mainCovered": 2000,
+   "bothCovered": 1997,
+   "total": 2003,
    "date": "2026-12-17",
    "diffDate": "2026-12-17",
    "mainDate": "2026-12-17",
    "source": "Yahoo主力/CMoney家數差（全市場續抓）"
   },
-  "instDate": "2026-12-17",
+  "instDate": "2026-12-18",
   "instDateMin": "2026-12-17"
  },
  "indices": [
   {
    "name": "加權指數",
-   "value": 38267.23,
-   "change": 1400.71,
-   "changePct": 3.8
+   "value": 38437.38,
+   "change": 170.15,
+   "changePct": 0.44
   }
  ],
  "taiexSeries": [
@@ -3661,154 +3661,161 @@
    "high": 38411.45,
    "low": 37487.85,
    "close": 38267.23
+  },
+  {
+   "date": "2026-12-18",
+   "open": 39030.44,
+   "high": 39409.04,
+   "low": 38131.29,
+   "close": 38437.38
   }
  ],
  "institutional": [
   {
    "name": "自營商",
-   "amount": 37.35
+   "amount": 29.38
   },
   {
    "name": "投信",
-   "amount": 195.12
+   "amount": -20.51
   },
   {
    "name": "外資",
-   "amount": -96.22
+   "amount": 207.71
   },
   {
    "name": "合計",
-   "amount": 136.26
+   "amount": 216.59
   }
  ],
- "institutionalDate": "2026-12-17",
+ "institutionalDate": "2026-12-18",
  "breadth": {
-  "up": 1238,
-  "down": 604,
-  "flat": 157,
-  "limitUp": 95,
-  "limitDown": 5
+  "up": 993,
+  "down": 829,
+  "flat": 181,
+  "limitUp": 55,
+  "limitDown": 7
  },
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 2646.2,
-   "changePct": 4.02
+   "turnoverValue": 3392.5,
+   "changePct": -0.99
   },
   {
    "name": "其他",
-   "turnoverValue": 2026.7,
-   "changePct": -0.85
+   "turnoverValue": 2087.2,
+   "changePct": -1.04
   },
   {
    "name": "電子零組件業",
-   "turnoverValue": 1621.4,
-   "changePct": 7.63
+   "turnoverValue": 1950.2,
+   "changePct": -3.47
   },
   {
    "name": "電腦及週邊設備業",
-   "turnoverValue": 543.2,
-   "changePct": 5.26
-  },
-  {
-   "name": "通信網路業",
-   "turnoverValue": 341.4,
-   "changePct": 6.86
+   "turnoverValue": 919.4,
+   "changePct": 2.58
   },
   {
    "name": "金融保險業",
-   "turnoverValue": 278.5,
-   "changePct": 1.47
+   "turnoverValue": 582.0,
+   "changePct": -1.75
+  },
+  {
+   "name": "通信網路業",
+   "turnoverValue": 485.5,
+   "changePct": -0.58
   },
   {
    "name": "其他電子業",
-   "turnoverValue": 220.3,
-   "changePct": 5.66
-  },
-  {
-   "name": "光電業",
-   "turnoverValue": 206.8,
-   "changePct": 4.62
-  },
-  {
-   "name": "塑膠工業",
-   "turnoverValue": 175.0,
-   "changePct": 9.34
+   "turnoverValue": 399.9,
+   "changePct": 2.91
   },
   {
    "name": "電機機械",
-   "turnoverValue": 156.7,
-   "changePct": 8.38
+   "turnoverValue": 386.4,
+   "changePct": 6.1
   },
   {
-   "name": "資訊服務業",
-   "turnoverValue": 133.3,
-   "changePct": 2.43
+   "name": "塑膠工業",
+   "turnoverValue": 356.6,
+   "changePct": -6.04
   },
   {
-   "name": "電子通路業",
-   "turnoverValue": 118.4,
-   "changePct": 3.75
-  },
-  {
-   "name": "數位雲端",
-   "turnoverValue": 106.8,
-   "changePct": 9.83
-  },
-  {
-   "name": "航運業",
-   "turnoverValue": 76.1,
-   "changePct": 3.52
-  },
-  {
-   "name": "生技醫療業",
-   "turnoverValue": 72.7,
-   "changePct": 6.34
+   "name": "光電業",
+   "turnoverValue": 296.6,
+   "changePct": -2.34
   },
   {
    "name": "玻璃陶瓷",
-   "turnoverValue": 33.3,
-   "changePct": 9.83
+   "turnoverValue": 140.2,
+   "changePct": -7.65
   },
   {
-   "name": "紡織纖維",
-   "turnoverValue": 26.6,
-   "changePct": 4.41
+   "name": "電子通路業",
+   "turnoverValue": 125.7,
+   "changePct": 2.31
   },
   {
-   "name": "鋼鐵工業",
-   "turnoverValue": 19.9,
-   "changePct": 4.1
+   "name": "航運業",
+   "turnoverValue": 119.1,
+   "changePct": -0.42
   },
   {
-   "name": "油電燃氣業",
-   "turnoverValue": 17.8,
-   "changePct": 5.95
+   "name": "數位雲端",
+   "turnoverValue": 114.8,
+   "changePct": -0.0
+  },
+  {
+   "name": "資訊服務業",
+   "turnoverValue": 104.7,
+   "changePct": -2.02
+  },
+  {
+   "name": "生技醫療業",
+   "turnoverValue": 68.4,
+   "changePct": 1.25
   },
   {
    "name": "建材營造",
-   "turnoverValue": 16.5,
-   "changePct": 0.54
+   "turnoverValue": 47.5,
+   "changePct": 3.02
   },
   {
-   "name": "貿易百貨",
-   "turnoverValue": 16.2,
-   "changePct": 0.07
+   "name": "油電燃氣業",
+   "turnoverValue": 40.9,
+   "changePct": -2.1
+  },
+  {
+   "name": "鋼鐵工業",
+   "turnoverValue": 30.2,
+   "changePct": 0.37
+  },
+  {
+   "name": "紡織纖維",
+   "turnoverValue": 23.8,
+   "changePct": 1.42
   },
   {
    "name": "食品工業",
-   "turnoverValue": 13.3,
-   "changePct": -0.52
+   "turnoverValue": 21.3,
+   "changePct": 0.86
+  },
+  {
+   "name": "汽車工業",
+   "turnoverValue": 19.5,
+   "changePct": 2.31
   },
   {
    "name": "綠能環保",
-   "turnoverValue": 12.9,
-   "changePct": 7.94
+   "turnoverValue": 18.3,
+   "changePct": -1.62
   },
   {
-   "name": "化學工業",
-   "turnoverValue": 12.5,
-   "changePct": 3.3
+   "name": "運動休閒",
+   "turnoverValue": 16.4,
+   "changePct": 3.86
   }
  ]
 }

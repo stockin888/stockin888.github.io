@@ -110,6 +110,12 @@ const CONDITIONS = [
       s.revenueQuarters.at(-3) < s.revenueQuarters.at(-2) &&
       s.revenueQuarters.at(-2) < s.revenueQuarters.at(-1)},
   {group: "基本面", id: "rev_month_yoy_pos", label: "近月營收年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.revenueMonthYoY) && s.revenueMonthYoY > v},
+  {group: "基本面", id: "rev_cum_yoy_pos", label: "累月營收年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.revenueCumYoY) && s.revenueCumYoY > v},
+  {group: "基本面", id: "eps_yoy_pos", label: "最新單季 EPS 年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.epsYoY) && s.epsYoY > v},
+  {group: "基本面", id: "gross_margin_gt_mkt", label: "最新單季毛利率 > {v}%（大盤平均，可調整）", param: {def: 19.44, step: 0.01}, test: (s, v) => isNum(s.grossMargin) && s.grossMargin > v},
+  {group: "基本面", id: "operating_margin_gt_mkt", label: "最新單季營益率 > {v}%（大盤平均，可調整）", param: {def: 12.99, step: 0.01}, test: (s, v) => isNum(s.operatingMargin) && s.operatingMargin > v},
+  {group: "基本面", id: "net_margin_gt_mkt", label: "最新單季淨利率 > {v}%（大盤平均，可調整）", param: {def: 10.97, step: 0.01}, test: (s, v) => isNum(s.netMargin) && s.netMargin > v},
+  {group: "基本面", id: "inventory_qoq_pos", label: "最新季度存貨季增 > {v}%", param: {def: 0, step: 1}, test: (s, v) => isNum(s.inventoryQoQ) && s.inventoryQoQ > v},
   {group: "基本面", id: "yield_4", label: "殖利率 > {v}%", param: {def: 4, step: 0.5}, test: (s, v) => isNum(s.dividendYield) && s.dividendYield > v},
   {group: "基本面", id: "pe_lt_40", label: "本益比 < {v}（可調整）", param: {def: 40, step: 1}, test: (s, v) => isNum(s.pe) && s.pe > 0 && s.pe < v},
 ];
@@ -143,6 +149,17 @@ const PRESETS = [
   {name: "成長股類型",
    rules: "近三季營收逐季上升＋近月營收年增＋毛利率連續兩季上揚",
    conds: ["rev_3q_rising", "rev_month_yoy_pos", "gross_margin_up_2q"]},
+  {name: "營收EPS成長＋三率優於大盤",
+   rules: ["單月營收年增率大於0%",
+           "累月營收年增率大於0%",
+           "2026Q3 EPS年增率大於0%",
+           "最新單季毛利率大於大盤平均19.44%（門檻可手動輸入）",
+           "最新單季營益率大於大盤平均12.99%（門檻可手動輸入）",
+           "最新單季淨利率大於大盤平均10.97%（門檻可手動輸入）",
+           "最新季度存貨季增率大於0%"],
+   conds: ["rev_month_yoy_pos", "rev_cum_yoy_pos", "eps_yoy_pos",
+           "gross_margin_gt_mkt", "operating_margin_gt_mkt", "net_margin_gt_mkt",
+           "inventory_qoq_pos"]},
 ];
 
 /* ================= 登入與審核 ================= */
@@ -1328,7 +1345,10 @@ const COLUMNS = [
    f: s => fmt(s.epsCumVsLastYearPct, 0)},
   {key: "operatingMargin", label: "最新單季營益率%", num: true, f: s => fmt(s.operatingMargin, 1)},
   {key: "netMargin", label: "最新單季淨利率%", num: true, f: s => fmt(s.netMargin, 1)},
-  {key: "dividendCash", label: "配發現金股利(元)", num: true, f: s => fmt(s.dividendCash)},
+  {key: "dividendCash", label: "配發現金股利(元)", num: true,
+   f: s => isNum(s.dividendCash)
+     ? fmt(s.dividendCash) + (s.dividendFreq ? ` <span class="tag">${esc(s.dividendFreq)}${s.dividendPeriod && s.dividendFreq !== "年配" ? "・" + esc(s.dividendPeriod) : ""}</span>` : "")
+     : "—"},
   {key: "dividendStock", label: "配發股票股利(元)", num: true, f: s => fmt(s.dividendStock)},
   {key: "dividendYield", label: "殖利率%", num: true, f: s => fmt(isNum(s.dividendYield) ? s.dividendYield : s.dividendYieldCalc, 2)},
   {key: "exDividendDate", label: "預計除權息/配發時間", f: s => esc(s.exDividendDate || (s.dividendBoardDate ? "董事會分派 " + s.dividendBoardDate : "—"))},
@@ -1418,6 +1438,44 @@ $("#rank-switch").addEventListener("click", (e) => {
   renderRanking();
 });
 
+/* 自選股持股試算：張數/股數＋成本價，存 localStorage；算報酬率與預估股息 */
+let HOLDINGS = {};
+try { HOLDINGS = JSON.parse(localStorage.getItem("tidebot-holdings") || "{}") || {}; } catch (e) {}
+function saveHoldings() {
+  try { localStorage.setItem("tidebot-holdings", JSON.stringify(HOLDINGS)); } catch (e) {}
+}
+function holdingResultHtml(s) {
+  const h = HOLDINGS[s.code] || {};
+  const shares = (Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0);
+  const cost = Number(h.cost) || 0;
+  if (!shares || !cost || !isNum(s.close))
+    return `<span class="holding-hint">輸入張數/股數與成本價後，自動計算報酬率與預估配發股息</span>`;
+  const costAmt = shares * cost, value = shares * s.close;
+  const profit = value - costAmt, ret = (s.close - cost) / cost * 100;
+  const annualCash = isNum(s.dividendCashAnnual) ? s.dividendCashAnnual : s.dividendCash;
+  const estCash = isNum(annualCash) ? shares * annualCash : null;
+  const estStockShares = isNum(s.dividendStock) ? shares * s.dividendStock / 10 : null;
+  const money = v => Math.round(v).toLocaleString("zh-TW");
+  return `持股 <b>${money(shares)} 股</b>・成本金額 <b>${money(costAmt)} 元</b>・市值 <b>${money(value)} 元</b>` +
+    `<br>損益 <span class="${cls(profit)}"><b>${profit >= 0 ? "+" : ""}${money(profit)} 元</b></span>` +
+    `・報酬率 <span class="${cls(ret)}"><b>${signed(ret, 2)}%</b></span>` +
+    (estCash != null
+      ? `<br>預估配發股息 <b>${money(estCash)} 元</b>（每股 ${fmt(annualCash)} 元${s.dividendFreq ? "・" + esc(s.dividendFreq) : ""}，近一年合計）` +
+        (estStockShares ? `・預估股票股利約 <b>${money(estStockShares)} 股</b>` : "")
+      : `<br>預估配發股息：尚無股利資料`);
+}
+function holdingHtml(s) {
+  const h = HOLDINGS[s.code] || {};
+  const inp = (field, label, step) =>
+    `<label class="holding-field">${label}<input type="number" min="0" step="${step}" inputmode="decimal"
+      data-holding="${field}" data-code="${esc(s.code)}" value="${h[field] ?? ""}" placeholder="0"></label>`;
+  return `<div class="watch-group holding-group">
+    <div class="watch-group-title">我的持股試算</div>
+    <div class="holding-inputs">${inp("lots", "張數", "1")}${inp("shares", "股數（零股）", "1")}${inp("cost", "成本價（元）", "0.01")}</div>
+    <div class="holding-result" data-holding-result="${esc(s.code)}">${holdingResultHtml(s)}</div>
+  </div>`;
+}
+
 /* 自選股卡片式排版：欄位格子依螢幕寬度自動換列，不用橫向捲軸 */
 let watchSort = {key: "", dir: -1};
 function watchSortVal(s, key) {
@@ -1461,7 +1519,7 @@ function renderWatchCards(box, rows) {
         <span class="watch-card-price">${fmt(s.close)} ${(() => { const ch = isNum(s.close) && isNum(s.changePct) && s.changePct > -100 ? s.close - s.close / (1 + s.changePct / 100) : null; return isNum(ch) ? `<span class="${cls(ch)}">${signed(ch, 2)}</span> ` : ""; })()}${pctHtml(s.changePct, 2)}</span>
         <button class="watch-remove" data-remove="${esc(s.code)}"
           title="從自選股移除 ${esc(s.code)} ${esc(s.name)}">移除</button>
-      </div>` +
+      </div>${stockHeadMetaHtml(s, META.dataDate || "")}` +
       ([["基本面", fields.filter(c => FUND_KEYS.includes(c.key))],
        ["籌碼與技術", fields.filter(c => !FUND_KEYS.includes(c.key))]]
       .filter(([, fs]) => fs.length)
@@ -1473,6 +1531,7 @@ function renderWatchCards(box, rows) {
           <span class="watch-field-value">${c.f(s)}</span>
         </div>`).join("") +
       `</div></div>`).join("")) +
+      holdingHtml(s) +
       watchAnalysis(s) +
     `</article>`).join("");
   const sel = box.querySelector("#watch-sort-key");
@@ -1489,6 +1548,15 @@ function renderWatchCards(box, rows) {
     watchlist.delete(btn.dataset.remove);
     try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
     renderRanking(); renderWatchlist(); renderWatchSuggest();
+  }));
+  box.querySelectorAll("[data-holding]").forEach(inp => inp.addEventListener("input", () => {
+    const code = inp.dataset.code;
+    HOLDINGS[code] = HOLDINGS[code] || {};
+    HOLDINGS[code][inp.dataset.holding] = inp.value === "" ? "" : Number(inp.value);
+    saveHoldings();
+    const s = STOCKS.find(x => x.code === code);
+    const out = box.querySelector(`[data-holding-result="${code}"]`);
+    if (s && out) out.innerHTML = holdingResultHtml(s);
   }));
 }
 

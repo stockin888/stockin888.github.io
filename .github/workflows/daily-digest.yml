@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+
 jobs:
   daily-digest:
     runs-on: ubuntu-latest
@@ -23,6 +27,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 先更新盤後資料（彙整與選股/總覽同一資料日）
+        run: python3 scripts/fetch_data.py
+
       - name: 產生每日彙整 data/digest.json
         run: python3 scripts/make_digest.py
 
@@ -30,7 +37,7 @@ jobs:
         run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add data/digest.json
+          git add data/
           if git diff --cached --quiet; then
             echo "彙整無變動，略過 commit"
           else
