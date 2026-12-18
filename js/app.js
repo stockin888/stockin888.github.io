@@ -210,6 +210,10 @@ $("#btn-google").addEventListener("click", async () => {
   try {
     await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
   } catch (e) {
+    if (e && (e.code === "auth/popup-blocked" || e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request")) {
+      await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+      return;
+    }
     err.hidden = false;
     err.textContent = "登入失敗：" + e.message;
   }
