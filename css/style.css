@@ -247,3 +247,6 @@ table.chip-table thead .chip-col-row th:first-child{background:var(--sticky)}
 .detail-holdings{width:100%;border-collapse:collapse;font-size:13px}
 .detail-holdings th,.detail-holdings td{border:1px solid var(--border,#334155);padding:6px 8px;text-align:right;white-space:nowrap}
 .detail-holdings td:first-child{text-align:left;font-weight:700}
+
+table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:break-word}
+.plain-body{max-width:none}
