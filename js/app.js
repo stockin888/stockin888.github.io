@@ -2851,7 +2851,7 @@ function renderDigest() {
     const note = noteIndex !== null ? digestNoteHtml(noteIndex) : "";
     const page = noteIndex !== null ? notePages[noteIndex] : null;
     const text = `${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
-      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">白話與比喻</span>
+      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
         <p>${esc(sec.verdict)}</p></div>` : ""}
       ${page ? `<div class="digest-note-points"><h4>筆記重點</h4>
         <ul>${page.lines.map(l => `<li>${esc(l.text)}</li>`).join("")}</ul></div>` : ""}`;
