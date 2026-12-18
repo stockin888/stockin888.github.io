@@ -1,8 +1,24 @@
 {
  "meta": {
-  "dataDate": "範例",
-  "updatedAt": "範例資料",
-  "sample": true
+  "dataDate": "2026-12-17",
+  "updatedAt": "2026-12-18 08:14 (Asia/Taipei)",
+  "sample": false,
+  "sourceErrors": [
+   "三大法人（上櫃）: HTTP Error 525: <none>",
+   "外資持股比（上櫃）: Expecting value: line 1 column 1 (char 0)"
+  ],
+  "foreignHoldingDate": "2026-12-17",
+  "holderDate": "2026-12-11",
+  "holdingsHistory": {
+   "foreignSnapshots": 2,
+   "holderSnapshots": 1
+  },
+  "branchCoverage": {
+   "covered": 0,
+   "total": 1996,
+   "date": null,
+   "source": null
+  }
  },
  "indices": [
   {
@@ -10,353 +26,142 @@
    "value": 38267.23,
    "change": 1400.71,
    "changePct": 3.8
-  },
-  {
-   "name": "櫃買指數",
-   "value": 290.92,
-   "change": 12.18,
-   "changePct": 4.37
-  },
-  {
-   "name": "台指期夜盤",
-   "value": 37538,
-   "change": 671,
-   "changePct": 1.82
-  },
-  {
-   "name": "成交金額（上市）",
-   "value": 8646.17,
-   "change": null,
-   "changePct": null
   }
  ],
  "taiexSeries": [
   {
-   "date": "2026-09-01",
-   "close": 37244.78
-  },
-  {
-   "date": "2026-09-02",
-   "close": 36648.99
-  },
-  {
-   "date": "2026-09-03",
-   "close": 37263.82
-  },
-  {
-   "date": "2026-09-04",
-   "close": 37849.26
-  },
-  {
-   "date": "2026-09-05",
-   "close": 38193.48
-  },
-  {
-   "date": "2026-09-06",
-   "close": 38986.06
-  },
-  {
-   "date": "2026-09-07",
-   "close": 39104.62
-  },
-  {
-   "date": "2026-09-08",
-   "close": 38649.05
-  },
-  {
-   "date": "2026-09-09",
-   "close": 38167.75
-  },
-  {
-   "date": "2026-09-10",
-   "close": 38790.38
-  },
-  {
-   "date": "2026-09-11",
-   "close": 38708.91
-  },
-  {
-   "date": "2026-09-12",
-   "close": 38787.87
-  },
-  {
-   "date": "2026-09-13",
-   "close": 38090.93
-  },
-  {
-   "date": "2026-09-14",
-   "close": 37923.92
-  },
-  {
-   "date": "2026-09-15",
-   "close": 37337.65
-  },
-  {
-   "date": "2026-09-16",
-   "close": 36857.65
-  },
-  {
-   "date": "2026-09-17",
-   "close": 37045.43
-  },
-  {
-   "date": "2026-09-18",
-   "close": 36965.71
-  },
-  {
-   "date": "2026-09-19",
-   "close": 37166.51
-  },
-  {
-   "date": "2026-09-20",
-   "close": 36529.9
-  },
-  {
-   "date": "2026-09-21",
-   "close": 36580.17
-  },
-  {
-   "date": "2026-09-22",
-   "close": 37029.85
-  },
-  {
-   "date": "2026-10-01",
-   "close": 37341.61
-  },
-  {
-   "date": "2026-10-02",
-   "close": 37014.09
-  },
-  {
-   "date": "2026-10-03",
-   "close": 37081.26
-  },
-  {
-   "date": "2026-10-04",
-   "close": 37267.11
-  },
-  {
-   "date": "2026-10-05",
-   "close": 37187.23
-  },
-  {
-   "date": "2026-10-06",
-   "close": 36885.17
-  },
-  {
-   "date": "2026-10-07",
-   "close": 37635.29
-  },
-  {
-   "date": "2026-10-08",
-   "close": 37785.41
-  },
-  {
-   "date": "2026-10-09",
-   "close": 37666.33
-  },
-  {
-   "date": "2026-10-10",
-   "close": 37301.54
-  },
-  {
-   "date": "2026-10-11",
-   "close": 36969.57
-  },
-  {
-   "date": "2026-10-12",
-   "close": 36585.07
-  },
-  {
-   "date": "2026-10-13",
-   "close": 36127.47
-  },
-  {
-   "date": "2026-10-14",
-   "close": 35568.71
-  },
-  {
-   "date": "2026-10-15",
-   "close": 35702.56
-  },
-  {
-   "date": "2026-10-16",
-   "close": 35342.0
-  },
-  {
-   "date": "2026-10-17",
-   "close": 35243.44
-  },
-  {
-   "date": "2026-10-18",
-   "close": 35593.11
-  },
-  {
-   "date": "2026-10-19",
-   "close": 35058.19
-  },
-  {
-   "date": "2026-10-20",
-   "close": 35216.79
-  },
-  {
-   "date": "2026-10-21",
-   "close": 35425.88
-  },
-  {
-   "date": "2026-10-22",
-   "close": 34986.11
-  },
-  {
-   "date": "2026-11-01",
-   "close": 35430.79
-  },
-  {
-   "date": "2026-11-02",
-   "close": 35392.25
-  },
-  {
-   "date": "2026-11-03",
-   "close": 34895.85
-  },
-  {
-   "date": "2026-11-04",
-   "close": 34368.36
-  },
-  {
-   "date": "2026-11-05",
-   "close": 34091.99
-  },
-  {
-   "date": "2026-11-06",
-   "close": 33555.98
-  },
-  {
-   "date": "2026-11-07",
-   "close": 33022.02
-  },
-  {
-   "date": "2026-11-08",
-   "close": 33177.89
-  },
-  {
-   "date": "2026-11-09",
-   "close": 33407.97
-  },
-  {
-   "date": "2026-11-10",
-   "close": 33456.23
-  },
-  {
-   "date": "2026-11-11",
-   "close": 33344.73
-  },
-  {
-   "date": "2026-11-12",
-   "close": 32828.52
-  },
-  {
-   "date": "2026-11-13",
-   "close": 32606.15
-  },
-  {
-   "date": "2026-11-14",
-   "close": 32264.16
-  },
-  {
-   "date": "2026-11-15",
-   "close": 32778.84
-  },
-  {
-   "date": "2026-11-16",
-   "close": 33386.06
+   "date": "2026-12-17",
+   "close": 38267.23
   }
  ],
- "institutional": [
-  {
-   "name": "外資",
-   "amount": -96.22
-  },
-  {
-   "name": "投信",
-   "amount": 168.78
-  },
-  {
-   "name": "自營商",
-   "amount": 56.94
-  },
-  {
-   "name": "合計",
-   "amount": 129.5
-  }
- ],
+ "institutional": [],
  "breadth": {
-  "up": 1889,
-  "flat": 86,
-  "down": 214,
-  "limitUp": 123,
+  "up": 1554,
+  "down": 310,
+  "flat": 132,
+  "limitUp": 127,
   "limitDown": 0
  },
  "industries": [
   {
-   "name": "半導體",
-   "turnoverValue": 2860,
-   "changePct": 4.6
+   "name": "半導體業",
+   "turnoverValue": 2646.2,
+   "changePct": 4.02
   },
   {
-   "name": "電子零組件",
-   "turnoverValue": 1120,
-   "changePct": 3.9
-  },
-  {
-   "name": "電腦及週邊",
-   "turnoverValue": 860,
-   "changePct": 3.2
-  },
-  {
-   "name": "金融保險",
-   "turnoverValue": 540,
-   "changePct": 1.4
-  },
-  {
-   "name": "航運",
-   "turnoverValue": 430,
-   "changePct": 2.1
-  },
-  {
-   "name": "光電",
-   "turnoverValue": 390,
-   "changePct": 5.1
-  },
-  {
-   "name": "通信網路",
-   "turnoverValue": 310,
-   "changePct": 2.8
-  },
-  {
-   "name": "電機機械",
-   "turnoverValue": 260,
-   "changePct": 1.9
-  },
-  {
-   "name": "鋼鐵",
-   "turnoverValue": 180,
-   "changePct": -0.6
-  },
-  {
-   "name": "生技醫療",
-   "turnoverValue": 150,
-   "changePct": 0.8
-  },
-  {
-   "name": "塑膠",
-   "turnoverValue": 140,
-   "changePct": -1.2
+   "name": "電子零組件業",
+   "turnoverValue": 1621.4,
+   "changePct": 7.63
   },
   {
    "name": "其他",
-   "turnoverValue": 620,
-   "changePct": 2.4
+   "turnoverValue": 1473.6,
+   "changePct": 5.31
+  },
+  {
+   "name": "電腦及週邊設備業",
+   "turnoverValue": 543.2,
+   "changePct": 5.26
+  },
+  {
+   "name": "通信網路業",
+   "turnoverValue": 341.4,
+   "changePct": 6.86
+  },
+  {
+   "name": "金融保險業",
+   "turnoverValue": 278.5,
+   "changePct": 1.47
+  },
+  {
+   "name": "其他電子業",
+   "turnoverValue": 220.3,
+   "changePct": 5.66
+  },
+  {
+   "name": "光電業",
+   "turnoverValue": 206.8,
+   "changePct": 4.62
+  },
+  {
+   "name": "塑膠工業",
+   "turnoverValue": 175.0,
+   "changePct": 9.34
+  },
+  {
+   "name": "電機機械",
+   "turnoverValue": 156.7,
+   "changePct": 8.38
+  },
+  {
+   "name": "資訊服務業",
+   "turnoverValue": 133.3,
+   "changePct": 2.43
+  },
+  {
+   "name": "電子通路業",
+   "turnoverValue": 118.4,
+   "changePct": 3.75
+  },
+  {
+   "name": "數位雲端",
+   "turnoverValue": 106.8,
+   "changePct": 9.83
+  },
+  {
+   "name": "航運業",
+   "turnoverValue": 76.1,
+   "changePct": 3.52
+  },
+  {
+   "name": "生技醫療業",
+   "turnoverValue": 72.7,
+   "changePct": 6.34
+  },
+  {
+   "name": "玻璃陶瓷",
+   "turnoverValue": 33.3,
+   "changePct": 9.83
+  },
+  {
+   "name": "紡織纖維",
+   "turnoverValue": 26.6,
+   "changePct": 4.41
+  },
+  {
+   "name": "鋼鐵工業",
+   "turnoverValue": 19.9,
+   "changePct": 4.1
+  },
+  {
+   "name": "油電燃氣業",
+   "turnoverValue": 17.8,
+   "changePct": 5.95
+  },
+  {
+   "name": "建材營造",
+   "turnoverValue": 16.5,
+   "changePct": 0.54
+  },
+  {
+   "name": "貿易百貨",
+   "turnoverValue": 16.2,
+   "changePct": 0.07
+  },
+  {
+   "name": "食品工業",
+   "turnoverValue": 13.3,
+   "changePct": -0.52
+  },
+  {
+   "name": "綠能環保",
+   "turnoverValue": 12.9,
+   "changePct": 7.94
+  },
+  {
+   "name": "化學工業",
+   "turnoverValue": 12.5,
+   "changePct": 3.3
   }
  ]
 }
