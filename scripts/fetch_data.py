@@ -1581,12 +1581,15 @@ def main():
     # 加權指數歷史序列：證交所歷史回補＋逐日累積，圖直接有線
     market = load_json("market.json", {})
     series = [p for p in market.get("taiexSeries", []) if not market.get("meta", {}).get("sample")]
-    if len(series) < 60:
+    if len(series) < 260:
         try:
             hist_series = fetch_taiex_history(data_date)
-            merged = {p["date"]: p["close"] for p in hist_series}
-            merged.update({p["date"]: p["close"] for p in series})
-            series = [{"date": k, "close": merged[k]} for k in sorted(merged)]
+            merged = {p["date"]: p for p in hist_series}
+            for p in series:
+                merged.setdefault(p["date"], {}).update(
+                    {k: v for k, v in p.items() if v is not None})
+                merged[p["date"]]["date"] = p["date"]
+            series = [merged[k] for k in sorted(merged)]
             print(f"[ok] 加權指數歷史回補 {len(hist_series)} 日")
         except Exception as e:
             errors.append(f"指數歷史回補: {e}")
@@ -1601,7 +1604,7 @@ def main():
         else:
             series[-1]["close"] = taiex["value"]
     save_json("market.json", {
-        "meta": meta, "indices": indices, "taiexSeries": series[-120:],
+        "meta": meta, "indices": indices, "taiexSeries": series[-320:],
         "institutional": flows, "institutionalDate": flows_date,
         "breadth": breadth, "industries": industries[:24],
     })

@@ -1,0 +1,27 @@
+name: 加權當天分時走勢更新
+
+# 台灣時間週一至五盤中每 15 分鐘（09:00-13:45）更新分時走勢，
+# 收盤後 14:00 再補最後一筆。GitHub 排程可能延遲數分鐘。
+on:
+  schedule:
+    - cron: "0,15,30,45 1-5 * * 1-5"
+    - cron: "0 6 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  intraday:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/fetch_intraday.py
+      - run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          git add data/taiex_intraday.json
+          if git diff --cached --quiet; then echo "分時無變動"; else git commit -m "data: 加權分時走勢" && git pull --rebase && git push; fi

@@ -8,7 +8,7 @@
 try{document.documentElement.dataset.theme=
   localStorage.getItem("tidebot-theme")==="light"?"light":"dark";}catch(e){}
 </script>
-<link rel="stylesheet" href="css/style.css?v=20261218l">
+<link rel="stylesheet" href="css/style.css?v=20261218m">
 </head>
 <body>
 
@@ -81,9 +81,15 @@ try{document.documentElement.dataset.theme=
     <section id="view-overview" class="view">
       <div class="cards" id="index-cards"></div>
       <div class="panel">
-          <h3>加權指數日線</h3>
+          <h3>加權指數當天走勢 <span class="hint" id="intraday-date"></span></h3>
+          <div class="chart-info" id="intraday-info"></div>
+          <div class="chart-wrap"><canvas id="intraday-chart" width="1180" height="360"></canvas><div class="chart-tip" id="intraday-tip" hidden></div></div>
+          <p class="hint" id="intraday-hint">分時資料載入中…</p>
+        </div>
+      <div class="panel">
+          <h3>加權指數歷史走勢（一年）</h3>
           <div class="detail-periods" id="taiex-periods">
-            <button data-days="66">3個月</button><button data-days="132" class="active">6個月</button><button data-days="260">12個月</button>
+            <button data-days="66">3個月</button><button data-days="132">6個月</button><button data-days="260" class="active">12個月</button>
           </div>
           <div class="chart-info" id="taiex-info"></div>
           <div class="detail-legend" id="taiex-legend"></div>
@@ -193,7 +199,7 @@ try{document.documentElement.dataset.theme=
         <button id="btn-detail-back" class="btn-ghost small">← 返回</button>
         <div id="detail-head"></div>
         <div class="detail-periods" id="detail-periods">
-          <button data-days="66">3個月</button><button data-days="132" class="active">6個月</button><button data-days="260">12個月</button>
+          <button data-days="66">3個月</button><button data-days="132">6個月</button><button data-days="260" class="active">12個月</button>
         </div>
         <div class="chart-info" id="detail-info"></div>
         <div class="detail-legend" id="detail-legend"></div>
@@ -217,7 +223,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261218l"></script>
-<script src="js/app.js?v=20261218l"></script>
+<script src="js/firebase-config.js?v=20261218m"></script>
+<script src="js/app.js?v=20261218m"></script>
 </body>
 </html>

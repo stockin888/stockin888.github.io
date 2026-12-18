@@ -249,7 +249,7 @@ async function loadData() {
   $("#meta-line").textContent =
     (META.sample ? "目前為範例資料，執行 GitHub Actions 更新後會換成真實盤後資料。" : "") +
     (META.updatedAt ? " 最後更新：" + META.updatedAt : "");
-  renderOverview(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
+  renderOverview(); loadIntraday(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
   if (isOwner) renderAdmin();
   loadDigest();
 }
@@ -444,7 +444,79 @@ function drawProChart(cv, rows, days, opts) {
       if (opts.legendEl) opts.legendEl.innerHTML = legendHTML(j); }
   };
 }
-let taiexDays = 132;
+
+/* ===== 加權當天分時走勢（data/taiex_intraday.json，盤中每15分鐘更新） ===== */
+let INTRADAY = null, INTRADAY_STATE = null, intradayTimer = null;
+async function loadIntraday() {
+  try {
+    const r = await fetch("data/taiex_intraday.json", {cache: "no-cache"});
+    INTRADAY = r.ok ? await r.json() : null;
+  } catch (e) { INTRADAY = null; }
+  renderIntraday();
+  if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 60000);
+}
+function renderIntraday() {
+  const cv = $("#intraday-chart"); if (!cv) return;
+  const pts = (INTRADAY && INTRADAY.points || []).filter(p => isNum(p.close));
+  if (pts.length < 2) {
+    $("#intraday-hint").textContent = "分時資料累積中（盤中每 15 分鐘自動更新）。";
+    return;
+  }
+  const prev = isNum(INTRADAY.prevClose) ? INTRADAY.prevClose : pts[0].close;
+  $("#intraday-date").textContent = INTRADAY.date + "（5 分鐘線）";
+  const W = cv.width, H = cv.height, L = 56, R = W - 76, T = 16, B = H - 34;
+  const vals = pts.map(p => p.close).concat([prev]);
+  let hi = Math.max(...vals), lo = Math.min(...vals);
+  const pad = (hi - lo) * .08 || 1; hi += pad; lo -= pad;
+  // x 軸以 09:00-13:30 全時段為準，未走完的部分留白
+  const mins = t => { const [a,b] = t.split(":").map(Number); return a*60+b; };
+  const X = t => L + (mins(t) - 540) / 270 * (R - L);
+  const Y = v => T + (hi - v) / (hi - lo) * (B - T);
+  const infoHTML = i => { const p = pts[i], chg = p.close - prev;
+    return `<b>${INTRADAY.date} ${p.t}</b>　加權 <b class="${cls(chg)}">${fmt(p.close)}</b> ` +
+      `<span class="${cls(chg)}">${signed(chg)}（${signed(prev ? chg/prev*100 : 0)}%）</span>　昨收 ${fmt(prev)}`; };
+  function paint(hover) {
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0,0,W,H); ctx.fillStyle = "#0d1117"; ctx.fillRect(0,0,W,H);
+    ctx.font = "12px sans-serif"; ctx.strokeStyle = "#263041"; ctx.fillStyle = "#94a3b8"; ctx.lineWidth = 1;
+    for (let g = 0; g <= 4; g++) { const v = lo + (hi-lo)*g/4, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(R,y); ctx.stroke();
+      ctx.fillText(fmt(v,0), R+8, y+4); }
+    // 昨收虛線
+    ctx.strokeStyle = "rgba(148,163,184,.7)"; ctx.setLineDash([5,5]);
+    ctx.beginPath(); ctx.moveTo(L,Y(prev)); ctx.lineTo(R,Y(prev)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#94a3b8"; ctx.fillText("昨收 " + fmt(prev,0), L+4, Y(prev)-5);
+    const up = pts.at(-1).close >= prev, col = up ? "#f43f5e" : "#22c55e";
+    // 漲跌填色
+    ctx.beginPath(); pts.forEach((p,i) => i ? ctx.lineTo(X(p.t),Y(p.close)) : ctx.moveTo(X(p.t),Y(p.close)));
+    ctx.lineTo(X(pts.at(-1).t), Y(prev)); ctx.lineTo(X(pts[0].t), Y(prev)); ctx.closePath();
+    ctx.fillStyle = up ? "rgba(244,63,94,.16)" : "rgba(34,197,94,.16)"; ctx.fill();
+    ctx.beginPath(); pts.forEach((p,i) => i ? ctx.lineTo(X(p.t),Y(p.close)) : ctx.moveTo(X(p.t),Y(p.close)));
+    ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.stroke();
+    // 時間軸
+    ctx.fillStyle = "#94a3b8";
+    ["09:00","10:00","11:00","12:00","13:00","13:30"].forEach(t =>
+      ctx.fillText(t, Math.min(R-34, X(t)-14), H-10));
+    if (hover >= 0 && pts[hover]) { const hx = X(pts[hover].t), hy = Y(pts[hover].close);
+      ctx.strokeStyle = "rgba(226,232,240,.75)"; ctx.setLineDash([4,4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(hx,T); ctx.lineTo(hx,B); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(L,hy); ctx.lineTo(R,hy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(hx,hy,4.5,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke(); }
+  }
+  paint(-1);
+  $("#intraday-info").innerHTML = infoHTML(pts.length-1);
+  $("#intraday-hint").textContent =
+    `${INTRADAY.date} 分時走勢，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 15 分鐘自動更新，行情約延遲 15-20 分鐘；滑鼠移到圖上看當時）`;
+  INTRADAY_STATE = {
+    points: pts.map((p,i) => ({x: X(p.t), y: Y(p.close),
+      html: `<div class="tip-date">${INTRADAY.date} ${p.t}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
+    redraw: i => { paint(i); $("#intraday-info").innerHTML = infoHTML(i >= 0 ? i : pts.length-1); }
+  };
+  attachChartHover(cv, $("#intraday-tip"), () => INTRADAY_STATE);
+}
+
+let taiexDays = 260;
 function renderOverview() {
   if (!MARKET) return;
   const idx = MARKET.indices || [];
