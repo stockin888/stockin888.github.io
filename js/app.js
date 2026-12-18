@@ -129,6 +129,12 @@ function condValue(c) {
 
 /* Chia 的五個預設策略 */
 const PRESETS = [
+  {name: "熱門籌碼",
+   rules: "1天的周轉率大於10%以上・主力買超大於0（無分點主力時以三大法人合計判斷；原規則1日RSI大於70已改以主力買超過濾）",
+   conds: ["turnover_10", "main_buy"]},
+  {name: "轉折策略",
+   rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票"],
+   conds: ["rsi_65", "chip_conc_20", "break_ma20"]},
   {name: "營收成長+法人佈局",
    rules: ["3個月平均營收大於12個月平均營收0%以上",
            "近1季EPS的YoY都大於100%以上",
@@ -137,19 +143,13 @@ const PRESETS = [
            "最近1季的毛利QoQ都大於0%",
            "1日RSI大於60"],
    conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_60"]},
-  {name: "轉折策略",
-   rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票"],
-   conds: ["rsi_65", "chip_conc_20", "break_ma20"]},
-  {name: "熱門籌碼",
-   rules: "1天的周轉率大於10%以上・主力買超大於0（無分點主力時以三大法人合計判斷；原規則1日RSI大於70已改以主力買超過濾）",
-   conds: ["turnover_10", "main_buy"]},
   {name: "毛利率連續增加兩季",
    rules: "毛利率連續增加兩季",
    conds: ["gross_margin_up_2q"]},
   {name: "成長股類型",
    rules: "近三季營收逐季上升＋近月營收年增＋毛利率連續兩季上揚",
    conds: ["rev_3q_rising", "rev_month_yoy_pos", "gross_margin_up_2q"]},
-  {name: "營收EPS成長＋三率優於大盤",
+  {name: "超越大盤選股策略",
    rules: ["單月營收年增率大於0%",
            "累月營收年增率大於0%",
            "2026Q3 EPS年增率大於0%",
@@ -389,6 +389,8 @@ let TREND_LINES = {};
 try { TREND_LINES = JSON.parse(localStorage.getItem("tidebot-trendlines") || "{}") || {}; } catch (e) {}
 let TREND_PENDING = {}; // key -> {a:{d,p}, preview:{d,p}|null}
 let TREND_SELECTED = null; // {key, idx} 點選中的趨勢線（可拖端點/刪除）
+let TREND_HINT = null; // {key, angle, horizontal} 畫線/拖端點即時角度提示
+const TREND_SNAP_DEG = 3; // 接近水平 ±3° 自動吸附成水平線
 function trendLinesFor(key) { return Array.isArray(TREND_LINES[key]) ? TREND_LINES[key] : []; }
 function saveTrendLines() {
   try { localStorage.setItem("tidebot-trendlines", JSON.stringify(TREND_LINES)); } catch (e) {}
@@ -403,12 +405,16 @@ function refreshTrendUI(kind) {
   const pending = TREND_PENDING[key];
   btn.classList.toggle("active", drawing);
   btn.textContent = !drawing ? "／ 畫趨勢線" : (pending && pending.a ? "／ 點選終點" : "／ 點選起點");
-  status.textContent = drawing
+  status.textContent = (TREND_HINT && TREND_HINT.key === key)
+    ? (TREND_HINT.horizontal
+        ? "✓ 已吸附水平（0°）— 放開/點下就是水平線"
+        : `目前角度 ${TREND_HINT.angle.toFixed(1)}°（接近水平 ±${TREND_SNAP_DEG}° 會自動吸附，按住 Shift 強制水平）`)
+    : drawing
     ? (pending && pending.a
-        ? "已選起點，再點圖上任一點完成趨勢線（Esc 取消）"
-        : "點圖上任一點選起點（量分布區也可以），再點第二點成線並延伸貫穿全圖；可連續畫多條，再按一次按鈕結束")
+        ? "已選起點，移動滑鼠看角度；接近水平會自動吸附（Shift 強制水平），點下完成（Esc 取消）"
+        : "點圖上任一點選起點（量分布區也可以），再點第二點成線；接近水平自動吸附成水平線")
     : (TREND_SELECTED && TREND_SELECTED.key === key
-        ? "已選取趨勢線：拖曳端點調整，按 Delete 刪除，點空白處取消選取"
+        ? "已選取趨勢線：拖曳端點調整（接近水平自動吸附，Shift 強制水平），按 Delete 刪除"
         : (n ? `已畫 ${n} 條趨勢線（拖端點可調整，點線可選取刪除）` : ""));
 }
 function attachTrendDraw(cv, kind) {
@@ -419,7 +425,7 @@ function attachTrendDraw(cv, kind) {
   const setMode = (on) => {
     cv.dataset.drawMode = on ? "1" : "";
     cv.classList.toggle("drawing", on);
-    if (!on) delete TREND_PENDING[trendKeyOf(kind)];
+    if (!on) { delete TREND_PENDING[trendKeyOf(kind)]; TREND_HINT = null; }
     refreshTrendUI(kind); redraw();
   };
   const drawBtn = $("#" + kind + "-trend-draw");
@@ -455,6 +461,21 @@ function attachTrendDraw(cv, kind) {
   const eventXY = (e) => { const rect = cv.getBoundingClientRect();
     return [(e.clientX - rect.left) * cv.width / rect.width,
             (e.clientY - rect.top) * cv.height / rect.height]; };
+  // 水平吸附：終點接近起點水平（±3° 或垂直差很小）或按住 Shift，
+  // 自動把價格吸附成與起點相同＝完全水平；同時記錄角度供提示顯示
+  const snapHorizontal = (pt, anchor, e) => {
+    const st = getState();
+    if (!pt || !anchor || !st || !st.trendXY) return pt;
+    const A = st.trendXY(anchor); if (!A) return pt;
+    const [px, py] = eventXY(e);
+    const dx = px - A[0], dy = py - A[1];
+    const angle = Math.abs(Math.atan2(-dy, dx) * 180 / Math.PI);
+    const norm = angle > 90 ? 180 - angle : angle;
+    const rect = cv.getBoundingClientRect(), scale = cv.width / Math.max(1, rect.width);
+    const horizontal = !!(e && e.shiftKey) || norm <= TREND_SNAP_DEG || Math.abs(dy) <= 8 * scale;
+    TREND_HINT = {key: trendKeyOf(kind), angle: horizontal ? 0 : norm, horizontal};
+    return horizontal ? {...pt, p: anchor.p} : pt;
+  };
   const hitTest = (e) => { // 回傳 {idx, end} 拖端點 / {idx} 選線 / null
     const st = getState(); if (!st || !st.trendXY) return null;
     const [px, py] = eventXY(e), key = trendKeyOf(kind), lines = trendLinesFor(key);
@@ -492,10 +513,11 @@ function attachTrendDraw(cv, kind) {
       TREND_SELECTED = hit ? {key, idx: hit.idx} : null;
       refreshTrendUI(kind); redraw(); return;
     }
-    const pt = pointAt(e); if (!pt) return;
+    let pt = pointAt(e); if (!pt) return;
     const pending = TREND_PENDING[key] || (TREND_PENDING[key] = {a: null, preview: null});
-    if (!pending.a) { pending.a = pt; pending.preview = pt; }
+    if (!pending.a) { pending.a = pt; pending.preview = pt; TREND_HINT = null; }
     else {
+      pt = snapHorizontal(pt, pending.a, e);
       (TREND_LINES[key] = trendLinesFor(key)).push({a: pending.a, b: pt});
       TREND_SELECTED = {key, idx: trendLinesFor(key).length - 1};
       saveTrendLines(); pending.a = null; pending.preview = null;
@@ -515,21 +537,24 @@ function attachTrendDraw(cv, kind) {
         line.a = {...dragging.orig.a, p: Math.round((dragging.orig.a.p + dp)*100)/100, dx: Math.round(((dragging.orig.a.dx||0)+ddx)*100)/100};
         line.b = {...dragging.orig.b, p: Math.round((dragging.orig.b.p + dp)*100)/100, dx: Math.round(((dragging.orig.b.dx||0)+ddx)*100)/100};
         redraw();
-      } else if (line) { line[dragging.end] = pt; redraw(); }
+      } else if (line) {
+        line[dragging.end] = snapHorizontal(pt, line[dragging.end === "a" ? "b" : "a"], e);
+        refreshTrendUI(kind); redraw();
+      }
       return;
     }
     if (cv.dataset.drawMode !== "1") return;
     const pending = TREND_PENDING[trendKeyOf(kind)];
     if (!pending || !pending.a) return;
     const pt = pointAt(e);
-    if (pt) { pending.preview = pt; redraw(); }
+    if (pt) { pending.preview = snapHorizontal(pt, pending.a, e); refreshTrendUI(kind); redraw(); }
   });
   const endDrag = () => { if (dragging) { dragging = null; cv.dataset.trendDragging = ""; cv.style.cursor = ""; saveTrendLines(); refreshTrendUI(kind); redraw(); } };
   cv.addEventListener("pointerup", endDrag);
   cv.addEventListener("pointercancel", endDrag);
   cv.addEventListener("pointerleave", () => {
     const pending = TREND_PENDING[trendKeyOf(kind)];
-    if (pending && pending.preview) { pending.preview = null; redraw(); }
+    if (pending && pending.preview) { pending.preview = null; TREND_HINT = null; refreshTrendUI(kind); redraw(); }
   });
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Delete" || e.key === "Backspace") && TREND_SELECTED &&
@@ -636,6 +661,23 @@ function drawProChart(cv, rows, days, opts) {
           ctx.beginPath(); ctx.arc(x, Y(v), selected ? 8 : 6, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = P.dotStroke; ctx.lineWidth = 1.4; ctx.stroke();
           ctx.strokeStyle = P.trend; ctx.lineWidth = 2; });
+        // 角度/水平標示：預覽中與選取中顯示角度，水平線標「水平 0°」
+        const horizontal = a.p === b.p;
+        if (dashed || selected || horizontal) {
+          let ang = Math.abs(Math.atan2(-(Y(b.p) - Y(a.p)), x2 - x1) * 180 / Math.PI);
+          if (ang > 90) ang = 180 - ang;
+          const label = horizontal ? "✓ 水平 0°" : `角度 ${ang.toFixed(1)}°`;
+          ctx.font = "bold 13px sans-serif";
+          const tw = ctx.measureText(label).width + 16;
+          const lx = Math.max(plotLeft + 4, Math.min(R - tw - 4, (x1 + x2) / 2 - tw / 2));
+          const ly = Math.max(T + 4, Math.min(T + priceH - 28, (Y(a.p) + Y(b.p)) / 2 - 30));
+          ctx.fillStyle = horizontal ? "#059669" : P.trend;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(lx, ly, tw, 22, 11); else ctx.rect(lx, ly, tw, 22);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff"; ctx.fillText(label, lx + 8, ly + 15);
+          ctx.font = "12px sans-serif"; ctx.fillStyle = P.trend;
+        }
       };
       trendLinesFor(opts.trendKey).forEach((ln, idx) => segLine(ln.a, ln.b, false,
         !!(TREND_SELECTED && TREND_SELECTED.key === opts.trendKey && TREND_SELECTED.idx === idx)));
@@ -1103,14 +1145,14 @@ function renderIndustryStocks() {
 }
 
 /* ================= 選股器 ================= */
-let PRESET_RULES_HIDDEN = new Set();
-try { PRESET_RULES_HIDDEN = new Set(JSON.parse(localStorage.getItem("tidebot-preset-rules-hidden") || "[]")); } catch (e) {}
+let PRESET_RULES_SHOWN = new Set();
+try { PRESET_RULES_SHOWN = new Set(JSON.parse(localStorage.getItem("tidebot-preset-rules-shown-v2") || "[]")); } catch (e) {}
 function savePresetRulesHidden() {
-  try { localStorage.setItem("tidebot-preset-rules-hidden", JSON.stringify([...PRESET_RULES_HIDDEN])); } catch (e) {}
+  try { localStorage.setItem("tidebot-preset-rules-shown-v2", JSON.stringify([...PRESET_RULES_SHOWN])); } catch (e) {}
 }
 function renderPresets() {
   $("#preset-list").innerHTML = PRESETS.map((p, i) => {
-    const hidden = PRESET_RULES_HIDDEN.has(p.name);
+    const hidden = !PRESET_RULES_SHOWN.has(p.name);
     return `
     <div class="preset${hidden ? " rules-hidden" : ""}" data-preset-card="${i}">
       <div class="preset-card-head">
@@ -1140,17 +1182,17 @@ function renderPresets() {
   $$("#preset-list .preset-toggle").forEach(btn => btn.addEventListener("click", e => {
     e.stopPropagation();
     const name = PRESETS[Number(btn.dataset.presetToggle)].name;
-    if (PRESET_RULES_HIDDEN.has(name)) PRESET_RULES_HIDDEN.delete(name);
-    else PRESET_RULES_HIDDEN.add(name);
+    if (PRESET_RULES_SHOWN.has(name)) PRESET_RULES_SHOWN.delete(name);
+    else PRESET_RULES_SHOWN.add(name);
     savePresetRulesHidden();
     renderPresets();
   }));
   const allBtn = $("#preset-rules-toggle-all");
   if (allBtn) {
-    const allHidden = PRESETS.every(p => PRESET_RULES_HIDDEN.has(p.name));
+    const allHidden = PRESETS.every(p => !PRESET_RULES_SHOWN.has(p.name));
     allBtn.textContent = allHidden ? "全部顯示條件" : "全部隱藏條件";
     allBtn.onclick = () => {
-      PRESET_RULES_HIDDEN = allHidden ? new Set() : new Set(PRESETS.map(p => p.name));
+      PRESET_RULES_SHOWN = allHidden ? new Set(PRESETS.map(p => p.name)) : new Set();
       savePresetRulesHidden();
       renderPresets();
     };
@@ -2787,7 +2829,7 @@ function renderDigest() {
     const note = noteIndex !== null ? digestNoteHtml(noteIndex) : "";
     const page = noteIndex !== null ? notePages[noteIndex] : null;
     const text = `${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
-      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">判讀</span>
+      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">白話與比喻</span>
         <p>${esc(sec.verdict)}</p></div>` : ""}
       ${page ? `<div class="digest-note-points"><h4>筆記重點</h4>
         <ul>${page.lines.map(l => `<li>${esc(l.text)}</li>`).join("")}</ul></div>` : ""}`;
@@ -2806,7 +2848,10 @@ function renderDigest() {
     if (isNaN(base)) return "今晚與明日三大觀察重點";
     const nd = new Date(base);
     do { nd.setDate(nd.getDate() + 1); } while ([0, 6].includes(nd.getDay()));
-    return `明日（${nd.getMonth() + 1}/${nd.getDate()} 週${"日一二三四五六"[nd.getDay()]}）三大觀察重點`;
+    const gap = Math.round((nd - base) / 86400000);
+    return gap > 1
+      ? `今晚與下週（${nd.getMonth() + 1}/${nd.getDate()} 起）三大觀察重點`
+      : `今晚與明日（${nd.getMonth() + 1}/${nd.getDate()} 週${"日一二三四五六"[nd.getDay()]}）三大觀察重點`;
   })();
   const watchHtml = (a.watchPoints || []).length ? `
     <section class="digest-section"><h3>${esc(nextDayLabel)}</h3>
