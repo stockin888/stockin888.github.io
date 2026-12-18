@@ -90,8 +90,48 @@ def fetch_exdiv():
     return out
 
 
+def roc_slash_to_iso(s):
+    """民國日期 115/12/30 -> 2026-12-30。"""
+    m = re.fullmatch(r"(\d{2,3})/(\d{1,2})/(\d{1,2})", str(s or "").strip())
+    if not m:
+        return None
+    return f"{int(m.group(1)) + 1911:04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+
+
+def parse_dividend_pay(rows, code_key, name_key):
+    """從「現金股利配發基準日」重訊說明解析除息日與現金股利發放日。
+
+    發放日只在這類重訊公告（除權息預告表沒有），逐日累積保存，
+    供現有庫存自動帶入；解析不到就不寫，不推估日期。"""
+    out = []
+    for r in rows or []:
+        title = " ".join(str(r.get("主旨") or r.get("主旨 ") or "").split())
+        body = str(r.get("說明") or "")
+        if "股利" not in title or "現金股利發放日期" not in body:
+            continue
+        code = str(r.get(code_key) or "").strip()
+        if not code:
+            continue
+        pay = re.search(r"現金股利發放日期[:：]?\s*(\d{2,3}/\d{1,2}/\d{1,2})", body)
+        ex = re.search(r"除權（息）交易日[:：]?\s*(\d{2,3}/\d{1,2}/\d{1,2})", body)
+        cash = re.search(r"每股配發\s*([\d.]+)\s*元", body)
+        pay_date = roc_slash_to_iso(pay.group(1)) if pay else None
+        if not pay_date:
+            continue
+        out.append({
+            "code": code,
+            "name": str(r.get(name_key) or "").strip(),
+            "exDate": roc_slash_to_iso(ex.group(1)) if ex else None,
+            "payDate": pay_date,
+            "cash": num(cash.group(1)) if cash else None,
+            "announcedAt": roc_to_iso(r.get("發言日期")),
+        })
+    return out
+
+
 def fetch_announcements():
     out = []
+    dividend_pay = []
     sources = [
         ("上市", "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
          "公司代號", "公司名稱"),
@@ -104,6 +144,7 @@ def fetch_announcements():
         except Exception as e:
             print(f"重大訊息{market}抓取失敗：{e}")
             continue
+        dividend_pay += parse_dividend_pay(rows, code_key, name_key)
         for r in rows or []:
             date = roc_to_iso(r.get("發言日期"))
             code = str(r.get(code_key) or "").strip()
@@ -116,7 +157,7 @@ def fetch_announcements():
                 "market": market, "title": title,
             })
     out.sort(key=lambda x: (x["date"], x["time"]), reverse=True)
-    return out[:300]
+    return out[:300], dividend_pay
 
 
 def main():
@@ -133,7 +174,18 @@ def main():
     except Exception as e:
         print(f"除權息預告抓取失敗，保留既有：{e}")
         exdiv = old.get("exdiv") or []
-    announcements = fetch_announcements()
+    announcements, dividend_pay = fetch_announcements()
+    # 現金股利發放日累積保存（重訊只給當日，發放日常在除息前約一個月公告）；
+    # 保留發放日在近180天內與未來的紀錄，同一檔同除息日只留最新公告
+    pay_cutoff = (datetime.now(TPE) - timedelta(days=180)).strftime("%Y-%m-%d")
+    seen = set(); merged = []
+    for x in dividend_pay + (old.get("dividendPay") or []):
+        k = (x.get("code"), x.get("exDate"), x.get("payDate"))
+        if k in seen or (x.get("payDate") or "") < pay_cutoff:
+            continue
+        seen.add(k); merged.append(x)
+    merged.sort(key=lambda x: (x.get("payDate", ""), x.get("code", "")))
+    dividend_pay = merged
     # 累積近90天重大訊息，搜尋個股才找得到過去紀錄（來源只給最新）
     cutoff=(datetime.now(TPE)-timedelta(days=90)).strftime("%Y-%m-%d")
     seen=set(); merged=[]
@@ -156,11 +208,13 @@ def main():
         "updatedAt": datetime.now(TPE).strftime("%Y-%m-%d %H:%M"),
         "exdiv": exdiv,
         "announcements": announcements,
+        "dividendPay": dividend_pay,
     }
     os.makedirs(DATA, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=1)
-    print(f"除權息 {len(exdiv)} 筆、重大訊息 {len(announcements)} 筆，"
+    print(f"除權息 {len(exdiv)} 筆、重大訊息 {len(announcements)} 筆、"
+          f"股利發放日 {len(dividend_pay)} 筆，"
           f"更新時間 {obj['updatedAt']}")
 
 

@@ -788,3 +788,38 @@ table.inventory-table th,table.inventory-table td{padding:8px 6px;overflow-wrap:
 table.inventory-table th:first-child,table.inventory-table td:first-child{text-align:left;width:13%}
 table.inventory-table tfoot td{font-weight:700;border-top:2px solid var(--line)}
 #inventory-chart{max-width:100%;display:block}
+
+/* 現有庫存：手動新增/編輯表單＋每列操作 */
+.inv-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.inv-form .holding-field{flex:1 1 130px}
+.inv-search-wrap{position:relative;flex:2 1 240px}
+.inv-search-wrap .holding-field{flex:none}
+.inv-search-wrap .watch-suggest{top:calc(100% + 4px)}
+.inv-form-btns{display:flex;gap:8px;flex-wrap:wrap}
+.inv-form-btns button{padding:10px 18px;cursor:pointer;border-radius:10px;
+  border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.inv-form-btns .btn-primary{border:0}
+.inv-ops{display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.inv-ops button{padding:5px 10px;cursor:pointer;border-radius:8px;font-size:13px;
+  border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.inv-ops button:hover{border-color:var(--accent);color:var(--accent)}
+table.inventory-table td .cell-sub{display:block}
+@media(max-width:900px){
+  .inv-form .holding-field,.inv-search-wrap{flex:1 1 100%}
+  .inv-ops{justify-content:flex-start}
+  table.inventory-table tfoot{display:block;margin-top:12px}
+  table.inventory-table tfoot tr{display:grid;gap:8px;padding:12px;
+    grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));
+    border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
+  table.inventory-table tfoot td{display:block;padding:8px 10px;text-align:left!important;
+    border:1px solid var(--line);border-radius:10px;background:var(--panel)!important;
+    overflow-wrap:anywhere;line-height:1.5}
+  table.inventory-table tfoot td::before{content:attr(data-label);display:block;
+    margin-bottom:3px;color:var(--muted);font-size:11.5px;font-weight:600}
+  table.inventory-table tfoot td[data-label="操作"]{display:none}
+}
+
+/* 每日彙整影片：核准用戶線上播放（直式），下載僅管理員 */
+.digest-video-player{display:flex;justify-content:center;margin:8px 0}
+.digest-video-player video{width:min(420px,100%);aspect-ratio:9/16;max-height:75vh;
+  background:#000;border-radius:14px}

@@ -3193,7 +3193,9 @@ function drawDigestNotes() {
 }
 
 
-/* 今日重點短片：台北 22:00 自動產生，只有管理員可下載（介面層限定） */
+/* 今日重點短片：台北 22:00 自動產生。登入且核准用戶可線上播放，
+   下載按鈕僅管理員顯示（介面層控管：GitHub Pages 檔案公開可直連，
+   真正存取控制需付費後端；未登入/未核准被登入牆擋住、看不到播放器） */
 function taipeiNowParts() {
   const parts = new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Taipei",
     year: "numeric", month: "2-digit", day: "2-digit",
@@ -3204,18 +3206,28 @@ function taipeiNowParts() {
 function digestVideoHtml() {
   const {date, hour} = taipeiNowParts();
   const m = VIDEO_MANIFEST;
-  let body;
-  if (hour < 22) {
-    body = `<p class="hint">預計 22:00 發布新影片（${esc(date)} 台北時間）</p>`;
-  } else if (m && m.date === date && m.status === "ready" && m.file) {
-    body = isOwner
-      ? `<p><a class="btn digest-video-dl" href="${esc(m.file)}" download>⬇ 下載今日重點短片</a></p>
-         <p class="hint">${esc(m.title || "")}・產生時間 ${esc(m.generatedAt || "")}${m.duration ? `・約 ${Math.round(m.duration)} 秒` : ""}（管理員限定下載）</p>`
-      : `<p class="hint">今日重點短片已發布，管理員限定下載。</p>`;
+  const canPlay = !!currentUser && !demoMode; // 已登入且核准（或管理員）才進得來
+  let body = "";
+  if (hour < 22)
+    body += `<p class="hint">預計 22:00 發布新影片（${esc(date)} 台北時間）</p>`;
+  if (m && m.status === "ready" && m.file && m.date <= date && canPlay) {
+    const isToday = m.date === date;
+    body += `
+      <div class="digest-video-player">
+        <video controls playsinline preload="metadata"
+          ${isOwner ? "" : 'controlsList="nodownload"'}
+          src="${esc(m.file)}"></video>
+      </div>
+      <p class="hint">${esc(m.title || "")}・${esc(m.date || "")} 影片・產生時間 ${esc(m.generatedAt || "")}${m.duration ? `・約 ${Math.round(m.duration)} 秒` : ""}</p>
+      ${isOwner
+        ? `<p><a class="btn digest-video-dl" href="${esc(m.file)}" download>⬇ 下載${isToday ? "今日" : ""}重點短片</a></p>`
+        : `<p class="hint">可線上播放，下載僅限管理員。</p>`}`;
+    if (!isToday && hour >= 22)
+      body += `<p class="hint">今日新影片產生中，請稍後重新整理。</p>`;
   } else if (m && m.date === date && m.status === "skipped") {
-    body = `<p class="hint">今日無新影片：${esc(m.reason || "休市或彙整尚未更新")}</p>`;
-  } else {
-    body = `<p class="hint">影片產生中，請稍後重新整理。</p>`;
+    body += `<p class="hint">今日無新影片：${esc(m.reason || "休市或彙整尚未更新")}</p>`;
+  } else if (hour >= 22) {
+    body += `<p class="hint">影片產生中，請稍後重新整理。</p>`;
   }
   return `<div class="digest-video"><h3>🎬 今日重點短片</h3>${body}</div>`;
 }
@@ -3697,18 +3709,172 @@ function prevCloseFromKline(code) {
   }
   return null;
 }
+/* 手動新增/編輯持股表單狀態（與自選股持股試算共用 tidebot-holdings） */
+let invForm = {code: "", editing: ""};
+function inventoryFormHtml() {
+  const sel = invForm.code ? STOCKS.find(x => x.code === invForm.code) : null;
+  const h = invForm.editing ? (HOLDINGS[invForm.editing] || {}) : {};
+  return `<div class="panel"><h3>${invForm.editing ? "編輯持股" : "新增持股"}
+    <span class="hint">與自選股「我的持股試算」同步，存在此瀏覽器</span></h3>
+    <div class="inv-form">
+      <div class="inv-search-wrap">
+        <label class="holding-field">代號／名稱
+          <input id="inv-search" type="search" autocomplete="off"
+            placeholder="輸入股號或名稱，例如 1519 或 華城"
+            value="${sel ? esc(sel.code + " " + sel.name) : ""}"></label>
+        <div id="inv-suggest" class="watch-suggest" hidden></div>
+      </div>
+      <label class="holding-field">張數
+        <input id="inv-lots" type="number" min="0" step="1" inputmode="numeric"
+          placeholder="0" value="${h.lots ?? ""}"></label>
+      <label class="holding-field">股數（零股）
+        <input id="inv-shares" type="number" min="0" step="1" inputmode="numeric"
+          placeholder="0" value="${h.shares ?? ""}"></label>
+      <label class="holding-field">成本價（元）
+        <input id="inv-cost" type="number" min="0" step="0.01" inputmode="decimal"
+          placeholder="0" value="${h.cost ?? ""}"></label>
+      <div class="inv-form-btns">
+        <button id="inv-submit" class="btn-primary" type="button">${invForm.editing ? "更新持股" : "加入庫存"}</button>
+        ${invForm.editing ? `<button id="inv-cancel" type="button">取消編輯</button>` : ""}
+      </div>
+    </div>
+    <p class="hint" id="inv-msg" role="status"></p>
+  </div>`;
+}
+function bindInventoryForm() {
+  const input = $("#inv-search"), box = $("#inv-suggest"), msg = $("#inv-msg");
+  if (!input || !box) return;
+  const showSuggest = () => {
+    const q = input.value.trim();
+    if (!q) { box.hidden = true; box.innerHTML = ""; return; }
+    const hits = watchSearch(q);
+    box.innerHTML = hits.length ? hits.map(s =>
+      `<button type="button" class="watch-suggest-item" data-inv-pick="${esc(s.code)}">
+         <span>${esc(s.name)}</span><span class="code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}</span>
+         <span class="state${HOLDINGS[s.code] ? " added" : ""}">${HOLDINGS[s.code] ? "已在庫存" : "＋選取"}</span>
+       </button>`).join("")
+      : `<div class="watch-suggest-item">找不到「${esc(q)}」，請確認股號或名稱</div>`;
+    box.hidden = false;
+    box.querySelectorAll("[data-inv-pick]").forEach(btn =>
+      btn.addEventListener("click", () => {
+        const s = STOCKS.find(x => x.code === btn.dataset.invPick);
+        if (!s) return;
+        invForm.code = s.code;
+        input.value = s.code + " " + s.name;
+        box.hidden = true;
+        if (HOLDINGS[s.code] && invForm.editing !== s.code) {
+          const h = HOLDINGS[s.code];
+          $("#inv-lots").value = h.lots ?? "";
+          $("#inv-shares").value = h.shares ?? "";
+          $("#inv-cost").value = h.cost ?? "";
+          if (msg) msg.textContent = `${s.code} ${s.name} 已在庫存，已帶入原持股，修改後按「加入庫存」即更新。`;
+        }
+        $("#inv-lots").focus();
+      }));
+  };
+  input.addEventListener("input", () => { invForm.code = ""; showSuggest(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); const hits = watchSearch(input.value); if (hits.length) { invForm.code = hits[0].code; input.value = hits[0].code + " " + hits[0].name; box.hidden = true; } }
+    if (e.key === "Escape") box.hidden = true;
+  });
+  const cancel = $("#inv-cancel");
+  if (cancel) cancel.addEventListener("click", () => {
+    invForm = {code: "", editing: ""}; renderInventory();
+  });
+  $("#inv-submit").addEventListener("click", () => {
+    let code = invForm.code;
+    if (!code) {
+      const hits = watchSearch(input.value);
+      if (hits.length) code = hits[0].code;
+    }
+    const s = STOCKS.find(x => x.code === code);
+    const lots = Number($("#inv-lots").value) || 0;
+    const shares = Number($("#inv-shares").value) || 0;
+    const cost = Number($("#inv-cost").value) || 0;
+    if (!s) { msg.textContent = "請先輸入代號／名稱並選取股票。"; input.focus(); return; }
+    if (lots * 1000 + shares <= 0) { msg.textContent = "請輸入張數或股數。"; $("#inv-lots").focus(); return; }
+    if (cost <= 0) { msg.textContent = "請輸入成本價。"; $("#inv-cost").focus(); return; }
+    HOLDINGS[s.code] = {lots: lots || "", shares: shares || "", cost};
+    saveHoldings();
+    if (!watchlist.has(s.code)) {
+      watchlist.add(s.code);
+      try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
+    }
+    invForm = {code: "", editing: ""};
+    renderWatchlist();
+    renderInventory().then(() => {
+      const m2 = $("#inv-msg");
+      if (m2) m2.textContent = `已加入庫存：${s.code} ${s.name}（自選股持股試算同步更新）。`;
+    });
+  });
+}
+function bindInventoryRows(box) {
+  box.querySelectorAll("[data-inv-edit]").forEach(btn =>
+    btn.addEventListener("click", () => {
+      invForm = {code: btn.dataset.invEdit, editing: btn.dataset.invEdit};
+      renderInventory().then(() => {
+        const el = $("#inv-lots"); if (el) el.focus();
+        const form = $("#inv-search");
+        if (form) form.scrollIntoView({behavior: "smooth", block: "center"});
+      });
+    }));
+  box.querySelectorAll("[data-inv-del]").forEach(btn =>
+    btn.addEventListener("click", () => {
+      const code = btn.dataset.invDel;
+      const s = STOCKS.find(x => x.code === code);
+      if (!confirm(`刪除庫存持股 ${code}${s ? " " + s.name : ""}？自選股持股試算也會同步清除。`)) return;
+      delete HOLDINGS[code];
+      saveHoldings();
+      if (invForm.editing === code) invForm = {code: "", editing: ""};
+      renderWatchlist();
+      renderInventory();
+    }));
+}
+/* 每檔可領股息：近一年現金股利合計×持股為預估年領；最近一次配發、股票股利、
+   殖利率、除息日（預告表）與現金股利發放日（基準日重訊累積）自動帶入，
+   未公布誠實標示，不推估日期 */
+function inventoryDividend(s, shares) {
+  const annualCash = isNum(s.dividendCashAnnual) ? s.dividendCashAnnual : s.dividendCash;
+  const today = taipeiNowParts().date;
+  const exFuture = [s.exDividendDate]
+    .concat(((CALENDAR && CALENDAR.exdiv) || [])
+      .filter(x => x.code === s.code).map(x => x.date))
+    .filter(d => d && d >= today).sort()[0] || null;
+  const pay = ((CALENDAR && CALENDAR.dividendPay) || [])
+    .filter(x => x.code === s.code && x.payDate && x.payDate >= today)
+    .sort((a, b) => a.payDate.localeCompare(b.payDate))[0] || null;
+  return {
+    annualCash: isNum(annualCash) ? annualCash : null,
+    estAnnual: isNum(annualCash) ? shares * annualCash : null,
+    latestCash: isNum(s.dividendCash) ? s.dividendCash : null,
+    estLatest: isNum(s.dividendCash) ? shares * s.dividendCash : null,
+    estStockShares: isNum(s.dividendStock) && s.dividendStock
+      ? shares * s.dividendStock / 10 : null,
+    stockPerShare: isNum(s.dividendStock) && s.dividendStock ? s.dividendStock : null,
+    yieldPct: isNum(s.dividendYieldCalc) ? s.dividendYieldCalc
+      : isNum(s.dividendYield) ? s.dividendYield : null,
+    freq: s.dividendFreq || null,
+    period: s.dividendPeriod || null,
+    exDate: exFuture,
+    payDate: pay ? pay.payDate : null,
+    payCash: pay && isNum(pay.cash) ? pay.cash : null,
+    boardDate: s.dividendBoardDate || null,
+  };
+}
 async function renderInventory() {
   const box = $("#inventory-body");
   if (!box) return;
   const rows = inventoryRows();
   if (!rows.length) {
-    box.innerHTML = `<div class="panel"><h3>現有庫存</h3>
-      <p class="hint">尚無持股資料。請先到「我的自選股」，在股票卡片的
-      「我的持股試算」輸入張數/股數與成本價，這裡會自動彙總成本、市值、
-      損益、報酬率與每日漲跌圖（資料存在此瀏覽器）。</p></div>`;
+    box.innerHTML = inventoryFormHtml() + `<div class="panel"><h3>現有庫存</h3>
+      <p class="hint">尚無持股資料。用上方表單手動新增持股，或到「我的自選股」
+      在股票卡片的「我的持股試算」輸入張數/股數與成本價，這裡會自動彙總成本、
+      市值、損益、報酬率、可領股息與每日漲跌圖（資料存在此瀏覽器）。</p></div>`;
+    bindInventoryForm();
     return;
   }
   await loadDetailData();
+  try { await loadCalendar(); } catch (e) {}
   const money = v => Math.round(v).toLocaleString("zh-TW");
   const signedMoney = v => (v >= 0 ? "+" : "−") + money(Math.abs(v));
   let prevDate = null;
@@ -3729,6 +3895,29 @@ async function renderInventory() {
   const ret = totCost ? profit / totCost * 100 : null;
   const dayChange = isNum(totPrev) ? totValue - totPrev : null;
   const dayPct = isNum(totPrev) && totPrev ? dayChange / totPrev * 100 : null;
+  for (const r of rows) r.div = inventoryDividend(r.s, r.shares);
+  const totDiv = rows.some(r => isNum(r.div.estAnnual))
+    ? rows.reduce((t, r) => t + (r.div.estAnnual || 0), 0) : null;
+  const nextPay = rows.map(r => r.div.payDate).filter(Boolean).sort()[0] || null;
+  const divCell = r => {
+    const d = r.div;
+    if (!isNum(d.estAnnual) && !isNum(d.latestCash))
+      return `<span class="cell-sub">尚無股利資料</span>`;
+    const lines = [];
+    if (isNum(d.estAnnual))
+      lines.push(`<b>${money(d.estAnnual)} 元</b><span class="cell-sub">近一年每股 ${fmt(d.annualCash)} 元${d.freq ? "・" + esc(d.freq) : ""}${d.period && d.freq !== "年配" ? "・最近" + esc(d.period) : ""}</span>`);
+    if (isNum(d.latestCash) && d.latestCash !== d.annualCash)
+      lines.push(`<span class="cell-sub">最近一次每股 ${fmt(d.latestCash)} 元・可領 ${money(d.estLatest)} 元</span>`);
+    if (d.estStockShares)
+      lines.push(`<span class="cell-sub">股票股利每股 ${fmt(d.stockPerShare)} 元・約 ${money(d.estStockShares)} 股</span>`);
+    if (isNum(d.yieldPct))
+      lines.push(`<span class="cell-sub">殖利率 ${fmt(d.yieldPct)}%</span>`);
+    lines.push(`<span class="cell-sub">除息日 ${d.exDate || "尚未公告"}</span>`);
+    lines.push(`<span class="cell-sub">現金股利發放日 ${d.payDate || "尚未公告"}</span>`);
+    if (!d.exDate && !d.payDate && d.boardDate)
+      lines.push(`<span class="cell-sub">董事會分派日 ${esc(d.boardDate)}</span>`);
+    return lines.join("");
+  };
   const card = (label, value, sub, tone) => `<div class="card">
     <div class="label">${label}</div>
     <div class="value ${tone || ""}">${value}</div>
@@ -3749,9 +3938,13 @@ async function renderInventory() {
       <td data-label="今日漲跌">${pctHtml(r.s.changePct)}
         ${isNum(r.todayChange) ? `<span class="cell-sub ${cls(r.todayChange)}">${signedMoney(r.todayChange)} 元</span>` : ""}</td>
       <td data-label="占庫存比重">${totValue ? fmt(r.value / totValue * 100, 1) : "—"}%</td>
+      <td data-label="預估可領股息">${divCell(r)}</td>
+      <td data-label="操作"><span class="inv-ops">
+        <button type="button" data-inv-edit="${esc(r.s.code)}">編輯</button>
+        <button type="button" data-inv-del="${esc(r.s.code)}">刪除</button></span></td>
     </tr>`;
   }).join("");
-  box.innerHTML = `
+  box.innerHTML = inventoryFormHtml() + `
     <div class="panel"><h3>現有庫存 <span class="hint">資料日期 ${esc(META.dataDate || "—")}・共 ${rows.length} 檔・持股輸入存在此瀏覽器</span></h3>
       <div class="cards">
         ${card("總成本", money(totCost) + " 元")}
@@ -3762,13 +3955,17 @@ async function renderInventory() {
           isNum(dayChange) ? signedMoney(dayChange) + " 元" : "—",
           (prevDate ? prevDate + " 市值 " + money(totPrev) + " 元" : "") +
           (isNum(dayPct) ? `・${signed(dayPct, 2)}%` : ""), cls(dayChange))}
+        ${card("預估可領股息（年）",
+          isNum(totDiv) ? money(totDiv) + " 元" : "—",
+          "近一年現金股利合計×持股" +
+          (nextPay ? `・最近發放日 ${nextPay}` : "・發放日尚未公告"))}
       </div>
     </div>
     <div class="panel"><h3>庫存明細</h3>
       <div class="table-wrap"><table class="inventory-table">
         <thead><tr><th>股票</th><th>持股</th><th>成本價</th><th>成本金額</th>
         <th>現價</th><th>市值</th><th>損益</th><th>報酬率</th><th>今日漲跌</th>
-        <th>占庫存比重</th></tr></thead>
+        <th>占庫存比重</th><th>預估可領股息</th><th>操作</th></tr></thead>
         <tbody>${body}</tbody>
         <tfoot><tr><td data-label="合計"><b>合計</b></td><td data-label="持股"></td>
         <td data-label="成本價"></td><td data-label="成本金額"><b>${money(totCost)}</b></td>
@@ -3777,16 +3974,22 @@ async function renderInventory() {
         <td data-label="報酬率" class="${cls(ret)}"><b>${isNum(ret) ? signed(ret, 2) + "%" : "—"}</b></td>
         <td data-label="今日漲跌" class="${cls(dayChange)}"><b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>
           ${isNum(dayChange) ? `<span class="cell-sub ${cls(dayChange)}">${signedMoney(dayChange)} 元</span>` : ""}</td>
-        <td data-label="占庫存比重">100%</td></tr></tfoot>
+        <td data-label="占庫存比重">100%</td>
+        <td data-label="預估可領股息"><b>${isNum(totDiv) ? money(totDiv) + " 元" : "—"}</b>
+          <span class="cell-sub">近一年合計預估</span></td>
+        <td data-label="操作"></td></tr></tfoot>
       </table></div>
       <p class="hint">金額單位：元。今日增減以昨日收盤價計算昨日市值比較；
-      不含配息、手續費與證交稅。</p>
+      不含手續費與證交稅。股息為依最近配發紀錄之預估，實際以公司公告為準；
+      除息日來自除權息預告、現金股利發放日來自配發基準日重訊，未公告者標示尚未公告。</p>
     </div>
     <div class="panel"><h3>每日庫存市值與漲跌幅 <span class="hint">近 30 個交易日・以目前持股回推（假設持股不變）</span></h3>
       <div class="chart-info" id="inventory-chart-info"></div>
       <div class="chart-wrap"><canvas id="inventory-chart" width="1180" height="380"></canvas></div>
       <p class="hint">折線＝庫存市值（左軸，元）；長條＝當日庫存漲跌幅（右軸，%，紅漲綠跌）。</p>
     </div>`;
+  bindInventoryForm();
+  bindInventoryRows(box);
   drawInventoryChart(rows);
 }
 function drawInventoryChart(rows) {
