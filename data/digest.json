@@ -1,6 +1,6 @@
 {
- "generatedAt": "2026-12-17 21:59 (Asia/Taipei)",
- "date": "2026-12-17",
+ "generatedAt": "2026-12-18 08:13 (Asia/Taipei)",
+ "date": "2026-12-18",
  "sample": true,
  "summary": {
   "dataDate": "範例",
@@ -256,7 +256,7 @@
   "headline": "加權指數 38,267.23（▲1,400.71）；上漲 1889 檔／下跌 214 檔；三大法人買超 129.5 億元"
  },
  "article": {
-  "title": "1217籌碼放大鏡",
+  "title": "1218籌碼放大鏡",
   "headline": "指數大漲 1,401 點，外資卻賣超 96.2 億，投信買超 168.8 億撐盤",
   "intro": "台股加權指數收 38,267.23 點，上漲 1,401 點（+3.80%），成交金額 8,646.2 億元。漲跌家數上漲 1889 檔、下跌 214 檔，漲停 123 檔。指數大漲、外資卻站在賣方，真正撐盤的是內資，籌碼出現背離：漲勢能不能延續，要看外資何時回頭、內資買盤能不能接力。",
   "sections": [
@@ -292,11 +292,11 @@
    {
     "key": "global",
     "title": "美股、全球宏觀經濟與利率消息",
-    "subtitle": "新聞來源本次未取得",
+    "subtitle": "總經與利率相關新聞 8 則",
     "paragraphs": [
-     "本次新聞來源未取得（見文末來源狀態），美股與全球宏觀段不以推估內容替代。"
+     "過去一天總經政策相關標題包括：「中東油輪遇襲加劇供應疑慮　國際油價續漲」（中央社產經）；「歐洲央行如預期升息、英國意外按兵不動　歐股收高」（中央社產經）；「美國初領失業金人數降至18.1萬人　創1969年以來最低」（中央社產經）；「中信金併安泰銀　金管會：員工股東權益皆會綜合考量」（中央社產經）。完整標題與連結見文末「重要金融與產業新聞」。"
     ],
-    "verdict": "國際面資訊缺漏時，先以國內盤勢與籌碼判讀為準。"
+    "verdict": "國際消息以新聞標題為準，本彙整不轉載內文、不做額外推論；留意利率與匯率消息對外資動向的影響。"
    }
   ],
   "watchPoints": [
@@ -316,8 +316,8 @@
   "strategyGroups": [
    {
     "name": "熱門籌碼",
-    "desc": "1天周轉率大於10%以上・1日RSI大於70",
-    "total": 2,
+    "desc": "1天周轉率大於10%以上・主力買超大於0（無分點主力時以三大法人合計判斷）",
+    "total": 1,
     "stocks": [
      {
       "code": "2471",
@@ -351,45 +351,12 @@
       "ma20": 95.95,
       "ma60": 90.9,
       "ma240": 85.45
-     },
-     {
-      "code": "6416",
-      "name": "瑞祺電通",
-      "industry": "通信網路",
-      "close": 146,
-      "changePct": 9.85,
-      "volume": 72794,
-      "foreignNet": -6036,
-      "trustNet": 530,
-      "dealerNet": 495,
-      "instNet": -5011,
-      "marginChange": -196,
-      "shortChange": -64,
-      "shortMarginRatio": 25.1,
-      "brokerMainNet": null,
-      "brokerBuySellDiff": null,
-      "brokerConcentration": null,
-      "brokerDiff5d": null,
-      "brokerDiffDays": null,
-      "brokerDate": null,
-      "brokerSource": null,
-      "foreignHoldingRatio": 22.98,
-      "foreignHoldingPrevRatio": null,
-      "foreignHoldingChangePp": null,
-      "bigHolder400Ratio": 26.74,
-      "bigHolder400PrevRatio": null,
-      "bigHolder400ChangePp": null,
-      "holderDate": "範例",
-      "ma5": 144.54,
-      "ma20": 138.7,
-      "ma60": 131.4,
-      "ma240": 123.52
      }
     ]
    },
    {
     "name": "轉折策略",
-    "desc": "1日RSI大於65・近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・只選所有股票",
+    "desc": "近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・買賣家數差小於0・只選所有股票（原規則1日RSI大於65不以RSI過濾；家數差未維護者保留為候選）",
     "total": 2,
     "stocks": [
      {
@@ -569,43 +536,470 @@
   ]
  },
  "news": {
-  "總經政策": [],
-  "AI半導體": [],
-  "金融產業": [],
-  "台股市場": []
+  "總經政策": [
+   {
+    "title": "中東油輪遇襲加劇供應疑慮　國際油價續漲",
+    "link": "https://www.cna.com.tw/news/afe/202612180010.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-18 05:01"
+   },
+   {
+    "title": "歐洲央行如預期升息、英國意外按兵不動　歐股收高",
+    "link": "https://www.cna.com.tw/news/afe/202612180002.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-18 01:44"
+   },
+   {
+    "title": "美國初領失業金人數降至18.1萬人　創1969年以來最低",
+    "link": "https://www.cna.com.tw/news/aopl/202612170370.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 22:14"
+   },
+   {
+    "title": "中信金併安泰銀　金管會：員工股東權益皆會綜合考量",
+    "link": "https://www.cna.com.tw/news/afe/202612170366.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 21:58"
+   },
+   {
+    "title": "歐洲央行升息1碼符合預期　持續緊盯通膨壓力",
+    "link": "https://www.cna.com.tw/news/aopl/202612170365.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 21:57"
+   },
+   {
+    "title": "央行升息半碼、大幅鬆綁房市管制　關鍵問答一次看",
+    "link": "https://www.cna.com.tw/news/afe/202612170361.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 21:42"
+   },
+   {
+    "title": "金管會揭壽險業配息標準　獲利來源、資本強化程度都看",
+    "link": "https://www.cna.com.tw/news/afe/202612170358.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 21:28"
+   },
+   {
+    "title": "歐洲央行決議升息1碼至2.75%　2026年第3次上調",
+    "link": "https://www.cna.com.tw/news/aopl/202612170357.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 21:20"
+   }
+  ],
+  "AI半導體": [
+   {
+    "title": "美股費半飆8%、台積電ADR漲7%　台股吹響續攻號角",
+    "link": "https://www.cna.com.tw/news/afe/202612180016.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-18 07:58"
+   },
+   {
+    "title": "AI資料中心需求強勁　美光預估第2季營收優於市場預期",
+    "link": "https://www.cna.com.tw/news/aopl/202612180014.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-18 06:56"
+   },
+   {
+    "title": "晶片類股繼續反攻　美股開盤上揚",
+    "link": "https://www.cna.com.tw/news/afe/202612170379.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 23:07"
+   },
+   {
+    "title": "AI加速網攻　資安署推指引助機關依風險導向管理弱點",
+    "link": "https://www.cna.com.tw/news/afe/202612170348.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 20:39"
+   },
+   {
+    "title": "台積電、三星電子齊加碼德州　打造美國半導體製造重鎮",
+    "link": "https://www.cna.com.tw/news/ait/202612170139.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-17 13:47"
+   },
+   {
+    "title": "傳SpaceX聯手博通研發AI晶片　馬斯克否認",
+    "link": "https://www.cna.com.tw/news/ait/202612170090.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-17 11:43"
+   },
+   {
+    "title": "川普擴大AI監管合作　亞馬遜、微軟將簽署白宮協議",
+    "link": "https://www.cna.com.tw/news/ait/202612170040.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-17 09:40"
+   },
+   {
+    "title": "路透：SpaceX攜博通研發AI晶片　擬委託台積電代工",
+    "link": "https://www.cna.com.tw/news/ait/202612170026.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-17 08:31"
+   }
+  ],
+  "金融產業": [
+   {
+    "title": "西班牙支付平台Redsys遭網攻　50萬張銀行卡受影響",
+    "link": "https://www.cna.com.tw/news/aopl/202612150319.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-15 20:58"
+   },
+   {
+    "title": "主動式ETF期貨 助長線投資人避險",
+    "link": "https://ec.ltn.com.tw/article/paper/1782712",
+    "source": "自由時報財經",
+    "publishedAt": "2026-12-18 05:30"
+   },
+   {
+    "title": "熱門股》投信連6買 健策股價高飛",
+    "link": "https://ec.ltn.com.tw/article/paper/1782746",
+    "source": "自由時報財經",
+    "publishedAt": "2026-12-18 05:30"
+   },
+   {
+    "title": "熱門股》投信力挺 文曄爆量連2漲",
+    "link": "https://ec.ltn.com.tw/article/paper/1782745",
+    "source": "自由時報財經",
+    "publishedAt": "2026-12-18 05:30"
+   }
+  ],
+  "台股市場": [
+   {
+    "title": "美股延續反彈走勢　道瓊漲逾千點、那指收高4.1%",
+    "link": "https://www.cna.com.tw/news/afe/202612180011.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-18 05:36"
+   },
+   {
+    "title": "拓荒數碼：陳鵬宇已非登記負責人　全力配合調查",
+    "link": "https://www.cna.com.tw/news/afe/202612170378.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 23:00"
+   },
+   {
+    "title": "三大未來攜手美琪瑪　攻戰略金屬高值化循環市場",
+    "link": "https://www.cna.com.tw/news/afe/202612170374.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 22:24"
+   },
+   {
+    "title": "今彩539第115304期　頭獎槓龜",
+    "link": "https://www.cna.com.tw/news/ahel/202612170369.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 22:07"
+   },
+   {
+    "title": "威力彩第115101期　頭獎槓龜",
+    "link": "https://www.cna.com.tw/news/ahel/202612170368.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 22:04"
+   },
+   {
+    "title": "威力彩第115101期開獎",
+    "link": "https://www.cna.com.tw/news/ahel/202612170353.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 20:53"
+   },
+   {
+    "title": "今彩539第115304期開獎",
+    "link": "https://www.cna.com.tw/news/ahel/202612170350.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-17 20:44"
+   },
+   {
+    "title": "清大攜國際團隊　「超高速攝影機」捕捉分子變化",
+    "link": "https://www.cna.com.tw/news/ait/202612170068.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-17 11:11"
+   }
+  ]
  },
  "sources": [
   {
    "name": "中央社產經",
-   "ok": false,
-   "count": 0,
-   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+   "ok": true,
+   "count": 20
   },
   {
    "name": "中央社科技",
-   "ok": false,
-   "count": 0,
-   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+   "ok": true,
+   "count": 20
   },
   {
    "name": "Yahoo股市",
-   "ok": false,
-   "count": 0,
-   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+   "ok": true,
+   "count": 50
   },
   {
    "name": "自由時報財經",
-   "ok": false,
-   "count": 0,
-   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+   "ok": true,
+   "count": 37
   },
   {
    "name": "鉅亨網台股",
    "ok": false,
    "count": 0,
-   "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"
+   "note": "本次未取得（ValueError）"
   }
  ],
  "note": "新聞僅取公開 RSS／公開 JSON 的標題與連結，版權屬原媒體；盤勢彙總與明日觀察依當日公開資料自動產生，僅供研究參考，非投資買賣建議。",
- "archive": []
+ "archive": [
+  {
+   "date": "2026-12-17",
+   "generatedAt": "2026-12-17 21:59 (Asia/Taipei)",
+   "headline": "指數大漲 1,401 點，外資卻賣超 96.2 億，投信買超 168.8 億撐盤",
+   "summary": {
+    "dataDate": "範例",
+    "sample": true,
+    "indices": [
+     {
+      "name": "加權指數",
+      "value": 38267.23,
+      "change": 1400.71,
+      "changePct": 3.8
+     },
+     {
+      "name": "櫃買指數",
+      "value": 290.92,
+      "change": 12.18,
+      "changePct": 4.37
+     },
+     {
+      "name": "台指期夜盤",
+      "value": 37538,
+      "change": 671,
+      "changePct": 1.82
+     },
+     {
+      "name": "成交金額（上市）",
+      "value": 8646.17,
+      "change": null,
+      "changePct": null
+     }
+    ],
+    "turnover": 8646.17,
+    "turnoverNote": "上市成交金額",
+    "breadth": {
+     "up": 1889,
+     "flat": 86,
+     "down": 214,
+     "limitUp": 123,
+     "limitDown": 0
+    },
+    "institutional": [
+     {
+      "name": "外資",
+      "amount": -96.22
+     },
+     {
+      "name": "投信",
+      "amount": 168.78
+     },
+     {
+      "name": "自營商",
+      "amount": 56.94
+     },
+     {
+      "name": "合計",
+      "amount": 129.5
+     }
+    ],
+    "margin": {
+     "covered": 28,
+     "marginChange": -3038,
+     "shortChange": 3546,
+     "marginBalance": 260377,
+     "shortBalance": 53074
+    },
+    "sectorStrong": [
+     {
+      "name": "光電",
+      "turnoverValue": 390,
+      "changePct": 5.1
+     },
+     {
+      "name": "半導體",
+      "turnoverValue": 2860,
+      "changePct": 4.6
+     },
+     {
+      "name": "電子零組件",
+      "turnoverValue": 1120,
+      "changePct": 3.9
+     },
+     {
+      "name": "電腦及週邊",
+      "turnoverValue": 860,
+      "changePct": 3.2
+     },
+     {
+      "name": "通信網路",
+      "turnoverValue": 310,
+      "changePct": 2.8
+     }
+    ],
+    "sectorWeak": [
+     {
+      "name": "塑膠",
+      "turnoverValue": 140,
+      "changePct": -1.2
+     },
+     {
+      "name": "鋼鐵",
+      "turnoverValue": 180,
+      "changePct": -0.6
+     },
+     {
+      "name": "生技醫療",
+      "turnoverValue": 150,
+      "changePct": 0.8
+     },
+     {
+      "name": "金融保險",
+      "turnoverValue": 540,
+      "changePct": 1.4
+     },
+     {
+      "name": "電機機械",
+      "turnoverValue": 260,
+      "changePct": 1.9
+     }
+    ],
+    "leadingByChange": [
+     {
+      "code": "6416",
+      "name": "瑞祺電通",
+      "close": 146,
+      "changePct": 9.85,
+      "turnoverValue": 21.7,
+      "instNet": -5011
+     },
+     {
+      "code": "2471",
+      "name": "資通",
+      "close": 101,
+      "changePct": 9.8,
+      "turnoverValue": 306.2,
+      "instNet": 4837
+     },
+     {
+      "code": "2610",
+      "name": "華航",
+      "close": 22.2,
+      "changePct": 7.51,
+      "turnoverValue": 418.8,
+      "instNet": 9596
+     },
+     {
+      "code": "6907",
+      "name": "雅特力-KY",
+      "close": 188,
+      "changePct": 6.2,
+      "turnoverValue": 205.9,
+      "instNet": -7196
+     },
+     {
+      "code": "2353",
+      "name": "宏碁",
+      "close": 28.3,
+      "changePct": 5.99,
+      "turnoverValue": 184.7,
+      "instNet": -549
+     }
+    ],
+    "leadingByTurnover": [
+     {
+      "code": "2610",
+      "name": "華航",
+      "close": 22.2,
+      "changePct": 7.51,
+      "turnoverValue": 418.8,
+      "instNet": 9596
+     },
+     {
+      "code": "6196",
+      "name": "帆宣",
+      "close": 412,
+      "changePct": 1.4,
+      "turnoverValue": 415.4,
+      "instNet": 3971
+     },
+     {
+      "code": "3357",
+      "name": "臺慶科",
+      "close": 168,
+      "changePct": 2.1,
+      "turnoverValue": 404.0,
+      "instNet": 5306
+     },
+     {
+      "code": "3711",
+      "name": "日月光投控",
+      "close": 504,
+      "changePct": 2.86,
+      "turnoverValue": 396.4,
+      "instNet": -3703
+     },
+     {
+      "code": "2408",
+      "name": "南亞科",
+      "close": 78.4,
+      "changePct": -2.4,
+      "turnoverValue": 389.8,
+      "instNet": 5136
+     }
+    ],
+    "leadingByInstBuy": [
+     {
+      "code": "2317",
+      "name": "鴻海",
+      "close": 268,
+      "changePct": 2.3,
+      "turnoverValue": 37.1,
+      "instNet": 12369
+     },
+     {
+      "code": "2609",
+      "name": "陽明",
+      "close": 57,
+      "changePct": 3.26,
+      "turnoverValue": 350.3,
+      "instNet": 11511
+     },
+     {
+      "code": "2610",
+      "name": "華航",
+      "close": 22.2,
+      "changePct": 7.51,
+      "turnoverValue": 418.8,
+      "instNet": 9596
+     },
+     {
+      "code": "1303",
+      "name": "南亞",
+      "close": 52.3,
+      "changePct": -1.5,
+      "turnoverValue": 320.7,
+      "instNet": 9310
+     },
+     {
+      "code": "6683",
+      "name": "雍智科技",
+      "close": 520,
+      "changePct": 2.6,
+      "turnoverValue": 63.3,
+      "instNet": 9234
+     }
+    ],
+    "stockCount": 28,
+    "tomorrowWatch": [
+     "漲跌家數比偏多（上漲 1889／下跌 214），明日觀察強勢族群能否延續、追價力道是否降溫",
+     "漲停家數 123 檔，短線情緒偏熱，明日留意漲停股開盤承接與追高風險",
+     "外資賣超 96.2 億、投信買超 168.8 億，內外資方向相反，明日觀察誰主導盤勢",
+     "融資減少 3,038 張（涵蓋 28 檔），浮額退場，明日觀察籌碼沉澱後的承接",
+     "今日強勢產業：光電、半導體、電子零組件，明日觀察是否續強或輪動"
+    ],
+    "headline": "加權指數 38,267.23（▲1,400.71）；上漲 1889 檔／下跌 214 檔；三大法人買超 129.5 億元"
+   }
+  }
+ ]
 }
