@@ -165,11 +165,11 @@ async function checkApproval(user) {
     return;
   }
   const status = snap.data().status;
-  if (status === "approved") enterApp();
-  else ref.onSnapshot(d => {
+  if (status === "approved") { enterApp(); return; }
+  ref.onSnapshot(d => {
     if (d.exists && d.data().status === "approved" && currentUser) enterApp();
   });
-  else if (status === "rejected") {
+  if (status === "rejected") {
     $("#rejected-email").textContent = user.email;
     showGate("rejected");
   } else {
