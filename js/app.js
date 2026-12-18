@@ -208,12 +208,11 @@ function initAuth() {
 $("#btn-google").addEventListener("click", async () => {
   const err = $("#gate-error"); err.hidden = true;
   try {
-    await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    if (!auth) throw new Error("登入服務尚未載入，請重新整理頁面");
+    err.hidden = false;
+    err.textContent = "正在前往 Google 登入…";
+    await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
   } catch (e) {
-    if (e && (e.code === "auth/popup-blocked" || e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request")) {
-      await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
-      return;
-    }
     err.hidden = false;
     err.textContent = "登入失敗：" + e.message;
   }
