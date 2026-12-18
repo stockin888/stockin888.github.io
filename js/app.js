@@ -181,11 +181,95 @@ function showGate(which) {
   $("#gate-pending").hidden = which !== "pending";
   $("#gate-rejected").hidden = which !== "rejected";
 }
+
+/* ===== 跨裝置同步：自選股＋持股存 Firestore userData/{uid}（本人帳號下）=====
+   登入核准後讀取合併（較新者勝）、變更自動寫回、onSnapshot 即時接收他裝置變更。
+   Firestore 規則未發布時優雅降級：本機儲存照常，狀態顯示未啟用。 */
+let syncState = "local"; // local|syncing|synced|denied|error
+let syncUid = null, syncLastJson = "", syncTimer = null, syncUnsub = null;
+function syncHint() {
+  return syncState === "synced" ? "已跨裝置同步（相同帳號）"
+    : syncState === "syncing" ? "同步中…"
+    : syncState === "denied" ? "存在此瀏覽器（跨裝置同步未啟用）"
+    : "存在此瀏覽器";
+}
+function setSyncState(st) {
+  syncState = st;
+  const el = $("#sync-status");
+  if (el) el.textContent = st === "synced" ? "☁ 已同步"
+    : st === "syncing" ? "☁ 同步中"
+    : st === "denied" ? "☁ 同步未啟用" : "";
+}
+function localStateJson() {
+  return JSON.stringify({w: [...watchlist].sort(), h: HOLDINGS});
+}
+function applyCloudState(d) {
+  watchlist = new Set(Array.isArray(d.watchlist) ? d.watchlist : []);
+  HOLDINGS = (d.holdings && typeof d.holdings === "object") ? d.holdings : {};
+  try {
+    localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist]));
+    localStorage.setItem("tidebot-holdings", JSON.stringify(HOLDINGS));
+    localStorage.setItem("tidebot-sync-ts", String(d.updatedAtMs || Date.now()));
+  } catch (e) {}
+  syncLastJson = localStateJson();
+  if (STOCKS.length) { renderRanking(); renderWatchlist(); renderInventory(); }
+}
+async function pushCloudState() {
+  if (!db || !syncUid || syncState === "denied") return;
+  const json = localStateJson();
+  if (json === syncLastJson) return;
+  const now = Date.now();
+  try {
+    await db.collection("userData").doc(syncUid).set({
+      watchlist: [...watchlist], holdings: HOLDINGS, updatedAtMs: now,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    syncLastJson = json;
+    try { localStorage.setItem("tidebot-sync-ts", String(now)); } catch (e) {}
+    setSyncState("synced");
+  } catch (e) {
+    setSyncState(e && e.code === "permission-denied" ? "denied" : "error");
+  }
+}
+async function initCloudSync() {
+  if (demoMode || !currentUser || !db) { setSyncState("local"); return; }
+  if (syncUid === currentUser.uid) return;
+  syncUid = currentUser.uid;
+  setSyncState("syncing");
+  const ref = db.collection("userData").doc(syncUid);
+  try {
+    const snap = await ref.get();
+    const localTs = Number(localStorage.getItem("tidebot-sync-ts") || 0);
+    if (snap.exists) {
+      const d = snap.data() || {};
+      if ((d.updatedAtMs || 0) >= localTs) applyCloudState(d);
+      else { syncLastJson = ""; await pushCloudState(); }
+    } else {
+      syncLastJson = ""; await pushCloudState();
+    }
+    if (syncState !== "denied") setSyncState("synced");
+  } catch (e) {
+    setSyncState(e && e.code === "permission-denied" ? "denied" : "error");
+    return;
+  }
+  if (syncUnsub) syncUnsub();
+  syncUnsub = ref.onSnapshot(d => {
+    if (!d.exists) return;
+    const data = d.data() || {};
+    const localTs = Number(localStorage.getItem("tidebot-sync-ts") || 0);
+    if ((data.updatedAtMs || 0) > localTs) { applyCloudState(data); setSyncState("synced"); }
+  }, () => {});
+  if (syncTimer) clearInterval(syncTimer);
+  syncTimer = setInterval(pushCloudState, 4000);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pushCloudState(); });
+}
+
 function enterApp() {
   const l = $("#auth-loading"); if (l) l.hidden = true;
   $("#gate").hidden = true; $("#app").hidden = false;
   $("#tab-admin").hidden = !isOwner;
   $("#demo-banner").hidden = !demoMode;
+  initCloudSync();
   loadData();
 }
 
@@ -1302,7 +1386,9 @@ let chipOpen = new Set();              // 已展開籌碼白話分析的代號
 function runScreen(label) {
   const conds = checkedConds();
   if (!conds.length) { $("#screen-summary").textContent = "請先勾選至少一個條件。"; return; }
-  const hits = STOCKS.filter(s => conds.every(c => c.test(s)));
+  const isPreset = PRESETS.some(p => p.name === label);
+  const hits = STOCKS.filter(s => conds.every(c => c.test(s))
+    && !(isPreset && String(s.code).startsWith("00"))); // 預設策略只選個股，ETF 不入選（自訂條件可含）
   $("#screen-summary").textContent =
     `${label}：共 ${conds.length} 個條件，從 ${STOCKS.length} 檔中篩出 ${hits.length} 檔` +
     (META.dataDate ? `（資料日期 ${META.dataDate}）` : "");
@@ -1898,7 +1984,7 @@ function watchSearch(q) {
     else if (code.startsWith(q) || name.startsWith(q)) starts.push(s);
     else if (code.includes(q) || name.includes(q)) includes.push(s);
   });
-  return exact.concat(starts, includes).slice(0, 10);
+  return exact.concat(starts, includes).slice(0, 12);
 }
 function addToWatchlist(code) {
   const s = STOCKS.find(x => x.code === code);
@@ -3715,7 +3801,7 @@ function inventoryFormHtml() {
   const sel = invForm.code ? STOCKS.find(x => x.code === invForm.code) : null;
   const h = invForm.editing ? (HOLDINGS[invForm.editing] || {}) : {};
   return `<div class="panel"><h3>${invForm.editing ? "編輯持股" : "新增持股"}
-    <span class="hint">與自選股「我的持股試算」同步，存在此瀏覽器</span></h3>
+    <span class="hint">與自選股「我的持股試算」同步，${syncHint()}</span></h3>
     <div class="inv-form">
       <div class="inv-search-wrap">
         <label class="holding-field">代號／名稱
@@ -3869,7 +3955,7 @@ async function renderInventory() {
     box.innerHTML = inventoryFormHtml() + `<div class="panel"><h3>現有庫存</h3>
       <p class="hint">尚無持股資料。用上方表單手動新增持股，或到「我的自選股」
       在股票卡片的「我的持股試算」輸入張數/股數與成本價，這裡會自動彙總成本、
-      市值、損益、報酬率、可領股息與每日漲跌圖（資料存在此瀏覽器）。</p></div>`;
+      市值、損益、報酬率、可領股息與每日漲跌圖（資料${syncHint()}）。</p></div>`;
     bindInventoryForm();
     return;
   }
@@ -3945,7 +4031,7 @@ async function renderInventory() {
     </tr>`;
   }).join("");
   box.innerHTML = inventoryFormHtml() + `
-    <div class="panel"><h3>現有庫存 <span class="hint">資料日期 ${esc(META.dataDate || "—")}・共 ${rows.length} 檔・持股輸入存在此瀏覽器</span></h3>
+    <div class="panel"><h3>現有庫存 <span class="hint">資料日期 ${esc(META.dataDate || "—")}・共 ${rows.length} 檔・持股輸入${syncHint()}</span></h3>
       <div class="cards">
         ${card("總成本", money(totCost) + " 元")}
         ${card("總市值", money(totValue) + " 元")}

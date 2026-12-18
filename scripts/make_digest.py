@@ -423,7 +423,8 @@ def _strategy_groups(stocks, data_date=None):
     def hot(s):
         # Chia 原始定義（12/18 截圖 12 檔核對）：1天周轉率>10%＋1日RSI>70，
         # 含主力為負者（如彬台、華星光、中華資安），不以主力買超過濾。
-        return (num(s, "turnoverRate") or 0) > 10 and (num(s, "rsi1") or 0) > 70
+        return (not str(s.get("code","")).startswith("00")
+                and (num(s, "turnoverRate") or 0) > 10 and (num(s, "rsi1") or 0) > 70)
 
     def turn(s):
         # Chia 定義：1日RSI>65、近1天籌碼集中度>20%、最近1天內突破20日均線、只選所有股票

@@ -823,3 +823,16 @@ table.inventory-table td .cell-sub{display:block}
 .digest-video-player{display:flex;justify-content:center;margin:8px 0}
 .digest-video-player video{width:min(420px,100%);aspect-ratio:9/16;max-height:75vh;
   background:#000;border-radius:14px}
+
+/* 手機數據卡片：並排自動排版，放不下才換行（盤勢/庫存彙總/指數卡一致） */
+@media(max-width:720px){
+  .cards{grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:10px}
+  .card{padding:12px}
+  .card .value{font-size:clamp(18px,5.6vw,24px);overflow-wrap:anywhere;line-height:1.25}
+  .card .label{font-size:12.5px}
+  .bigsmall-grid{grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr))}
+  .intel-grid{grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr))}
+}
+@media(max-width:360px){
+  .cards{grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr))}
+}

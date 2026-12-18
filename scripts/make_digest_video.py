@@ -70,9 +70,14 @@ def wrap(draw, text, font, max_w):
     return lines or [""]
 
 
-def scene_image(path, tag, title_lines, cards, dialogue):
-    """cards: [(label, big, sub, color)]；dialogue: 黃框旁白短句。"""
-    from PIL import Image, ImageDraw, ImageFont
+MINT = (140, 240, 210)
+
+_BG_CACHE = None
+def _bg():
+    global _BG_CACHE
+    if _BG_CACHE is not None:
+        return _BG_CACHE.copy()
+    from PIL import Image, ImageDraw
     grad = Image.new("RGB", (1, H))
     for y in range(H):
         r = y / H
@@ -82,37 +87,120 @@ def scene_image(path, tag, title_lines, cards, dialogue):
     d = ImageDraw.Draw(img, "RGBA")
     for cx, cy, cr in [(120, 300, 150), (980, 520, 190), (900, 1500, 160), (90, 1650, 120)]:
         d.ellipse([cx - cr, cy - cr, cx + cr, cy + cr], fill=(255, 255, 255, 14))
+    _BG_CACHE = img
+    return img.copy()
+
+def _mascot(d, cx, cy, expr, F):
+    """薄荷綠吉祥物（左下）：圓臉、耳朵、腮紅、表情隨段落切換。"""
+    r = 92
+    for ex in (-62, 62):
+        d.ellipse([cx + ex - 26, cy - r - 18, cx + ex + 26, cy - r + 34],
+                  fill=MINT, outline=(20, 60, 50), width=4)
+        d.ellipse([cx + ex - 12, cy - r - 4, cx + ex + 12, cy - r + 20], fill=PINK)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=MINT, outline=(20, 60, 50), width=5)
+    for ex in (-58, 58):
+        d.ellipse([cx + ex - 20, cy + 18, cx + ex + 20, cy + 48], fill=(255, 150, 180, 200))
+    if expr % 3 == 1:  # 開心眯眼
+        for ex in (-38, 38):
+            d.arc([cx + ex - 20, cy - 34, cx + ex + 20, cy + 6], 200, 340, fill=(20, 40, 40), width=7)
+    elif expr % 3 == 2:  # 驚訝圓眼
+        for ex in (-38, 38):
+            d.ellipse([cx + ex - 15, cy - 36, cx + ex + 15, cy - 4], fill=(20, 40, 40))
+            d.ellipse([cx + ex - 5, cy - 30, cx + ex + 6, cy - 18], fill=WHITE)
+    else:
+        for ex in (-38, 38):
+            d.ellipse([cx + ex - 13, cy - 34, cx + ex + 13, cy - 2], fill=(20, 40, 40))
+            d.ellipse([cx + ex - 4, cy - 28, cx + ex + 6, cy - 17], fill=WHITE)
+    if expr % 3 == 1:
+        d.arc([cx - 26, cy + 6, cx + 26, cy + 52], 15, 165, fill=(20, 40, 40), width=7)
+    elif expr % 3 == 2:
+        d.ellipse([cx - 14, cy + 22, cx + 14, cy + 54], fill=(120, 50, 60))
+    else:
+        d.arc([cx - 22, cy + 4, cx + 22, cy + 44], 20, 160, fill=(20, 40, 40), width=6)
+    d.ellipse([cx - 30, cy + r - 34, cx + 30, cy + r + 14], fill=YELLOW, outline=(120, 90, 0), width=3)
+    d.text((cx, cy + r - 10), "A+", font=F(30), fill=(90, 60, 0), anchor="mm")
+
+def split_sentences(text):
+    parts = [x.strip() for x in re.split(r"(?<=[。！？；])", str(text)) if x.strip()]
+    out = []
+    for x in parts:
+        while len(x) > 34:
+            cut = max(x.rfind("，", 0, 34), x.rfind("、", 0, 34))
+            if cut < 12:
+                cut = 32
+            out.append(x[:cut + 1]); x = x[cut + 1:]
+        if x:
+            out.append(x)
+    return out or [""]
+
+def scene_frame(tag, pill, title_lines, cards, dialogue, progress=1.0, expr=0, ending=False):
+    """深紫霓虹模板（同文章版）：膠囊/粉框三行標題/編號段落面板/霓虹數據卡
+    依旁白進度依序揭露/吉祥物＋黃色對話框字幕/安全邊距/聲明。"""
+    from PIL import ImageDraw, ImageFont
+    img = _bg()
+    d = ImageDraw.Draw(img, "RGBA")
     fp = find_font()
     F = lambda s: ImageFont.truetype(fp, s) if fp else ImageFont.load_default()
-    d.rounded_rectangle([60, SAFE_TOP, 430, SAFE_TOP + 64], 32, outline=CYAN, width=3)
-    d.text((245, SAFE_TOP + 32), tag, font=F(34), fill=CYAN, anchor="mm")
-    d.rounded_rectangle([650, SAFE_TOP, 1020, SAFE_TOP + 64], 32, outline=YELLOW, width=3)
-    d.text((835, SAFE_TOP + 32), "A+ 致富軌跡", font=F(34), fill=YELLOW, anchor="mm")
-    y = SAFE_TOP + 96
-    th = 84 * len(title_lines) + 36
-    d.rounded_rectangle([60, y, 1020, y + th], 28, outline=PINK, width=4)
-    for i, (line, color) in enumerate(title_lines):
-        d.text((W // 2, y + 60 + i * 84), line, font=F(62), fill=color, anchor="mm")
-    y += th + 44
-    for label, big, sub, color in cards[:4]:
-        d.rounded_rectangle([60, y, 1020, y + 168], 24, fill=(24, 12, 48, 235),
-                            outline=color, width=3)
-        d.text((100, y + 40), label, font=F(34), fill=MUTED, anchor="lm")
-        d.text((100, y + 102), wrap(d, big, F(56), 880)[0], font=F(56),
-               fill=color, anchor="lm")
-        if sub:
-            d.text((980, y + 132), wrap(d, sub, F(30), 560)[0], font=F(30),
-                   fill=YELLOW, anchor="rm")
-        y += 192
-    dy = SAFE_BOT - 210
-    d.rounded_rectangle([60, dy, 1020, dy + 150], 24, fill=(30, 20, 8, 240),
-                        outline=YELLOW, width=3)
-    for i, line in enumerate(wrap(d, dialogue, F(40), 880)[:2]):
-        d.text((100, dy + 48 + i * 56), line, font=F(40), fill=WHITE, anchor="lm")
-    d.text((W // 2, SAFE_BOT + 24), "非投資買賣建議，請勿以此為買賣依據",
+    # 頂部膠囊：左標題、右品牌
+    d.rounded_rectangle([60, SAFE_TOP, 500, SAFE_TOP + 62], 31, outline=CYAN, width=3)
+    d.text((280, SAFE_TOP + 31), pill, font=F(33), fill=CYAN, anchor="mm")
+    d.rounded_rectangle([640, SAFE_TOP, 1020, SAFE_TOP + 62], 31, outline=YELLOW, width=3)
+    d.text((830, SAFE_TOP + 31), "A+ 致富軌跡", font=F(33), fill=YELLOW, anchor="mm")
+    y = SAFE_TOP + 88
+    if ending:
+        d.text((W // 2, 620), "致富軌跡", font=F(120), fill=WHITE, anchor="mm")
+        for i, (line, color) in enumerate(title_lines):
+            d.text((W // 2, 790 + i * 110), line, font=F(72), fill=color, anchor="mm")
+    else:
+        th = 86 * len(title_lines) + 34
+        d.rounded_rectangle([60, y, 1020, y + th], 26, fill=(20, 8, 44, 235), outline=PINK, width=4)
+        for i, (line, color) in enumerate(title_lines):
+            fs = 60
+            while fs > 30 and d.textlength(line, font=F(fs)) > 880:
+                fs -= 4
+            d.text((W // 2, y + 62 + i * 86), line, font=F(fs), fill=color, anchor="mm")
+        y += th + 40
+        panel_bot = SAFE_BOT - 300
+        d.rounded_rectangle([60, y, 1020, panel_bot], 26, fill=(18, 8, 42, 220),
+                            outline=(150, 90, 220), width=3)
+        tw = d.textlength(tag, font=F(32)) + 56
+        d.rounded_rectangle([84, y - 26, 84 + tw, y + 28], 27, fill=(40, 16, 80), outline=YELLOW, width=3)
+        d.text((84 + tw / 2, y + 1), tag, font=F(32), fill=YELLOW, anchor="mm")
+        cards = cards[:3]
+        ch = min(240, (panel_bot - y - 90) // max(1, len(cards)) - 24)
+        cy = y + 56
+        for i, (label, big, sub, color) in enumerate(cards):
+            reveal = min(1.0, max(0.0, progress * (len(cards) + 0.6) - i))
+            if reveal <= 0:
+                cy += ch + 24; continue
+            slide = int((1 - reveal) * 46)
+            alpha = int(235 * reveal)
+            d.rounded_rectangle([110 + slide, cy, 970 + slide, cy + ch], 22,
+                                fill=(10, 10, 40, alpha), outline=color + (alpha,), width=4)
+            d.text((W // 2 + slide, cy + ch * 0.24), label, font=F(36),
+                   fill=WHITE + (alpha,), anchor="mm")
+            big_lines = wrap(d, big, F(62), 800)[:2]
+            for j, bl in enumerate(big_lines):
+                d.text((W // 2 + slide, cy + ch * 0.52 + j * 66), bl, font=F(62),
+                       fill=color + (alpha,), anchor="mm")
+            if sub:
+                d.text((W // 2 + slide, cy + ch - 36), wrap(d, sub, F(32), 800)[0],
+                       font=F(32), fill=YELLOW + (alpha,), anchor="mm")
+            cy += ch + 24
+        for sx in (105, 975):
+            d.text((sx, panel_bot - 34), "★", font=F(34), fill=YELLOW, anchor="mm")
+    # 吉祥物左下＋黃色對話框（字幕，隨旁白逐句切換）
+    dy = SAFE_BOT - 236
+    bob = int(6 * abs(progress * 6 % 2 - 1))
+    _mascot(d, 150, dy + 96 - bob, expr, F)
+    d.rounded_rectangle([272, dy, 1020, dy + 196], 24, fill=(24, 18, 6, 242),
+                        outline=YELLOW, width=4)
+    d.polygon([(272, dy + 78), (238, dy + 104), (272, dy + 130)], fill=YELLOW)
+    for i, line in enumerate(wrap(d, dialogue, F(42), 680)[:3]):
+        d.text((306, dy + 46 + i * 56), line, font=F(42), fill=WHITE, anchor="lm")
+    d.text((W // 2, SAFE_BOT + 30), "非投資買賣建議，請勿以此為買賣依據",
            font=F(30), fill=MUTED, anchor="mm")
-    img.save(path)
-
+    return img
 
 def build_scenes(digest):
     s, a = digest.get("summary", {}), digest.get("article", {}) or {}
@@ -134,18 +222,18 @@ def build_scenes(digest):
     scenes = []
     chg, chg_c = signed(idx.get("change"), " 點")
     scenes.append({
-        "tag": title,
-        "title": [(title, WHITE), ("今日盤勢重點", YELLOW), ("A+ 整理給你看", PINK)],
+        "tag": "① 開場", "pill": title,
+        "title": [(title, WHITE), (a.get("headline") or "今日盤勢重點", YELLOW), ("阿嘉整理給你看", PINK)],
         "cards": [("加權指數", num(idx.get("value")), chg, chg_c),
                   ("成交金額", num(s.get("turnover"), "{:,.1f} 億"), "", YELLOW),
                   ("漲跌家數", f"{b.get('up', '—')}／{b.get('down', '—')}",
                    f"漲停 {b.get('limitUp', '—')}", CYAN)],
         "dialogue": a.get("headline") or s.get("headline") or "今日盤勢重點整理",
-        "narration": f"{title}，今日重點整理。{a.get('headline') or s.get('headline') or ''}",
+        "narration": f"先講結論，{a.get('headline') or s.get('headline') or '今日盤勢重點整理'}。{title}，阿嘉整理給你看。",
     })
     if a.get("intro"):
         scenes.append({
-            "tag": "① 開場", "title": [("今天市場", WHITE), ("演了什麼戲", YELLOW)],
+            "tag": "② 盤勢劇本", "pill": title, "title": [(title, WHITE), ("今天市場演了什麼戲", YELLOW), ("先看法人站哪邊", PINK)],
             "cards": [("三大法人合計", signed(inst.get("合計"), " 億")[0], "", signed(inst.get("合計"))[1]),
                       ("外資", signed(inst.get("外資"), " 億")[0], "", signed(inst.get("外資"))[1]),
                       ("投信", signed(inst.get("投信"), " 億")[0], "", signed(inst.get("投信"))[1])],
@@ -156,17 +244,19 @@ def build_scenes(digest):
         verdict = sec.get("verdict") or ""
         para = (sec.get("paragraphs") or [""])[0]
         scenes.append({
-            "tag": f"② 重點 {i + 1}",
-            "title": [(re.sub(r"^\d+\.\s*", "", sec.get("title", ""))[:12], WHITE),
-                      ((sec.get("subtitle") or "")[:14], YELLOW)],
-            "cards": [("小結", verdict[:26] + ("…" if len(verdict) > 26 else ""), "", PINK)],
+            "tag": f"{chr(9314+i)} 重點 {i + 1}", "pill": title,
+            "title": [(title, WHITE),
+                      (re.sub(r"^\d+\.\s*", "", sec.get("title", ""))[:14], YELLOW),
+                      ((sec.get("subtitle") or "")[:16], PINK)],
+            "cards": [("本段重點", (sec.get("subtitle") or "")[:30], "", CYAN),
+                      ("小結", verdict[:34] + ("…" if len(verdict) > 34 else ""), "", PINK)],
             "dialogue": (sec.get("subtitle") or "")[:36],
-            "narration": (para[:140] + "。" + verdict[:120]).strip("。"),
+            "narration": (re.sub(r"^【[^】]*】", "", para)[:140] + "。" + verdict[:120]).strip("。"),
         })
     wp = a.get("watchPoints") or []
     if wp:
         scenes.append({
-            "tag": "③ 觀察重點", "title": [("下一個交易日", WHITE), ("三大觀察重點", YELLOW)],
+            "tag": "⑦ 觀察重點", "pill": title, "title": [(title, WHITE), ("下一個交易日", YELLOW), ("三大觀察重點", PINK)],
             "cards": [(f"重點 {i + 1}", w.get("title", "")[:20], "", CYAN)
                       for i, w in enumerate(wp[:3])],
             "dialogue": "阿嘉的想法是，先看這三件事",
@@ -176,7 +266,7 @@ def build_scenes(digest):
     groups = a.get("strategyGroups") or []
     if groups:
         scenes.append({
-            "tag": "④ 策略選股", "title": [("今日策略", WHITE), ("選股結果", YELLOW)],
+            "tag": "⑧ 策略選股", "pill": title, "title": [(title, WHITE), ("今日策略選股", YELLOW), ("名單一次看", PINK)],
             "cards": [(g.get("name", "")[:14], f"{g.get('total', 0)} 檔",
                        "、".join(x.get("name", "") for x in (g.get("stocks") or [])[:3]), CYAN)
                       for g in groups[:4]],
@@ -187,9 +277,9 @@ def build_scenes(digest):
                 for g in groups[:4]) + "。完整名單與籌碼分析在網站每日彙整。",
         })
     scenes.append({
-        "tag": title, "title": [("想要看更多", WHITE), ("請觀看致富軌跡", YELLOW),
-                                (f"《{title}》", PINK)],
-        "cards": [("致富軌跡", title, "每日彙整完整版", PINK)],
+        "tag": title, "pill": title, "ending": True,
+        "title": [("想要看更多", WHITE), ("請觀看致富軌跡", YELLOW), (f"《{title}》", PINK)],
+        "cards": [],
         "dialogue": "想要看更多，請觀看致富軌跡",
         "narration": f"想要看更多，請觀看致富軌跡，《{title}》。",
     })
@@ -256,8 +346,7 @@ def main():
         td = Path(td)
         segments = []
         for i, sc in enumerate(scenes):
-            png, mp3, seg = td / f"s{i}.png", td / f"s{i}.mp3", td / f"s{i}.mp4"
-            scene_image(png, sc["tag"], sc["title"], sc["cards"], sc["dialogue"])
+            mp3, seg = td / f"s{i}.mp3", td / f"s{i}.mp4"
             if not synth_tts(sc["narration"], mp3):
                 tts_ok = False
                 dur = max(4.0, len(sc["narration"]) / 6.0)
@@ -265,11 +354,27 @@ def main():
                                 "-i", "anullsrc=r=44100:cl=stereo", "-t", str(dur),
                                 "-q:a", "9", str(mp3)], check=True)
             dur = probe_duration(mp3) + 0.35
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-i", str(png),
-                            "-i", str(mp3), "-t", f"{dur:.2f}", "-r", "15",
-                            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-crf", "23",
-                            "-c:a", "aac", "-b:a", "128k", "-af", "apad=pad_dur=0.35",
-                            "-shortest", str(seg)], check=True)
+            # 動畫幀：數據卡依旁白進度揭露、黃框字幕逐句同步、吉祥物表情切換
+            sentences = split_sentences(sc["narration"])
+            fps = 12
+            proc = subprocess.Popen(
+                ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                 "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-i", str(mp3),
+                 "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "ultrafast",
+                 "-pix_fmt", "yuv420p", "-crf", "21", "-r", "30",
+                 "-c:a", "aac", "-b:a", "128k", "-af", "apad=pad_dur=0.35",
+                 "-shortest", str(seg)], stdin=subprocess.PIPE)
+            total = max(1, int(dur * fps))
+            for fi in range(total):
+                prog = fi / total
+                si = min(len(sentences) - 1, int(prog * len(sentences)))
+                frame = scene_frame(sc["tag"], sc.get("pill", sc["tag"]), sc["title"],
+                                    sc["cards"], sentences[si], progress=prog,
+                                    expr=i + si, ending=bool(sc.get("ending")))
+                proc.stdin.write(frame.tobytes())
+            proc.stdin.close()
+            if proc.wait() != 0:
+                raise RuntimeError(f"ffmpeg 場景 {i} 失敗")
             segments.append(seg)
         lst = td / "list.txt"
         lst.write_text("".join(f"file '{s}'\n" for s in segments), encoding="utf-8")

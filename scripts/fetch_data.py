@@ -40,6 +40,7 @@ import csv
 import io
 import json
 import os
+import re
 import statistics
 import sys
 import urllib.request
@@ -146,6 +147,18 @@ def roc_date_to_iso(s):
     return None
 
 
+_ETF_RE = re.compile(r"^00\d{2,3}[A-Z]?$")
+def is_etf_code(code):
+    """ETF 代號：00 開頭（0050、00878、00631L 正2、00632R 反1、
+    00679B 債券、00981A 主動式等）。"""
+    return bool(_ETF_RE.match(str(code).strip()))
+
+def is_stock_or_etf(code):
+    """資料宇宙：4 位數個股 + ETF。舊版只收 4 位數字，
+    把 00631L 等 5-6 碼 ETF 全擋掉（搜尋不到、庫存加不了）。"""
+    code = str(code).strip()
+    return (len(code) == 4 and code.isdigit()) or is_etf_code(code)
+
 def trading_day_candidates(data_date, back=10):
     """由 data_date 往前列平日候選（新→舊），供當日未發布欄位抓最近交易日。"""
     d = parse_iso_date(data_date) or datetime.now(TPE).date()
@@ -176,7 +189,7 @@ def fetch_twse_stocks(stocks):
             got = 0
             for r in rows:
                 code = str(r.get("證券代號", "")).strip().strip('"')
-                if len(code) != 4 or not code.isdigit():
+                if not is_stock_or_etf(code):
                     continue
                 close, change = num(r.get("收盤價")), num(r.get("漲跌價差"))
                 prev = close - change if None not in (close, change) else None
@@ -198,7 +211,7 @@ def fetch_twse_stocks(stocks):
     date = None
     for r in rows:
         code = str(r.get("Code", "")).strip()
-        if len(code) != 4 or not code.isdigit():
+        if not is_stock_or_etf(code):
             continue
         close, change = num(r.get("ClosingPrice")), num(r.get("Change"))
         prev = close - change if close is not None and change is not None else None
@@ -239,7 +252,7 @@ def fetch_tpex_stocks(stocks):
                 idx = {f: i for i, f in enumerate(fields)}
                 for row in table.get("data") or []:
                     code = str(row[idx["代號"]]).strip()
-                    if len(code) != 4 or not code.isdigit():
+                    if not is_stock_or_etf(code):
                         continue
                     close = num(row[idx["收盤"]])
                     chg = num(row[idx["漲跌"]]) if "漲跌" in idx else None
@@ -260,7 +273,7 @@ def fetch_tpex_stocks(stocks):
         rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes")
     for r in rows:
         code = str(r.get("SecuritiesCompanyCode", "")).strip()
-        if len(code) != 4 or not code.isdigit():
+        if not is_stock_or_etf(code):
             continue
         close, change = num(r.get("Close")), num(r.get("Change"))
         prev = close - change if close is not None and change is not None else None
@@ -667,7 +680,7 @@ def parse_tdcc_csv(text):
     for r in rows:
         date_raw, code, level = str(r[0]).strip(), str(r[1]).strip(), num(r[2])
         ratio = num(r[5])
-        if len(code) != 4 or not code.isdigit() or level is None or ratio is None:
+        if not is_stock_or_etf(code) or level is None or ratio is None:
             continue
         entry = out.setdefault(code, {"bigHolder400Ratio": 0.0,
                                       "bigHolder1000Ratio": 0.0, "holderDate": None})
@@ -1386,8 +1399,7 @@ def fetch_shares_tdcc(stocks):
     totals = {}
     for r in csv.reader(io.StringIO(text)):
         # 分級17=合計；1~15加總會與17重複計算（舊版股數因此變2倍）
-        if (len(r) >= 6 and len(str(r[1]).strip()) == 4
-                and str(r[1]).strip().isdigit() and num(r[2]) == 17):
+        if len(r) >= 6 and is_stock_or_etf(str(r[1]).strip()) and num(r[2]) == 17:
             shares = num(r[4])
             if shares:
                 totals[str(r[1]).strip()] = shares
@@ -1618,7 +1630,7 @@ def _preset_codes(stocks):
                and n(s.get("rsi1")) and s["rsi1"] > 60)
         turn = (n(s.get("rsi1")) and s["rsi1"] > 65 and n(s.get("chipConcentration"))
                 and s["chipConcentration"] > 20 and s.get("breakMa20"))
-        hot = (n(s.get("turnoverRate")) and s["turnoverRate"] > 10
+        hot = (not is_etf_code(s["code"]) and n(s.get("turnoverRate")) and s["turnoverRate"] > 10
                and n(s.get("rsi1")) and s["rsi1"] > 70)
         gm = bool(s.get("grossMarginUp2Q"))
         rq = s.get("revenueQuarters") or []
@@ -1635,7 +1647,7 @@ def _priority3_codes(stocks):
     def n(v): return isinstance(v, (int, float))
     codes = set()
     for s in stocks.values():
-        hot = (n(s.get("turnoverRate")) and s["turnoverRate"] > 10
+        hot = (not is_etf_code(s["code"]) and n(s.get("turnoverRate")) and s["turnoverRate"] > 10
                and n(s.get("rsi1")) and s["rsi1"] > 70)
         turn = (n(s.get("rsi1")) and s["rsi1"] > 65 and n(s.get("chipConcentration"))
                 and s["chipConcentration"] > 20 and s.get("breakMa20"))
@@ -1660,6 +1672,8 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
     now = _time.time()
     todo = []  # (priority, volume, stock, need_main, need_diff)
     for s in stocks.values():
+        if is_etf_code(s["code"]):
+            continue  # ETF 無分點主力/家數差來源，欄位留空標「—」
         entry = cache.get(s["code"]) or {}
         # 主力/家數差重抓時間必須分開記：舊版共用 fetchedAt，
         # 只抓家數差也會更新 fetchedAt，害主力被誤判「剛抓過」延後 1 小時
@@ -2066,6 +2080,8 @@ def audit_chip_data(stocks, data_date):
     lag = {"brokerDate": 0, "brokerDiffDate": 0, "instDate": 0}
     for s in stocks.values():
         issues = []
+        if is_etf_code(s["code"]):
+            continue  # ETF 無分點/法人完整欄位，不計落後、不標異常
         for k in lag:
             if (s.get(k) or "") < data_date:
                 lag[k] += 1
@@ -2186,6 +2202,9 @@ def main():
     data_audit = audit_chip_data(stocks, data_date)
 
     for s in stocks.values():
+        if is_etf_code(s["code"]):
+            s["isEtf"] = True
+            s["industry"] = "ETF"
         s.pop("_revMonth", None)
         s.pop("_revYM", None)
         s.setdefault("industry", None)
@@ -2228,17 +2247,21 @@ def main():
             errors.append(f"{name}: {e}")
             print(f"[warn] {name} 失敗：{e}", file=sys.stderr)
 
-    up = sum(1 for s in stocks.values() if (s.get("changePct") or 0) > 0)
-    down = sum(1 for s in stocks.values() if (s.get("changePct") or 0) < 0)
-    flat = len(stocks) - up - down
+    # 漲跌家數只算個股（ETF 補齊後 300+ 檔會灌水家數）
+    _eq = [s for s in stocks.values() if not is_etf_code(s["code"])]
+    up = sum(1 for s in _eq if (s.get("changePct") or 0) > 0)
+    down = sum(1 for s in _eq if (s.get("changePct") or 0) < 0)
+    flat = len(_eq) - up - down
     breadth = {
         "up": up, "down": down, "flat": flat,
-        "limitUp": sum(1 for s in stocks.values() if (s.get("changePct") or 0) >= 9.5),
-        "limitDown": sum(1 for s in stocks.values() if (s.get("changePct") or 0) <= -9.5),
+        "limitUp": sum(1 for s in _eq if (s.get("changePct") or 0) >= 9.5),
+        "limitDown": sum(1 for s in _eq if (s.get("changePct") or 0) <= -9.5),
     }
     # 產業熱力圖：以個股產業別彙總（無產業別者歸「其他」）
     ind = {}
     for s in stocks.values():
+        if is_etf_code(s["code"]):
+            continue  # 產業熱力圖只算個股，ETF 另以搜尋/自選使用
         key = s.get("industry") or "其他"
         bucket = ind.setdefault(key, {"name": key, "turnoverValue": 0.0, "_w": 0.0, "_wp": 0.0})
         tv = s.get("turnoverValue") or 0

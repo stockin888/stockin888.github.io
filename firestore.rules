@@ -34,6 +34,12 @@ service cloud.firestore {
       allow update, delete: if isOwner();
     }
 
+    // 個人跨裝置同步（自選股＋現有庫存持股）：userData/{uid}
+    // 只有本人能讀寫自己的文件，站長也看不到別人的持股
+    match /userData/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
     // 其他集合一律拒絕（網站資料走 GitHub Pages 的靜態 JSON，不放 Firestore）
     match /{document=**} {
       allow read, write: if false;
