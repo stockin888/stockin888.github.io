@@ -556,3 +556,8 @@ table.digest-chip-table thead .chip-col-row th{top:0}
 .watch-composite{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2,var(--panel))}
 .watch-composite h4{margin:0 0 6px}
 .watch-composite p{margin:0;line-height:1.8}
+
+/* 字體大小調整（頂欄小/中/大/特大，記在 localStorage） */
+.fontsize-box{display:inline-flex;gap:2px;align-items:center}
+.fs-btn{padding:4px 7px}
+.fs-btn.active{outline:2px solid var(--accent);font-weight:700}

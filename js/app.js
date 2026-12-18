@@ -740,8 +740,9 @@ function drawProChart(cv, rows, days, opts) {
     const prevC = gi > 0 ? closes[gi-1] : r.c;
     const chg = r.c - prevC, pct = prevC ? chg/prevC*100 : 0;
     const o = isNum(r.o) ? fmt(r.o, dec) : "—";
-    return `<b>${r.d}</b>　收 <b class="${cls(chg)}">${fmt(r.c, dec)}</b> ` +
-      `<span class="${cls(chg)}">${signed(chg, dec)}（${signed(pct)}%）</span>` +
+    const lc = limitCls(pct);
+    return `<b>${r.d}</b>　收 <b class="${lc || cls(chg)}"${lc ? ` title="${lc === "limit-up" ? "漲停" : "跌停"}"` : ""}>${fmt(r.c, dec)}</b> ` +
+      `<span class="${lc || cls(chg)}">${signed(chg, dec)}（${signed(pct)}%）</span>` +
       `　開 ${o}　高 ${fmt(r.h, dec)}　低 ${fmt(r.l, dec)}` +
       (isNum(r.vol) ? `　量 ${fmtInt(r.vol)} 張` : "") +
       `　RSI5 ${isNum(rsi5[gi]) ? fmt(rsi5[gi],1) : "—"}　RSI10 ${isNum(rsi10[gi]) ? fmt(rsi10[gi],1) : "—"}` +
@@ -2477,9 +2478,10 @@ function digestKlineInfoHtml(code, idx) {
     return `<span style="color:${digestMaColor(n)}">${MA_LABEL[n]} ${isNum(v) ? fmt(v) : "—"}</span>`;
   }).join("　");
   const r5 = g.rsiByN[5][gi], r10 = g.rsiByN[10][gi];
+  const lc = limitCls(pct);
   return `<b>${esc(r.d)}</b>　開 ${isNum(r.o) ? fmt(r.o, dec) : "—"}　高 ${fmt(r.h, dec)}　低 ${fmt(r.l, dec)}　` +
-    `收 <b class="${cls(chg)}">${fmt(r.c, dec)}</b> ` +
-    `<span class="${cls(chg)}">${signed(chg, dec)}（${signed(pct)}%）</span>` +
+    `收 <b class="${lc || cls(chg)}"${lc ? ` title="${lc === "limit-up" ? "漲停" : "跌停"}"` : ""}>${fmt(r.c, dec)}</b> ` +
+    `<span class="${lc || cls(chg)}">${signed(chg, dec)}（${signed(pct)}%）</span>` +
     (isNum(r.vol) ? `　量 ${fmtInt(r.vol)} 張` : "") +
     `<br>${maTxt}　RSI5 ${isNum(r5) ? fmt(r5, 1) : "—"}　RSI10 ${isNum(r10) ? fmt(r10, 1) : "—"}` +
     (((isNum(r5) && r5 > 90) || (isNum(r10) && r10 > 90))
@@ -3677,3 +3679,15 @@ document.addEventListener("pointerout", e => {
 });
 
 initAuth();
+
+/* ================= 字體大小（小/中/大/特大，記在 localStorage） ================= */
+(function(){
+  function applyFs(v){
+    document.querySelectorAll("main, .gate-card").forEach(el=>{ el.style.zoom = v; });
+    document.querySelectorAll(".fs-btn").forEach(b=>b.classList.toggle("active", b.dataset.fs===String(v)));
+    try{ localStorage.setItem("tidebot-fontsize", String(v)); }catch(e){}
+  }
+  let saved="1"; try{ saved=localStorage.getItem("tidebot-fontsize")||"1"; }catch(e){}
+  applyFs(saved);
+  document.querySelectorAll(".fs-btn").forEach(b=>b.addEventListener("click",()=>applyFs(b.dataset.fs)));
+})();
