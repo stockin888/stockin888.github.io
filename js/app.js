@@ -287,13 +287,165 @@ function attachChartHover(cv, tip, getState) {
     tip.style.top = Math.max(4, Math.min(rect.height - th - 4, sy - th - 12)) + "px";
   };
   cv.addEventListener("pointermove", move);
+  cv.addEventListener("mousemove", move);
   cv.addEventListener("pointerdown", move);
   cv.addEventListener("pointerleave", hide);
   cv.addEventListener("pointercancel", hide);
 }
 let TAIEX_STATE = null, DETAIL_STATE = null;
 
-function renderOverview(taiexHover = -1) {
+/* ===== 玩股網式專業圖表：K線實體＋MA5/10/20/60/120/240＋量＋RSI5/10 ===== */
+const MA_DEFS = [[5,"#facc15"],[10,"#38bdf8"],[20,"#fb923c"],[60,"#4ade80"],[120,"#a78bfa"],[240,"#f472b6"]];
+function maSeries(closes, n) {
+  const out = new Array(closes.length).fill(null); let sum = 0;
+  closes.forEach((c, i) => { sum += c; if (i >= n) sum -= closes[i-n];
+    if (i + 1 >= n) out[i] = sum / n; });
+  return out;
+}
+function rsiSeries(closes, n) {
+  const out = new Array(closes.length).fill(null);
+  if (closes.length <= n) return out;
+  let gain = 0, loss = 0;
+  for (let i = 1; i <= n; i++) { const d = closes[i]-closes[i-1];
+    if (d > 0) gain += d; else loss -= d; }
+  gain /= n; loss /= n;
+  out[n] = loss === 0 ? 100 : 100 - 100/(1 + gain/loss);
+  for (let i = n+1; i < closes.length; i++) { const d = closes[i]-closes[i-1];
+    gain = (gain*(n-1) + Math.max(d,0)) / n;
+    loss = (loss*(n-1) + Math.max(-d,0)) / n;
+    out[i] = loss === 0 ? 100 : 100 - 100/(1 + gain/loss); }
+  return out;
+}
+/* rows: [{d,o,h,l,c,vol}] 全歷史；days 顯示根數；profile=左側量分布 */
+function drawProChart(cv, rows, days, opts) {
+  const ctx = cv.getContext("2d");
+  const view = rows.slice(-days), off = rows.length - view.length;
+  const closes = rows.map(r => r.c);
+  const mas = {}; MA_DEFS.forEach(([n]) => mas[n] = maSeries(closes, n));
+  const rsi5 = rsiSeries(closes, 5), rsi10 = rsiSeries(closes, 10);
+  const W = cv.width, H = cv.height;
+  const L = opts.profile ? 170 : 56, R = W - 76, T = 14;
+  const hasVol = rows.some(r => isNum(r.vol) && r.vol > 0);
+  const priceH = Math.round(H * (hasVol ? .56 : .68)), volT = T + priceH + 18,
+        volH = hasVol ? Math.round(H * .13) : 0;
+  const rsiT = volT + volH + 22, rsiH = H - rsiT - 30;
+  let hi = -Infinity, lo = Infinity;
+  view.forEach(r => { hi = Math.max(hi, r.h); lo = Math.min(lo, r.l); });
+  MA_DEFS.forEach(([n]) => mas[n].slice(off).forEach(v => {
+    if (isNum(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } }));
+  const pad = (hi - lo) * .06 || 1; hi += pad; lo -= pad;
+  const step = (R - L) / Math.max(1, view.length);
+  const X = i => L + step * (i + .5);
+  const Y = v => T + (hi - v) / (hi - lo) * priceH;
+  const bw = Math.max(2, Math.min(22, step * .68));
+  const dec = hi >= 1000 ? 0 : 2;
+  function paint(hover) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#0d1117"; ctx.fillRect(0, 0, W, H);
+    ctx.font = "12px sans-serif";
+    // 格線＋價格軸
+    ctx.strokeStyle = "#263041"; ctx.lineWidth = 1; ctx.fillStyle = "#94a3b8";
+    for (let g = 0; g <= 4; g++) { const v = lo + (hi-lo)*g/4, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+      ctx.fillText(fmt(v, dec), R + 8, y + 4); }
+    // 左側價格區間成交量分布（紅漲日量／綠跌日量）
+    if (opts.profile) {
+      const bins = 26, bv = Array.from({length:bins}, () => ({up:0, dn:0}));
+      view.forEach((r, i) => {
+        const b = Math.min(bins-1, Math.max(0, Math.floor((r.c-lo)/(hi-lo)*bins)));
+        const up = r.c >= (isNum(r.o) ? r.o : (i ? view[i-1].c : r.c));
+        bv[b][up ? "up" : "dn"] += r.vol || 0; });
+      const mb = Math.max(1, ...bv.map(b => b.up + b.dn));
+      bv.forEach((b, i) => { const y = Y(lo + (i+1)/bins*(hi-lo)), h = Math.max(1, priceH/bins - 1.5);
+        const wu = b.up/mb*(L-58), wd = b.dn/mb*(L-58);
+        ctx.fillStyle = "rgba(244,63,94,.8)"; ctx.fillRect(L-48-wu, y, wu, h);
+        ctx.fillStyle = "rgba(34,197,94,.8)"; ctx.fillRect(L-48-wu-wd, y, wd, h); });
+      ctx.fillStyle = "#94a3b8"; ctx.fillText("量分布", 8, T + 10);
+    }
+    // K線實體＋影線（open 缺漏時以昨收為實體起點，確保實體可見）
+    view.forEach((r, i) => {
+      const prevC = (off + i) > 0 ? closes[off+i-1] : r.c;
+      const o = isNum(r.o) ? r.o : prevC;
+      const up = r.c >= o, col = up ? "#f43f5e" : "#22c55e";
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(X(i), Y(r.h)); ctx.lineTo(X(i), Y(r.l)); ctx.stroke();
+      const y1 = Y(Math.max(o, r.c)), y2 = Y(Math.min(o, r.c));
+      ctx.fillRect(X(i) - bw/2, y1, bw, Math.max(2, y2 - y1));
+    });
+    // 均線
+    MA_DEFS.forEach(([n, col]) => { ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+      ctx.beginPath(); let started = false;
+      mas[n].slice(off).forEach((v, i) => { if (!isNum(v)) return;
+        started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true; });
+      ctx.stroke(); });
+    // 成交量
+    const maxVol = Math.max(1, ...view.map(r => r.vol || 0));
+    if (hasVol) { ctx.fillStyle = "#94a3b8"; ctx.fillText("成交量", L, volT - 5); }
+    view.forEach((r, i) => { const prevC = (off+i) > 0 ? closes[off+i-1] : r.c;
+      const o = isNum(r.o) ? r.o : prevC;
+      ctx.fillStyle = r.c >= o ? "rgba(244,63,94,.85)" : "rgba(34,197,94,.85)";
+      const h = (r.vol || 0) / maxVol * volH;
+      ctx.fillRect(X(i) - bw/2, volT + volH - h, bw, Math.max(h, r.vol ? 1 : 0)); });
+    // RSI 子圖
+    ctx.fillStyle = "#94a3b8"; ctx.fillText("RSI", L, rsiT - 5);
+    ctx.strokeStyle = "#263041";
+    [30, 50, 70].forEach(v => { const y = rsiT + (100-v)/100*rsiH;
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+      ctx.fillStyle = "#94a3b8"; ctx.fillText(String(v), R + 8, y + 4); });
+    [[rsi5, "#facc15"], [rsi10, "#38bdf8"]].forEach(([s, col]) => {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); let started = false;
+      s.slice(off).forEach((v, i) => { if (!isNum(v)) return;
+        const y = rsiT + (100-v)/100*rsiH;
+        started ? ctx.lineTo(X(i), y) : ctx.moveTo(X(i), y); started = true; });
+      ctx.stroke(); });
+    // 日期軸
+    ctx.fillStyle = "#94a3b8";
+    const tickN = Math.min(6, view.length);
+    for (let t = 0; t < tickN; t++) { const i = Math.round(t*(view.length-1)/Math.max(1,tickN-1));
+      const label = view[i].d.slice(2).replace(/-/g, "/");
+      ctx.fillText(label, Math.min(R-56, Math.max(L, X(i)-26)), H - 8); }
+    // 十字線
+    if (hover >= 0 && view[hover]) { const hx = X(hover), hy = Y(view[hover].c);
+      ctx.strokeStyle = "rgba(226,232,240,.75)"; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+      ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, rsiT + rsiH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(L, hy); ctx.lineTo(R, hy); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke(); }
+  }
+  function infoHTML(i) {
+    const r = view[i], gi = off + i;
+    const prevC = gi > 0 ? closes[gi-1] : r.c;
+    const chg = r.c - prevC, pct = prevC ? chg/prevC*100 : 0;
+    const o = isNum(r.o) ? fmt(r.o, dec) : "—";
+    return `<b>${r.d}</b>　收 <b class="${cls(chg)}">${fmt(r.c, dec)}</b> ` +
+      `<span class="${cls(chg)}">${signed(chg, dec)}（${signed(pct)}%）</span>` +
+      `　開 ${o}　高 ${fmt(r.h, dec)}　低 ${fmt(r.l, dec)}` +
+      (isNum(r.vol) ? `　量 ${fmtInt(r.vol)} 張` : "") +
+      `　RSI5 ${isNum(rsi5[gi]) ? fmt(rsi5[gi],1) : "—"}　RSI10 ${isNum(rsi10[gi]) ? fmt(rsi10[gi],1) : "—"}`;
+  }
+  function legendHTML(i) {
+    const gi = off + i;
+    return MA_DEFS.map(([n, col]) => { const v = mas[n][gi], pv = gi > 0 ? mas[n][gi-1] : null;
+      const arrow = isNum(v) && isNum(pv) ? (v > pv ? "▲" : v < pv ? "▼" : "—") : "";
+      return `<span style="color:${col}">— MA${n} ${isNum(v) ? fmt(v, dec) + " " + arrow : "累積中"}</span>`;
+    }).join("　");
+  }
+  const last = view.length - 1;
+  paint(-1);
+  if (opts.infoEl) opts.infoEl.innerHTML = infoHTML(last);
+  if (opts.legendEl) opts.legendEl.innerHTML = legendHTML(last);
+  return {
+    points: view.map((r, i) => ({x: X(i), y: Y(r.c),
+      html: `<div class="tip-date">${r.d}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
+    redraw: (i) => { paint(i);
+      const j = i >= 0 ? i : last;
+      if (opts.infoEl) opts.infoEl.innerHTML = infoHTML(j);
+      if (opts.legendEl) opts.legendEl.innerHTML = legendHTML(j); }
+  };
+}
+let taiexDays = 132;
+function renderOverview() {
   if (!MARKET) return;
   const idx = MARKET.indices || [];
   $("#index-cards").innerHTML = idx.map(i => `
@@ -302,57 +454,20 @@ function renderOverview(taiexHover = -1) {
       <div class="value">${fmt(i.value)}</div>
       <div class="sub ${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）</div>
     </div>`).join("");
-
-  // 加權指數走勢（canvas 折線）
-  const series = (MARKET.taiexSeries || []).filter(p => isNum(p.close));
-  const cv = $("#taiex-chart"), ctx = cv.getContext("2d");
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  if (series.length >= 2) {
-    const vals = series.map(p => p.close);
-    const min = Math.min(...vals), max = Math.max(...vals), pad = (max - min) * .08 || 1;
-    const X = i => 12 + i * (cv.width - 24) / (series.length - 1);
-    const Y = v => cv.height - 24 - (v - min + pad) * (cv.height - 48) / (max - min + pad * 2);
-    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#24314f"; ctx.lineWidth = 1;
-    for (let g = 0; g < 4; g++) {
-      const y = 24 + g * (cv.height - 48) / 3;
-      ctx.beginPath(); ctx.moveTo(12, y); ctx.lineTo(cv.width - 12, y); ctx.stroke();
-    }
-    const up = vals.at(-1) >= vals[0];
-    ctx.strokeStyle = up ? "#f43f5e" : "#22c55e"; ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    series.forEach((p, i) => i ? ctx.lineTo(X(i), Y(p.close)) : ctx.moveTo(X(i), Y(p.close)));
-    ctx.stroke();
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim() || "#93a1bd"; ctx.font = "13px sans-serif";
-    ctx.fillText(fmt(max, 0), 14, 18);
-    ctx.fillText(fmt(min, 0), 14, cv.height - 6);
-    if (taiexHover >= 0 && series[taiexHover]) {
-      const hx = X(taiexHover), hy = Y(series[taiexHover].close);
-      ctx.strokeStyle = "rgba(148,163,184,.8)"; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
-      ctx.beginPath(); ctx.moveTo(hx, 12); ctx.lineTo(hx, cv.height - 24); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(12, hy); ctx.lineTo(cv.width - 12, hy); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = up ? "#f43f5e" : "#22c55e";
-      ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-    }
-    TAIEX_STATE = {
-      points: series.map((p, i) => {
-        const prev = i ? series[i-1].close : p.close;
-        const chg = p.close - prev, pct = prev ? chg / prev * 100 : 0;
-        return {x: X(i), y: Y(p.close), html:
-          `<div class="tip-date">${p.date}</div>加權指數 ${fmt(p.close)}<br>` +
-          `<span class="${cls(chg)}">${signed(chg)}（${signed(pct)}%）</span>`};
-      }),
-      redraw: (i) => renderOverview(i)
-    };
-    attachChartHover(cv, $("#taiex-tip"), () => TAIEX_STATE);
+  const rows = (MARKET.taiexSeries || []).filter(p => isNum(p.close)).map(p => ({
+    d: p.date, o: isNum(p.open) ? p.open : null,
+    h: isNum(p.high) ? p.high : p.close, l: isNum(p.low) ? p.low : p.close,
+    c: p.close, vol: isNum(p.volume) ? p.volume : null}));
+  if (rows.length >= 2) {
+    TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
+      {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend")});
+    attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
     $("#taiex-hint").textContent =
-      `${series[0].date} ～ ${series.at(-1).date}，共 ${series.length} 個交易日（滑鼠移到圖上看當天）`;
+      `${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日（滑鼠移到圖上看當天）` +
+      (rows.length < 240 ? "；MA240 需 240 日，歷史回補累積中" : "");
   } else {
     $("#taiex-hint").textContent = "歷史資料累積中（每日更新會逐日補齊）。";
   }
-
-  // 三大法人
   const flows = MARKET.institutional || [];
   const maxAbs = Math.max(1, ...flows.map(f => Math.abs(f.amount || 0)));
   $("#inst-flow").innerHTML = flows.map(f => {
@@ -366,8 +481,6 @@ function renderOverview(taiexHover = -1) {
   }).join("") + (flows.length && MARKET.institutionalDate
     ? `<p class="hint">資料日期 ${MARKET.institutionalDate}</p>` : "")
     || '<p class="hint">尚無資料</p>';
-
-  // 漲跌分布
   const b = MARKET.breadth || {};
   const total = (b.up || 0) + (b.flat || 0) + (b.down || 0) || 1;
   $("#breadth").innerHTML = `<div class="breadth-bar">
@@ -376,8 +489,6 @@ function renderOverview(taiexHover = -1) {
     <div style="flex:${(b.down || 0) / total};background:#15803d">下跌 ${fmtInt(b.down)}</div>
   </div>
   <p class="hint">漲停 ${fmtInt(b.limitUp)} 檔・跌停 ${fmtInt(b.limitDown)} 檔</p>`;
-
-  // 產業熱力圖（flex 面積近似 treemap）
   const heat = (MARKET.industries || []).slice().sort((a, b2) => b2.turnoverValue - a.turnoverValue);
   const heatTotal = heat.reduce((t, h) => t + (h.turnoverValue || 0), 0) || 1;
   $("#heatmap").innerHTML = heat.map(h => {
@@ -390,9 +501,7 @@ function renderOverview(taiexHover = -1) {
     return `<div class="heat-cell" style="background:${bg};flex:${basis} 1 ${basis}%">
       <span class="ind">${h.name}</span>
       <span class="pct">${signed(pct)}%・成交 ${fmt(h.turnoverValue, 0)} 億</span></div>`;
-  }).join("") + (flows.length && MARKET.institutionalDate
-    ? `<p class="hint">資料日期 ${MARKET.institutionalDate}</p>` : "")
-    || '<p class="hint">尚無資料</p>';
+  }).join("");
 }
 
 /* ================= 選股器 ================= */
@@ -1221,7 +1330,7 @@ $("#tabs").addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, detailCode = null, detailDays = 260, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, detailCode = null, detailDays = 132, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
@@ -1263,119 +1372,28 @@ async function openStock(code) {
   renderDetailHoldings(s);
   $("#detail-interp").innerHTML = interpretStock(s);
 }
-function maSeries(closes, n) {
-  return closes.map((_, i) => i + 1 >= n
-    ? closes.slice(i + 1 - n, i + 1).reduce((a, b) => a + b, 0) / n : null);
-}
-function drawDetailChart(hoverIdx = -1) {
-  const cv = $("#detail-chart"), ctx = cv.getContext("2d");
+function drawDetailChart() {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[detailCode]) || [];
-  const rows = dates.map((d, i) => ({d, v: arr[i]})).filter(r => r.v && isNum(r.v[3]));
-  const closesAll = rows.map(r => r.v[3]);
-  const mas = {20: maSeries(closesAll, 20), 60: maSeries(closesAll, 60),
-               120: maSeries(closesAll, 120), 240: maSeries(closesAll, 240)};
-  const view = rows.slice(-detailDays), off = rows.length - view.length;
-  const maColors = {20: "#f59e0b", 60: "#38bdf8", 120: "#a78bfa", 240: "#f472b6"};
-  const maNames = {20: "20日線（月線）", 60: "季線（60日）", 120: "半年線（120日）", 240: "年線（240日）"};
-  $("#detail-legend").innerHTML = Object.keys(mas).map(n => {
-    const v = mas[n].at(-1);
-    return `<span style="color:${maColors[n]}">— ${maNames[n]} ${isNum(v) ? fmt(v) : "累積中"}</span>`;
-  }).join("");
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  if (view.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
-  const dark = currentTheme() === "dark";
-  ctx.fillStyle = dark ? "#0b1020" : "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
-  const L = 150, R = cv.width - 70, T = 16, priceH = 380, volT = T + priceH + 24, volH = 110;
-  let hi = -Infinity, lo = Infinity;
-  view.forEach(r => { hi = Math.max(hi, r.v[1] ?? r.v[3]); lo = Math.min(lo, r.v[2] ?? r.v[3]); });
-  Object.values(mas).forEach(m => m.slice(off).forEach(v => {
-    if (isNum(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } }));
-  const pad = (hi - lo) * .06 || 1; hi += pad; lo -= pad;
-  const X = i => L + i * (R - L) / Math.max(1, view.length - 1);
-  const Y = v => T + (hi - v) / (hi - lo) * priceH;
-  const bw = Math.max(1, (R - L) / view.length * .65);
-  // 左側價格區間成交量分布（紅=上漲日量、綠=下跌日量）
-  const bins = 24, binVol = Array.from({length: bins}, () => ({up: 0, dn: 0}));
-  view.forEach((r, i) => {
-    const b = Math.min(bins - 1, Math.max(0, Math.floor((r.v[3] - lo) / (hi - lo) * bins)));
-    const upDay = i === 0 || r.v[3] >= view[i - 1].v[3];
-    binVol[b][upDay ? "up" : "dn"] += r.v[4] || 0;
-  });
-  const maxBin = Math.max(1, ...binVol.map(b => b.up + b.dn));
-  binVol.forEach((b, i) => {
-    const y = Y(lo + (i + 1) / bins * (hi - lo)), h = priceH / bins - 1;
-    const wUp = b.up / maxBin * (L - 46), wDn = b.dn / maxBin * (L - 46);
-    ctx.fillStyle = "rgba(244,63,94,.75)"; ctx.fillRect(L - 40 - wUp, y, wUp, h);
-    ctx.fillStyle = "rgba(34,197,94,.75)"; ctx.fillRect(L - 40 - wUp - wDn, y, wDn, h);
-  });
-  ctx.fillStyle = dark ? "#93a1bd" : "#64748b"; ctx.font = "12px sans-serif";
-  ctx.fillText("量分布", 8, T + 10);
-  // 格線與價格軸
-  ctx.strokeStyle = dark ? "#24314f" : "#e2e8f0"; ctx.lineWidth = 1;
-  for (let g = 0; g <= 4; g++) {
-    const v = lo + (hi - lo) * g / 4, y = Y(v);
-    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
-    ctx.fillText(fmt(v, v >= 100 ? 0 : 1), R + 8, y + 4);
+  const rows = dates.map((d, i) => ({d, v: arr[i]}))
+    .filter(r => r.v && isNum(r.v[3]))
+    .map(r => ({d: r.d, o: isNum(r.v[0]) ? r.v[0] : null,
+      h: isNum(r.v[1]) ? r.v[1] : r.v[3], l: isNum(r.v[2]) ? r.v[2] : r.v[3],
+      c: r.v[3], vol: isNum(r.v[4]) ? r.v[4] : null}));
+  // 歷史有斷層時只畫最近連續區段，避免跨斷層巨柱與均線失真
+  let segStart = 0;
+  for (let i = 1; i < rows.length; i++) {
+    if ((new Date(rows[i].d) - new Date(rows[i-1].d)) / 864e5 > 14) segStart = i;
   }
-  // K線
-  view.forEach((r, i) => {
-    const [o, h, l, c] = [r.v[0] ?? r.v[3], r.v[1] ?? r.v[3], r.v[2] ?? r.v[3], r.v[3]];
-    const up = c >= o;
-    ctx.strokeStyle = ctx.fillStyle = up ? "#f43f5e" : "#22c55e";
-    ctx.beginPath(); ctx.moveTo(X(i), Y(h)); ctx.lineTo(X(i), Y(l)); ctx.stroke();
-    const y1 = Y(Math.max(o, c)), y2 = Y(Math.min(o, c));
-    ctx.fillRect(X(i) - bw / 2, y1, bw, Math.max(1, y2 - y1));
-  });
-  // 均線
-  Object.entries(mas).forEach(([n, m]) => {
-    ctx.strokeStyle = maColors[n]; ctx.lineWidth = 1.8; ctx.beginPath();
-    let started = false;
-    m.slice(off).forEach((v, i) => {
-      if (!isNum(v)) return;
-      started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true;
-    });
-    ctx.stroke();
-  });
-  // 成交量柱
-  const maxVol = Math.max(1, ...view.map(r => r.v[4] || 0));
-  view.forEach((r, i) => {
-    const up = i === 0 || r.v[3] >= view[i - 1].v[3];
-    ctx.fillStyle = up ? "rgba(244,63,94,.8)" : "rgba(34,197,94,.8)";
-    const h = (r.v[4] || 0) / maxVol * volH;
-    ctx.fillRect(X(i) - bw / 2, volT + volH - h, bw, h);
-  });
-  ctx.fillStyle = dark ? "#93a1bd" : "#64748b";
-  ctx.fillText(view[0].d, L, volT + volH + 18);
-  const lastD = view.at(-1).d;
-  ctx.fillText(lastD, R - ctx.measureText(lastD).width, volT + volH + 18);
-  if (hoverIdx >= 0 && view[hoverIdx]) {
-    const hx = X(hoverIdx), hy = Y(view[hoverIdx].v[3]);
-    ctx.strokeStyle = "rgba(148,163,184,.85)"; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
-    ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, volT + volH); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(L, hy); ctx.lineTo(R, hy); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = "#f59e0b";
-    ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-  }
-  DETAIL_STATE = {
-    points: view.map((r, i) => {
-      const [o, hh, ll, c, vol] = [r.v[0] ?? r.v[3], r.v[1] ?? r.v[3], r.v[2] ?? r.v[3], r.v[3], r.v[4]];
-      const prev = i ? view[i-1].v[3] : (off ? closesAll[off-1] : c);
-      const chg = c - prev, pct = prev ? chg / prev * 100 : 0;
-      return {x: X(i), y: Y(c), html:
-        `<div class="tip-date">${r.d}</div>` +
-        `開 ${fmt(o)}　高 ${fmt(hh)}<br>低 ${fmt(ll)}　收 ${fmt(c)}<br>` +
-        `<span class="${cls(chg)}">${signed(chg)}（${signed(pct)}%）</span>` +
-        (isNum(vol) ? `<br>成交量 ${fmtInt(vol)} 張` : "")};
-    }),
-    redraw: (i) => drawDetailChart(i)
-  };
-  attachChartHover(cv, $("#detail-tip"), () => DETAIL_STATE);
+  const seg = rows.slice(segStart);
+  if (seg.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
+  DETAIL_STATE = drawProChart($("#detail-chart"), seg, detailDays,
+    {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend")});
+  attachChartHover($("#detail-chart"), $("#detail-tip"), () => DETAIL_STATE);
+  const view = seg.slice(-detailDays);
   $("#detail-hint").textContent =
-    `${view[0].d} ～ ${lastD}，共 ${view.length} 個交易日（歷史共 ${rows.length} 日，滑鼠移到圖上看當天）` +
-    (rows.length < 240 ? "；年線需 240 日，歷史回補累積中" : "");
+    `${view[0].d} ～ ${view.at(-1).d}，共 ${view.length} 個交易日（歷史共 ${rows.length} 日，滑鼠移到圖上看當天）` +
+    (seg.length < 240 ? "；MA60/120/240 需足夠天數，歷史回補累積中" : "");
 }
 function renderDetailHoldings(s) {
   const months = [];
@@ -1408,6 +1426,10 @@ document.addEventListener("click", e => {
   const link = e.target.closest("[data-stock]");
   if (link) { openStock(link.dataset.stock); return; }
   if (e.target.id === "btn-detail-back") showView(prevView);
+  const tper = e.target.closest("#taiex-periods button");
+  if (tper) { taiexDays = Number(tper.dataset.days);
+    $$("#taiex-periods button").forEach(b => b.classList.toggle("active", b === tper));
+    renderOverview(); }
   const per = e.target.closest("#detail-periods button");
   if (per) {
     detailDays = Number(per.dataset.days);

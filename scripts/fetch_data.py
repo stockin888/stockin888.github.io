@@ -346,7 +346,7 @@ def fetch_institutional_amount(data_date=None):
         out.append({"name": "合計", "amount": round(total, 2)})
     return out, (found_day.isoformat() if found_day else None)
 
-def fetch_taiex_history(data_date, months=4):
+def fetch_taiex_history(data_date, months=14):
     """證交所 MI_5MINS_HIST 回補加權指數日收盤（近 months 個月），圖直接有線。"""
     from datetime import date as _date
     y, m = int(data_date[:4]), int(data_date[5:7])
@@ -368,8 +368,9 @@ def fetch_taiex_history(data_date, months=4):
             iso = f"{int(parts[0]) + 1911}-{int(parts[1]):02d}-{int(parts[2]):02d}"
             close = num(row[4])
             if close and iso <= data_date:
-                series[iso] = close
-    return [{"date": k, "close": series[k]} for k in sorted(series)]
+                series[iso] = {"date": iso, "open": num(row[1]), "high": num(row[2]),
+                               "low": num(row[3]), "close": close}
+    return [series[k] for k in sorted(series)]
 
 
 
@@ -577,7 +578,7 @@ def compute_indicators(stocks, history, data_date):
     for code, s in stocks.items():
         hist = history.setdefault(code, [])
         if s.get("close") is not None and (not hist or hist[-1]["date"] != data_date):
-            hist.append({"date": data_date, "close": s["close"],
+            hist.append({"date": data_date, "close": s["close"], "open": s.get("open"),
                          "high": s.get("high"), "low": s.get("low"),
                          "volume": s.get("volume")})
             del hist[:-260]
@@ -1156,7 +1157,19 @@ def backfill_price_history(stocks, history, data_date, target_days=260, max_fetc
         if cur.weekday() < 5:
             recent.append(cur)
         cur -= timedelta(days=1)
-    want = [day for day in recent if day.isoformat() not in have_dates][-max_fetch:]
+    open_missing = set()
+    from collections import Counter as _Counter
+    _tot, _miss = _Counter(), _Counter()
+    for hist in history.values():
+        for h in hist:
+            _tot[h.get("date")] += 1
+            if h.get("open") is None:
+                _miss[h.get("date")] += 1
+    for dte, tot in _tot.items():
+        if tot and _miss[dte] / tot > 0.5:
+            open_missing.add(dte)
+    want = [day for day in recent
+            if day.isoformat() not in have_dates or day.isoformat() in open_missing][-max_fetch:]
     fetched = 0
     for day in sorted(want):
         iso, ymd = day.isoformat(), day.strftime("%Y%m%d")
