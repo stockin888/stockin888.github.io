@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: data-update
+  group: daily-video
   cancel-in-progress: false
 
 jobs:
