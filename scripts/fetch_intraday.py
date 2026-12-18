@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""加權指數當天分時走勢 -> data/taiex_intraday.json
+"""加權指數當天即時K線（5分鐘OHLC） -> data/taiex_intraday.json
 
 來源：Yahoo Finance chart API（^TWII，5 分鐘線，公開介面）。
 Yahoo 台股指數為延遲行情（約延遲 15-20 分鐘，以 regularMarketTime 為準，
-前端誠實標示最後更新時間）。盤中由 GitHub Actions 每 15 分鐘排程執行；
+前端誠實標示最後更新時間）。盤中由 GitHub Actions 每 5 分鐘排程執行；
 非交易時間保留最近一個交易日的完整分時。
 """
 import json
@@ -33,6 +33,9 @@ def main():
         stamps = result.get("timestamp") or []
         quote = result["indicators"]["quote"][0]
         closes = quote.get("close") or []
+        opens = quote.get("open") or []
+        highs = quote.get("high") or []
+        lows = quote.get("low") or []
         volumes = quote.get("volume") or []
     except Exception as e:
         print(f"[warn] 分時抓取失敗，保留既有檔案：{e}", file=sys.stderr)
@@ -46,8 +49,12 @@ def main():
         dt = datetime.fromtimestamp(ts, TAIPEI)
         if dt.hour < 9 or dt.hour > 14:
             continue
+        def val(arr):
+            v = arr[i] if i < len(arr) else None
+            return round(float(v), 2) if v is not None else None
         points_by_date.setdefault(dt.strftime("%Y-%m-%d"), []).append({
             "t": dt.strftime("%H:%M"),
+            "open": val(opens), "high": val(highs), "low": val(lows),
             "close": round(float(c), 2),
             "volume": volumes[i] if i < len(volumes) else None,
         })
@@ -75,12 +82,16 @@ def main():
     market_time = meta.get("regularMarketTime")
     updated = (datetime.fromtimestamp(market_time, TAIPEI).strftime("%Y-%m-%d %H:%M")
                if market_time else datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M"))
+    delay = None
+    if market_time:
+        delay = max(0, round((datetime.now(timezone.utc).timestamp() - market_time) / 60))
     out = {
         "date": date,
         "prevClose": round(float(prev_close), 2) if prev_close else None,
         "points": points,
         "updatedAt": updated,
-        "note": "盤中每 15 分鐘自動更新，行情約延遲 15-20 分鐘",
+        "delayMinutes": delay,
+        "note": "盤中每 5 分鐘自動更新，行情延遲以 delayMinutes 為準",
     }
     os.makedirs(DATA_DIR, exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:

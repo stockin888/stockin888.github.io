@@ -48,7 +48,9 @@ function applyTheme(theme) {
     b.textContent = theme === "dark" ? "淡色系" : "深色系";
     b.setAttribute("aria-label", theme === "dark" ? "切換淡色系" : "切換深色系");
   });
-  if (MARKET) renderOverview(); // 走勢圖顏色跟著主題重畫
+  if (MARKET) renderOverview(); // 圖表跟隨全畫面主題重畫
+  try { if (INTRADAY) renderIntraday(); } catch (e) {}
+  try { if (detailCode) drawDetailChart(); } catch (e) {}
 }
 $$(".theme-toggle").forEach(b => b.addEventListener("click", () =>
   applyTheme(currentTheme() === "dark" ? "light" : "dark")));
@@ -295,7 +297,20 @@ function attachChartHover(cv, tip, getState) {
 let TAIEX_STATE = null, DETAIL_STATE = null;
 
 /* ===== 玩股網式專業圖表：K線實體＋MA5/10/20/60/120/240＋量＋RSI5/10 ===== */
-const MA_DEFS = [[5,"#facc15"],[10,"#38bdf8"],[20,"#fb923c"],[60,"#4ade80"],[120,"#a78bfa"],[240,"#f472b6"]];
+function chartPalette() {
+  return currentTheme() === "light"
+    ? {bg:"#ffffff", grid:"#dbe2f0", text:"#5b6785", cross:"rgba(23,32,58,.55)",
+       up:"#d92344", down:"#07996a", upA:"rgba(217,35,68,.8)", downA:"rgba(7,153,106,.8)",
+       ma:[[5,"#b45309"],[10,"#0369a1"],[20,"#ea580c"],[60,"#16a34a"],[120,"#7c3aed"],[240,"#db2777"]],
+       rsi5:"#b45309", rsi10:"#0369a1", dot:"#b45309", dotStroke:"#ffffff"}
+    : {bg:"#0d1117", grid:"#263041", text:"#94a3b8", cross:"rgba(226,232,240,.75)",
+       up:"#f43f5e", down:"#22c55e", upA:"rgba(244,63,94,.8)", downA:"rgba(34,197,94,.8)",
+       ma:[[5,"#facc15"],[10,"#38bdf8"],[20,"#fb923c"],[60,"#4ade80"],[120,"#a78bfa"],[240,"#f472b6"]],
+       rsi5:"#facc15", rsi10:"#38bdf8", dot:"#facc15", dotStroke:"#ffffff"};
+}
+const MA_DEFS = [[5],[10],[20],[60],[120],[240]];
+const MA_LABEL = {5:"MA5",10:"MA10",20:"月線 MA20",60:"季線 MA60",120:"半年線 MA120",240:"年線 MA240"};
+let MA_HIDDEN = new Set(JSON.parse(localStorage.getItem("tidebot-ma-hidden") || "[]"));
 function maSeries(closes, n) {
   const out = new Array(closes.length).fill(null); let sum = 0;
   closes.forEach((c, i) => { sum += c; if (i >= n) sum -= closes[i-n];
@@ -331,8 +346,8 @@ function drawProChart(cv, rows, days, opts) {
   const rsiT = volT + volH + 22, rsiH = H - rsiT - 30;
   let hi = -Infinity, lo = Infinity;
   view.forEach(r => { hi = Math.max(hi, r.h); lo = Math.min(lo, r.l); });
-  MA_DEFS.forEach(([n]) => mas[n].slice(off).forEach(v => {
-    if (isNum(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } }));
+  MA_DEFS.forEach(([n]) => { if (MA_HIDDEN.has(n)) return; mas[n].slice(off).forEach(v => {
+    if (isNum(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } }); });
   const pad = (hi - lo) * .06 || 1; hi += pad; lo -= pad;
   const step = (R - L) / Math.max(1, view.length);
   const X = i => L + step * (i + .5);
@@ -340,11 +355,12 @@ function drawProChart(cv, rows, days, opts) {
   const bw = Math.max(2, Math.min(22, step * .68));
   const dec = hi >= 1000 ? 0 : 2;
   function paint(hover) {
+    const P = chartPalette();
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = "#0d1117"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
     ctx.font = "12px sans-serif";
     // 格線＋價格軸
-    ctx.strokeStyle = "#263041"; ctx.lineWidth = 1; ctx.fillStyle = "#94a3b8";
+    ctx.strokeStyle = P.grid; ctx.lineWidth = 1; ctx.fillStyle = P.text;
     for (let g = 0; g <= 4; g++) { const v = lo + (hi-lo)*g/4, y = Y(v);
       ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
       ctx.fillText(fmt(v, dec), R + 8, y + 4); }
@@ -358,60 +374,60 @@ function drawProChart(cv, rows, days, opts) {
       const mb = Math.max(1, ...bv.map(b => b.up + b.dn));
       bv.forEach((b, i) => { const y = Y(lo + (i+1)/bins*(hi-lo)), h = Math.max(1, priceH/bins - 1.5);
         const wu = b.up/mb*(L-58), wd = b.dn/mb*(L-58);
-        ctx.fillStyle = "rgba(244,63,94,.8)"; ctx.fillRect(L-48-wu, y, wu, h);
-        ctx.fillStyle = "rgba(34,197,94,.8)"; ctx.fillRect(L-48-wu-wd, y, wd, h); });
-      ctx.fillStyle = "#94a3b8"; ctx.fillText("量分布", 8, T + 10);
+        ctx.fillStyle = P.upA; ctx.fillRect(8, y, wu, h);
+        ctx.fillStyle = P.downA; ctx.fillRect(8+wu, y, wd, h); });
+      ctx.fillStyle = P.text; ctx.fillText("量分布", 8, T + 10);
     }
     // K線實體＋影線（open 缺漏時以昨收為實體起點，確保實體可見）
     view.forEach((r, i) => {
       const prevC = (off + i) > 0 ? closes[off+i-1] : r.c;
       const o = isNum(r.o) ? r.o : prevC;
-      const up = r.c >= o, col = up ? "#f43f5e" : "#22c55e";
+      const up = r.c >= o, col = up ? P.up : P.down;
       ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(X(i), Y(r.h)); ctx.lineTo(X(i), Y(r.l)); ctx.stroke();
       const y1 = Y(Math.max(o, r.c)), y2 = Y(Math.min(o, r.c));
       ctx.fillRect(X(i) - bw/2, y1, bw, Math.max(2, y2 - y1));
     });
     // 均線
-    MA_DEFS.forEach(([n, col]) => { ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+    P.ma.forEach(([n, col]) => { if (MA_HIDDEN.has(n)) return; ctx.strokeStyle = col; ctx.lineWidth = 1.6;
       ctx.beginPath(); let started = false;
       mas[n].slice(off).forEach((v, i) => { if (!isNum(v)) return;
         started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true; });
       ctx.stroke(); });
     // 成交量
     const maxVol = Math.max(1, ...view.map(r => r.vol || 0));
-    if (hasVol) { ctx.fillStyle = "#94a3b8"; ctx.fillText("成交量", L, volT - 5); }
+    if (hasVol) { ctx.fillStyle = P.text; ctx.fillText("成交量", L, volT - 5); }
     view.forEach((r, i) => { const prevC = (off+i) > 0 ? closes[off+i-1] : r.c;
       const o = isNum(r.o) ? r.o : prevC;
-      ctx.fillStyle = r.c >= o ? "rgba(244,63,94,.85)" : "rgba(34,197,94,.85)";
+      ctx.fillStyle = r.c >= o ? P.upA : P.downA;
       const h = (r.vol || 0) / maxVol * volH;
       ctx.fillRect(X(i) - bw/2, volT + volH - h, bw, Math.max(h, r.vol ? 1 : 0)); });
     // RSI 子圖
-    ctx.fillStyle = "#94a3b8"; ctx.fillText("RSI", L, rsiT - 5);
-    ctx.strokeStyle = "#263041";
+    ctx.fillStyle = P.text; ctx.fillText("RSI", L, rsiT - 5);
+    ctx.strokeStyle = P.grid;
     [30, 50, 70].forEach(v => { const y = rsiT + (100-v)/100*rsiH;
       ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
-      ctx.fillStyle = "#94a3b8"; ctx.fillText(String(v), R + 8, y + 4); });
-    [[rsi5, "#facc15"], [rsi10, "#38bdf8"]].forEach(([s, col]) => {
+      ctx.fillStyle = P.text; ctx.fillText(String(v), R + 8, y + 4); });
+    [[rsi5, P.rsi5], [rsi10, P.rsi10]].forEach(([s, col]) => {
       ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); let started = false;
       s.slice(off).forEach((v, i) => { if (!isNum(v)) return;
         const y = rsiT + (100-v)/100*rsiH;
         started ? ctx.lineTo(X(i), y) : ctx.moveTo(X(i), y); started = true; });
       ctx.stroke(); });
     // 日期軸
-    ctx.fillStyle = "#94a3b8";
+    ctx.fillStyle = P.text;
     const tickN = Math.min(6, view.length);
     for (let t = 0; t < tickN; t++) { const i = Math.round(t*(view.length-1)/Math.max(1,tickN-1));
       const label = view[i].d.slice(2).replace(/-/g, "/");
       ctx.fillText(label, Math.min(R-56, Math.max(L, X(i)-26)), H - 8); }
     // 十字線
     if (hover >= 0 && view[hover]) { const hx = X(hover), hy = Y(view[hover].c);
-      ctx.strokeStyle = "rgba(226,232,240,.75)"; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+      ctx.strokeStyle = P.cross; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
       ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, rsiT + rsiH); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(L, hy); ctx.lineTo(R, hy); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke(); }
+      ctx.fillStyle = P.dot; ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = P.dotStroke; ctx.lineWidth = 1.6; ctx.stroke(); }
   }
   function infoHTML(i) {
     const r = view[i], gi = off + i;
@@ -426,10 +442,11 @@ function drawProChart(cv, rows, days, opts) {
   }
   function legendHTML(i) {
     const gi = off + i;
-    return MA_DEFS.map(([n, col]) => { const v = mas[n][gi], pv = gi > 0 ? mas[n][gi-1] : null;
+    return chartPalette().ma.map(([n, col]) => { const v = mas[n][gi], pv = gi > 0 ? mas[n][gi-1] : null;
       const arrow = isNum(v) && isNum(pv) ? (v > pv ? "▲" : v < pv ? "▼" : "—") : "";
-      return `<span style="color:${col}">— MA${n} ${isNum(v) ? fmt(v, dec) + " " + arrow : "累積中"}</span>`;
-    }).join("　");
+      const off2 = MA_HIDDEN.has(n);
+      return `<button type="button" class="ma-toggle${off2 ? " ma-off" : ""}" data-ma="${n}" title="點選顯示/隱藏${MA_LABEL[n]}" style="color:${col}">— ${MA_LABEL[n]} ${isNum(v) ? fmt(v, dec) + " " + arrow : "累積中"}</button>`;
+    }).join(" ");
   }
   const last = view.length - 1;
   paint(-1);
@@ -445,7 +462,7 @@ function drawProChart(cv, rows, days, opts) {
   };
 }
 
-/* ===== 加權當天分時走勢（data/taiex_intraday.json，盤中每15分鐘更新） ===== */
+/* ===== 加權當天即時K線（5分鐘K，data/taiex_intraday.json，盤中每5分鐘更新） ===== */
 let INTRADAY = null, INTRADAY_STATE = null, intradayTimer = null;
 async function loadIntraday() {
   try {
@@ -453,65 +470,73 @@ async function loadIntraday() {
     INTRADAY = r.ok ? await r.json() : null;
   } catch (e) { INTRADAY = null; }
   renderIntraday();
-  if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 60000);
+  if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 30000);
 }
 function renderIntraday() {
   const cv = $("#intraday-chart"); if (!cv) return;
   const pts = (INTRADAY && INTRADAY.points || []).filter(p => isNum(p.close));
   if (pts.length < 2) {
-    $("#intraday-hint").textContent = "分時資料累積中（盤中每 15 分鐘自動更新）。";
+    $("#intraday-hint").textContent = "當天K線資料累積中（盤中每 5 分鐘自動更新）。";
     return;
   }
   const prev = isNum(INTRADAY.prevClose) ? INTRADAY.prevClose : pts[0].close;
-  $("#intraday-date").textContent = INTRADAY.date + "（5 分鐘線）";
+  $("#intraday-date").textContent = INTRADAY.date + "（5 分鐘K線）";
   const W = cv.width, H = cv.height, L = 56, R = W - 76, T = 16, B = H - 34;
-  const vals = pts.map(p => p.close).concat([prev]);
-  let hi = Math.max(...vals), lo = Math.min(...vals);
+  const ohlc = pts.map((p, i) => {
+    const o = isNum(p.open) ? p.open : (i ? pts[i-1].close : p.close);
+    return {t: p.t, o, h: isNum(p.high) ? Math.max(p.high, o, p.close) : Math.max(o, p.close),
+            l: isNum(p.low) ? Math.min(p.low, o, p.close) : Math.min(o, p.close), c: p.close};
+  });
+  let hi = Math.max(prev, ...ohlc.map(p => p.h)), lo = Math.min(prev, ...ohlc.map(p => p.l));
   const pad = (hi - lo) * .08 || 1; hi += pad; lo -= pad;
-  // x 軸以 09:00-13:30 全時段為準，未走完的部分留白
   const mins = t => { const [a,b] = t.split(":").map(Number); return a*60+b; };
-  const X = t => L + (mins(t) - 540) / 270 * (R - L);
+  const X = t => L + (mins(t) - 540 + 2.5) / 270 * (R - L);
   const Y = v => T + (hi - v) / (hi - lo) * (B - T);
-  const infoHTML = i => { const p = pts[i], chg = p.close - prev;
-    return `<b>${INTRADAY.date} ${p.t}</b>　加權 <b class="${cls(chg)}">${fmt(p.close)}</b> ` +
-      `<span class="${cls(chg)}">${signed(chg)}（${signed(prev ? chg/prev*100 : 0)}%）</span>　昨收 ${fmt(prev)}`; };
+  const bw = Math.max(3, Math.min(16, (R - L) / 54 * .68));
+  const infoHTML = i => { const p = ohlc[i], chg = p.c - prev;
+    return `<b>${INTRADAY.date} ${p.t}</b>　加權 <b class="${cls(chg)}">${fmt(p.c)}</b> ` +
+      `<span class="${cls(chg)}">${signed(chg)}（${signed(prev ? chg/prev*100 : 0)}%）</span>` +
+      `　開 ${fmt(p.o)}　高 ${fmt(p.h)}　低 ${fmt(p.l)}　昨收 ${fmt(prev)}`; };
   function paint(hover) {
+    const P = chartPalette();
     const ctx = cv.getContext("2d");
-    ctx.clearRect(0,0,W,H); ctx.fillStyle = "#0d1117"; ctx.fillRect(0,0,W,H);
-    ctx.font = "12px sans-serif"; ctx.strokeStyle = "#263041"; ctx.fillStyle = "#94a3b8"; ctx.lineWidth = 1;
+    ctx.clearRect(0,0,W,H); ctx.fillStyle = P.bg; ctx.fillRect(0,0,W,H);
+    ctx.font = "12px sans-serif"; ctx.strokeStyle = P.grid; ctx.fillStyle = P.text; ctx.lineWidth = 1;
     for (let g = 0; g <= 4; g++) { const v = lo + (hi-lo)*g/4, y = Y(v);
       ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(R,y); ctx.stroke();
       ctx.fillText(fmt(v,0), R+8, y+4); }
-    // 昨收虛線
-    ctx.strokeStyle = "rgba(148,163,184,.7)"; ctx.setLineDash([5,5]);
+    ctx.strokeStyle = P.cross; ctx.setLineDash([5,5]);
     ctx.beginPath(); ctx.moveTo(L,Y(prev)); ctx.lineTo(R,Y(prev)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = "#94a3b8"; ctx.fillText("昨收 " + fmt(prev,0), L+4, Y(prev)-5);
-    const up = pts.at(-1).close >= prev, col = up ? "#f43f5e" : "#22c55e";
-    // 漲跌填色
-    ctx.beginPath(); pts.forEach((p,i) => i ? ctx.lineTo(X(p.t),Y(p.close)) : ctx.moveTo(X(p.t),Y(p.close)));
-    ctx.lineTo(X(pts.at(-1).t), Y(prev)); ctx.lineTo(X(pts[0].t), Y(prev)); ctx.closePath();
-    ctx.fillStyle = up ? "rgba(244,63,94,.16)" : "rgba(34,197,94,.16)"; ctx.fill();
-    ctx.beginPath(); pts.forEach((p,i) => i ? ctx.lineTo(X(p.t),Y(p.close)) : ctx.moveTo(X(p.t),Y(p.close)));
-    ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.stroke();
-    // 時間軸
-    ctx.fillStyle = "#94a3b8";
+    ctx.fillStyle = P.text; ctx.fillText("昨收 " + fmt(prev,0), L+4, Y(prev)-5);
+    // 5分鐘K線實體＋影線（紅漲綠跌）
+    ohlc.forEach(p => { const col = p.c >= p.o ? P.up : P.down;
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(X(p.t), Y(p.h)); ctx.lineTo(X(p.t), Y(p.l)); ctx.stroke();
+      const y1 = Y(Math.max(p.o, p.c)), y2 = Y(Math.min(p.o, p.c));
+      ctx.fillRect(X(p.t) - bw/2, y1, bw, Math.max(2, y2 - y1)); });
+    // 最新價線
+    const lastP = ohlc.at(-1), lcol = lastP.c >= prev ? P.up : P.down;
+    ctx.strokeStyle = lcol; ctx.setLineDash([2,4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(L, Y(lastP.c)); ctx.lineTo(R, Y(lastP.c)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = P.text;
     ["09:00","10:00","11:00","12:00","13:00","13:30"].forEach(t =>
       ctx.fillText(t, Math.min(R-34, X(t)-14), H-10));
-    if (hover >= 0 && pts[hover]) { const hx = X(pts[hover].t), hy = Y(pts[hover].close);
-      ctx.strokeStyle = "rgba(226,232,240,.75)"; ctx.setLineDash([4,4]); ctx.lineWidth = 1;
+    if (hover >= 0 && ohlc[hover]) { const hx = X(ohlc[hover].t), hy = Y(ohlc[hover].c);
+      ctx.strokeStyle = P.cross; ctx.setLineDash([4,4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(hx,T); ctx.lineTo(hx,B); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(L,hy); ctx.lineTo(R,hy); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(hx,hy,4.5,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke(); }
+      ctx.fillStyle = P.dot; ctx.beginPath(); ctx.arc(hx,hy,4.5,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = P.dotStroke; ctx.lineWidth = 1.6; ctx.stroke(); }
   }
   paint(-1);
-  $("#intraday-info").innerHTML = infoHTML(pts.length-1);
+  $("#intraday-info").innerHTML = infoHTML(ohlc.length-1);
+  const delay = isNum(INTRADAY.delayMinutes) ? `行情延遲約 ${INTRADAY.delayMinutes} 分鐘` : "行情約延遲 15-20 分鐘";
   $("#intraday-hint").textContent =
-    `${INTRADAY.date} 分時走勢，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 15 分鐘自動更新，行情約延遲 15-20 分鐘；滑鼠移到圖上看當時）`;
+    `${INTRADAY.date} 當天5分鐘K線，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）`;
   INTRADAY_STATE = {
-    points: pts.map((p,i) => ({x: X(p.t), y: Y(p.close),
+    points: ohlc.map((p,i) => ({x: X(p.t), y: Y(p.c),
       html: `<div class="tip-date">${INTRADAY.date} ${p.t}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
-    redraw: i => { paint(i); $("#intraday-info").innerHTML = infoHTML(i >= 0 ? i : pts.length-1); }
+    redraw: i => { paint(i); $("#intraday-info").innerHTML = infoHTML(i >= 0 ? i : ohlc.length-1); }
   };
   attachChartHover(cv, $("#intraday-tip"), () => INTRADAY_STATE);
 }
@@ -1485,16 +1510,27 @@ function renderDetailHoldings(s) {
       holdersRaw[d][c] = (v && typeof v === "object") ? (v.big400 ?? v.ratio400 ?? null) : v);
   });
   const big = pick(holdersRaw);
+  const directors = months.map(mo => {
+    const snap = (HOLDINGS_M && HOLDINGS_M.directors || {})[mo.replace("/", "-")];
+    return snap && s.code in snap ? snap[s.code] : null;
+  });
   const cell = v => isNum(v) ? fmt(v) + "%" : "—";
   $("#detail-holdings").innerHTML =
     `<thead><tr><th>年度/月份</th>${months.map(m => `<th>${m}</th>`).join("")}</tr></thead>
      <tbody>
      <tr><td>外資持股比率</td>${foreign.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
-     <tr><td>董監持股比率</td>${months.map(() => "<td>—</td>").join("")}</tr>
+     <tr><td>董監持股比率</td>${directors.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
      <tr><td>400張以上持股比率</td>${big.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
      </tbody>`;
 }
 document.addEventListener("click", e => {
+  const maBtn = e.target.closest("[data-ma]");
+  if (maBtn) { const n = Number(maBtn.dataset.ma);
+    MA_HIDDEN.has(n) ? MA_HIDDEN.delete(n) : MA_HIDDEN.add(n);
+    try { localStorage.setItem("tidebot-ma-hidden", JSON.stringify([...MA_HIDDEN])); } catch (err) {}
+    if (MARKET) renderOverview();
+    try { if (detailCode) drawDetailChart(); } catch (err) {}
+    return; }
   const link = e.target.closest("[data-stock]");
   if (link) { openStock(link.dataset.stock); return; }
   if (e.target.id === "btn-detail-back") showView(prevView);

@@ -655,16 +655,24 @@ def record_holdings_snapshot(stocks, history, data_date):
 
 
 def prune_holdings_history(history):
-    """外資快照保留近 75 天（足夠做上月比較）、集保保留最近 12 期，避免檔案無限長大。"""
+    """外資保留近75天每日＋近15個月每月一筆；集保保留近70期；董監保留近15個月。"""
     foreign = history.get("foreign") or {}
     dated = sorted((d for d in foreign if parse_iso_date(d)), reverse=True)
     if dated:
         cutoff = parse_iso_date(dated[0]) - timedelta(days=75)
-        history["foreign"] = {d: foreign[d] for d in dated
-                              if parse_iso_date(d) >= cutoff}
+        keep, seen_months = {}, set()
+        for d in dated:
+            if parse_iso_date(d) >= cutoff:
+                keep[d] = foreign[d]
+            elif d[:7] not in seen_months and len(seen_months) < 15:
+                keep[d] = foreign[d]
+            seen_months.add(d[:7])
+        history["foreign"] = keep
     holders = history.get("holders") or {}
     hdated = sorted((d for d in holders if parse_iso_date(d)), reverse=True)
-    history["holders"] = {d: holders[d] for d in hdated[:12]}
+    history["holders"] = {d: holders[d] for d in hdated[:70]}
+    directors = history.get("directors") or {}
+    history["directors"] = {m: directors[m] for m in sorted(directors, reverse=True)[:15]}
 
 
 def _prev_snapshot(snapshots, current_date, target_days=30, min_gap=21, max_gap=45):
@@ -1055,10 +1063,12 @@ def fetch_shares_tdcc(stocks):
     text = _fetch_retry("https://opendata.tdcc.com.tw/getOD.ashx?id=1-5", timeout=60)
     totals = {}
     for r in csv.reader(io.StringIO(text)):
-        if len(r) >= 6 and len(str(r[1]).strip()) == 4 and str(r[1]).strip().isdigit():
+        # 分級17=合計；1~15加總會與17重複計算（舊版股數因此變2倍）
+        if (len(r) >= 6 and len(str(r[1]).strip()) == 4
+                and str(r[1]).strip().isdigit() and num(r[2]) == 17):
             shares = num(r[4])
             if shares:
-                totals[str(r[1]).strip()] = totals.get(str(r[1]).strip(), 0) + shares
+                totals[str(r[1]).strip()] = shares
     applied = 0
     for code, total in totals.items():
         if code in stocks and total > 0:
@@ -1382,8 +1392,183 @@ def export_kline(history):
     save_json_compact("kline.json", {"dates": dates, "series": series})
     print(f"[ok] K線檔 {len(dates)} 日、{len(series)} 檔")
 
-def export_holdings_monthly(holdings_history, data_date):
-    """大戶持股變化表：外資逐月回補（近10月）、400張大戶靠週快照累積，董監無來源標—。"""
+
+# --- 大戶持股變化表回補：董監（MOPS逐月）＋400張（集保查詢頁逐月） ---
+# 兩者官方全市場檔都只有最新一期，歷史需逐檔查詢；每輪排程依成交熱度
+# 優先補一批股票的近10個月，結果存快照，後續排程自動續補至全市場。
+import http.cookiejar
+import http.client
+import threading
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+
+def _post_form(url, fields, headers=None, timeout=60):
+    data = urllib.parse.urlencode(fields).encode()
+    last = None
+    for i in range(3):
+        try:
+            req = urllib.request.Request(url, data=data,
+                                         headers={**UA, **(headers or {})})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except http.client.IncompleteRead as e:
+            return e.partial.decode("utf-8", "replace")
+        except Exception as e:
+            last = e; _time.sleep(2 * (i + 1))
+    raise last
+
+def _html_rows(html):
+    rows = []
+    for r in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
+        cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
+                 for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)]
+        if cells:
+            rows.append(cells)
+    return rows
+
+def fetch_director_ratio(code, market, year, month, shares_lots):
+    """MOPS董監持股餘額：全體董監持股合計÷發行股數（集保庫存總股數）。"""
+    if not shares_lots:
+        return None
+    html = _post_form(
+        "https://mopsov.twse.com.tw/mops/web/ajax_stapap1",
+        {"encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1",
+         "TYPEK": "sii" if market == "上市" else "otc", "co_id": code,
+         "year": str(year - 1911), "month": str(month)},
+        headers={"Referer": "https://mopsov.twse.com.tw/mops/web/stapap1"})
+    if f"資料年月:{year - 1911}{month:02d}" not in html.replace(" ", ""):
+        return None
+    for cells in _html_rows(html):
+        if cells and cells[0].replace(" ", "") == "全體董監持股合計" and len(cells) > 1:
+            total = num(cells[1])
+            if total is not None:
+                return round(total / (shares_lots * 1000) * 100, 2)
+    return None
+
+class _TdccSession:
+    """集保股權分散查詢頁 session（token逐次更新；每執行緒一組）。"""
+    URL = "https://www.tdcc.com.tw/portal/zh/smWeb/qryStock"
+    def __init__(self):
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.headers = {"User-Agent": "Mozilla/5.0", "Referer": self.URL}
+        html = self._read(urllib.request.Request(self.URL, headers=self.headers))
+        self.dates = sorted(set(re.findall(r'<option value="(\d{8})"', html)))
+        self.fir = self.dates[-1] if self.dates else ""
+        self.token = self._token(html)
+    @staticmethod
+    def _token(html):
+        m = re.search(r'name="SYNCHRONIZER_TOKEN" value="([^"]+)"', html)
+        return m.group(1) if m else ""
+    def _read(self, req):
+        try:
+            with self.opener.open(req, timeout=90) as r:
+                return r.read().decode("utf-8", "replace")
+        except http.client.IncompleteRead as e:
+            return e.partial.decode("utf-8", "replace")
+    def query(self, code, ymd):
+        data = urllib.parse.urlencode({
+            "SYNCHRONIZER_TOKEN": self.token, "SYNCHRONIZER_URI": "/portal/zh/smWeb/qryStock",
+            "method": "submit", "firDate": self.fir, "scaDate": ymd,
+            "sqlMethod": "StockNo", "stockNo": code, "stockName": ""}).encode()
+        html = self._read(urllib.request.Request(self.URL, data=data, headers=self.headers))
+        self.token = self._token(html) or self.token
+        big400 = big1000 = 0.0; found = False
+        for cells in _html_rows(html):
+            if len(cells) >= 5 and str(cells[0]).isdigit():
+                level, ratio = int(cells[0]), num(cells[4])
+                if ratio is None:
+                    continue
+                if level in TDCC_BIG400_LEVELS:
+                    big400 += ratio; found = True
+                if level in TDCC_BIG1000_LEVELS:
+                    big1000 += ratio
+        return [round(big400, 2), round(big1000, 2)] if found else None
+
+def _target_months(data_date, count=10):
+    cur = parse_iso_date(data_date) or datetime.now(TPE).date()
+    out = []
+    for back in range(count - 1, -1, -1):
+        y, m = cur.year, cur.month - back
+        while m <= 0:
+            m += 12; y -= 1
+        out.append((y, m))
+    return out
+
+def backfill_holdings_monthly(stocks, history, data_date):
+    """增量回補董監/400張近10個月。HOLDINGS_BACKFILL_STOCKS 控制每輪檔數（預設40）。"""
+    months = _target_months(data_date)
+    directors = history.setdefault("directors", {})
+    holders = history.setdefault("holders", {})
+    # 集保每月取該月最後一個可查週日期
+    probe = _TdccSession()
+    tdcc_date = {}
+    for y, m in months:
+        cand = [d for d in probe.dates if d.startswith(f"{y}{m:02d}")]
+        if cand:
+            tdcc_date[(y, m)] = cand[-1]
+    def complete(code):
+        if any(code not in directors.get(f"{y}-{m:02d}", {}) for y, m in months):
+            return False
+        for ym, ymd in tdcc_date.items():
+            snap = holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", {})
+            if code not in snap:
+                return False
+        return True
+    budget = int(os.environ.get("HOLDINGS_BACKFILL_STOCKS", "40"))
+    ranked = sorted(stocks.values(),
+                    key=lambda x: -(x.get("turnoverValue") or x.get("volume") or 0))
+    priority = [c.strip() for c in os.environ.get("HOLDINGS_BACKFILL_CODES", "").split(",") if c.strip()]
+    ranked.sort(key=lambda x: priority.index(x["code"]) if x["code"] in priority else len(priority))
+    todo = [s for s in ranked if not complete(s["code"])][:budget]
+    if not todo:
+        print("[ok] 董監/400張近10個月已全市場補齊")
+        return 0
+    local = threading.local()
+    def work(s):
+        code = s["code"]; got_d = got_h = 0
+        for y, m in months:
+            key = f"{y}-{m:02d}"
+            if code not in directors.setdefault(key, {}):
+                try:
+                    ratio = fetch_director_ratio(
+                        code, s.get("market"), y, m, s.get("sharesOutstanding"))
+                except Exception:
+                    pass  # 失敗不寫入，下輪重試
+                else:
+                    # 當月/上月可能尚未申報：查無不寫入，避免之後永遠不補
+                    cur = parse_iso_date(data_date)
+                    age = (cur.year - y) * 12 + cur.month - m if cur else 99
+                    if ratio is not None or age >= 2:
+                        directors[key][code] = ratio
+                    got_d += ratio is not None
+            ymd = tdcc_date.get((y, m))
+            if ymd:
+                dkey = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}"
+                if code not in holders.setdefault(dkey, {}):
+                    try:
+                        if not hasattr(local, "tdcc"):
+                            local.tdcc = _TdccSession()
+                        holders[dkey][code] = local.tdcc.query(code, ymd)
+                    except Exception:
+                        local.tdcc = None
+                        if hasattr(local, "tdcc"):
+                            del local.tdcc
+                    else:
+                        got_h += holders[dkey][code] is not None
+        return got_d, got_h
+    results = []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for i in range(0, len(todo), 10):  # 分批存檔，中斷不全失
+            results += list(ex.map(work, todo[i:i + 10]))
+            save_json_compact("holdings_history.json", history)
+    prune_holdings_history(history)
+    print(f"[ok] 董監/400張回補 {len(todo)} 檔（熱門優先，排程續補全市場）："
+          f"董監 {sum(r[0] for r in results)} 筆、400張 {sum(r[1] for r in results)} 筆")
+    return len(todo)
+
+def export_holdings_monthly(holdings_history, data_date, stocks=None):
+    """大戶持股變化表：外資/董監/400張近10個月逐月回補。"""
     foreign = holdings_history.setdefault("foreign", {})
     cur = parse_iso_date(data_date)
     if cur:
@@ -1407,8 +1592,15 @@ def export_holdings_monthly(holdings_history, data_date):
                     print(f"[ok] 外資持股月回補 {snap_date}")
                     break
     save_json_compact("holdings_history.json", holdings_history)
+    if stocks:
+        try:
+            backfill_holdings_monthly(stocks, holdings_history, data_date)
+        except Exception as e:
+            print(f"[warn] 董監/400張回補失敗：{e}", file=sys.stderr)
+    save_json_compact("holdings_history.json", holdings_history)
     save_json_compact("holdings_monthly.json",
-                      {"foreign": foreign, "holders": holdings_history.get("holders") or {}})
+                      {"foreign": foreign, "holders": holdings_history.get("holders") or {},
+                       "directors": holdings_history.get("directors") or {}})
 
 def carry_forward_previous(stocks, data_date):
     """仍空白的籌碼欄位用上一版 data/stocks.json 的最近值補上並標日期。
@@ -1499,7 +1691,7 @@ def main():
     compute_indicators(stocks, history, data_date)
     save_json_compact("history.json", history)
     export_kline(history)
-    export_holdings_monthly(holdings_history, data_date)
+    export_holdings_monthly(holdings_history, data_date, stocks)
     try:
         fetch_broker_candidates(stocks, data_date)
     except Exception as e:

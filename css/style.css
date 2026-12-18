@@ -261,4 +261,11 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .chart-info{font-size:14px;line-height:1.7;margin:6px 0 2px}
 .chart-info .up{color:#f43f5e}.chart-info .down{color:#22c55e}
 .detail-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:2px 0 8px}
-.chart-wrap{background:#0d1117;border-radius:10px;padding:6px}
+.chart-wrap{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px}
+:root[data-theme="light"] .chart-tip{background:rgba(255,255,255,.96);color:#17203a;border-color:#c3cde4;box-shadow:0 8px 24px rgba(23,32,58,.2)}
+:root[data-theme="light"] .chart-tip .up{color:#d92344}:root[data-theme="light"] .chart-tip .down{color:#07996a}
+.chart-info .up{color:var(--up)}.chart-info .down{color:var(--down)}
+
+.ma-toggle{background:none;border:none;cursor:pointer;font:inherit;padding:2px 4px;border-radius:6px}
+.ma-toggle:hover{background:var(--hover)}
+.ma-toggle.ma-off{opacity:.35;text-decoration:line-through}
