@@ -347,6 +347,7 @@ SNAPSHOT_FIELDS = [
     "foreignHoldingChangePp", "bigHolder400Ratio",
     "bigHolder400PrevRatio", "bigHolder400ChangePp", "holderDate",
     "ma5", "ma20", "ma60", "ma240",
+    "activeEtfBuyLots", "activeEtfAdjLots", "activeEtfDetail", "activeEtfDate",
 ]
 
 
@@ -459,6 +460,14 @@ def _strategy_groups(stocks, data_date=None):
         v = num(s, "brokerBuySellDiff")
         return (v is None, v or 0)
 
+    def etf_attack(s):
+        # Chia 截圖定義：近1天主動ETF[26檔]買超超過400張
+        return (num(s, "activeEtfBuyLots") or 0) > 400
+
+    def by_etf(s):
+        v = num(s, "activeEtfBuyLots")
+        return (v is None, -(v or 0))
+
     def gm2q(s):
         return s.get("grossMarginUp2Q") is True
 
@@ -485,6 +494,8 @@ def _strategy_groups(stocks, data_date=None):
          "單月與累月營收年增率皆大於0%・2026Q3 EPS年增率大於0%・"
          "最新單季三率分別大於大盤平均（毛利19.44%、營益12.99%、淨利10.97%）・"
          "最新季度存貨季增率大於0%", rev_eps, by_main),
+        ("ETF主動出擊",
+         "近1天主動ETF[26檔]買超超過400張", etf_attack, by_etf),
     ]
     intros = {
         "熱門籌碼": "周轉率衝高、1日RSI轉強的股票，是今天盤面上"
@@ -503,6 +514,9 @@ def _strategy_groups(stocks, data_date=None):
         "超越大盤選股策略": "營收、EPS 一起成長，三率又贏過大盤平均、"
                     "存貨還在增加備貨的股票，是基本面全面亮燈的名單；"
                     "逐檔看籌碼有沒有跟上基本面。",
+        "ETF主動出擊": "近1天被主動ETF經理人合計買超超過400張的股票，"
+                    "是經理人用真金白銀投票的名單；逐檔看買超來自哪幾檔ETF、"
+                    "主力與外資有沒有站在同一邊。",
     }
     totals = {name: sum(1 for x in stocks if test(x))
               for name, _, test, _ in defs}

@@ -758,3 +758,33 @@ h3,.digest-title,.detail-name,.brand{overflow-wrap:break-word}
   table.detail-holdings th{font-size:10.5px;padding:4px 3px}
   table.detail-holdings td{padding:4px 3px}
 }
+
+/* 排行卡片：四欄全部完整顯示不截斷（固定欄寬、名稱換行、數值/漲跌%不換行） */
+.mf-grid{grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.mf-panel{min-width:0;overflow:hidden}
+.mf-panel .table-wrap{overflow:visible;max-height:none}
+table.mf-table{width:100%;table-layout:fixed;font-size:13.5px;white-space:normal}
+table.mf-table th,table.mf-table td{padding:8px 6px;overflow-wrap:anywhere}
+table.mf-table th:nth-child(1),table.mf-table td:nth-child(1){width:54px;min-width:0;left:auto}
+table.mf-table th:nth-child(2),table.mf-table td:nth-child(2){width:auto;left:auto;box-shadow:none}
+table.mf-table th:nth-child(3),table.mf-table td:nth-child(3){width:104px;white-space:nowrap;text-align:right}
+table.mf-table th:nth-child(4),table.mf-table td:nth-child(4){width:72px;white-space:nowrap;text-align:right}
+table.mf-table td:nth-child(2) .stock-link{white-space:normal;overflow-wrap:anywhere;text-align:left}
+@media(max-width:900px){
+  table.mf-table{display:table!important;table-layout:fixed}
+  table.mf-table thead{display:table-header-group!important}
+  table.mf-table tbody{display:table-row-group!important}
+  table.mf-table tr{display:table-row!important;padding:0;border:0;background:transparent}
+  table.mf-table th,table.mf-table td{display:table-cell!important;position:static!important;
+    border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent!important;
+    padding:8px 5px}
+  table.mf-table td::before{content:none!important;display:none!important}
+  table.mf-table th:nth-child(3),table.mf-table td:nth-child(3){width:96px}
+  table.mf-table th:nth-child(4),table.mf-table td:nth-child(4){width:66px}
+}
+/* 現有庫存 */
+table.inventory-table{width:100%;table-layout:fixed;font-size:13.5px;white-space:normal}
+table.inventory-table th,table.inventory-table td{padding:8px 6px;overflow-wrap:anywhere;text-align:right}
+table.inventory-table th:first-child,table.inventory-table td:first-child{text-align:left;width:13%}
+table.inventory-table tfoot td{font-weight:700;border-top:2px solid var(--line)}
+#inventory-chart{max-width:100%;display:block}

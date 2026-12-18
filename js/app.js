@@ -82,6 +82,8 @@ const CONDITIONS = [
   {group: "籌碼", id: "turnover_10", label: "周轉率 > {v}%", param: {def: 10, step: 0.5}, test: (s, v) => isNum(s.turnoverRate) && s.turnoverRate > v},
   {group: "籌碼", id: "diff_neg", label: "買賣家數差 < {v}（未維護者保留候選）", param: {def: 0, step: 10},
     test: (s, v) => !isNum(s.brokerBuySellDiff) || s.brokerBuySellDiff < v},
+  {group: "籌碼", id: "active_etf_buy_400", label: "近1天主動ETF買超 > {v} 張", param: {def: 400, step: 50},
+    test: (s, v) => isNum(s.activeEtfBuyLots) && s.activeEtfBuyLots > v},
   {group: "籌碼", id: "main_buy", label: "主力買超 > 0（無分點主力時以三大法人合計）",
     test: s => { const m = (isNum(s.brokerMainNet) && s.brokerDate === META.dataDate)
                    ? s.brokerMainNet : instOf(s);
@@ -161,6 +163,10 @@ const PRESETS = [
    conds: ["rev_month_yoy_pos", "rev_cum_yoy_pos", "eps_yoy_pos",
            "gross_margin_gt_mkt", "operating_margin_gt_mkt", "net_margin_gt_mkt",
            "inventory_qoq_pos"]},
+  {name: "ETF主動出擊",
+   rules: ["近1天主動ETF[00400A、00401A、00403A、00404A、00405A、00406A、00407A、00408A、00410A、00980A、00981A、00982A、00983A、00984A、00985A、00986A、00987A、00988A、00991A、00992A、00993A、00994A、00995A、00996A、00997A、00999A]買超超過400張",
+           "買超＝各檔主動ETF今日持股股數減前一揭露日加總；實際涵蓋檔數見結果表頭（部分投信官網為SPA/WAF未破解，誠實標示缺口）"],
+   conds: ["active_etf_buy_400"]},
 ];
 
 /* ================= 登入與審核 ================= */
@@ -1302,7 +1308,9 @@ function runScreen(label) {
     (META.dataDate ? `（資料日期 ${META.dataDate}）` : "");
   lastScreen = {rows: hits, label};
   chipSort = label && label.includes("轉折策略")
-    ? {key: "diff", dir: 1} : {key: "main", dir: -1};
+    ? {key: "diff", dir: 1}
+    : label && label.includes("ETF主動出擊")
+    ? {key: "etf", dir: -1} : {key: "main", dir: -1};
   chipOpen = new Set(hits.length <= 5 ? hits.map(s => s.code) : []);
   renderChipTable();
 }
@@ -1384,6 +1392,14 @@ function chipRowHtml(s, opts = {}) {
     <td>${buySellTag(s.foreignNet, s.volume, 0.03)}${dateSub(s.instDate)}</td>
     <td>${buySellTag(s.trustNet, s.volume, 0.03)}${dateSub(s.instDate)}</td>
     <td>${buySellTag(dealerOf(s), s.volume, 0.03)}${dateSub(s.instDate)}</td>
+    <td>${isNum(s.activeEtfBuyLots)
+      ? chipTag(`${s.activeEtfBuyLots > 0 ? "買超" : s.activeEtfBuyLots < 0 ? "賣超" : "中立"}${fmtInt(Math.abs(s.activeEtfBuyLots))}張`,
+          s.activeEtfBuyLots > 400 ? "up" : s.activeEtfBuyLots > 0 ? "up"
+          : s.activeEtfBuyLots < 0 ? "down" : "flat", s.activeEtfBuyLots > 400) +
+        ((s.activeEtfDetail || []).length
+          ? `<span class="cell-sub">${s.activeEtfDetail.slice(0, 2).map(x =>
+              `${esc(x.etf)} ${x.lots > 0 ? "+" : ""}${fmtInt(x.lots)}`).join("・")}</span>` : "")
+      : '<span class="chip-missing">—</span>'}</td>
     <td>${inOutTag(midHolderOf(s))}${dateSub(s.brokerDate)}</td>
     <td>${changeTag(s.marginChange, s.volume, "margin")}${dateSub(s.marginDate)}</td>
     <td>${changeTag(s.shortChange, s.volume, "short")}${dateSub(s.marginDate)}</td>
@@ -1401,7 +1417,8 @@ function renderChipTable() {
     : chipSort.key === "volume" ? s.volume
     : chipSort.key === "foreign" ? s.foreignNet
     : chipSort.key === "diff" ? s.brokerBuySellDiff
-    : chipSort.key === "conc" ? s.brokerConcentration : s.brokerMainNet;
+    : chipSort.key === "conc" ? s.brokerConcentration
+    : chipSort.key === "etf" ? s.activeEtfBuyLots : s.brokerMainNet;
   const sorted = rows.slice().sort((a, b) => {
     const va = sortVal(a), vb = sortVal(b);
     if (!isNum(va) && !isNum(vb)) return 0;
@@ -1422,33 +1439,41 @@ function renderChipTable() {
   const dateRange = (META.dataDate ? `資料日期 ${esc(META.dataDate)}（單日）` : "資料日期 —") +
     `・主力涵蓋 ${coveredMain}／${STOCKS.length} 檔（最新 ${esc(latestOf("brokerDate", "brokerMainNet"))}）` +
     `・家數差涵蓋 ${coveredDiff}／${STOCKS.length} 檔（最新 ${esc(latestOf("brokerDiffDate", "brokerBuySellDiff"))}）` +
-    `・本表 ${rows.length} 檔：主力 ${rowsMain} 檔、家數差 ${rowsDiff} 檔有資料`;
+    `・本表 ${rows.length} 檔：主力 ${rowsMain} 檔、家數差 ${rowsDiff} 檔有資料` +
+    (META.activeEtfCoverage
+      ? `・主動ETF涵蓋 ${META.activeEtfCoverage.covered}／${META.activeEtfCoverage.total} 檔` +
+        (META.activeEtfCoverage.date ? `（${esc(META.activeEtfCoverage.date)}）` : "") +
+        ((META.activeEtfCoverage.missingEtfs || []).length
+          ? `，未涵蓋 ${(META.activeEtfCoverage.missingEtfs || []).join("、")}` : "") +
+        ((META.activeEtfCoverage.noPrevEtfs || []).length
+          ? `，無前日可比 ${(META.activeEtfCoverage.noPrevEtfs || []).join("、")}` : "")
+      : "");
   const sortHead = (key, text) =>
     `<th class="chip-sort" data-chip-sort="${key}" title="點欄位標題排序">${text}` +
     (chipSort.key === key ? (chipSort.dir < 0 ? " ↓" : " ↑") : "") + "</th>";
   const body = sorted.map(s => chipRowHtml(s, {analysis: true, open: chipOpen.has(s.code)}) +
     (chipOpen.has(s.code)
-      ? `<tr class="interp-row"><td colspan="15">${interpretStock(s)}</td></tr>` : "")).join("");
+      ? `<tr class="interp-row"><td colspan="16">${interpretStock(s)}</td></tr>` : "")).join("");
   box.innerHTML = `
     <p class="hint" style="margin:0 0 8px"><strong style="color:var(--text)">${rows.length} 筆${label ? "，" + esc(label) : ""}</strong>
       ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : "依主力排序"}（點漲幅／成交量／主力／家數差／籌碼集中／外資可改排序）・點「分析」看籌碼白話分析
       <span class="chip-sort-mobile"><label for="chip-sort-key">排序</label>
         <select id="chip-sort-key">${[["main","主力"],["diff","家數差"],["changePct","漲幅(%)"],
-          ["volume","成交量"],["conc","籌碼集中"],["foreign","外資"]]
+          ["volume","成交量"],["conc","籌碼集中"],["foreign","外資"],["etf","主動ETF"]]
           .map(([k,t]) => `<option value="${k}"${chipSort.key===k?" selected":""}>${t}</option>`).join("")}</select>
         <button type="button" id="chip-sort-dir" class="btn-ghost small">${chipSort.dir<0?"由大到小":"由小到大"}</button>
       </span></p>
     <div class="chip-table-wrap"><table class="chip-table">
       <thead>
         <tr class="chip-date-row"><th>股票名稱<br>股票代號</th>
-          <th colspan="14">${dateRange}</th></tr>
+          <th colspan="15">${dateRange}</th></tr>
         <tr class="chip-col-row"><th></th><th>收盤價</th>
           ${sortHead("changePct", "漲幅(%)")}${sortHead("volume", "成交量")}
           ${sortHead("main", "主力")}${sortHead("diff", "家數差")}${sortHead("conc", "籌碼集中")}
-          ${sortHead("foreign", "外資")}<th>投信</th><th>自營商</th><th>中實戶</th>
+          ${sortHead("foreign", "外資")}<th>投信</th><th>自營商</th>${sortHead("etf", "主動ETF")}<th>中實戶</th>
           <th>融資</th><th>融券</th><th>券資比</th><th>借券賣</th></tr>
       </thead>
-      <tbody>${body || '<tr><td colspan="15" class="hint">無符合條件的股票。</td></tr>'}</tbody>
+      <tbody>${body || '<tr><td colspan="16" class="hint">無符合條件的股票。</td></tr>'}</tbody>
     </table></div>`;
   box.querySelectorAll("[data-chip-sort]").forEach(th =>
     th.addEventListener("click", () => {
@@ -2025,6 +2050,16 @@ function interpretStock(s, peers) {
   const chip = routeParts.length
     ? routeParts.join("、") + (summary ? `，${summary}` : "") + "。" + sampleTag
     : "主力、外資等籌碼資料未提供，不推估。";
+  const etfNote = isNum(s.activeEtfBuyLots) && s.activeEtfBuyLots !== 0
+    ? `主動ETF近1天${s.activeEtfBuyLots > 0 ? "買超" : "賣超"} ${fmtInt(Math.abs(s.activeEtfBuyLots))} 張` +
+      ((s.activeEtfDetail || []).length
+        ? `（${s.activeEtfDetail.slice(0, 3).map(x =>
+            `${esc(x.etf)} ${x.lots > 0 ? "+" : ""}${fmtInt(x.lots)} 張`).join("、")}）` : "") +
+      (isNum(s.activeEtfAdjLots) &&
+       Math.abs(s.activeEtfAdjLots - s.activeEtfBuyLots) >= 50
+        ? `，扣除申贖單位數變動後約 ${s.activeEtfAdjLots >= 0 ? "買超" : "賣超"} ${fmtInt(Math.abs(s.activeEtfAdjLots))} 張` : "") +
+      "。"
+    : "";
   const instNote = isNum(s.foreignNet) && s.instDate && META.dataDate &&
     s.instDate !== META.dataDate
     ? `（法人買賣超為 ${esc(s.instDate)} 資料）` : "";
@@ -2126,7 +2161,7 @@ function interpretStock(s, peers) {
     : "技術面：均線資料累積中，暫未提供。";
 
   return `<div class="plain-body">
-    <p>${head}${chip}${brokerNote}${instNote}${margin}</p>
+    <p>${head}${chip}${etfNote}${brokerNote}${instNote}${margin}</p>
     <p class="plain-judge">${judgeText}</p>
     <p>${holds}</p>
     <p class="plain-tech">${tech}</p>
@@ -2137,9 +2172,10 @@ function interpretStock(s, peers) {
 function mfRankPanel(title, rows, valueFn, formatFn) {
   const body = rows.length ? rows.map(s => `
     <tr class="mf-row" data-mf-code="${esc(s.code)}" title="點看籌碼白話分析">
-      <td>${esc(s.code)}</td><td><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
-      <td class="${cls(valueFn(s))}">${formatFn(valueFn(s))}</td>
-      <td>${pctHtml(s.changePct)}</td>
+      <td data-label="代號">${esc(s.code)}</td>
+      <td data-label="名稱"><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
+      <td data-label="數值" class="${cls(valueFn(s))}">${formatFn(valueFn(s))}</td>
+      <td data-label="漲跌%">${pctHtml(s.changePct)}</td>
     </tr>`).join("")
     : '<tr><td colspan="4" class="hint">目前資料未提供</td></tr>';
   return `<div class="panel mf-panel"><h3>${title}</h3>
@@ -2456,7 +2492,7 @@ function digestChipTableHtml(st) {
   return `<div class="chip-table-wrap digest-chip-wrap"><table class="chip-table digest-chip-table">
     <thead><tr class="chip-col-row"><th>股票名稱<br>股票代號</th><th>收盤價</th>
       <th>漲幅(%)</th><th>成交量</th><th>主力</th><th>家數差</th><th>籌碼集中</th>
-      <th>外資</th><th>投信</th><th>自營商</th><th>中實戶</th>
+      <th>外資</th><th>投信</th><th>自營商</th><th>主動ETF</th><th>中實戶</th>
       <th>融資</th><th>融券</th><th>券資比</th><th>借券賣</th></tr></thead>
     <tbody>${chipRowHtml(st)}</tbody>
   </table></div>`;
@@ -3271,7 +3307,9 @@ function renderDigest() {
       const hits = STOCKS.filter(st =>
         conds.every(c => c.test(st, c.param ? c.param.def : undefined)));
       const key = preset.name.includes("轉折策略")
-        ? "brokerBuySellDiff" : "brokerMainNet";
+        ? "brokerBuySellDiff"
+        : preset.name.includes("ETF主動出擊")
+        ? "activeEtfBuyLots" : "brokerMainNet";
       const dir = preset.name.includes("轉折策略") ? 1 : -1;
       hits.sort((x, y) => {
         const vx = x[key], vy = y[key];
@@ -3635,15 +3673,222 @@ $("#cal-range").addEventListener("click", (e) => {
   renderCalendar();
 });
 
+
+/* ================= 現有庫存 =================
+   彙總自選股「我的持股試算」已輸入張數/股數與成本價的股票（localStorage
+   tidebot-holdings，沿用既有機制）。昨日市值以昨日收盤價計算；近30日
+   市值曲線以目前持股回推歷史收盤價（假設持股不變，不含配息/手續費）。 */
+function inventoryRows() {
+  return Object.entries(HOLDINGS).map(([code, h]) => {
+    const s = STOCKS.find(x => x.code === code);
+    const shares = (Number(h && h.lots) || 0) * 1000 + (Number(h && h.shares) || 0);
+    const cost = Number(h && h.cost) || 0;
+    if (!s || !shares || !cost || !isNum(s.close)) return null;
+    return {s, shares, cost, costAmt: shares * cost, value: shares * s.close};
+  }).filter(Boolean).sort((a, b) => b.value - a.value);
+}
+function prevCloseFromKline(code) {
+  const dates = (KLINE && KLINE.dates) || [];
+  const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
+  const target = META.dataDate || dates.at(-1);
+  for (let i = dates.length - 1; i >= 0; i--) {
+    if (dates[i] < target && arr[i] && isNum(arr[i][3]))
+      return {date: dates[i], close: arr[i][3]};
+  }
+  return null;
+}
+async function renderInventory() {
+  const box = $("#inventory-body");
+  if (!box) return;
+  const rows = inventoryRows();
+  if (!rows.length) {
+    box.innerHTML = `<div class="panel"><h3>現有庫存</h3>
+      <p class="hint">尚無持股資料。請先到「我的自選股」，在股票卡片的
+      「我的持股試算」輸入張數/股數與成本價，這裡會自動彙總成本、市值、
+      損益、報酬率與每日漲跌圖（資料存在此瀏覽器）。</p></div>`;
+    return;
+  }
+  await loadDetailData();
+  const money = v => Math.round(v).toLocaleString("zh-TW");
+  const signedMoney = v => (v >= 0 ? "+" : "−") + money(Math.abs(v));
+  let prevDate = null;
+  for (const r of rows) {
+    const prev = prevCloseFromKline(r.s.code);
+    r.prevClose = prev ? prev.close
+      : (isNum(r.s.changePct) && r.s.changePct !== -100
+         ? r.s.close / (1 + r.s.changePct / 100) : null);
+    if (prev && (!prevDate || prev.date > prevDate)) prevDate = prev.date;
+    r.prevValue = isNum(r.prevClose) ? r.shares * r.prevClose : null;
+    r.todayChange = isNum(r.prevValue) ? r.value - r.prevValue : null;
+  }
+  const totCost = rows.reduce((t, r) => t + r.costAmt, 0);
+  const totValue = rows.reduce((t, r) => t + r.value, 0);
+  const totPrev = rows.every(r => isNum(r.prevValue))
+    ? rows.reduce((t, r) => t + r.prevValue, 0) : null;
+  const profit = totValue - totCost;
+  const ret = totCost ? profit / totCost * 100 : null;
+  const dayChange = isNum(totPrev) ? totValue - totPrev : null;
+  const dayPct = isNum(totPrev) && totPrev ? dayChange / totPrev * 100 : null;
+  const card = (label, value, sub, tone) => `<div class="card">
+    <div class="label">${label}</div>
+    <div class="value ${tone || ""}">${value}</div>
+    <div class="sub">${sub || ""}</div></div>`;
+  const body = rows.map(r => {
+    const p = r.value - r.costAmt, rr = (r.s.close - r.cost) / r.cost * 100;
+    const lots = Math.floor(r.shares / 1000), odd = r.shares % 1000;
+    return `<tr>
+      <td data-label="股票"><button class="stock-link" data-stock="${esc(r.s.code)}">${esc(r.s.name)}</button>
+        <span class="cell-sub">${esc(r.s.code)}</span></td>
+      <td data-label="持股">${lots ? fmtInt(lots) + " 張" : ""}${odd ? (lots ? " " : "") + fmtInt(odd) + " 股" : ""}</td>
+      <td data-label="成本價">${fmt(r.cost)}</td>
+      <td data-label="成本金額">${money(r.costAmt)}</td>
+      <td data-label="現價">${fmt(r.s.close)}</td>
+      <td data-label="市值">${money(r.value)}</td>
+      <td data-label="損益" class="${cls(p)}">${signedMoney(p)}</td>
+      <td data-label="報酬率" class="${cls(rr)}">${signed(rr, 2)}%</td>
+      <td data-label="今日漲跌">${pctHtml(r.s.changePct)}
+        ${isNum(r.todayChange) ? `<span class="cell-sub ${cls(r.todayChange)}">${signedMoney(r.todayChange)} 元</span>` : ""}</td>
+      <td data-label="占庫存比重">${totValue ? fmt(r.value / totValue * 100, 1) : "—"}%</td>
+    </tr>`;
+  }).join("");
+  box.innerHTML = `
+    <div class="panel"><h3>現有庫存 <span class="hint">資料日期 ${esc(META.dataDate || "—")}・共 ${rows.length} 檔・持股輸入存在此瀏覽器</span></h3>
+      <div class="cards">
+        ${card("總成本", money(totCost) + " 元")}
+        ${card("總市值", money(totValue) + " 元")}
+        ${card("總損益", signedMoney(profit) + " 元", "", cls(profit))}
+        ${card("報酬率", isNum(ret) ? signed(ret, 2) + "%" : "—", "", cls(ret))}
+        ${card("較前一交易日增減",
+          isNum(dayChange) ? signedMoney(dayChange) + " 元" : "—",
+          (prevDate ? prevDate + " 市值 " + money(totPrev) + " 元" : "") +
+          (isNum(dayPct) ? `・${signed(dayPct, 2)}%` : ""), cls(dayChange))}
+      </div>
+    </div>
+    <div class="panel"><h3>庫存明細</h3>
+      <div class="table-wrap"><table class="inventory-table">
+        <thead><tr><th>股票</th><th>持股</th><th>成本價</th><th>成本金額</th>
+        <th>現價</th><th>市值</th><th>損益</th><th>報酬率</th><th>今日漲跌</th>
+        <th>占庫存比重</th></tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr><td data-label="合計"><b>合計</b></td><td data-label="持股"></td>
+        <td data-label="成本價"></td><td data-label="成本金額"><b>${money(totCost)}</b></td>
+        <td data-label="現價"></td><td data-label="市值"><b>${money(totValue)}</b></td>
+        <td data-label="損益" class="${cls(profit)}"><b>${signedMoney(profit)}</b></td>
+        <td data-label="報酬率" class="${cls(ret)}"><b>${isNum(ret) ? signed(ret, 2) + "%" : "—"}</b></td>
+        <td data-label="今日漲跌" class="${cls(dayChange)}"><b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>
+          ${isNum(dayChange) ? `<span class="cell-sub ${cls(dayChange)}">${signedMoney(dayChange)} 元</span>` : ""}</td>
+        <td data-label="占庫存比重">100%</td></tr></tfoot>
+      </table></div>
+      <p class="hint">金額單位：元。今日增減以昨日收盤價計算昨日市值比較；
+      不含配息、手續費與證交稅。</p>
+    </div>
+    <div class="panel"><h3>每日庫存市值與漲跌幅 <span class="hint">近 30 個交易日・以目前持股回推（假設持股不變）</span></h3>
+      <div class="chart-info" id="inventory-chart-info"></div>
+      <div class="chart-wrap"><canvas id="inventory-chart" width="1180" height="380"></canvas></div>
+      <p class="hint">折線＝庫存市值（左軸，元）；長條＝當日庫存漲跌幅（右軸，%，紅漲綠跌）。</p>
+    </div>`;
+  drawInventoryChart(rows);
+}
+function drawInventoryChart(rows) {
+  const cv = $("#inventory-chart"), info = $("#inventory-chart-info");
+  if (!cv) return;
+  const datesAll = (KLINE && KLINE.dates) || [];
+  const target = META.dataDate || datesAll.at(-1);
+  const idx = datesAll.filter(d => d <= target).length;
+  const dates = datesAll.slice(Math.max(0, idx - 30), idx);
+  const series = dates.map(d => {
+    const i = datesAll.indexOf(d);
+    let value = 0, ok = true;
+    for (const r of rows) {
+      const arr = (KLINE.series || {})[r.s.code] || [];
+      // 缺當日收盤時往前找最近一筆（停牌等），找不到則該日不畫
+      let close = null;
+      for (let j = i; j >= 0; j--) {
+        if (arr[j] && isNum(arr[j][3])) { close = arr[j][3]; break; }
+      }
+      if (!isNum(close)) { ok = false; break; }
+      value += r.shares * close;
+    }
+    return ok ? {date: d, value} : null;
+  }).filter(Boolean);
+  if (series.length < 2) {
+    if (info) info.textContent = "歷史收盤價資料不足，暫無法繪製每日庫存圖。";
+    return;
+  }
+  series.forEach((p, i) => {
+    p.pct = i ? (p.value - series[i - 1].value) / series[i - 1].value * 100 : 0;
+  });
+  const last = series.at(-1), prev = series.at(-2);
+  if (info) info.innerHTML =
+    `${esc(last.date)} 庫存市值 <b>${Math.round(last.value).toLocaleString("zh-TW")} 元</b>` +
+    `・較前一交易日 <span class="${cls(last.value - prev.value)}">` +
+    `${last.value >= prev.value ? "+" : "−"}${Math.round(Math.abs(last.value - prev.value)).toLocaleString("zh-TW")} 元` +
+    `（${signed(last.pct, 2)}%）</span>`;
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.max(320, cv.parentElement.clientWidth || 900), H = 380;
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  const ctx = cv.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const dark = currentTheme() !== "light";
+  const axis = dark ? "#94a3b8" : "#64748b";
+  const grid = dark ? "rgba(148,163,184,.18)" : "rgba(100,116,139,.18)";
+  const L = 78, R = 52, T = 16, B = 34, pw = W - L - R, ph = H - T - B;
+  const values = series.map(p => p.value);
+  let vMin = Math.min(...values), vMax = Math.max(...values);
+  const pad = (vMax - vMin) * 0.12 || vMax * 0.02 || 1;
+  vMin -= pad; vMax += pad;
+  const pctMax = Math.max(1, ...series.map(p => Math.abs(p.pct))) * 1.25;
+  const X = i => L + (series.length === 1 ? pw / 2 : i / (series.length - 1) * pw);
+  const Yv = v => T + (vMax - v) / (vMax - vMin) * ph;
+  const Yp = p => T + ph / 2 - p / pctMax * (ph / 2);
+  ctx.font = "11px sans-serif"; ctx.fillStyle = axis; ctx.strokeStyle = grid;
+  for (let g = 0; g <= 4; g++) {
+    const v = vMin + (vMax - vMin) * g / 4, y = Yv(v);
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+    ctx.textAlign = "right";
+    ctx.fillText(Math.round(v).toLocaleString("zh-TW"), L - 6, y + 4);
+  }
+  ctx.textAlign = "left";
+  [-pctMax, 0, pctMax].forEach(p => {
+    ctx.fillText(signed(p, 1) + "%", L + pw + 6, Yp(p) + 4);
+  });
+  // 每日漲跌幅長條
+  const bw = Math.max(2, pw / series.length * 0.55);
+  series.forEach((p, i) => {
+    if (!i) return;
+    ctx.fillStyle = p.pct >= 0 ? "rgba(244,63,94,.75)" : "rgba(34,197,94,.75)";
+    const y0 = Yp(0), y1 = Yp(p.pct);
+    ctx.fillRect(X(i) - bw / 2, Math.min(y0, y1), bw, Math.max(1, Math.abs(y1 - y0)));
+  });
+  // 市值折線
+  ctx.strokeStyle = dark ? "#38bdf8" : "#0284c7"; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  series.forEach((p, i) => i ? ctx.lineTo(X(i), Yv(p.value))
+                              : ctx.moveTo(X(i), Yv(p.value)));
+  ctx.stroke();
+  ctx.fillStyle = dark ? "#38bdf8" : "#0284c7";
+  series.forEach((p, i) => {
+    ctx.beginPath(); ctx.arc(X(i), Yv(p.value), 2.4, 0, Math.PI * 2); ctx.fill();
+  });
+  // 日期標籤（避免重疊，每 5 日一標，首尾必標）
+  ctx.fillStyle = axis; ctx.textAlign = "center";
+  series.forEach((p, i) => {
+    if (i % 5 && i !== series.length - 1) return;
+    ctx.fillText(p.date.slice(5).replace("-", "/"), X(i), H - 12);
+  });
+}
+
 /* ================= 分頁切換 ================= */
 $("#tabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-view]");
   if (!btn) return;
   $$("#tabs button").forEach(b => b.classList.toggle("active", b === btn));
-  ["overview", "digest", "mainforce", "screener", "ranking", "watchlist", "calendar", "admin", "detail"].forEach(v =>
+  ["overview", "digest", "mainforce", "screener", "ranking", "watchlist", "inventory", "calendar", "admin", "detail"].forEach(v =>
     $("#view-" + v).hidden = v !== btn.dataset.view);
   if (btn.dataset.view === "admin") renderAdmin();
   if (btn.dataset.view === "calendar") loadCalendar();
+  if (btn.dataset.view === "inventory") renderInventory();
 });
 
 
@@ -3661,7 +3906,7 @@ async function loadDetailData() {
 }
 function showView(name) {
   if (name !== "detail") stopStockIntraday();
-  ["overview","digest","mainforce","screener","ranking","watchlist","calendar","admin","detail"]
+  ["overview","digest","mainforce","screener","ranking","watchlist","inventory","calendar","admin","detail"]
     .forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
   $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   window.scrollTo(0, 0);
@@ -3669,7 +3914,7 @@ function showView(name) {
 async function openStock(code) {
   const s = STOCKS.find(x => x.code === code);
   if (!s) return;
-  const cur = ["overview","digest","mainforce","screener","ranking","watchlist","calendar"]
+  const cur = ["overview","digest","mainforce","screener","ranking","watchlist","inventory","calendar"]
     .find(v => !$("#view-" + v).hidden);
   if (cur) prevView = cur;
   detailCode = code;

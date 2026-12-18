@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-18 23:04 (Asia/Taipei)",
+ "generatedAt": "2026-12-18 23:39 (Asia/Taipei)",
  "date": "2026-12-18",
  "sample": false,
  "summary": {
@@ -734,7 +734,7 @@
      "買賣家數差最集中：東台（4526）-451 間、大銀微系統（4576）-339 間、飛捷（6206）-305 間（家數差資料 2026-12-18，涵蓋 2003 檔；負值代表籌碼集中）。",
      "借券賣出合計減少 70,946 張（借券資料 2026-12-18，涵蓋 1895 檔）。",
      "主力（三大法人合計）買超領先：元大台灣50（0050）+28,807 張、鴻海（2317）+16,522 張、啟碁（6285）+12,540 張。",
-     "今日六大策略篩選結果：熱門籌碼 12 檔、轉折策略 13 檔、營收成長+法人佈局 31 檔、毛利率連續增加兩季 392 檔、成長股類型 228 檔、超越大盤選股策略 224 檔（逐檔名單見下方策略分組與選股器）。"
+     "今日六大策略篩選結果：熱門籌碼 12 檔、轉折策略 13 檔、營收成長+法人佈局 31 檔、毛利率連續增加兩季 392 檔、成長股類型 228 檔、超越大盤選股策略 224 檔、ETF主動出擊 4 檔（逐檔名單見下方策略分組與選股器）。"
     ],
     "verdict": "今天的盤後籌碼上演「大哥交棒秀」：外資大哥回頭買、內資先落袋！外資買超 207.7 億元站在買方，投信卻賣超 20.5 億元調節；在內外資還沒達成共識之前，盤面震盪洗刷的幅度依然會非常大，接下來看外資買盤能不能接力、投信賣壓何時收斂。"
    },
@@ -744,7 +744,7 @@
     "subtitle": "焦點標題：「央行升息　國銀存款利率12/21起調整」",
     "paragraphs": [
      "【國際焦點】過去一天最受矚目的總經標題是「央行升息　國銀存款利率12/21起調整」（中央社產經）。",
-     "其他利率與國際相關標題包括：「英國央行意外按兵不動 瑞銀為何仍堅定看好英鎊前景？」（Yahoo股市）。",
+     "其他利率與國際相關標題包括：「央行升息半碼 兆豐銀下周一各類存款利率全面調升」（自由時報財經）。",
      "總經政策類標題還包括：「股匯雙揚　新台幣小升1.5分仍難逃週線連3黑」（中央社產經）；「Anthropic提出AI生物學假說　砸1億美元邀科學家驗證」（中央社科技）；「白銀反彈重返40美元大關 美國製造業疲軟為工業需求蒙陰影」（Yahoo股市）。完整標題與連結見文末「重要金融與產業新聞」。",
      "【四巫日行事曆】今晚適逢美股四巫日（12/18 週五，股指期貨/選擇權與個股期貨/選擇權同步結算），台北時間約 22:30 起至隔日凌晨 04:00–05:00 巫婆時刻波動放大，影響下一交易日台股開盤與費半走勢。"
     ],
@@ -821,7 +821,11 @@
       "ma5": 170.8,
       "ma20": 161.5,
       "ma60": 166.69,
-      "ma240": 134.04
+      "ma240": 134.04,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4540",
@@ -862,7 +866,11 @@
       "ma5": 54.68,
       "ma20": 50.93,
       "ma60": 54.4,
-      "ma240": 54.24
+      "ma240": 54.24,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3105",
@@ -903,7 +911,11 @@
       "ma5": 542.0,
       "ma20": 519.27,
       "ma60": 517.42,
-      "ma240": 417.54
+      "ma240": 417.54,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4916",
@@ -944,7 +956,11 @@
       "ma5": 108.4,
       "ma20": 104.16,
       "ma60": 102.02,
-      "ma240": 87.13
+      "ma240": 87.13,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3029",
@@ -985,7 +1001,11 @@
       "ma5": 153.8,
       "ma20": 137.22,
       "ma60": 126.24,
-      "ma240": 111.39
+      "ma240": 111.39,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3147",
@@ -1026,7 +1046,11 @@
       "ma5": 343.5,
       "ma20": 293.5,
       "ma60": 291.45,
-      "ma240": 225.83
+      "ma240": 225.83,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2465",
@@ -1067,7 +1091,11 @@
       "ma5": 96.2,
       "ma20": 112.07,
       "ma60": 108.43,
-      "ma240": 81.32
+      "ma240": 81.32,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "7714",
@@ -1108,7 +1136,11 @@
       "ma5": 211.4,
       "ma20": 169.62,
       "ma60": 160.72,
-      "ma240": 151.39
+      "ma240": 151.39,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "6416",
@@ -1149,7 +1181,11 @@
       "ma5": 148.2,
       "ma20": 124.25,
       "ma60": 118.2,
-      "ma240": 96.41
+      "ma240": 96.41,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3379",
@@ -1190,7 +1226,11 @@
       "ma5": 31.29,
       "ma20": 28.79,
       "ma60": 28.77,
-      "ma240": 35.29
+      "ma240": 35.29,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      }
     ]
    },
@@ -1239,7 +1279,11 @@
       "ma5": 17.12,
       "ma20": 17.38,
       "ma60": 18.41,
-      "ma240": 19.01
+      "ma240": 19.01,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "6108",
@@ -1280,7 +1324,11 @@
       "ma5": 37.6,
       "ma20": 36.44,
       "ma60": null,
-      "ma240": null
+      "ma240": null,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4912",
@@ -1321,7 +1369,11 @@
       "ma5": 77.1,
       "ma20": 78.91,
       "ma60": 89.34,
-      "ma240": 91.27
+      "ma240": 91.27,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2348",
@@ -1362,7 +1414,11 @@
       "ma5": 52.8,
       "ma20": 53.55,
       "ma60": 62.71,
-      "ma240": 70.26
+      "ma240": 70.26,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "1513",
@@ -1403,7 +1459,11 @@
       "ma5": 135.0,
       "ma20": 137.25,
       "ma60": 150.06,
-      "ma240": 158.8
+      "ma240": 158.8,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "8058",
@@ -1444,7 +1504,11 @@
       "ma5": 70.32,
       "ma20": 63.1,
       "ma60": 91.29,
-      "ma240": 91.63
+      "ma240": 91.63,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3545",
@@ -1485,7 +1549,11 @@
       "ma5": 36.29,
       "ma20": 37.58,
       "ma60": 45.14,
-      "ma240": 50.29
+      "ma240": 50.29,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "6525",
@@ -1526,7 +1594,11 @@
       "ma5": 91.84,
       "ma20": 95.54,
       "ma60": 111.13,
-      "ma240": 112.09
+      "ma240": 112.09,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2731",
@@ -1567,7 +1639,11 @@
       "ma5": 127.8,
       "ma20": 128.78,
       "ma60": 136.72,
-      "ma240": 152.87
+      "ma240": 152.87,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2317",
@@ -1608,7 +1684,11 @@
       "ma5": 213.1,
       "ma20": 216.72,
       "ma60": 233.75,
-      "ma240": 236.76
+      "ma240": 236.76,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      }
     ]
    },
@@ -1657,7 +1737,11 @@
       "ma5": 144.6,
       "ma20": 156.12,
       "ma60": 171.47,
-      "ma240": 157.29
+      "ma240": 157.29,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2352",
@@ -1698,7 +1782,11 @@
       "ma5": 25.5,
       "ma20": 25.41,
       "ma60": 27.71,
-      "ma240": 27.28
+      "ma240": 27.28,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3036",
@@ -1739,7 +1827,16 @@
       "ma5": 177.1,
       "ma20": 169.93,
       "ma60": 191.28,
-      "ma240": 203.85
+      "ma240": 203.85,
+      "activeEtfBuyLots": 1865.0,
+      "activeEtfAdjLots": 1865.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00985A",
+        "lots": 1865.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2049",
@@ -1780,7 +1877,11 @@
       "ma5": 303.6,
       "ma20": 295.82,
       "ma60": 307.05,
-      "ma240": 299.97
+      "ma240": 299.97,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4576",
@@ -1821,7 +1922,11 @@
       "ma5": 246.0,
       "ma20": 217.62,
       "ma60": 211.16,
-      "ma240": 189.65
+      "ma240": 189.65,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4916",
@@ -1862,7 +1967,11 @@
       "ma5": 108.4,
       "ma20": 104.16,
       "ma60": 102.02,
-      "ma240": 87.13
+      "ma240": 87.13,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2377",
@@ -1903,7 +2012,11 @@
       "ma5": 120.7,
       "ma20": 125.5,
       "ma60": 142.26,
-      "ma240": 124.77
+      "ma240": 124.77,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "8112",
@@ -1944,7 +2057,11 @@
       "ma5": 75.14,
       "ma20": 77.35,
       "ma60": 80.01,
-      "ma240": 83.28
+      "ma240": 83.28,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "1229",
@@ -1985,7 +2102,11 @@
       "ma5": 40.96,
       "ma20": 40.6,
       "ma60": 39.95,
-      "ma240": 41.88
+      "ma240": 41.88,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4561",
@@ -2026,7 +2147,11 @@
       "ma5": 43.04,
       "ma20": 41.38,
       "ma60": 41.33,
-      "ma240": 40.45
+      "ma240": 40.45,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      }
     ]
    },
@@ -2075,7 +2200,11 @@
       "ma5": 170.8,
       "ma20": 161.5,
       "ma60": 166.69,
-      "ma240": 134.04
+      "ma240": 134.04,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3231",
@@ -2116,7 +2245,11 @@
       "ma5": 144.6,
       "ma20": 156.12,
       "ma60": 171.47,
-      "ma240": 157.29
+      "ma240": 157.29,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2542",
@@ -2157,7 +2290,16 @@
       "ma5": 38.42,
       "ma20": 38.26,
       "ma60": 38.72,
-      "ma240": 40.65
+      "ma240": 40.65,
+      "activeEtfBuyLots": 2499.0,
+      "activeEtfAdjLots": 2499.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00991A",
+        "lots": 2499.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2352",
@@ -2198,7 +2340,11 @@
       "ma5": 25.5,
       "ma20": 25.41,
       "ma60": 27.71,
-      "ma240": 27.28
+      "ma240": 27.28,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4540",
@@ -2239,7 +2385,11 @@
       "ma5": 54.68,
       "ma20": 50.93,
       "ma60": 54.4,
-      "ma240": 54.24
+      "ma240": 54.24,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3105",
@@ -2280,7 +2430,11 @@
       "ma5": 542.0,
       "ma20": 519.27,
       "ma60": 517.42,
-      "ma240": 417.54
+      "ma240": 417.54,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2609",
@@ -2321,7 +2475,11 @@
       "ma5": 57.32,
       "ma20": 56.78,
       "ma60": 59.38,
-      "ma240": 55.23
+      "ma240": 55.23,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2049",
@@ -2362,7 +2520,11 @@
       "ma5": 303.6,
       "ma20": 295.82,
       "ma60": 307.05,
-      "ma240": 299.97
+      "ma240": 299.97,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4526",
@@ -2403,7 +2565,11 @@
       "ma5": 35.54,
       "ma20": 36.65,
       "ma60": 40.57,
-      "ma240": 35.94
+      "ma240": 35.94,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2313",
@@ -2444,7 +2610,16 @@
       "ma5": 179.5,
       "ma20": 195.78,
       "ma60": 207.93,
-      "ma240": 214.47
+      "ma240": 214.47,
+      "activeEtfBuyLots": 1000.0,
+      "activeEtfAdjLots": 1000.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00991A",
+        "lots": 1000.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
      }
     ]
    },
@@ -2493,7 +2668,11 @@
       "ma5": 170.8,
       "ma20": 161.5,
       "ma60": 166.69,
-      "ma240": 134.04
+      "ma240": 134.04,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3231",
@@ -2534,7 +2713,11 @@
       "ma5": 144.6,
       "ma20": 156.12,
       "ma60": 171.47,
-      "ma240": 157.29
+      "ma240": 157.29,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2352",
@@ -2575,7 +2758,11 @@
       "ma5": 25.5,
       "ma20": 25.41,
       "ma60": 27.71,
-      "ma240": 27.28
+      "ma240": 27.28,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4540",
@@ -2616,7 +2803,11 @@
       "ma5": 54.68,
       "ma20": 50.93,
       "ma60": 54.4,
-      "ma240": 54.24
+      "ma240": 54.24,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3105",
@@ -2657,7 +2848,11 @@
       "ma5": 542.0,
       "ma20": 519.27,
       "ma60": 517.42,
-      "ma240": 417.54
+      "ma240": 417.54,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2609",
@@ -2698,7 +2893,11 @@
       "ma5": 57.32,
       "ma20": 56.78,
       "ma60": 59.38,
-      "ma240": 55.23
+      "ma240": 55.23,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2049",
@@ -2739,7 +2938,11 @@
       "ma5": 303.6,
       "ma20": 295.82,
       "ma60": 307.05,
-      "ma240": 299.97
+      "ma240": 299.97,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4526",
@@ -2780,7 +2983,11 @@
       "ma5": 35.54,
       "ma20": 36.65,
       "ma60": 40.57,
-      "ma240": 35.94
+      "ma240": 35.94,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2313",
@@ -2821,7 +3028,16 @@
       "ma5": 179.5,
       "ma20": 195.78,
       "ma60": 207.93,
-      "ma240": 214.47
+      "ma240": 214.47,
+      "activeEtfBuyLots": 1000.0,
+      "activeEtfAdjLots": 1000.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00991A",
+        "lots": 1000.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4916",
@@ -2862,7 +3078,11 @@
       "ma5": 108.4,
       "ma20": 104.16,
       "ma60": 102.02,
-      "ma240": 87.13
+      "ma240": 87.13,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      }
     ]
    },
@@ -2911,7 +3131,16 @@
       "ma5": 38.42,
       "ma20": 38.26,
       "ma60": 38.72,
-      "ma240": 40.65
+      "ma240": 40.65,
+      "activeEtfBuyLots": 2499.0,
+      "activeEtfAdjLots": 2499.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00991A",
+        "lots": 2499.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3105",
@@ -2952,7 +3181,11 @@
       "ma5": 542.0,
       "ma20": 519.27,
       "ma60": 517.42,
-      "ma240": 417.54
+      "ma240": 417.54,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2609",
@@ -2993,7 +3226,11 @@
       "ma5": 57.32,
       "ma20": 56.78,
       "ma60": 59.38,
-      "ma240": 55.23
+      "ma240": 55.23,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2049",
@@ -3034,7 +3271,11 @@
       "ma5": 303.6,
       "ma20": 295.82,
       "ma60": 307.05,
-      "ma240": 299.97
+      "ma240": 299.97,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "3260",
@@ -3075,7 +3316,11 @@
       "ma5": 287.3,
       "ma20": 274.1,
       "ma60": 314.84,
-      "ma240": 362.11
+      "ma240": 362.11,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2027",
@@ -3116,7 +3361,11 @@
       "ma5": 45.42,
       "ma20": 45.52,
       "ma60": 47.37,
-      "ma240": 42.41
+      "ma240": 42.41,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2330",
@@ -3157,7 +3406,11 @@
       "ma5": 2057.0,
       "ma20": 2148.75,
       "ma60": 2303.33,
-      "ma240": 2174.75
+      "ma240": 2174.75,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "4576",
@@ -3198,7 +3451,11 @@
       "ma5": 246.0,
       "ma20": 217.62,
       "ma60": 211.16,
-      "ma240": 189.65
+      "ma240": 189.65,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2308",
@@ -3239,7 +3496,20 @@
       "ma5": 983.0,
       "ma20": 1068.75,
       "ma60": 1376.25,
-      "ma240": 1614.9
+      "ma240": 1614.9,
+      "activeEtfBuyLots": 32.0,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": [
+       {
+        "etf": "00994A",
+        "lots": 25.0
+       },
+       {
+        "etf": "00408A",
+        "lots": 7.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
      },
      {
       "code": "2395",
@@ -3280,7 +3550,219 @@
       "ma5": 701.0,
       "ma20": 636.55,
       "ma60": 653.32,
-      "ma240": 502.73
+      "ma240": 502.73,
+      "activeEtfBuyLots": null,
+      "activeEtfAdjLots": null,
+      "activeEtfDetail": null,
+      "activeEtfDate": "2026-12-18"
+     }
+    ]
+   },
+   {
+    "name": "ETF主動出擊",
+    "desc": "近1天主動ETF[26檔]買超超過400張",
+    "total": 4,
+    "intro": "近1天被主動ETF經理人合計買超超過400張的股票，是經理人用真金白銀投票的名單；逐檔看買超來自哪幾檔ETF、主力與外資有沒有站在同一邊。",
+    "stocks": [
+     {
+      "code": "1402",
+      "name": "遠東新",
+      "industry": "紡織纖維",
+      "close": 26.05,
+      "changePct": 3.37,
+      "volume": 37954,
+      "foreignNet": 12095,
+      "trustNet": -7824,
+      "dealerNet": 210,
+      "dealerHedgeNet": 229,
+      "instNet": 4710,
+      "marginChange": -399,
+      "shortChange": -1,
+      "shortMarginRatio": 2.4,
+      "brokerMainNet": 3583,
+      "brokerBuySellDiff": -157,
+      "brokerConcentration": 9.44,
+      "chipConcentration": 9.44,
+      "brokerDiffDate": "2026-12-18",
+      "instDate": "2026-12-18",
+      "marginDate": "2026-12-18",
+      "sblNet": 94,
+      "sblDate": "2026-12-18",
+      "turnoverRate": 0.71,
+      "brokerDiff5d": 491,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-18",
+      "brokerSource": "CMoney主力",
+      "foreignHoldingRatio": 17.38,
+      "foreignHoldingPrevRatio": 17.74,
+      "foreignHoldingChangePp": -0.36,
+      "bigHolder400Ratio": 89.09,
+      "bigHolder400PrevRatio": null,
+      "bigHolder400ChangePp": null,
+      "holderDate": "2026-12-11",
+      "ma5": 25.37,
+      "ma20": 25.86,
+      "ma60": 27.33,
+      "ma240": 27.48,
+      "activeEtfBuyLots": 9882.0,
+      "activeEtfAdjLots": 9882.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00985A",
+        "lots": 9882.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
+     },
+     {
+      "code": "2542",
+      "name": "興富發",
+      "industry": "建材營造",
+      "close": 38.45,
+      "changePct": 2.26,
+      "volume": 32385,
+      "foreignNet": -5990,
+      "trustNet": 1239,
+      "dealerNet": 20,
+      "dealerHedgeNet": -212,
+      "instNet": -4942,
+      "marginChange": 685,
+      "shortChange": 46,
+      "shortMarginRatio": 1.8,
+      "brokerMainNet": 5113,
+      "brokerBuySellDiff": -70,
+      "brokerConcentration": 15.79,
+      "chipConcentration": 15.79,
+      "brokerDiffDate": "2026-12-18",
+      "instDate": "2026-12-18",
+      "marginDate": "2026-12-18",
+      "sblNet": -949,
+      "sblDate": "2026-12-18",
+      "turnoverRate": 1.5,
+      "brokerDiff5d": -203,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-18",
+      "brokerSource": "Yahoo股市主力進出",
+      "foreignHoldingRatio": 10.77,
+      "foreignHoldingPrevRatio": 10.17,
+      "foreignHoldingChangePp": 0.6,
+      "bigHolder400Ratio": 65.94,
+      "bigHolder400PrevRatio": null,
+      "bigHolder400ChangePp": null,
+      "holderDate": "2026-12-11",
+      "ma5": 38.42,
+      "ma20": 38.26,
+      "ma60": 38.72,
+      "ma240": 40.65,
+      "activeEtfBuyLots": 2499.0,
+      "activeEtfAdjLots": 2499.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00991A",
+        "lots": 2499.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
+     },
+     {
+      "code": "3036",
+      "name": "文曄",
+      "industry": "電子通路業",
+      "close": 194.0,
+      "changePct": 4.3,
+      "volume": 34750,
+      "foreignNet": -10333,
+      "trustNet": 15730,
+      "dealerNet": -21,
+      "dealerHedgeNet": -311,
+      "instNet": 5065,
+      "marginChange": -519,
+      "shortChange": 589,
+      "shortMarginRatio": 9.6,
+      "brokerMainNet": 3946,
+      "brokerBuySellDiff": -150,
+      "brokerConcentration": 11.36,
+      "chipConcentration": 11.36,
+      "brokerDiffDate": "2026-12-18",
+      "instDate": "2026-12-18",
+      "marginDate": "2026-12-18",
+      "sblNet": 397,
+      "sblDate": "2026-12-18",
+      "turnoverRate": 2.58,
+      "brokerDiff5d": -347,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-18",
+      "brokerSource": "Yahoo股市主力進出",
+      "foreignHoldingRatio": 23.07,
+      "foreignHoldingPrevRatio": 25.33,
+      "foreignHoldingChangePp": -2.26,
+      "bigHolder400Ratio": 83.89,
+      "bigHolder400PrevRatio": 83.95,
+      "bigHolder400ChangePp": -0.06,
+      "holderDate": "2026-12-11",
+      "ma5": 177.1,
+      "ma20": 169.93,
+      "ma60": 191.28,
+      "ma240": 203.85,
+      "activeEtfBuyLots": 1865.0,
+      "activeEtfAdjLots": 1865.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00985A",
+        "lots": 1865.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
+     },
+     {
+      "code": "2313",
+      "name": "華通",
+      "industry": "電子零組件業",
+      "close": 187.0,
+      "changePct": 0.54,
+      "volume": 72520,
+      "foreignNet": -2388,
+      "trustNet": 1669,
+      "dealerNet": -176,
+      "dealerHedgeNet": 181,
+      "instNet": -714,
+      "marginChange": -3236,
+      "shortChange": -96,
+      "shortMarginRatio": 2.8,
+      "brokerMainNet": 2707,
+      "brokerBuySellDiff": 0,
+      "brokerConcentration": 3.73,
+      "chipConcentration": 3.73,
+      "brokerDiffDate": "2026-12-18",
+      "instDate": "2026-12-18",
+      "marginDate": "2026-12-18",
+      "sblNet": -4,
+      "sblDate": "2026-12-18",
+      "turnoverRate": 5.88,
+      "brokerDiff5d": 82,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-18",
+      "brokerSource": "Yahoo股市主力進出",
+      "foreignHoldingRatio": 15.04,
+      "foreignHoldingPrevRatio": 17.74,
+      "foreignHoldingChangePp": -2.7,
+      "bigHolder400Ratio": 61.97,
+      "bigHolder400PrevRatio": 60.12,
+      "bigHolder400ChangePp": 1.85,
+      "holderDate": "2026-12-11",
+      "ma5": 179.5,
+      "ma20": 195.78,
+      "ma60": 207.93,
+      "ma240": 214.47,
+      "activeEtfBuyLots": 1000.0,
+      "activeEtfAdjLots": 1000.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00991A",
+        "lots": 1000.0
+       }
+      ],
+      "activeEtfDate": "2026-12-18"
      }
     ]
    }
@@ -3291,7 +3773,8 @@
    "營收成長+法人佈局": 31,
    "毛利率連續增加兩季": 392,
    "成長股類型": 228,
-   "超越大盤選股策略": 224
+   "超越大盤選股策略": 224,
+   "ETF主動出擊": 4
   }
  },
  "news": {
@@ -3339,10 +3822,10 @@
     "publishedAt": "2026-12-18 20:44"
    },
    {
-    "title": "英國央行意外按兵不動 瑞銀為何仍堅定看好英鎊前景？",
-    "link": "https://tw.stock.yahoo.com/news/%E8%8B%B1%E5%9C%8B%E5%A4%AE%E8%A1%8C%E6%84%8F%E5%A4%96%E6%8C%89%E5%85%B5%E4%B8%8D%E5%8B%95-%E7%91%9E%E9%8A%80%E7%82%BA%E4%BD%95%E4%BB%8D%E5%A0%85%E5%AE%9A%E7%9C%8B%E5%A5%BD%E8%8B%B1%E9%8E%8A%E5%89%8D%E6%99%AF-124003264.html",
-    "source": "Yahoo股市",
-    "publishedAt": "2026-12-18 20:40"
+    "title": "央行升息半碼 兆豐銀下周一各類存款利率全面調升",
+    "link": "https://ec.ltn.com.tw/article/breakingnews/5677300",
+    "source": "自由時報財經",
+    "publishedAt": "2026-12-18 19:42"
    }
   ],
   "AI半導體": [
@@ -3486,7 +3969,7 @@
   {
    "name": "Yahoo股市",
    "ok": true,
-   "count": 47
+   "count": 48
   },
   {
    "name": "自由時報財經",

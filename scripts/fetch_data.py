@@ -2170,6 +2170,15 @@ def main():
     except Exception as e:
         errors.append(f"分點主力/家數差: {e}")
         print(f"[warn] 分點主力/家數差失敗：{e}", file=sys.stderr)
+    # 主動ETF每日持股增減（ETF主動出擊策略；失敗不中斷，欄位留空）
+    active_etf_coverage = None
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from fetch_active_etf import apply_active_etf
+        active_etf_coverage = apply_active_etf(stocks, data_date)
+    except Exception as e:
+        errors.append(f"主動ETF持股: {e}")
+        print(f"[warn] 主動ETF持股失敗：{e}", file=sys.stderr)
     branch_history = load_json("branch_history.json", {})
     branch_coverage = apply_branch_fields(stocks, branch_history, data_date)
     branch_coverage["source"] = "Yahoo主力/CMoney家數差（全市場續抓）" if branch_coverage["covered"] else None
@@ -2198,6 +2207,7 @@ def main():
         },
         # 買賣家數差覆蓋範圍（無公開自動來源，僅手動維護個股；前端據此誠實標示）
         "branchCoverage": branch_coverage,
+        "activeEtfCoverage": active_etf_coverage,
         "dataAudit": data_audit,
         "instDate": max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
         "instDateMin": min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),

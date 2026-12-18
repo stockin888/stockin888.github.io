@@ -11,7 +11,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261218cs">
+<link rel="stylesheet" href="css/style.css?v=20261218ct">
 </head>
 <body>
 
@@ -66,6 +66,7 @@ try{document.documentElement.dataset.theme=
       <button data-view="screener">選股器</button>
       <button data-view="ranking">個股排行</button>
       <button data-view="watchlist">我的自選股</button>
+      <button data-view="inventory">現有庫存</button>
       <button data-view="calendar">重訊</button>
       <button data-view="admin" id="tab-admin" hidden>審核管理</button>
     </nav>
@@ -193,7 +194,8 @@ try{document.documentElement.dataset.theme=
         <p class="hint chip-note">主力＝分點買超前15名－賣超前15名（自動抓取候選股）；家數差＝買進券商家數－賣出券商家數（負＝籌碼集中、正＝分散）；
           籌碼集中＝主力買賣超÷成交量（高度≥20%、中度≥1%）；中實戶＝主力－外資－投信－自營商（主力有資料時才計算）；
           外資／投信／自營商／融資融券當日未發布時以前一交易日顯示，格內標日期。
-          大買/大賣＝買賣超佔成交量達門檻（主力10%、法人3%）；融資激增＝單日增加1,000張以上；融券激增＝增加200張以上且佔量1.5%以上。</p>
+          大買/大賣＝買賣超佔成交量達門檻（主力10%、法人3%）；融資激增＝單日增加1,000張以上；融券激增＝增加200張以上且佔量1.5%以上；
+          主動ETF＝近1天26檔主動ETF持股股數增減加總（各投信官網每日持股揭露，涵蓋檔數與缺口標示於結果表頭）。</p>
       </div>
     </section>
 
@@ -223,6 +225,10 @@ try{document.documentElement.dataset.theme=
         <div id="watch-cards" class="watch-cards"></div>
         <p id="watch-empty" class="hint">尚無自選股。</p>
       </div>
+    </section>
+
+    <section id="view-inventory" class="view" hidden>
+      <div id="inventory-body"><p class="hint">現有庫存載入中…</p></div>
     </section>
 
     <section id="view-calendar" class="view" hidden>
@@ -306,7 +312,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261218cs"></script>
-<script src="js/app.js?v=20261218cs"></script>
+<script src="js/firebase-config.js?v=20261218ct"></script>
+<script src="js/app.js?v=20261218ct"></script>
 </body>
 </html>
