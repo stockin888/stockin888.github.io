@@ -1198,15 +1198,41 @@ const COLUMNS = [
    f: s => holdingCell(s.foreignHoldingRatio, s.foreignHoldingPrevRatio, s.foreignHoldingChangePp)},
   {key: "bigHolder400Ratio", label: "400張大戶%(vs上月)", num: true,
    f: s => holdingCell(s.bigHolder400Ratio, s.bigHolder400PrevRatio, s.bigHolder400ChangePp)},
-  {key: "grossMargin", label: "毛利率%", num: true, f: s => fmt(s.grossMargin, 1)},
-  {key: "revenueMonthYoY", label: "月營收年增%", num: true,
+  {key: "grossMargin", label: "最新單季毛利率%", num: true, f: s => fmt(s.grossMargin, 1)},
+  {key: "revenueMonthYoY", label: "單月營收年增%", num: true,
    f: s => `<span class="${cls(s.revenueMonthYoY)}">${signed(s.revenueMonthYoY, 1)}</span>`},
+  /* 自選股基本面（截圖欄位）：缺值顯示「—」，不推估 */
+  {key: "grossMarginStreak", label: "毛利率連續增減季數", num: true,
+   f: s => isNum(s.grossMarginStreak)
+     ? `<span class="${cls(s.grossMarginStreak)}">${signed(s.grossMarginStreak, 0)}</span>` : "—"},
+  {key: "revenueCumYoY", label: "累月營收年增%", num: true,
+   f: s => isNum(s.revenueCumYoY)
+     ? `<span class="${cls(s.revenueCumYoY)}">${signed(s.revenueCumYoY, 1)}</span>` : "—"},
+  {key: "epsQuarter", label: "最新單季每股盈餘(元)", num: true, f: s => fmt(s.epsQuarter)},
+  {key: "epsCumulative", label: "最新累季每股盈餘(元)", num: true, f: s => fmt(s.epsCumulative)},
+  {key: "epsYoY", label: "最新單季每股盈餘年增%", num: true,
+   f: s => isNum(s.epsYoY) ? `<span class="${cls(s.epsYoY)}">${signed(s.epsYoY, 1)}</span>` : "—"},
+  {key: "epsCumVsLastYearPct", label: "最新累季EPS達去年全年%", num: true,
+   f: s => fmt(s.epsCumVsLastYearPct, 0)},
+  {key: "operatingMargin", label: "最新單季營益率%", num: true, f: s => fmt(s.operatingMargin, 1)},
+  {key: "netMargin", label: "最新單季淨利率%", num: true, f: s => fmt(s.netMargin, 1)},
+  {key: "inventoryQoQ", label: "最新季度存貨季增%", num: true,
+   f: s => isNum(s.inventoryQoQ)
+     ? `<span class="${cls(s.inventoryQoQ)}">${signed(s.inventoryQoQ, 1)}</span>` : "—"},
 ];
+/* 自選股欄位順序：星號/代號/名稱固定欄後，先基本面（截圖順序），再籌碼欄 */
+const FUND_KEYS = ["grossMarginStreak", "revenueMonthYoY", "revenueCumYoY",
+  "epsQuarter", "epsCumulative", "epsYoY", "epsCumVsLastYearPct",
+  "grossMargin", "operatingMargin", "netMargin", "inventoryQoQ"];
 
 const RANK_KEYS = ["star", "code", "name", "close", "changePct", "turnoverValue",
   "turnoverRate", "rsi", "foreignNet", "trustNet", "dealerNet", "instNet"];
 function renderStockTable(table, rows, opts = {}) {
-  const cols = opts.extra ? COLUMNS : COLUMNS.filter(c => RANK_KEYS.includes(c.key));
+  const cols = opts.extra
+    ? ["star", "code", "name", "close", "changePct", ...FUND_KEYS]
+        .map(k => COLUMNS.find(c => c.key === k))
+        .concat(COLUMNS.filter(c => !["star", "code", "name", "close", "changePct", ...FUND_KEYS].includes(c.key)))
+    : COLUMNS.filter(c => RANK_KEYS.includes(c.key));
   table.innerHTML =
     "<thead><tr>" + cols.map(c =>
       `<th data-key="${c.key}">${c.label}${sortState[table.id] && sortState[table.id].key === c.key
@@ -1278,7 +1304,89 @@ $("#rank-switch").addEventListener("click", (e) => {
 function renderWatchlist() {
   const rows = STOCKS.filter(s => watchlist.has(s.code));
   $("#watch-empty").hidden = rows.length > 0;
-  renderStockTable($("#watch-table"), rows, {extra: true, interpret: true, remove: true});
+  renderStockTable($("#watch-table"), rows, {extra: true, remove: true});
+  if (rows.length && typeof KLINE !== "undefined" && !KLINE && typeof loadDetailData === "function")
+    loadDetailData().then(() => renderWatchlist());
+  const box = $("#watch-analysis");
+  if (box) box.innerHTML = rows.length
+    ? `<h3 class="watch-analysis-title">自選股分析（產業面／基本面／技術面／籌碼面）</h3>` +
+      rows.map(s => watchAnalysis(s)).join("")
+    : "";
+}
+
+/* 自選股每檔四面白話分析：只用站上已有公開資料，缺值誠實標示、不推估 */
+function watchAnalysis(s) {
+  const peers = s.industry ? STOCKS.filter(x => x.industry === s.industry && isNum(x.changePct)) : [];
+  const peerAvg = peers.length ? peers.reduce((a, x) => a + x.changePct, 0) / peers.length : null;
+  const peerRank = peers.length && isNum(s.changePct)
+    ? peers.slice().sort((a, b) => b.changePct - a.changePct).findIndex(x => x.code === s.code) + 1 : null;
+  const industry = s.industry
+    ? `${esc(s.industry)}${peers.length ? `同產業 ${peers.length} 檔今日平均漲跌 ${signed(peerAvg, 2)}%，` +
+        `${esc(s.name)}漲跌 ${signed(s.changePct, 2)}%，在同產業排第 ${peerRank} 名，` +
+        (isNum(s.changePct) && s.changePct > peerAvg ? "表現比同業強，資金有往這檔靠。" : "表現沒有比同業突出，先看產業資金是否回流。") : "，同業比較資料不足。"}`
+    : "產業分類資料不足，無法做同業比較。";
+  const fundParts = [];
+  if (isNum(s.revenueMonthYoY)) fundParts.push(`單月營收年增 ${signed(s.revenueMonthYoY, 1)}%`);
+  if (isNum(s.revenueCumYoY)) fundParts.push(`累月營收年增 ${signed(s.revenueCumYoY, 1)}%`);
+  if (isNum(s.grossMargin)) fundParts.push(`最新單季毛利率 ${fmt(s.grossMargin, 1)}%` +
+    (isNum(s.grossMarginStreak) && s.grossMarginStreak !== 0
+      ? `（連續${s.grossMarginStreak > 0 ? "增加" : "減少"} ${Math.abs(s.grossMarginStreak)} 季）` : ""));
+  if (isNum(s.operatingMargin)) fundParts.push(`營益率 ${fmt(s.operatingMargin, 1)}%`);
+  if (isNum(s.netMargin)) fundParts.push(`淨利率 ${fmt(s.netMargin, 1)}%`);
+  if (isNum(s.epsQuarter)) fundParts.push(`單季 EPS ${fmt(s.epsQuarter)} 元` +
+    (isNum(s.epsYoY) ? `（年增 ${signed(s.epsYoY, 1)}%）` : ""));
+  if (isNum(s.epsCumulative)) fundParts.push(`累季 EPS ${fmt(s.epsCumulative)} 元` +
+    (isNum(s.epsCumVsLastYearPct) ? `，已達去年全年 ${fmt(s.epsCumVsLastYearPct, 0)}%` : ""));
+  if (isNum(s.inventoryQoQ)) fundParts.push(`存貨季增 ${signed(s.inventoryQoQ, 1)}%`);
+  if (isNum(s.pe)) fundParts.push(`本益比 ${fmt(s.pe, 1)} 倍`);
+  const fundJudge = isNum(s.revenueMonthYoY) && isNum(s.epsYoY) && s.revenueMonthYoY > 0 && s.epsYoY > 0
+    ? "營收和 EPS 同步成長，基本面有跟上。"
+    : isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0
+      ? "營收有成長，再看 EPS 和毛利率能不能一起跟上。"
+      : "基本面動能還不明顯，先看下個月營收和下一季財報。";
+  const fundamental = fundParts.length ? fundParts.join("、") + "。" + fundJudge
+    : "基本面資料累積中，暫未提供。";
+  const maParts = [];
+  const closes = ((typeof KLINE !== "undefined" && KLINE && KLINE.series && KLINE.series[s.code]) || [])
+    .map(a => a && a[3]).filter(isNum);
+  const maOf = (n, fallback) => closes.length >= n
+    ? closes.slice(-n).reduce((a, b) => a + b, 0) / n : fallback;
+  [["五日線", maOf(5, s.ma5)], ["月線", maOf(20, s.ma20)], ["季線", maOf(60, s.ma60)],
+   ["半年線", maOf(120, s.ma120)], ["年線", maOf(240, s.ma240)]]
+    .forEach(([label, v]) => { if (isNum(v) && isNum(s.close)) maParts.push(`${s.close > v ? "站上" : "跌破"}${label}（${fmt(v, 1)}）`); });
+  const techParts = [];
+  if (maParts.length) techParts.push("股價" + maParts.join("、"));
+  if (isNum(s.rsi)) techParts.push(`RSI ${fmt(s.rsi, 0)}` + (s.rsi > 90 ? "（超過 90，短線過熱風險高，追高小心）" : s.rsi >= 70 ? "（偏熱）" : s.rsi <= 30 ? "（偏冷）" : ""));
+  if (isNum(s.volumeRatio)) techParts.push(`量比 ${fmt(s.volumeRatio, 2)} 倍`);
+  if (s.breakMa20) techParts.push("今日突破月線");
+  if (s.kdGolden) techParts.push("KD 黃金交叉");
+  if (s.macdGolden) techParts.push("MACD 黃金交叉");
+  const technical = techParts.length ? techParts.join("、") + "。" : "技術面資料累積中，暫未提供。";
+  const chipParts = [];
+  if (isNum(s.brokerMainNet)) chipParts.push(`主力${lotsWord(s.brokerMainNet)}`);
+  if (isNum(s.foreignNet)) chipParts.push(`外資${lotsWord(s.foreignNet)}`);
+  if (isNum(s.trustNet)) chipParts.push(`投信${lotsWord(s.trustNet)}`);
+  if (isNum(s.brokerBuySellDiff)) chipParts.push(`買賣家數差 ${signed(s.brokerBuySellDiff, 0)} 間（${s.brokerBuySellDiff < 0 ? "集中" : s.brokerBuySellDiff > 0 ? "分散" : "持平"}）`);
+  if (isNum(s.brokerConcentration)) chipParts.push(`籌碼集中度 ${fmt(s.brokerConcentration, 1)}%`);
+  if (isNum(s.marginChange)) chipParts.push(`融資${s.marginChange > 0 ? "增加" : s.marginChange < 0 ? "減少" : "持平"} ${fmtInt(Math.abs(s.marginChange))} 張`);
+  if (isNum(s.foreignHoldingRatio)) chipParts.push(`外資持股 ${fmt(s.foreignHoldingRatio, 2)}%`);
+  if (isNum(s.bigHolder400Ratio)) chipParts.push(`400張大戶 ${fmt(s.bigHolder400Ratio, 2)}%`);
+  const chipJudge = isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet > 0 && s.foreignNet > 0
+    ? "主力跟外資同邊買，籌碼面偏多。"
+    : isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet < 0 && s.foreignNet < 0
+      ? "主力跟外資同邊賣，籌碼面偏空，先看賣壓何時停。"
+      : "籌碼方向還不一致，先看主力與外資是否延續同一方向。";
+  const chip = chipParts.length ? chipParts.join("、") + "。" + chipJudge : "籌碼資料未提供，不推估。";
+  const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
+  return `<div class="panel watch-analysis-card">
+    <h3><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)} ${esc(s.code)}</button>
+      <span class="${cls(s.changePct)}">${fmt(s.close)} 元 ${signed(s.changePct, 2)}%</span></h3>
+    <div class="watch-analysis-grid">
+      ${sec("產業面", industry)}${sec("基本面", fundamental)}
+      ${sec("技術面", technical)}${sec("籌碼面", chip)}
+    </div>
+    <p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p>
+  </div>`;
 }
 
 /* 自選股：輸入股號或名稱搜尋加入（建議清單點選、Enter 或按鈕加入第一筆符合） */

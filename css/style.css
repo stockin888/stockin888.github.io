@@ -454,3 +454,10 @@ table.digest-chip-table thead .chip-col-row th{top:0}
 .watch-remove{background:transparent;color:var(--up);border:1px solid var(--up);
   border-radius:8px;padding:5px 12px;font-weight:700;cursor:pointer;white-space:nowrap}
 .watch-remove:hover{background:var(--up);color:#fff}
+
+.watch-analysis-title{margin:18px 0 10px}
+.watch-analysis-card{margin:0 0 14px}
+.watch-analysis-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.watch-analysis-sec h4{margin:0 0 6px}
+.watch-analysis-sec p{margin:0;line-height:1.7}
+@media (max-width:900px){.watch-analysis-grid{grid-template-columns:1fr}}

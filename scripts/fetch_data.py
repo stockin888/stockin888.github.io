@@ -896,6 +896,7 @@ def _mops_quarter(year_roc, season, typek):
     out = {}
     header = None
     for cells in _html_rows(text):
+        cells = [c.replace(" ", "").replace("　", "") for c in cells]
         if cells and cells[0] == "公司代號" and "營業收入" in cells:
             header = {name: i for i, name in enumerate(cells)}
             continue
@@ -919,7 +920,24 @@ def _mops_quarter(year_roc, season, typek):
         raise ValueError(f"MOPS 季報 {typek} {year_roc}Q{season} 僅 {len(out)} 檔")
     return out
 
-def _quarter_list(data_date, count=7):
+def _mops_inventory_stock(code, year_ad, season):
+    """逐檔財報資產負債表存貨（130X）；彙總表無存貨欄，故逐檔抓並快取。
+    合併報表 REPORT_ID=C 優先，無資料改個體 A。回傳存貨（仟元）或 None。"""
+    for report in ("C", "A"):
+        url = ("https://mopsov.twse.com.tw/server-java/t164sb01"
+               f"?step=1&CO_ID={code}&SYEAR={year_ad}&SSEASON={season}&REPORT_ID={report}")
+        try:
+            text = _fetch_retry(url, timeout=30)
+        except Exception:
+            continue
+        for cells in _html_rows(text):
+            if len(cells) >= 3 and cells[0].strip() == "130X":
+                inv = num(cells[2])
+                if inv is not None:
+                    return inv
+    return None
+
+def _quarter_list(data_date, count=14):
     """依日期推估最新已公告季別，往回列 count 季 [(roc_year, season), ...] 新→舊。"""
     d = parse_iso_date(data_date) or datetime.now(TPE).date()
     # 公告期限：Q1 5/15、Q2 8/14、Q3 11/14、Q4(年報) 隔年3/31
@@ -959,8 +977,31 @@ def fetch_quarterly(stocks, data_date):
             _time.sleep(1)
         if merged:
             cache[key] = merged
-    # 只留最近 8 季
-    cache = {k: cache[k] for k in sorted(cache)[-8:]}
+    # 存貨：最新季與前一季逐檔補抓（每輪上限 400 檔季，靠快取累積全市場；
+    # 依成交值優先，讓熱門/自選常見股先有資料）
+    from concurrent.futures import ThreadPoolExecutor as _TPE2
+    todo = []
+    for (ry, ss) in quarters[:2]:
+        key = f"{ry + 1911}Q{ss}"
+        entries = cache.setdefault(key, {})
+        for code in stocks:
+            if (entries.get(code) or {}).get("inv") is None:
+                todo.append((key, code, ry + 1911, ss))
+    todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
+    todo = todo[:400]
+    if todo:
+        def _inv_job(t):
+            key, code, yy, ss = t
+            return key, code, _mops_inventory_stock(code, yy, ss)
+        got = 0
+        with _TPE2(max_workers=8) as ex:
+            for key, code, inv in ex.map(_inv_job, todo):
+                if inv is not None:
+                    cache[key].setdefault(code, {})["inv"] = inv
+                    got += 1
+        print(f"[ok] 存貨逐檔補抓 {got}/{len(todo)}")
+    # 只留最近 14 季（毛利率連續增減季數需較長歷史）
+    cache = {k: cache[k] for k in sorted(cache)[-14:]}
     save_json_compact("quarterly_history.json", cache)
 
     def single(code, idx):
@@ -1013,6 +1054,41 @@ def fetch_quarterly(stocks, data_date):
                 s["grossProfitYoY"] = round((q0["gross"] - q_yoy["gross"]) / abs(q_yoy["gross"]) * 100, 1)
             if q1 and q1.get("gross"):
                 s["grossProfitQoQ"] = round((q0["gross"] - q1["gross"]) / abs(q1["gross"]) * 100, 1)
+        # 自選股基本面欄位（截圖格式）
+        if om0 is not None:
+            s["operatingMargin"] = round(om0, 2)
+        if nm0 is not None:
+            s["netMargin"] = round(nm0, 2)
+        # 毛利率連續增減季數：最新方向連續幾季（增為正、減為負）
+        margins = []
+        for i in range(len(quarters)):
+            margins.append(margin(single(code, i), "gross"))
+        if len(margins) >= 2 and None not in margins[:2] and margins[0] != margins[1]:
+            up = margins[0] > margins[1]
+            streak = 0
+            for i in range(len(margins) - 1):
+                if None in (margins[i], margins[i + 1]):
+                    break
+                if (margins[i] > margins[i + 1]) == up and margins[i] != margins[i + 1]:
+                    streak += 1
+                else:
+                    break
+            s["grossMarginStreak"] = streak if up else -streak
+        elif len(margins) >= 2 and None not in margins[:2]:
+            s["grossMarginStreak"] = 0
+        # 累季 EPS 與達去年全年 %
+        cur_cum = (cache.get(f"{quarters[0][0] + 1911}Q{quarters[0][1]}") or {}).get(code) or {}
+        if cur_cum.get("eps") is not None:
+            s["epsCumulative"] = round(cur_cum["eps"], 2)
+            # 去年全年 = 去年 Q4 累計 EPS
+            ly = (cache.get(f"{quarters[0][0] + 1911 - 1}Q4") or {}).get(code) or {}
+            if ly.get("eps") and ly["eps"] > 0:
+                s["epsCumVsLastYearPct"] = round(cur_cum["eps"] / ly["eps"] * 100, 1)
+        # 最新季度存貨季增 %
+        prev_cum = (cache.get(f"{quarters[1][0] + 1911}Q{quarters[1][1]}") or {}).get(code) or {}
+        if cur_cum.get("inv") is not None and prev_cum.get("inv"):
+            s["inventoryQoQ"] = round(
+                (cur_cum["inv"] - prev_cum["inv"]) / abs(prev_cum["inv"]) * 100, 2)
         s["quarterLabel"] = f"{quarters[0][0] + 1911}Q{quarters[0][1]}"
     print(f"[ok] 季財報套用 {applied} 檔（{quarters[0][0] + 1911}Q{quarters[0][1]}）")
     return applied
@@ -1028,7 +1104,10 @@ def _mops_revenue_month(year_roc, month, typek):
         if len(cells) >= 7 and len(cells[0]) == 4 and cells[0].isdigit():
             rev, yoy = num(cells[2]), num(cells[6])
             if rev is not None:
-                out[cells[0]] = {"rev": rev, "yoy": yoy}
+                entry = {"rev": rev, "yoy": yoy}
+                if len(cells) >= 10:  # 累計營收去年同期增減%
+                    entry["cumYoy"] = num(cells[9])
+                out[cells[0]] = entry
     if len(out) < 100:
         raise ValueError(f"MOPS 月營收 {typek} {year_roc}/{month} 僅 {len(out)} 檔")
     return out
@@ -1052,7 +1131,11 @@ def fetch_revenue_history(stocks, data_date):
             yy, mm = yy - 1, 12
     for (yy, mm) in months:
         key = f"{yy}-{mm:02d}"
-        if len(cache.get(key) or {}) >= 500:
+        cached = cache.get(key) or {}
+        # 最新月若舊快取缺累月年增，強制重抓補齊
+        if len(cached) >= 500 and not (
+                (yy, mm) == months[0]
+                and sum(1 for v in cached.values() if v.get("cumYoy") is not None) < 500):
             continue
         merged = dict(cache.get(key) or {})
         for typek in ("sii", "otc"):
@@ -1076,6 +1159,8 @@ def fetch_revenue_history(stocks, data_date):
             latest = (cache.get(f"{months[0][0]}-{months[0][1]:02d}") or {}).get(code) or {}
             if latest.get("yoy") is not None:
                 s["revenueMonthYoY"] = round(latest["yoy"], 2)
+            if latest.get("cumYoy") is not None:
+                s["revenueCumYoY"] = round(latest["cumYoy"], 2)
             s["revenueMonthLabel"] = f"{months[0][0]}/{months[0][1]:02d}"
         last3 = [v for v in series[-3:] if v is not None]
         last12 = [v for v in series if v is not None]
