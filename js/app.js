@@ -271,7 +271,8 @@ async function loadDigest() {
 function attachChartHover(cv, tip, getState) {
   if (!cv || cv.dataset.hoverBound) return;
   cv.dataset.hoverBound = "1";
-  const hide = () => { tip.hidden = true; const st = getState(); if (st) st.redraw(-1); };
+  const hide = () => { tip.hidden = true; cv._hoverIdx = -1;
+    const st = getState(); if (st) st.redraw(-1); };
   const move = (e) => {
     const st = getState();
     if (!st || !st.points.length) return;
@@ -280,7 +281,9 @@ function attachChartHover(cv, tip, getState) {
     let best = 0, bd = Infinity;
     st.points.forEach((pt, i) => { const d = Math.abs(pt.x - px); if (d < bd) { bd = d; best = i; } });
     const pt = st.points[best];
+    cv._hoverIdx = best;
     st.redraw(best);
+    if (cv.dataset.drawMode === "1") { tip.hidden = true; return; } // 畫線模式不跳 tooltip 擋線
     tip.innerHTML = pt.html;
     tip.hidden = false;
     const sx = pt.x / cv.width * rect.width, sy = pt.y / cv.height * rect.height;
@@ -302,34 +305,140 @@ function chartPalette() {
     ? {bg:"#ffffff", grid:"#dbe2f0", text:"#5b6785", cross:"rgba(23,32,58,.55)",
        up:"#d92344", down:"#07996a", upA:"rgba(217,35,68,.8)", downA:"rgba(7,153,106,.8)",
        ma:[[5,"#b45309"],[10,"#0369a1"],[20,"#ea580c"],[60,"#16a34a"],[120,"#7c3aed"],[240,"#db2777"]],
-       rsi5:"#b45309", rsi10:"#0369a1", dot:"#b45309", dotStroke:"#ffffff"}
+       rsi5:"#b45309", rsi10:"#0369a1", dot:"#b45309", dotStroke:"#ffffff", trend:"#0284c7"}
     : {bg:"#0d1117", grid:"#263041", text:"#94a3b8", cross:"rgba(226,232,240,.75)",
        up:"#f43f5e", down:"#22c55e", upA:"rgba(244,63,94,.8)", downA:"rgba(34,197,94,.8)",
        ma:[[5,"#facc15"],[10,"#38bdf8"],[20,"#fb923c"],[60,"#4ade80"],[120,"#a78bfa"],[240,"#f472b6"]],
-       rsi5:"#facc15", rsi10:"#38bdf8", dot:"#facc15", dotStroke:"#ffffff"};
+       rsi5:"#facc15", rsi10:"#38bdf8", dot:"#facc15", dotStroke:"#ffffff", trend:"#22d3ee"};
 }
 const MA_DEFS = [[5],[10],[20],[60],[120],[240]];
 const MA_LABEL = {5:"MA5",10:"MA10",20:"月線 MA20",60:"季線 MA60",120:"半年線 MA120",240:"年線 MA240"};
 let MA_HIDDEN = new Set(JSON.parse(localStorage.getItem("tidebot-ma-hidden") || "[]"));
 function maSeries(closes, n) {
-  const out = new Array(closes.length).fill(null); let sum = 0;
-  closes.forEach((c, i) => { sum += c; if (i >= n) sum -= closes[i-n];
-    if (i + 1 >= n) out[i] = sum / n; });
+  // 窗口內必須有連續 n 個有效收盤才有值；缺值只讓該段暫停，
+  // 窗口重新累滿後自動接續，不會被 NaN 毒化而整條斷掉。
+  const out = new Array(closes.length).fill(null); let sum = 0, valid = 0;
+  closes.forEach((c, i) => {
+    if (isNum(c)) { sum += c; valid++; }
+    if (i >= n && isNum(closes[i-n])) { sum -= closes[i-n]; valid--; }
+    if (valid === n) out[i] = sum / n;
+  });
   return out;
 }
 function rsiSeries(closes, n) {
   const out = new Array(closes.length).fill(null);
-  if (closes.length <= n) return out;
-  let gain = 0, loss = 0;
-  for (let i = 1; i <= n; i++) { const d = closes[i]-closes[i-1];
-    if (d > 0) gain += d; else loss -= d; }
-  gain /= n; loss /= n;
-  out[n] = loss === 0 ? 100 : 100 - 100/(1 + gain/loss);
-  for (let i = n+1; i < closes.length; i++) { const d = closes[i]-closes[i-1];
-    gain = (gain*(n-1) + Math.max(d,0)) / n;
-    loss = (loss*(n-1) + Math.max(-d,0)) / n;
-    out[i] = loss === 0 ? 100 : 100 - 100/(1 + gain/loss); }
+  let gain = 0, loss = 0, run = 0; // run=目前連續有效收盤根數
+  for (let i = 0; i < closes.length; i++) {
+    if (!isNum(closes[i]) || (i > 0 && run > 0 && !isNum(closes[i-1]))) {
+      gain = 0; loss = 0; run = isNum(closes[i]) ? 1 : 0; continue;
+    }
+    if (run === 0) { run = 1; continue; }
+    const d = closes[i] - closes[i-1]; run++;
+    if (run <= n + 1) {
+      if (d > 0) gain += d; else loss -= d;
+      if (run === n + 1) { gain /= n; loss /= n;
+        out[i] = loss === 0 ? 100 : 100 - 100/(1 + gain/loss); }
+    } else {
+      gain = (gain*(n-1) + Math.max(d,0)) / n;
+      loss = (loss*(n-1) + Math.max(-d,0)) / n;
+      out[i] = loss === 0 ? 100 : 100 - 100/(1 + gain/loss);
+    }
+  }
   return out;
+}
+
+/* ===== 自畫趨勢線：點起點→點終點成線，可多條；以「日期＋價格」錨定，
+   換期間/主題/重畫都保留，存在 localStorage（加權一組、每檔個股各一組） ===== */
+let TREND_LINES = {};
+try { TREND_LINES = JSON.parse(localStorage.getItem("tidebot-trendlines") || "{}") || {}; } catch (e) {}
+let TREND_PENDING = {}; // key -> {a:{d,p}, preview:{d,p}|null}
+function trendLinesFor(key) { return Array.isArray(TREND_LINES[key]) ? TREND_LINES[key] : []; }
+function saveTrendLines() {
+  try { localStorage.setItem("tidebot-trendlines", JSON.stringify(TREND_LINES)); } catch (e) {}
+}
+function trendKeyOf(kind) { return kind === "taiex" ? "taiex" : "stock:" + detailCode; }
+function refreshTrendUI(kind) {
+  const cv = $(kind === "taiex" ? "#taiex-chart" : "#detail-chart");
+  const btn = $("#" + kind + "-trend-draw"), status = $("#" + kind + "-trend-status");
+  if (!cv || !btn || !status) return;
+  const key = trendKeyOf(kind), n = trendLinesFor(key).length;
+  const drawing = cv.dataset.drawMode === "1";
+  const pending = TREND_PENDING[key];
+  btn.classList.toggle("active", drawing);
+  btn.textContent = !drawing ? "／ 畫趨勢線" : (pending && pending.a ? "／ 點選終點" : "／ 點選起點");
+  status.textContent = drawing
+    ? (pending && pending.a
+        ? "已選起點，再點圖上任一點完成趨勢線（Esc 取消）"
+        : "點圖上任一點選起點，再點第二點成線；可連續畫多條，再按一次按鈕結束")
+    : (n ? `已畫 ${n} 條趨勢線` : "");
+}
+function attachTrendDraw(cv, kind) {
+  if (!cv || cv.dataset.trendBound) return;
+  cv.dataset.trendBound = "1";
+  const getState = () => kind === "taiex" ? TAIEX_STATE : DETAIL_STATE;
+  const redraw = () => { const st = getState(); if (st) st.redraw(cv._hoverIdx ?? -1); };
+  const setMode = (on) => {
+    cv.dataset.drawMode = on ? "1" : "";
+    cv.classList.toggle("drawing", on);
+    if (!on) delete TREND_PENDING[trendKeyOf(kind)];
+    refreshTrendUI(kind); redraw();
+  };
+  const drawBtn = $("#" + kind + "-trend-draw");
+  if (drawBtn) drawBtn.addEventListener("click", () => setMode(cv.dataset.drawMode !== "1"));
+  const clearBtn = $("#" + kind + "-trend-clear");
+  if (clearBtn) clearBtn.addEventListener("click", () => {
+    TREND_LINES[trendKeyOf(kind)] = []; delete TREND_PENDING[trendKeyOf(kind)];
+    saveTrendLines(); refreshTrendUI(kind); redraw();
+  });
+  const undoBtn = $("#" + kind + "-trend-undo");
+  if (undoBtn) undoBtn.addEventListener("click", () => {
+    const key = trendKeyOf(kind);
+    if (TREND_PENDING[key] && TREND_PENDING[key].a) delete TREND_PENDING[key];
+    else trendLinesFor(key).pop();
+    saveTrendLines(); refreshTrendUI(kind); redraw();
+  });
+  // 事件座標 -> 圖表錨點（日期吸附最近一根K，價格依Y軸換算，夾在價格區內）
+  const pointAt = (e) => {
+    const st = getState(); if (!st || !st.geom) return null;
+    const g = st.geom, rect = cv.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * cv.width / rect.width;
+    const py = (e.clientY - rect.top) * cv.height / rect.height;
+    if (px < g.L || px > g.R || py < g.T || py > g.T + g.priceH) return null;
+    const i = Math.max(0, Math.min(g.view.length - 1, Math.round((px - g.L) / g.step - .5)));
+    const price = g.hi - (py - g.T) / g.priceH * (g.hi - g.lo);
+    return {d: g.view[i].d, p: Math.round(price * 100) / 100};
+  };
+  cv.addEventListener("pointerdown", (e) => {
+    if (cv.dataset.drawMode !== "1") return;
+    const pt = pointAt(e); if (!pt) return;
+    const key = trendKeyOf(kind);
+    const pending = TREND_PENDING[key] || (TREND_PENDING[key] = {a: null, preview: null});
+    if (!pending.a) { pending.a = pt; pending.preview = pt; }
+    else {
+      (TREND_LINES[key] = trendLinesFor(key)).push({a: pending.a, b: pt});
+      saveTrendLines(); pending.a = null; pending.preview = null;
+    }
+    refreshTrendUI(kind); redraw();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (cv.dataset.drawMode !== "1") return;
+    const pending = TREND_PENDING[trendKeyOf(kind)];
+    if (!pending || !pending.a) return;
+    const pt = pointAt(e);
+    if (pt) { pending.preview = pt; redraw(); }
+  });
+  cv.addEventListener("pointerleave", () => {
+    const pending = TREND_PENDING[trendKeyOf(kind)];
+    if (pending && pending.preview) { pending.preview = null; redraw(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || cv.dataset.drawMode !== "1") return;
+    const key = trendKeyOf(kind);
+    if (TREND_PENDING[key] && TREND_PENDING[key].a) {
+      delete TREND_PENDING[key]; refreshTrendUI(kind); redraw();
+    } else setMode(false);
+  });
+  refreshTrendUI(kind);
 }
 /* rows: [{d,o,h,l,c,vol}] 全歷史；days 顯示根數；profile=左側量分布 */
 function drawProChart(cv, rows, days, opts) {
@@ -353,6 +462,7 @@ function drawProChart(cv, rows, days, opts) {
   const X = i => L + step * (i + .5);
   const Y = v => T + (hi - v) / (hi - lo) * priceH;
   const bw = Math.max(2, Math.min(22, step * .68));
+  const dateIdx = new Map(rows.map((r, i) => [r.d, i]));
   const dec = hi >= 1000 ? 0 : 2;
   function paint(hover) {
     const P = chartPalette();
@@ -391,9 +501,35 @@ function drawProChart(cv, rows, days, opts) {
     // 均線
     P.ma.forEach(([n, col]) => { if (MA_HIDDEN.has(n)) return; ctx.strokeStyle = col; ctx.lineWidth = 1.6;
       ctx.beginPath(); let started = false;
-      mas[n].slice(off).forEach((v, i) => { if (!isNum(v)) return;
+      mas[n].slice(off).forEach((v, i) => { if (!isNum(v)) { started = false; return; }
         started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true; });
       ctx.stroke(); });
+    // 自畫趨勢線（日期＋價格錨定，超出目前期間的部分裁切）
+    if (opts.trendKey) {
+      const Xat = (d) => { const gi = dateIdx.get(d);
+        return gi === undefined ? null : X(gi - off); };
+      ctx.save();
+      ctx.beginPath(); ctx.rect(L, T, R - L, priceH); ctx.clip();
+      ctx.strokeStyle = P.trend; ctx.fillStyle = P.trend; ctx.lineWidth = 2;
+      const segLine = (a, b, dashed) => {
+        const x1 = Xat(a.d), x2 = Xat(b.d);
+        if (x1 === null || x2 === null) return;
+        ctx.setLineDash(dashed ? [6, 5] : []);
+        ctx.beginPath(); ctx.moveTo(x1, Y(a.p)); ctx.lineTo(x2, Y(b.p)); ctx.stroke();
+        ctx.setLineDash([]);
+        [ [x1, a.p], [x2, b.p] ].forEach(([x, v]) => {
+          ctx.beginPath(); ctx.arc(x, Y(v), 4, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = P.dotStroke; ctx.lineWidth = 1.4; ctx.stroke();
+          ctx.strokeStyle = P.trend; ctx.lineWidth = 2; });
+      };
+      trendLinesFor(opts.trendKey).forEach(ln => segLine(ln.a, ln.b, false));
+      const pending = TREND_PENDING[opts.trendKey];
+      if (pending && pending.a) {
+        if (pending.preview) segLine(pending.a, pending.preview, true);
+        else segLine(pending.a, pending.a, false);
+      }
+      ctx.restore();
+    }
     // 成交量
     const maxVol = Math.max(1, ...view.map(r => r.vol || 0));
     if (hasVol) { ctx.fillStyle = P.text; ctx.fillText("成交量", L, volT - 5); }
@@ -410,7 +546,7 @@ function drawProChart(cv, rows, days, opts) {
       ctx.fillStyle = P.text; ctx.fillText(String(v), R + 8, y + 4); });
     [[rsi5, P.rsi5], [rsi10, P.rsi10]].forEach(([s, col]) => {
       ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); let started = false;
-      s.slice(off).forEach((v, i) => { if (!isNum(v)) return;
+      s.slice(off).forEach((v, i) => { if (!isNum(v)) { started = false; return; }
         const y = rsiT + (100-v)/100*rsiH;
         started ? ctx.lineTo(X(i), y) : ctx.moveTo(X(i), y); started = true; });
       ctx.stroke(); });
@@ -453,10 +589,12 @@ function drawProChart(cv, rows, days, opts) {
   if (opts.infoEl) opts.infoEl.innerHTML = infoHTML(last);
   if (opts.legendEl) opts.legendEl.innerHTML = legendHTML(last);
   return {
+    geom: {L, R, T, priceH, hi, lo, step, view},
     points: view.map((r, i) => ({x: X(i), y: Y(r.c),
       html: `<div class="tip-date">${r.d}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
-    redraw: (i) => { paint(i);
-      const j = i >= 0 ? i : last;
+    redraw: (i) => { const valid = i >= 0 && i < view.length;
+      paint(valid ? i : -1);
+      const j = valid ? i : last;
       if (opts.infoEl) opts.infoEl.innerHTML = infoHTML(j);
       if (opts.legendEl) opts.legendEl.innerHTML = legendHTML(j); }
   };
@@ -557,11 +695,12 @@ function renderOverview() {
     c: p.close, vol: isNum(p.volume) ? p.volume : null}));
   if (rows.length >= 2) {
     TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
-      {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend")});
+      {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), trendKey: "taiex"});
     attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
+    attachTrendDraw($("#taiex-chart"), "taiex"); refreshTrendUI("taiex");
     $("#taiex-hint").textContent =
       `${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日（滑鼠移到圖上看當天）` +
-      (rows.length < 240 ? "；MA240 需 240 日，歷史回補累積中" : "");
+      (rows.length < taiexDays + 239 ? "；年線完整顯示需顯示天數＋239 日歷史，自動回補中" : "");
   } else {
     $("#taiex-hint").textContent = "歷史資料累積中（每日更新會逐日補齊）。";
   }
@@ -865,8 +1004,8 @@ function renderStockTable(table, rows, opts = {}) {
       if (c.key === "star")
         return `<td><button class="star ${watchlist.has(s.code) ? "on" : ""}"
           data-star="${s.code}" title="加入/移除自選股">${watchlist.has(s.code) ? "★" : "☆"}</button></td>`;
-      if (c.key === "code") return `<td>${s.code}</td>`;
-      if (c.key === "name") return `<td>${s.name} <span class="tag">${s.industry || ""}</span></td>`;
+      if (c.key === "code") return `<td><button class="stock-link" data-stock="${esc(s.code)}" title="看K線與大戶持股">${esc(s.code)}</button></td>`;
+      if (c.key === "name") return `<td><button class="stock-link" data-stock="${esc(s.code)}" title="看K線與大戶持股">${esc(s.name)}</button> <span class="tag">${esc(s.industry || "")}</span></td>`;
       return `<td>${c.f(s)}</td>`;
     }).join("") + "</tr>" + (opts.interpret
       ? `<tr class="interp-row"><td colspan="${cols.length}">
@@ -1187,7 +1326,10 @@ function renderMainForce() {
     if (s) detail.innerHTML = interpretStock(s);
   };
   rankBox.querySelectorAll("[data-mf-code]").forEach(row =>
-    row.addEventListener("click", () => showDetail(row.dataset.mfCode)));
+    row.addEventListener("click", (e) => {
+      if (e.target.closest("[data-stock]")) return; // 點名稱跳個股詳情
+      showDetail(row.dataset.mfCode);
+    }));
   const first = top(instOf, -1, 1)[0];
   if (first) showDetail(first.code);
 }
@@ -1270,7 +1412,7 @@ function renderDigest() {
         const live = STOCKS.find(x => x.code === snap.code);
         const st = live || snap;
         return `<article class="strategy-stock">
-          <div class="s-head"><span class="s-name">${esc(st.name)}
+          <div class="s-head"><span class="s-name"><button class="stock-link" data-stock="${esc(st.code)}" title="看K線與大戶持股">${esc(st.name)}</button>
             <span class="hint">(${esc(st.code)})</span></span>
             ${st.industry ? `<span class="tag">${esc(st.industry)}</span>` : ""}
             <span class="s-price">${fmt(st.close)} 元
@@ -1485,12 +1627,14 @@ function drawDetailChart() {
   const seg = rows.slice(segStart);
   if (seg.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
   DETAIL_STATE = drawProChart($("#detail-chart"), seg, detailDays,
-    {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend")});
+    {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend"),
+     trendKey: "stock:" + detailCode});
   attachChartHover($("#detail-chart"), $("#detail-tip"), () => DETAIL_STATE);
+  attachTrendDraw($("#detail-chart"), "detail"); refreshTrendUI("detail");
   const view = seg.slice(-detailDays);
   $("#detail-hint").textContent =
     `${view[0].d} ～ ${view.at(-1).d}，共 ${view.length} 個交易日（歷史共 ${rows.length} 日，滑鼠移到圖上看當天）` +
-    (seg.length < 240 ? "；MA60/120/240 需足夠天數，歷史回補累積中" : "");
+    (seg.length < detailDays + 239 ? "；長均線完整顯示需顯示天數＋239 日連續歷史，自動回補中" : "");
 }
 function renderDetailHoldings(s) {
   const months = [];
@@ -1507,7 +1651,8 @@ function renderDetailHoldings(s) {
   const holdersRaw = {};
   Object.entries((HOLDINGS_M && HOLDINGS_M.holders) || {}).forEach(([d, m]) => {
     holdersRaw[d] = {}; Object.entries(m || {}).forEach(([c, v]) =>
-      holdersRaw[d][c] = (v && typeof v === "object") ? (v.big400 ?? v.ratio400 ?? null) : v);
+      holdersRaw[d][c] = Array.isArray(v) ? (v[0] ?? null)
+        : (v && typeof v === "object") ? (v.big400 ?? v.ratio400 ?? null) : v);
   });
   const big = pick(holdersRaw);
   const directors = months.map(mo => {
@@ -1515,12 +1660,13 @@ function renderDetailHoldings(s) {
     return snap && s.code in snap ? snap[s.code] : null;
   });
   const cell = v => isNum(v) ? fmt(v) + "%" : "—";
+  // 直立式：月份新到舊逐列（最新在最上），外資/董監/400張以上為欄
+  const order = months.map((m, i) => i).reverse();
   $("#detail-holdings").innerHTML =
-    `<thead><tr><th>年度/月份</th>${months.map(m => `<th>${m}</th>`).join("")}</tr></thead>
+    `<thead><tr><th>年度/月份</th><th>外資持股比率</th><th>董監持股比率</th><th>400張以上持股比率</th></tr></thead>
      <tbody>
-     <tr><td>外資持股比率</td>${foreign.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
-     <tr><td>董監持股比率</td>${directors.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
-     <tr><td>400張以上持股比率</td>${big.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
+     ${order.map(i => `<tr><td>${months[i]}</td><td>${cell(foreign[i])}</td>` +
+       `<td>${cell(directors[i])}</td><td>${cell(big[i])}</td></tr>`).join("")}
      </tbody>`;
 }
 document.addEventListener("click", e => {

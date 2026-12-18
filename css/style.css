@@ -269,3 +269,12 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .ma-toggle{background:none;border:none;cursor:pointer;font:inherit;padding:2px 4px;border-radius:6px}
 .ma-toggle:hover{background:var(--hover)}
 .ma-toggle.ma-off{opacity:.35;text-decoration:line-through}
+
+/* 自畫趨勢線工具列 */
+.trend-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}
+.trend-bar button{padding:6px 16px;border-radius:999px;border:1px solid var(--border,#334155);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px}
+.trend-bar button:hover{background:var(--hover)}
+.trend-bar button.active{background:var(--accent,#2563eb);color:#fff;border-color:transparent}
+.chart-wrap canvas.drawing{touch-action:none;cursor:crosshair}
+.detail-holdings th{text-align:right}
+.detail-holdings td:first-child{text-align:left;font-weight:700;white-space:nowrap}

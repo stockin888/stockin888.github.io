@@ -8,7 +8,7 @@
 try{document.documentElement.dataset.theme=
   localStorage.getItem("tidebot-theme")==="light"?"light":"dark";}catch(e){}
 </script>
-<link rel="stylesheet" href="css/style.css?v=20261218q">
+<link rel="stylesheet" href="css/style.css?v=20261218t">
 </head>
 <body>
 
@@ -93,6 +93,12 @@ try{document.documentElement.dataset.theme=
           </div>
           <div class="chart-info" id="taiex-info"></div>
           <div class="detail-legend" id="taiex-legend"></div>
+          <div class="trend-bar">
+            <button type="button" id="taiex-trend-draw">／ 畫趨勢線</button>
+            <button type="button" id="taiex-trend-undo">刪上一條</button>
+            <button type="button" id="taiex-trend-clear">清除趨勢線</button>
+            <span class="hint" id="taiex-trend-status"></span>
+          </div>
           <div class="chart-wrap"><canvas id="taiex-chart" width="1180" height="560"></canvas><div class="chart-tip" id="taiex-tip" hidden></div></div>
           <p class="hint" id="taiex-hint"></p>
         </div>
@@ -203,6 +209,12 @@ try{document.documentElement.dataset.theme=
         </div>
         <div class="chart-info" id="detail-info"></div>
         <div class="detail-legend" id="detail-legend"></div>
+        <div class="trend-bar">
+          <button type="button" id="detail-trend-draw">／ 畫趨勢線</button>
+          <button type="button" id="detail-trend-undo">刪上一條</button>
+          <button type="button" id="detail-trend-clear">清除趨勢線</button>
+          <span class="hint" id="detail-trend-status"></span>
+        </div>
         <div class="chart-wrap"><canvas id="detail-chart" width="1180" height="560"></canvas><div class="chart-tip" id="detail-tip" hidden></div></div>
         <p class="hint" id="detail-hint"></p>
         <h3>大戶持股變化</h3>
@@ -223,7 +235,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261218q"></script>
-<script src="js/app.js?v=20261218q"></script>
+<script src="js/firebase-config.js?v=20261218t"></script>
+<script src="js/app.js?v=20261218t"></script>
 </body>
 </html>

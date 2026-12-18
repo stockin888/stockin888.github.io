@@ -346,7 +346,7 @@ def fetch_institutional_amount(data_date=None):
         out.append({"name": "合計", "amount": round(total, 2)})
     return out, (found_day.isoformat() if found_day else None)
 
-def fetch_taiex_history(data_date, months=14):
+def fetch_taiex_history(data_date, months=26):
     """證交所 MI_5MINS_HIST 回補加權指數日收盤（近 months 個月），圖直接有線。"""
     from datetime import date as _date
     y, m = int(data_date[:4]), int(data_date[5:7])
@@ -571,7 +571,8 @@ def macd_series(closes, fast=12, slow=26, signal=9):
 
 
 def compute_indicators(stocks, history, data_date):
-    """history: {code: [{date, close, high, low, volume}, ...]}，逐日累積、保留近 260 日（年線 MA240 用）。
+    """history: {code: [{date, close, high, low, volume}, ...]}，逐日累積、保留近 500 日
+    （顯示一年 260 日＋年線 MA240 需前置 239 日，均線才能整段連續）。
 
     同時補齊主力欄位：合計/自營商缺一項時以其餘欄位推算（不編造）。
     """
@@ -581,7 +582,7 @@ def compute_indicators(stocks, history, data_date):
             hist.append({"date": data_date, "close": s["close"], "open": s.get("open"),
                          "high": s.get("high"), "low": s.get("low"),
                          "volume": s.get("volume")})
-            del hist[:-260]
+            del hist[:-500]
         closes = [h["close"] for h in hist if h.get("close") is not None]
         vols = [h["volume"] for h in hist if h.get("volume")]
         s["rsi"] = rsi(closes)
@@ -1153,7 +1154,7 @@ def fetch_tpex_margin(stocks, data_date):
     return applied
 
 # --- 歷史日K回補（證交所 MI_INDEX＋櫃買 dailyQuotes，全市場逐日） ---
-def backfill_price_history(stocks, history, data_date, target_days=260, max_fetch=45):
+def backfill_price_history(stocks, history, data_date, target_days=500, max_fetch=45):
     have_dates = set()
     for hist in history.values():
         for h in hist:
@@ -1163,7 +1164,7 @@ def backfill_price_history(stocks, history, data_date, target_days=260, max_fetc
         return 0
     # 只補最近 target_days 個交易日內缺的日期；已有足夠歷史就不再往舊回補
     recent, cur = [], d
-    while len(recent) < target_days and (d - cur).days < 430:
+    while len(recent) < target_days and (d - cur).days < 800:
         if cur.weekday() < 5:
             recent.append(cur)
         cur -= timedelta(days=1)
@@ -1178,8 +1179,10 @@ def backfill_price_history(stocks, history, data_date, target_days=260, max_fetc
     for dte, tot in _tot.items():
         if tot and _miss[dte] / tot > 0.5:
             open_missing.add(dte)
+    # recent 由新到舊：先補離現在最近的缺日，讓連續區段逐輪往前延伸，
+    # 長均線才會接續變長，而不是先補最舊一段留下中間斷層。
     want = [day for day in recent
-            if day.isoformat() not in have_dates or day.isoformat() in open_missing][-max_fetch:]
+            if day.isoformat() not in have_dates or day.isoformat() in open_missing][:max_fetch]
     fetched = 0
     for day in sorted(want):
         iso, ymd = day.isoformat(), day.strftime("%Y%m%d")
@@ -1204,7 +1207,7 @@ def backfill_price_history(stocks, history, data_date, target_days=260, max_fetc
                                      "low": num(row[idx["最低價"]]),
                                      "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)})
                         hist.sort(key=lambda h: h["date"])
-                        history[code] = hist[-260:]
+                        history[code] = hist[-500:]
                         got += 1
         except Exception as e:
             print(f"[warn] 歷史K {iso} 上市失敗：{e}", file=sys.stderr)
@@ -1229,7 +1232,7 @@ def backfill_price_history(stocks, history, data_date, target_days=260, max_fetc
                                      "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)
                                      if "成交股數" in idx else None})
                         hist.sort(key=lambda h: h["date"])
-                        history[code] = hist[-260:]
+                        history[code] = hist[-500:]
                         got += 1
         except Exception as e:
             print(f"[warn] 歷史K {iso} 上櫃失敗：{e}", file=sys.stderr)
@@ -1378,7 +1381,7 @@ def fetch_broker_candidates(stocks, data_date, cap=700):
 
 def export_kline(history):
     """個股詳情 K 線緊湊檔：dates 共用，per code [open,high,low,close,volume] 陣列。"""
-    dates = sorted({h["date"] for hist in history.values() for h in hist if h.get("date")})[-260:]
+    dates = sorted({h["date"] for hist in history.values() for h in hist if h.get("date")})[-500:]
     di = {d: i for i, d in enumerate(dates)}
     series = {}
     for code, hist in history.items():
@@ -1773,7 +1776,7 @@ def main():
     # 加權指數歷史序列：證交所歷史回補＋逐日累積，圖直接有線
     market = load_json("market.json", {})
     series = [p for p in market.get("taiexSeries", []) if not market.get("meta", {}).get("sample")]
-    if len(series) < 260:
+    if len(series) < 520:  # 一年顯示 260 日＋MA240 前置 239 日
         try:
             hist_series = fetch_taiex_history(data_date)
             merged = {p["date"]: p for p in hist_series}
@@ -1796,7 +1799,7 @@ def main():
         else:
             series[-1]["close"] = taiex["value"]
     save_json("market.json", {
-        "meta": meta, "indices": indices, "taiexSeries": series[-320:],
+        "meta": meta, "indices": indices, "taiexSeries": series[-560:],
         "institutional": flows, "institutionalDate": flows_date,
         "breadth": breadth, "industries": industries[:24],
     })
