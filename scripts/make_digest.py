@@ -599,6 +599,27 @@ def _macro_highlights(news):
     return hits
 
 
+def _quad_witching(date_str):
+    """四巫日：3/6/9/12 月第三個週五（美股期權結算）。當日或隔日凌晨
+    巫婆時刻影響下一交易日，回傳說明句，否則 None。行事曆推算，不編造。"""
+    try:
+        from datetime import date as _date, timedelta
+        y, m, d = (int(x) for x in str(date_str).split("-"))
+        cur = _date(y, m, d)
+    except Exception:
+        return None
+    for delta in (0, 1):
+        day = cur + timedelta(days=delta)
+        if day.month in (3, 6, 9, 12) and day.weekday() == 4 \
+                and 15 <= day.day <= 21:
+            when = "今晚" if delta == 0 else "明晚"
+            return (f"{when}適逢美股四巫日（{day.month}/{day.day} 週五，"
+                    "股指期貨/選擇權與個股期貨/選擇權同步結算），"
+                    "台北時間約 22:30 起至隔日凌晨 04:00–05:00 巫婆時刻"
+                    "波動放大，影響下一交易日台股開盤與費半走勢。")
+    return None
+
+
 def build_article(summary, stocks, news, sources, date_str):
     groups = _strategy_groups(stocks)
     taiex, otc = _idx(summary, "加權"), _idx(summary, "櫃買")
@@ -627,8 +648,13 @@ def build_article(summary, stocks, news, sources, date_str):
     if swing_day and is_num(st.get("high")) and is_num(st.get("prevClose")):
         high_chg = st["high"] - st["prevClose"]
         low_chg = st["low"] - st["prevClose"] if is_num(st.get("low")) else None
-        drama = (f"早盤衝高{high_chg:+,.0f} 點挑戰 {st['high']:,.2f} 點，"
-                 f"隨後賣壓湧現"
+        drama = (f"早盤衝高逾{high_chg:,.0f} 點挑戰 {st['high']:,.0f} 點，"
+                 + ("隨後遇月線反壓與獲利了結賣壓"
+                    if is_num(st.get("ma20")) and st["high"] > st["ma20"]
+                    and taiex and is_num(taiex.get("value"))
+                    and taiex["value"] < st["ma20"] else "隨後賣壓湧現")
+                 + (f"爆出 {turnover / 10000:.2f} 兆元天量"
+                    if big_volume else "")
                  + (f"、盤中一度{'翻黑至' if low_chg is not None and low_chg < 0 else '拉回至'} "
                     f"{st['low']:,.2f} 點" if is_num(st.get("low")) else "")
                  + (f"，高低震盪高達 {st['swing']:,.2f} 點" if is_num(st.get("swing")) else "")
@@ -659,11 +685,14 @@ def build_article(summary, stocks, news, sources, date_str):
                       + (f"{'上漲' if is_num(chg0) and chg0 > 0 else '下跌' if is_num(chg0) and chg0 < 0 else '收'} "
                          f"{_pts(chg0)} 點（{pct0:+.2f}%）、" if is_num(pct0) else "")
                       + f"收在 {taiex['value']:,.2f} 點。")
-    if big_volume:
+    if big_volume and not swing_day:
         intro += f"成交金額爆量突破兆元、來到 {turnover:,.1f} 億元，換手相當激烈。"
-    elif is_num(turnover):
+    elif is_num(turnover) and not swing_day:
         intro += f"成交金額 {turnover:,.1f} 億元。"
-    if is_num(total):
+    if is_num(foreign) and is_num(trust) and foreign > 0 and trust < 0:
+        intro += (f"更關鍵的是，盤後籌碼揭曉大反轉：外資認錯回補"
+                  f"大買 {_yi(foreign)} 億，投信小賣 {_yi(trust)} 億。")
+    elif is_num(total):
         intro += (f"籌碼面三大法人合計{_buy_sell_word(total)}"
                   + (f"，其中外資{_buy_sell_word(foreign)}、投信{_buy_sell_word(trust)}"
                      if is_num(foreign) and is_num(trust) else "") + "。")
@@ -732,13 +761,30 @@ def build_article(summary, stocks, news, sources, date_str):
                       + ("，爆量突破兆元、換手相當激烈" if big_volume else "") + "；")
         tsmc = next((x for x in stocks if x.get("code") == "2330"), None)
         if tsmc and is_num(tsmc.get("close")):
-            para2 += (f"權王台積電（2330）收在 {tsmc['close']:,.0f} 元"
+            para2 += (f"權王台積電（2330）"
+                      + (f"盤中高 {tsmc['high']:,.0f} 元、"
+                         if is_num(tsmc.get("high")) else "")
+                      + f"收在 {tsmc['close']:,.0f} 元"
                       + (f"（{'上漲' if tsmc['changePct'] > 0 else '下跌'} "
                          f"{abs(tsmc['changePct']):.2f}%）"
                          if is_num(tsmc.get("changePct")) else "") + "。")
         if st and is_num(st.get("weekChange")):
+            wk_base = (taiex["value"] - st["weekChange"]
+                       if taiex and is_num(taiex.get("value")) else None)
             para2 += (f"綜觀本週，加權指數週線{'強彈' if st['weekChange'] >= 500 else '上漲' if st['weekChange'] > 0 else '下跌'} "
-                      f"{abs(st['weekChange']):,.0f} 點。")
+                      f"{abs(st['weekChange']):,.0f} 點"
+                      + (f"（{st['weekChange'] / wk_base * 100:+.2f}%）"
+                         if is_num(wk_base) and wk_base else "")
+                      + ("，週線翻紅" if st["weekChange"] > 0 else "") + "。")
+        limit_ups = sorted(
+            (x for x in stocks if is_num(x.get("changePct"))
+             and x["changePct"] >= 9.5),
+            key=lambda x: -(x.get("turnoverValue") or 0))[:8]
+        if limit_ups:
+            para2 += ("【族群輪動】漲停亮燈以成交值計領先："
+                      + "、".join(x["name"] for x in limit_ups)
+                      + f" 等 {len([x for x in stocks if is_num(x.get('changePct')) and x['changePct'] >= 9.5])} 檔，"
+                      "資金輪動快速、追價前先看隔日承接。")
         if strong:
             para2 += f"強勢產業以{strong}為主" + (f"，弱勢則是{weak}" if weak else "") + "。"
         if leaders:
@@ -841,6 +887,10 @@ def build_article(summary, stocks, news, sources, date_str):
         futures_verdict = ("日盤期現貨價差如上，夜盤數字出來前不猜方向，"
                            "明日觀察重點改看法人與量能。")
 
+    quad = _quad_witching(date_str)
+    if quad:
+        futures_paras.append("【今晚關卡】" + quad)
+
     # 三、外資、主力與內資籌碼動向
     chips_sub = ("「三大法人合計" + _buy_sell_word(total)
                  + (f"，外資{_buy_sell_word(foreign)}、投信{_buy_sell_word(trust)}"
@@ -861,19 +911,29 @@ def build_article(summary, stocks, news, sources, date_str):
     if p:
         chips_paras.append(f"【最新三大法人籌碼數據（{md} 盤後）】集中市場買賣超："
                            + "，".join(p) + "（上市金額）。")
+    for label, key in (("外資", "foreignNet"), ("投信", "trustNet")):
+        rows = sorted((x for x in stocks if is_num(x.get(key))
+                       and not str(x.get("code", "")).startswith("00")),
+                      key=lambda x: -x[key])[:5]
+        rows = [x for x in rows if x[key] > 0]
+        if rows:
+            chips_paras.append(
+                f"{label}買超前五（以張數計）："
+                + "、".join(f"{x['name']}（{x['code']}）{x[key]:+,} 張"
+                            for x in rows) + "。")
     etf_rows = [x for x in stocks if str(x.get("code", "")).startswith("00")
                 and is_num(x.get("instNet"))]
     if etf_rows:
-        etf_top = sorted(etf_rows, key=lambda x: -x["instNet"])[:3]
+        etf_top = sorted(etf_rows, key=lambda x: -x["instNet"])[:1]
         etf_sell = sorted(etf_rows, key=lambda x: x["instNet"])[:1]
         chips_paras.append(
-            "【ETF 籌碼動態】已抓到 ETF 中，三大法人合計買超領先："
+            "【ETF 籌碼動態】已抓到 ETF 中，三大法人合計買超最多："
             + "、".join(f"{x['name']}（{x['code']}，合計買超 {x['instNet']:+,} 張"
                         + (f"，其中外資{x['foreignNet']:+,} 張"
                            if is_num(x.get("foreignNet")) else "") + "）"
                         for x in etf_top)
             + (f"；賣超最多則為{etf_sell[0]['name']}（{etf_sell[0]['code']}，"
-               f"合計{etf_sell[0]['instNet']:+,} 張）"
+               f"合計賣超 {abs(etf_sell[0]['instNet']):,} 張）"
                if etf_sell and etf_sell[0]["instNet"] < 0 else "") + "。")
     if margin:
         chips_paras.append(
@@ -926,7 +986,7 @@ def build_article(summary, stocks, news, sources, date_str):
     if not chips_paras:
         chips_paras.append("當日法人與融資融券資料未提供。")
     if is_num(foreign) and is_num(trust) and foreign > 0 and trust < 0:
-        chips_verdict = ("今天的盤後籌碼是「外資大哥回頭買、內資先落袋」的劇本！"
+        chips_verdict = ("今天的盤後籌碼上演「大哥交棒秀」：外資大哥回頭買、內資先落袋！"
                          f"外資買超 {_yi(foreign)} 億元站在買方，投信卻賣超 {_yi(trust)} 億元調節；"
                          "在內外資還沒達成共識之前，盤面震盪洗刷的幅度依然會非常大，"
                          "接下來看外資買盤能不能接力、投信賣壓何時收斂。")
@@ -957,7 +1017,7 @@ def build_article(summary, stocks, news, sources, date_str):
                                    for n in macro_items
                                    if n['title'] not in {lead['title']} | {x['title'] for x in rest}) +
                          "。完整標題與連結見文末「重要金融與產業新聞」。")
-        global_paras = paras
+        global_paras = paras + (["【四巫日行事曆】" + quad] if quad else [])
         global_verdict = ("國際消息就像派對現場的背景音樂，音量不大時不影響跳舞，"
                           "但利率與匯率一變調，外資的腳步最先跟著換。"
                           "本彙整只引用標題、不轉載內文、不做額外推論；"
@@ -1020,6 +1080,11 @@ def build_article(summary, stocks, news, sources, date_str):
 
     # 今晚與下週/明日三大觀察重點（恰好 3 條，依當日訊號規則產生）
     watch = []
+    if quad:
+        watch.append({
+            "title": "四巫日與費半走勢",
+            "body": quad + "觀察費半與台指期夜盤是否被結算賣壓拖累，"
+                    "開盤先看權值股承接。"})
     if night and is_num(night.get("value")):
         watch.append({
             "title": "今晚夜盤與美股續航力",
@@ -1041,7 +1106,13 @@ def build_article(summary, stocks, news, sources, date_str):
             "body": f"焦點標題「{macro_hits[0]['title']}」；利率政策不確定性下，"
                     "高負債、純題材股將面臨考驗，建議保持適度現金彈性，"
                     "資金鎖定基本面強勁、具實質營收與獲利的標的。"})
-    if is_num(foreign) and is_num(trust) and foreign * trust < 0:
+    if is_num(foreign) and foreign > 0 and is_num(trust) and trust < 0:
+        watch.append({
+            "title": "外資回補延續性與月線挑戰",
+            "body": f"外資今日回補大買 {_yi(foreign)} 億、投信賣超 {_yi(trust)} 億；"
+                    "下一個交易日看外資買盤是否延續、指數能否站回月線"
+                    "並挑戰整數關卡，投信賣壓何時收斂。"})
+    elif is_num(foreign) and is_num(trust) and foreign * trust < 0:
         watch.append({
             "title": "內外資誰主導",
             "body": f"外資{_buy_sell_word(foreign)}、投信{_buy_sell_word(trust)}，"
@@ -1103,7 +1174,12 @@ def build_article(summary, stocks, news, sources, date_str):
         "headline": headline,
         "intro": intro,
         "sections": sections,
-        "watchPoints": watch[:3],
+        "watchPoints": sorted(
+            watch,
+            key=lambda w: next(
+                (i for i, k in enumerate(
+                    ("四巫日", "長上影線", "外資回補", "夜盤", "內外資"))
+                 if k in w["title"]), 9))[:3],
         "strategyGroups": groups,
         "strategyTotals": getattr(_strategy_groups, "totals", {}),
     }

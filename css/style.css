@@ -355,7 +355,7 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .detail-holdings th:first-child,.detail-holdings td:first-child{left:0;box-shadow:2px 0 4px rgba(0,0,0,.12)}
 
 /* 每日彙整市場筆記圖 */
-.note-pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.note-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .note-fig{margin:0}
 .note-canvas{width:100%;height:auto;display:block;border-radius:10px;
   box-shadow:0 4px 18px rgba(0,0,0,.18);border:1px solid var(--line)}
@@ -613,7 +613,8 @@ main,footer{width:100%}
 .cards{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
 .mf-grid{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
 .digest-charts{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
-.note-pages{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+.note-pages{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:900px){.note-pages{grid-template-columns:minmax(0,1fr)}}
 .intel-grid{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
 .bigsmall-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
 .digest-charts-single{grid-template-columns:minmax(min(320px,100%),640px)}
@@ -705,3 +706,11 @@ h3,.digest-title,.detail-name,.brand{overflow-wrap:break-word}
   .table-wrap tbody tr,.chip-table-wrap tbody tr{
     grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}
 }
+
+/* 今日重點短片（管理員限定下載） */
+.digest-video{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0;background:var(--panel2)}
+.digest-video h3{margin:0 0 8px}
+.digest-video p{margin:6px 0}
+.digest-video-dl{display:inline-block;background:var(--accent);color:var(--on-accent);
+  border-radius:10px;padding:10px 18px;font-weight:700;text-decoration:none}
+.digest-video-dl:hover{opacity:.88}

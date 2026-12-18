@@ -1,0 +1,52 @@
+name: 每日彙整重點短片（22:00）
+
+# 台灣時間週一至五 22:00（UTC 14:00）依當日 data/digest.json 產生重點短片，
+# 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json；也可手動觸發。
+# 休市/彙整日期非當日時腳本跳過產片，只寫 manifest 標示原因。
+on:
+  schedule:
+    - cron: "0 14 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+
+jobs:
+  daily-video:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安裝 ffmpeg 與中文字型
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
+
+      - name: 安裝旁白與繪圖套件
+        run: pip install --quiet edge-tts pillow
+
+      - name: 產生重點短片（讀 data/digest.json）
+        run: python3 scripts/make_digest_video.py
+
+      - name: 若影片/manifest 有變動則 commit 回 repo
+        run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          git add videos/ data/video.json
+          if git diff --cached --quiet; then
+            echo "影片無變動，略過 commit"
+          else
+            git commit -m "data: 每日彙整重點短片 $(TZ=Asia/Taipei date +%F) [skip ci]"
+            git pull --rebase
+            git push
+          fi

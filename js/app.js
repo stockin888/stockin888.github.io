@@ -43,7 +43,7 @@ function concOf(s) {
   return isNum(inst) && s.volume ? Math.round(inst / s.volume * 1000) / 10 : null;
 }
 
-let MARKET = null, STOCKS = [], META = {}, DIGEST = null;
+let MARKET = null, STOCKS = [], META = {}, DIGEST = null, VIDEO_MANIFEST = null;
 let currentUser = null, isOwner = false, demoMode = false;
 let watchlist = new Set(JSON.parse(localStorage.getItem("tidebot-watchlist") || "[]"));
 let rankKey = "changePct", sortState = {};
@@ -294,6 +294,10 @@ async function loadDigest() {
     const r = await fetch("data/digest.json", {cache: "no-cache"});
     DIGEST = r.ok ? await r.json() : null;
   } catch (e) { DIGEST = null; }
+  try {
+    const vr = await fetch("data/video.json", {cache: "no-cache"});
+    VIDEO_MANIFEST = vr.ok ? await vr.json() : null;
+  } catch (e) { VIDEO_MANIFEST = null; }
   // 策略股分析下方要畫 K 線與每月大戶持股表，先載入既有歷史資料
   try { await loadDetailData(); } catch (e) {}
   renderDigest();
@@ -2061,9 +2065,6 @@ function interpretStock(s) {
     <p>${head}${chip}${margin}${holds}</p>
     <p class="plain-judge">${judge.slice(0, 4).join("；")}。</p>
     <p class="plain-tech">${tech}</p>
-    <p class="hint">${s.industry ? esc(s.industry) + "・" : ""}` +
-    (META.dataDate ? `資料日期 ${esc(META.dataDate)}・` : "") +
-    `籌碼白話分析依公開資料規則生成，僅供研究參考，非投資買賣建議。</p>
   </div>`;
 }
 
@@ -2678,9 +2679,14 @@ function digestStockChartsHtml(st) {
     </div>
   </div>`;
 }
-/* ================= 每日彙整：手寫市場筆記圖 =================
-   依當天彙整重點自動產生筆記本風格圖片（canvas），可下載 PNG。
-   只用彙整已有數字；期貨空單/散戶多空比若文章有寫才擷取，沒有就不編造。 */
+/* ================= 每日彙整：手寫市場筆記圖（4 頁） =================
+   依當天彙整重點自動產生 4 頁筆記本風格圖片（canvas），可逐頁下載 PNG：
+   (1/4) 台股盤勢與週線 (2/4) 國際利率與事件 (3/4) 外資與法人籌碼
+   (4/4) 展望與投資策略。內容只取當日彙整/站內資料，數字與彙整內文同口徑；
+   沒有的資料（日銀決策等）不編造，新聞只引用抓到的標題。 */
+function noteLineText(line) {
+  return (line.parts || []).map(x => x[0]).join("");
+}
 function digestNotePages() {
   const d = DIGEST, s = d.summary, a = d.article || {};
   const dateStr = s.dataDate || d.date || "";
@@ -2689,91 +2695,193 @@ function digestNotePages() {
   const b = s.breadth || {}, m = s.margin || {};
   const inst = Object.fromEntries((s.institutional || []).map(f => [f.name, f.amount]));
   const sec = k => (a.sections || []).find(x => x.key === k) || {};
-  const upDown = v => !isNum(v) || v === 0 ? "平" : (v > 0 ? "漲" : "跌");
+  const paras = k => (sec(k).paragraphs || []).join(" ");
+  const taiexText = paras("taiex"), chipsText = paras("chips"),
+        futuresText = paras("futures"), globalText = paras("global");
+  const allText = [a.intro || "", taiexText, futuresText, chipsText, globalText].join(" ");
+  const grab = (re, text) => { const mm = String(text || "").match(re); return mm ? mm[1] : null; };
+  const num = t => t == null ? null : parseFloat(String(t).replace(/,/g, ""));
   const buySell = v => !isNum(v) || v === 0 ? "持平" : (v > 0 ? "買超" : "賣超");
-  const tone = v => !isNum(v) || v === 0 ? "ink" : (v > 0 ? "red" : "green");
-  const short = (t) => String(t || "").trim(); // 完整顯示不截斷，靠換行排版
-  // 文章若有期貨空單/散戶多空比數字才擷取（範例圖那類重點）
-  const allText = (a.sections || []).flatMap(x => [x.subtitle, ...(x.paragraphs || []), x.verdict]).join(" ");
-  const futLines = [];
-  const mShort = allText.match(/[^。；]*?(?:淨空單|空單)[^。；]*?(?:[\d,]+\s*口|逾[一二三四五六七八九十百千萬]+口)[^。；]*/);
-  if (mShort) futLines.push({text: short(mShort[0].trim(), 42), tone: "green"});
-  const mRetail = allText.match(/[^。；]*?散戶[^。；]*?多空比[^。；]*?[+-]?[\d.]+%[^。；]*/);
-  if (mRetail) futLines.push({text: "溫度計警訊：" + short(mRetail[0].trim(), 38), tone: "red"});
+  // parts: [文字, 螢光色 yellow|pink|blue|green|null]
+  const L = (parts, doodle) => ({parts: parts.filter(x => x[0]), doodle: doodle || "star"});
 
-  const page1 = {title: `${md} 晚間市場筆記（1/2）：盤勢重點`, lines: []};
-  if (isNum(idx.value)) page1.lines.push({
-    text: `加權指數收 ${fmt(idx.value)} 點，${upDown(idx.change)} ${fmtInt(Math.abs(idx.change || 0))} 點（${signed(idx.changePct)}%）`,
-    tone: tone(idx.change)});
-  if (isNum(s.turnover)) page1.lines.push({
-    text: `成交金額 ${fmt(s.turnover, 1)} 億元，量能${s.turnover >= 6000 ? "放大" : "溫和"}`,
-    tone: "red"});
-  if (isNum(b.up)) page1.lines.push({
-    text: `上漲 ${fmtInt(b.up)} 檔、下跌 ${fmtInt(b.down)} 檔，漲停 ${fmtInt(b.limitUp)} 檔`,
-    tone: (b.up || 0) >= (b.down || 0) ? "red" : "green"});
-  const strong = (s.sectorStrong || []).slice(0, 3).map(x => x.name).filter(Boolean);
-  if (strong.length) page1.lines.push({text: `強勢產業：${strong.join("、")}`, tone: "red"});
-  const lead = (s.leadingByChange || []).slice(0, 3)
-    .map(x => `${x.name} ${signed(x.changePct, 1)}%`).join("、");
-  if (lead) page1.lines.push({text: `領漲個股：${lead}`, tone: "red"});
-  if (sec("taiex").verdict) page1.lines.push({text: short(sec("taiex").verdict, 44), tone: "green"});
+  /* ---- (1/4) 台股盤勢與週線 ---- */
+  const open = grab(/以\s*([\d,]+\.?\d*)\s*點開盤/, taiexText);
+  const high = grab(/最高衝上\s*([\d,]+\.?\d*)\s*點/, taiexText);
+  const surge = grab(/大漲\s*\+?([\d,]+\.?\d*)\s*點/, taiexText);
+  const low = grab(/翻黑至\s*([\d,]+\.?\d*)\s*點/, taiexText) ||
+              grab(/低點\s*([\d,]+\.?\d*)\s*點/, taiexText);
+  const monthLine = grab(/月線（20日均線\s*([\d,]+)\s*點）/, taiexText);
+  const weekly = grab(/週線(?:強彈|大漲|上漲|下跌|重挫)\s*([\d,]+)\s*點（([+-]?[\d.]+)%）/, taiexText);
+  const weeklyPct = grab(/週線(?:強彈|大漲|上漲|下跌|重挫)\s*[\d,]+\s*點（([+-]?[\d.]+)%）/, taiexText);
+  const tsmc = taiexText.match(/台積電（2330）[^。]*?收在\s*([\d,]+)\s*元（(上漲|下跌)\s*([\d.]+)%）/);
+  const limitNames = grab(/漲停亮燈以成交值計領先：([^等。]+)等/, taiexText);
+  const strong = (s.sectorStrong || []).slice(0, 2).map(x => x.name).filter(Boolean);
+  const chg = idx.change, up = isNum(chg) && chg > 0;
+  const p1 = [];
+  if (high && surge) p1.push(L([
+    ["加權指數早盤衝高逾 ", null], [fmtInt(num(surge)) + " 點", "yellow"],
+    ["至 ", null], [fmtInt(num(high)) + " 點", "yellow"],
+    ...(low ? [["，隨後賣壓", null], ["翻黑至 " + fmtInt(num(low)) + " 點", "pink"]] : [])
+  ], low ? "down" : "up"));
+  else if (isNum(idx.value)) p1.push(L([
+    ["加權指數", null], [up ? "上漲" : "下跌", up ? "pink" : "green"],
+    [" " + fmtInt(Math.abs(chg || 0)) + " 點", "yellow"]], up ? "up" : "down"));
+  if (isNum(idx.value)) {
+    const kCross = high && num(high) >= Math.ceil(idx.value / 1000) * 1000 &&
+      idx.value < Math.ceil(idx.value / 1000) * 1000;
+    p1.push(L([
+      ["終場" + (up ? "收漲 " : "收跌 "), null],
+      [fmt(Math.abs(chg || 0)) + " 點", up ? "pink" : "green"],
+      ["，收 " + fmt(idx.value) + " 點", null],
+      ...(kCross ? [["，" + Math.ceil(idx.value / 1000) + "K 得而復失", "pink"]] : []),
+      ...(monthLine ? [["，月線 " + monthLine + " 點", "blue"]] : [])
+    ], up ? "up" : "down"));
+  }
+  if (isNum(s.turnover)) p1.push(L([
+    ["成交值 ", null],
+    [(s.turnover >= 10000 ? "突破兆元天量（" + fmt(s.turnover / 10000) + " 兆元）"
+                           : fmt(s.turnover, 1) + " 億元"), "blue"],
+    ["，換手" + (s.turnover >= 8000 ? "激烈" : "溫和"), null]
+  ], "money"));
+  if (weekly) p1.push(L([
+    ["本週週線", null],
+    [(num(weeklyPct) >= 0 ? "強彈 " : "下跌 ") + fmtInt(num(weekly)) + " 點（" +
+      weeklyPct.replace(/^\+/, num(weeklyPct) >= 0 ? "+" : "") + "%）", "yellow"],
+    ["，週線" + (num(weeklyPct) >= 0 ? "順利翻紅" : "收黑整理"), null]
+  ], "chart"));
+  else if (isNum(b.up)) p1.push(L([
+    ["上漲 ", null], [fmtInt(b.up) + " 檔", "pink"], ["、下跌 ", null],
+    [fmtInt(b.down) + " 檔", "green"], ["，漲停 " + fmtInt(b.limitUp) + " 檔", null]
+  ], "chart"));
+  if (tsmc || strong.length || limitNames) p1.push(L([
+    ["領軍：", null],
+    ...(tsmc ? [["台積電收 " + tsmc[1] + " 元（" + (tsmc[2] === "上漲" ? "+" : "-") + tsmc[3] + "%）",
+                  tsmc[2] === "上漲" ? "pink" : "green"], ["，", null]] : []),
+    ...(limitNames ? [[limitNames.trim().split("、").slice(0, 3).join("、") + " 等漲停亮燈", "pink"]]
+                    : strong.length ? [[strong.join("、") + " 族群撐場", "pink"]] : [])
+  ], "chip"));
+  const page1 = {title: `${md} 市場筆記（1/4）：台股${isNum(s.turnover) && s.turnover >= 10000 ? "爆兆元天量" : "盤勢重點"}${weekly ? "與週線" + (num(weeklyPct) >= 0 ? "反彈" : "整理") : ""}`,
+                 lines: p1};
 
-  const page2 = {title: `${md} 晚間市場筆記（2/2）：法人與籌碼動向`, lines: [...futLines]};
-  if (isNum(inst["外資"])) page2.lines.push({
-    text: `外資${buySell(inst["外資"])} ${fmt(Math.abs(inst["外資"]), 1)} 億元`,
-    tone: tone(inst["外資"])});
-  if (isNum(inst["投信"])) page2.lines.push({
-    text: `投信${buySell(inst["投信"])} ${fmt(Math.abs(inst["投信"]), 1)} 億元，內資${inst["投信"] >= 0 ? "撐盤" : "退場"}`,
-    tone: tone(inst["投信"])});
-  if (isNum(inst["自營商"])) page2.lines.push({
-    text: `自營商${buySell(inst["自營商"])} ${fmt(Math.abs(inst["自營商"]), 1)} 億元`,
-    tone: tone(inst["自營商"])});
-  if (isNum(inst["合計"])) page2.lines.push({
-    text: `三大法人合計${buySell(inst["合計"])} ${fmt(Math.abs(inst["合計"]), 1)} 億元`,
-    tone: tone(inst["合計"])});
-  if (isNum(m.marginChange)) page2.lines.push({
-    text: `融資${m.marginChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(m.marginChange))} 張` +
-      (isNum(m.shortChange) ? `，融券${m.shortChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(m.shortChange))} 張` : ""),
-    tone: m.marginChange >= 0 ? "red" : "green"});
-  const instLead = (s.leadingByInstBuy || []).slice(0, 3)
-    .map(x => `${x.name} +${fmtInt(x.instNet)}張`).join("、");
-  if (instLead) page2.lines.push({text: `主力買超領先：${instLead}`, tone: "red"});
-  const watch = (a.watchPoints || [])[0];
-  if (sec("chips").verdict) page2.lines.push({text: short(sec("chips").verdict, 44), tone: "green"});
-  else if (watch) page2.lines.push({text: `明日觀察：${short(watch.body, 40)}`, tone: "green"});
-  return [page1, page2].filter(p => p.lines.length);
+  /* ---- (2/4) 國際利率與事件 ---- */
+  const p2 = [], usedTitles = new Set();
+  const focus = grab(/焦點標題：「([^」]+)」/, sec("global").subtitle || "") ||
+                grab(/總經標題是「([^」]+)」/, globalText);
+  if (focus) { usedTitles.add(focus); p2.push(L([["國際焦點：", null], [focus, "yellow"]], "clock")); }
+  const quad = /四巫日/.test(allText);
+  const kw = /央行|升息|降息|利率|日銀|BOJ|聯準會|Fed|四巫日|美股|費半|新台幣|匯率|通膨|CPI/;
+  const macroNews = ((d.news || {})["總經政策"] || [])
+    .map(x => x.title).filter(t => t && kw.test(t) && !usedTitles.has(t));
+  for (const t of macroNews.slice(0, quad ? 1 : 2)) {
+    usedTitles.add(t);
+    p2.push(L([[t, p2.length % 2 ? "blue" : "green"]], "star"));
+  }
+  if (quad) p2.push(L([
+    ["今晚迎美股", null], ["「四巫日」終極結算", "yellow"],
+    ["（期貨、選擇權同日到期）", null]], "warn"));
+  const night = s.futuresNight || {};
+  if (isNum(night.value)) p2.push(L([
+    ["台指期夜盤" + (night.time ? " " + night.time : "") + " 報 ", null],
+    [fmtInt(night.value) + " 點", isNum(night.change) && night.change < 0 ? "green" : "pink"],
+    ...(isNum(night.change) ? [["，" + (night.change >= 0 ? "上漲 " : "下跌 ") +
+      fmtInt(Math.abs(night.change)) + " 點", null]] : [])
+  ], isNum(night.change) && night.change < 0 ? "down" : "up"));
+  if (quad) p2.push(L([
+    ["結算影響將直接反映於", null], ["下一個交易日開盤", "blue"]], "calendar"));
+  else if (sec("futures").subtitle) p2.push(L([
+    ["台指期：", null], [sec("futures").subtitle, "blue"]], "chart"));
+  if (p2.length < 3 && sec("global").verdict) p2.push(L([
+    ["利率與匯率一變調，", null], ["外資腳步最先跟著換", "pink"]], "warn"));
+  const page2 = {title: `${md} 市場筆記（2/4）：${quad ? "國際利率與四巫日結算" : "國際利率與事件焦點"}`,
+                 lines: p2.slice(0, 5)};
+
+  /* ---- (3/4) 外資與法人籌碼 ---- */
+  const p3 = [];
+  const amt = (label, v, note, doodle) => isNum(v) ? L([
+    [label, null],
+    [buySell(v) + " " + fmt(Math.abs(v), 1) + " 億元", v > 0 ? "pink" : v < 0 ? "green" : "yellow"],
+    ...(note ? [["，" + note, null]] : [])
+  ], doodle) : null;
+  const totalLine = amt("集中市場三大法人合計", inst["合計"], null, "star");
+  if (totalLine) p3.push(totalLine);
+  const fLine = amt("外資", inst["外資"],
+    isNum(inst["外資"]) ? (inst["外資"] > 0 ? "站在買方回補" : "站在賣方調節") : null,
+    isNum(inst["外資"]) && inst["外資"] < 0 ? "down" : "smile");
+  if (fLine) p3.push(fLine);
+  const tLine = amt("投信", inst["投信"],
+    isNum(inst["投信"]) ? (inst["投信"] > 0 ? "內資撐盤" : "內資先落袋休息") : null, "star");
+  if (tLine) p3.push(tLine);
+  const dLine = amt("自營商", inst["自營商"], null, "chart");
+  if (dLine) p3.push(dLine);
+  const fFocus = grab(/外資買超前五（以張數計）：([^。]+)。/, chipsText);
+  if (fFocus) {
+    const names = [...fFocus.matchAll(/([^\s、（]+)（\d+）/g)].map(x => x[1]).slice(0, 3);
+    if (names.length) p3.push(L([
+      ["外資回補焦點：", null], [names.join("、"), "green"],
+      ["，顯示認同台灣基本面", null]], "chip"));
+  }
+  if (isNum(m.marginChange)) p3.push(L([
+    ["融資", null],
+    [(m.marginChange >= 0 ? "增加 " : "減少 ") + fmtInt(Math.abs(m.marginChange)) + " 張",
+     m.marginChange >= 0 ? "pink" : "green"],
+    ...(isNum(m.shortChange) ? [["，融券" + (m.shortChange >= 0 ? "增加 " : "減少 ") +
+      fmtInt(Math.abs(m.shortChange)) + " 張", null]] : []),
+    ["，留意追價風險", null]
+  ], "warn"));
+  const page3 = {title: `${md} 市場筆記（3/4）：外資${isNum(inst["外資"]) && inst["外資"] < 0 ? "調節" : "回補"}與法人籌碼`,
+                 lines: p3.slice(0, 6)};
+
+  /* ---- (4/4) 展望與投資策略 ---- */
+  let nextLabel = "下一個交易日";
+  const dm = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dm) {
+    const nd = new Date(Date.UTC(+dm[1], +dm[2] - 1, +dm[3]));
+    let gap = 0;
+    do { nd.setUTCDate(nd.getUTCDate() + 1); gap++; } while ([0, 6].includes(nd.getUTCDay()));
+    nextLabel = (gap > 1 ? "下週" + "日一二三四五六"[nd.getUTCDay()] : "明日") +
+      "（" + (nd.getUTCMonth() + 1) + "/" + nd.getUTCDate() + "）";
+  }
+  const watch = a.watchPoints || [];
+  const p4 = [];
+  if (watch[0]) p4.push(L([
+    [nextLabel + "觀察重點：", null], [watch[0].title, "pink"]], "warn"));
+  if (low) p4.push(L([
+    ["守住今日低點 ", null], [fmtInt(num(low)) + " 點", "blue"],
+    ["，量縮整理消化上方賣壓", null]], "chart"));
+  else if (watch[1]) p4.push(L([[watch[1].title, "blue"]], "chart"));
+  if (isNum(inst["外資"])) p4.push(L([
+    ["外資買盤延續性為關鍵", "pink"],
+    ...(monthLine ? [["，能否連續買超挑戰月線 " + monthLine + " 點", null]]
+                   : [["，法人方向是否一致", null]])
+  ], "up"));
+  p4.push(L([
+    ["策略：", null], ["選股不選市", "blue"],
+    ["，聚焦具實質營收支撐之權值股、高息防禦標的", null]], "chip"));
+  p4.push(L([
+    ["避開：", null], ["急拉追高、純題材炒作股", "pink"],
+    ["，留意利率變化後資金環境", null]], "warn"));
+  p4.push(L([
+    ["保持彈性、", "blue"], ["嚴控風險", "blue"], ["，迎接後續行情", null]], "star"));
+  const page4 = {title: `${md} 市場筆記（4/4）：${nextLabel}展望與投資策略`, lines: p4.slice(0, 6)};
+
+  return [page1, page2, page3, page4].filter(p => p.lines.length);
 }
 
-function digestNoteHtml(onlyIndex = null) {
+function digestNoteHtml() {
   if (!DIGEST || !DIGEST.summary) return "";
   const pages = digestNotePages();
   if (!pages.length) return "";
   const dateTag = ((DIGEST.summary.dataDate || DIGEST.date || "").slice(5).replace("-", ""));
-  const shown = pages.map((p, i) => ({p, i}))
-    .filter(x => onlyIndex === null || x.i === onlyIndex);
-  if (!shown.length) return "";
-  const figs = shown.map(({p, i}) => `
+  const figs = pages.map((p, i) => `
       <figure class="note-fig">
-        <canvas class="note-canvas" id="digest-note-${i}" width="1200" height="1000"
+        <canvas class="note-canvas" id="digest-note-${i}" width="1200" height="1100"
           role="img" aria-label="${esc(p.title)}"></canvas>
         <figcaption><button class="btn-ghost note-dl" data-note="${i}"
-          data-name="${esc(dateTag)}市場筆記-${i + 1}.png">下載筆記圖 ${i + 1}</button></figcaption>
+          data-name="${esc(dateTag)}市場筆記-${i + 1}of${pages.length}.png">下載筆記圖 ${i + 1}/${pages.length}</button></figcaption>
       </figure>`).join("");
-  if (onlyIndex !== null) return `<div class="digest-illustration">
-    <h4>市場筆記圖（${onlyIndex + 1}/2）</h4>
-    <div class="note-pages note-inline">${figs}</div></div>`;
-  const rows = shown.map(({p, i}) => `<div class="digest-two-col note-row">
-      <div class="digest-visual"><figure class="note-fig">
-        <canvas class="note-canvas" id="digest-note-${i}" width="1200" height="1000"
-          role="img" aria-label="${esc(p.title)}"></canvas>
-        <figcaption><button class="btn-ghost note-dl" data-note="${i}"
-          data-name="${esc(dateTag)}市場筆記-${i + 1}.png">下載筆記圖 ${i + 1}</button></figcaption>
-      </figure></div>
-      <div class="digest-text"><h4>${esc(p.title)}</h4>
-        ${p.lines.map(l => `<p>${esc(l.text)}</p>`).join("")}</div>
-    </div>`).join("");
-  return `<div class="panel"><h3>市場筆記圖</h3>
-    ${rows}
+  return `<div class="panel"><h3>市場筆記圖（共 ${pages.length} 頁）</h3>
+    <div class="note-pages">${figs}</div>
     <p class="hint">筆記內容由當天彙整數字自動整理，僅供研究參考，非投資買賣建議。</p></div>`;
 }
 
@@ -2792,7 +2900,7 @@ function ensureNoteHandFont(pages) {
   // 手寫字型完整檔約 12MB、載入太慢，canvas 先畫會變系統字。
   // 改用 Google Fonts text 子集：只下載筆記實際用到的字（小很多），載入完成後重畫。
   try {
-    const chars = [...new Set(pages.map(p => p.title + p.lines.map(l => l.text).join("")).join("") +
+    const chars = [...new Set(pages.map(p => p.title + p.lines.map(noteLineText).join("")).join("") +
       "致富軌跡機器人每日彙整0123456789.,%+-()（）「」：・")].join("");
     if (!chars || chars === noteHandFontKey) return;
     noteHandFontKey = chars;
@@ -2818,133 +2926,171 @@ function drawDigestNotes() {
   const pages = digestNotePages();
   ensureNoteHandFont(pages);
   const HAND = '"LXGW WenKai TC","DFKai-SB","BiauKai","KaiTi","Noto Serif TC",serif';
+  const HL = {yellow: "rgba(250,224,110,.65)", pink: "rgba(246,170,190,.60)",
+              blue: "rgba(150,205,240,.60)", green: "rgba(150,225,180,.60)"};
   pages.forEach((page, pi) => {
     const cv = document.getElementById("digest-note-" + pi);
     if (!cv) return;
-    cv.width = 1600;
-    const est = page.lines.reduce((n, l) => n + Math.max(1, Math.ceil(String(l.text).length / 17)), 0);
-    cv.height = Math.max(1020, 360 + Math.ceil(est / 2) * 54 + page.lines.length * 22);
-    const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, mid = W / 2;
-    const ink = "#23262b";
-    const hl = {red: "rgba(244,114,130,.50)", green: "rgba(110,220,150,.50)", ink: "rgba(250,220,110,.62)"};
-    const solid = {red: "#d92b3a", green: "#159947", ink: "#e8a13a"};
-    // 桌面底＋雙頁攤開筆記本
-    ctx.fillStyle = "#e9e2d2"; ctx.fillRect(0, 0, W, H);
-    ctx.save();
-    ctx.shadowColor = "rgba(60,45,20,.35)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 10;
-    ctx.fillStyle = "#fdfaf0"; ctx.fillRect(36, 30, W - 72, H - 60);
-    ctx.restore();
-    // 方格紙（左右頁）
-    ctx.strokeStyle = "rgba(120,140,170,.18)"; ctx.lineWidth = 1;
-    for (let x = 76; x < W - 40; x += 40) { ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, H - 30); ctx.stroke(); }
-    for (let y = 70; y < H - 30; y += 40) { ctx.beginPath(); ctx.moveTo(36, y); ctx.lineTo(W - 36, y); ctx.stroke(); }
-    // 中縫陰影＋裝訂孔
-    const grad = ctx.createLinearGradient(mid - 46, 0, mid + 46, 0);
-    grad.addColorStop(0, "rgba(0,0,0,0)"); grad.addColorStop(.5, "rgba(90,70,40,.28)"); grad.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = grad; ctx.fillRect(mid - 46, 30, 92, H - 60);
-    ctx.strokeStyle = "rgba(120,90,50,.45)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(mid, 30); ctx.lineTo(mid, H - 30); ctx.stroke();
-    for (let y = 100; y < H - 60; y += 150) {
-      [-24, 24].forEach(dx => {
-        ctx.beginPath(); ctx.arc(mid + dx, y, 11, 0, Math.PI * 2);
-        ctx.fillStyle = "#efe8d8"; ctx.fill();
-        ctx.strokeStyle = "rgba(150,130,100,.55)"; ctx.stroke();
-      });
-      ctx.strokeStyle = "rgba(110,110,120,.8)"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(mid, y, 24, Math.PI * .15, Math.PI * .85, true); ctx.stroke();
-    }
-    // 左右頁紅邊線
-    ctx.strokeStyle = "rgba(220,90,90,.45)"; ctx.lineWidth = 2;
-    [104, mid + 68].forEach(x => { ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, H - 30); ctx.stroke(); });
-
-    const wrap = (text, font, maxW) => {
-      ctx.font = font; const out = []; let cur = "";
-      for (const ch of text) {
-        if (ctx.measureText(cur + ch).width > maxW && cur) { out.push(cur); cur = ch; }
+    const W = 1200, MARGIN = 118, TEXT_X = 168, TEXT_W = W - TEXT_X - 150;
+    const FONT = `700 41px ${HAND}`, LINE_H = 56, GAP = 34;
+    const ctx0 = cv.getContext("2d");
+    // 先量測換行（逐字保留螢光色），再決定畫布高度
+    const wrapParts = (parts) => {
+      ctx0.font = FONT;
+      const rows = []; let row = [], rowW = 0;
+      for (const [text, hl] of parts) for (const ch of text) {
+        const w = ctx0.measureText(ch).width;
+        if (rowW + w > TEXT_W && row.length) { rows.push(row); row = []; rowW = 0; }
+        row.push({ch, hl, w}); rowW += w;
+      }
+      if (row.length) rows.push(row);
+      return rows;
+    };
+    const wrapped = page.lines.map(l => wrapParts(l.parts));
+    const titleRows = (() => {
+      ctx0.font = `700 44px ${HAND}`;
+      const rows = []; let cur = "";
+      for (const ch of page.title) {
+        if (ctx0.measureText(cur + ch).width > W - 220 && cur) { rows.push(cur); cur = ch; }
         else cur += ch;
       }
-      if (cur) out.push(cur);
-      return out;
-    };
-    const doodleBang = (x, y, color) => {
-      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(x, y, 21, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = color; ctx.font = `700 34px ${HAND}`; ctx.textAlign = "center";
-      ctx.fillText("!", x, y + 12); ctx.restore();
-    };
-    const doodleArrow = (x, y, color, flip) => {
-      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.lineCap = "round";
-      const d = flip ? -1 : 1;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 42 * d, y - 20, x + 82 * d, y - 4); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x + 58 * d, y - 24); ctx.lineTo(x + 86 * d, y - 4); ctx.lineTo(x + 56 * d, y + 14); ctx.stroke();
+      if (cur) rows.push(cur);
+      return rows;
+    })();
+    const bodyH = wrapped.reduce((n, r) => n + r.length * LINE_H + GAP, 0);
+    cv.width = W;
+    cv.height = 96 + titleRows.length * 58 + 46 + bodyH + 92;
+    const ctx = cv.getContext("2d"), H = cv.height, ink = "#23262b";
+    // 桌面底＋單頁方格筆記本
+    ctx.fillStyle = "#e9e2d2"; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.shadowColor = "rgba(60,45,20,.35)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 10;
+    ctx.fillStyle = "#fdfaf0"; ctx.fillRect(34, 28, W - 68, H - 56);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(120,140,170,.20)"; ctx.lineWidth = 1;
+    for (let x = 74; x < W - 36; x += 40) { ctx.beginPath(); ctx.moveTo(x, 28); ctx.lineTo(x, H - 28); ctx.stroke(); }
+    for (let y = 68; y < H - 28; y += 40) { ctx.beginPath(); ctx.moveTo(34, y); ctx.lineTo(W - 34, y); ctx.stroke(); }
+    // 左側裝訂孔＋紅邊線
+    for (let y = 110; y < H - 60; y += 150) {
+      ctx.beginPath(); ctx.arc(72, y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = "#efe8d8"; ctx.fill();
+      ctx.strokeStyle = "rgba(150,130,100,.55)"; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(220,90,90,.45)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(MARGIN, 28); ctx.lineTo(MARGIN, H - 28); ctx.stroke();
+
+    const doodle = (type, x, y) => {
+      ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      const arrow = (color, upDir) => {
+        ctx.strokeStyle = color; ctx.lineWidth = 6;
+        const d = upDir ? -1 : 1;
+        ctx.beginPath(); ctx.moveTo(x - 34, y + 22 * d);
+        ctx.quadraticCurveTo(x, y + 6 * d, x + 30, y - 18 * d); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + 6, y - 22 * d); ctx.lineTo(x + 34, y - 20 * d);
+        ctx.lineTo(x + 30, y + 6 * d); ctx.stroke();
+      };
+      if (type === "up") arrow("#d92b3a", true);
+      else if (type === "down") arrow("#159947", false);
+      else if (type === "star") drawNoteStar(ctx, x, y, 24, "#e8a13a");
+      else if (type === "warn") {
+        ctx.strokeStyle = "#d92b3a"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x, y - 30); ctx.lineTo(x + 30, y + 24); ctx.lineTo(x - 30, y + 24);
+        ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = "#d92b3a"; ctx.font = `700 38px ${HAND}`; ctx.textAlign = "center";
+        ctx.fillText("!", x, y + 18);
+      } else if (type === "smile") {
+        ctx.strokeStyle = ink; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.beginPath(); ctx.arc(x - 9, y - 8, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + 9, y - 8, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y + 2, 14, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      } else if (type === "money") {
+        ctx.strokeStyle = "#8a6d1f"; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(x, y + 8, 26, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x - 10, y - 24); ctx.lineTo(x + 10, y - 24);
+        ctx.lineTo(x + 4, y - 12); ctx.lineTo(x - 4, y - 12); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = "#8a6d1f"; ctx.font = `700 34px ${HAND}`; ctx.textAlign = "center";
+        ctx.fillText("$", x, y + 20);
+      } else if (type === "clock") {
+        ctx.strokeStyle = ink; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(x, y, 27, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 17);
+        ctx.moveTo(x, y); ctx.lineTo(x + 13, y + 6); ctx.stroke();
+      } else if (type === "calendar") {
+        ctx.strokeStyle = "#2b6cb0"; ctx.lineWidth = 3.5;
+        ctx.strokeRect(x - 28, y - 24, 56, 50);
+        ctx.beginPath(); ctx.moveTo(x - 28, y - 8); ctx.lineTo(x + 28, y - 8); ctx.stroke();
+        ctx.fillStyle = "#d92b3a";
+        ctx.beginPath(); ctx.arc(x, y + 10, 5, 0, Math.PI * 2); ctx.fill();
+      } else if (type === "chart") {
+        ctx.strokeStyle = "#d92b3a"; ctx.lineWidth = 5;
+        [[-26, 8], [-8, -8], [10, -20]].forEach(([dx, dy]) => {
+          ctx.beginPath(); ctx.moveTo(x + dx, y + 26); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+        });
+        arrow("#159947", true);
+      } else if (type === "chip") {
+        ctx.strokeStyle = ink; ctx.lineWidth = 3.5;
+        ctx.strokeRect(x - 22, y - 22, 44, 44);
+        ctx.strokeRect(x - 10, y - 10, 20, 20);
+        for (let i = -14; i <= 14; i += 14) {
+          ctx.beginPath();
+          ctx.moveTo(x + i, y - 22); ctx.lineTo(x + i, y - 32);
+          ctx.moveTo(x + i, y + 22); ctx.lineTo(x + i, y + 32);
+          ctx.moveTo(x - 22, y + i); ctx.lineTo(x - 32, y + i);
+          ctx.moveTo(x + 22, y + i); ctx.lineTo(x + 32, y + i);
+          ctx.stroke();
+        }
+      } else drawNoteStar(ctx, x, y, 24, "#57a773");
       ctx.restore();
     };
-    // 標題（左頁上方，螢光色塊＋星星＋驚嘆號）
-    ctx.save(); ctx.translate(132, 116); ctx.rotate(-0.007);
-    ctx.font = `700 48px ${HAND}`; ctx.textBaseline = "alphabetic";
-    const titleLines = wrap(page.title, ctx.font, mid - 230);
-    titleLines.forEach((ln, i) => {
-      const y = i * 58, w = ctx.measureText(ln).width;
-      ctx.fillStyle = hl.red;
-      ctx.beginPath(); ctx.moveTo(-6, y - 38); ctx.lineTo(w + 12, y - 42); ctx.lineTo(w + 10, y + 12); ctx.lineTo(-6, y + 14);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = ink; ctx.fillText(ln, 0, y);
-    });
-    drawNoteStar(ctx, mid - 190, -34, 20, "#e8a13a");
-    ctx.restore();
-    doodleBang(mid - 92, 92, solid.red);
 
-    // 條列分左右頁
-    const half = Math.ceil(page.lines.length / 2);
-    const cols = [page.lines.slice(0, half), page.lines.slice(half)];
-    cols.forEach((lines, ci) => {
-      const x0 = ci === 0 ? 150 : mid + 104;
-      let y = ci === 0 ? 116 + titleLines.length * 58 + 66 : 150;
-      lines.forEach((line, li) => {
-        const font = `700 37px ${HAND}`;
-        const wrapped = wrap(line.text, font, mid - 250);
-        wrapped.forEach((ln, i) => {
-          ctx.save();
-          ctx.translate(x0, y); ctx.rotate((li % 2 ? 1 : -1) * 0.005);
-          ctx.font = font;
-          const w = ctx.measureText(ln).width;
-          // 螢光筆：奇數行色塊、偶數行底線
-          ctx.fillStyle = hl[line.tone] || hl.ink;
-          ctx.beginPath();
-          if (li % 2 === 0) {
-            ctx.moveTo(-5, -31); ctx.lineTo(w + 9, -35); ctx.lineTo(w + 8, 11); ctx.lineTo(-5, 13);
-          } else {
-            ctx.moveTo(-5, 7); ctx.lineTo(w + 9, 4); ctx.lineTo(w + 9, 17); ctx.lineTo(-5, 19);
+    // 標題框
+    let y = 92;
+    ctx.save();
+    ctx.strokeStyle = "rgba(35,38,43,.75)"; ctx.lineWidth = 2.5;
+    ctx.strokeRect(TEXT_X - 26, 56, W - TEXT_X - 44, titleRows.length * 58 + 30);
+    ctx.font = `700 44px ${HAND}`; ctx.fillStyle = ink;
+    titleRows.forEach((ln, i) => ctx.fillText(ln, TEXT_X, y + i * 58));
+    ctx.restore();
+    y += titleRows.length * 58 + 78;
+
+    // 條列：螢光色塊標關鍵詞＋塗鴉
+    page.lines.forEach((line, li) => {
+      const rows = wrapped[li];
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.arc(TEXT_X - 30, y - 13, 7, 0, Math.PI * 2); ctx.fill();
+      rows.forEach(row => {
+        let x = TEXT_X;
+        // 螢光底（同色連續段合併成一塊，略帶手繪傾斜）
+        let runStart = null, runHl = null, runX = x;
+        const flush = (endX) => {
+          if (runHl && HL[runHl]) {
+            ctx.fillStyle = HL[runHl];
+            ctx.beginPath();
+            ctx.moveTo(runX - 3, y - 34); ctx.lineTo(endX + 4, y - 37);
+            ctx.lineTo(endX + 3, y + 12); ctx.lineTo(runX - 3, y + 14);
+            ctx.closePath(); ctx.fill();
           }
-          ctx.closePath(); ctx.fill();
-          if (i === 0) {
-            ctx.fillStyle = solid[line.tone] || solid.ink;
-            ctx.beginPath(); ctx.arc(-28, -12, 7, 0, Math.PI * 2); ctx.fill();
-          }
-          ctx.fillStyle = ink; ctx.fillText(ln, 0, 0);
-          ctx.restore();
-          y += 52;
-        });
-        // 塗鴉：星星／箭頭／驚嘆號輪替，紅綠跟重點走
-        const col = solid[line.tone] || solid.ink;
-        if (li % 3 === 0) drawNoteStar(ctx, x0 + mid - 205, y - 78, 15, li % 2 ? "#57a773" : "#e8a13a");
-        else if (li % 3 === 1) doodleArrow(x0 + mid - 310, y - 58, col, false);
-        else doodleBang(x0 + mid - 205, y - 72, col);
-        y += 30;
+        };
+        for (const c of row) {
+          if (c.hl !== runHl) { flush(x); runHl = c.hl; runX = x; }
+          x += c.w;
+        }
+        flush(x);
+        ctx.font = FONT; ctx.fillStyle = ink;
+        x = TEXT_X;
+        for (const c of row) { ctx.fillText(c.ch, x, y); x += c.w; }
+        y += LINE_H;
       });
+      doodle(line.doodle, W - 104, y - LINE_H - 8);
+      y += GAP;
     });
-    // 底部塗鴉＋品牌（右頁）
-    const by = H - 78;
-    doodleArrow(mid + 120, by, "#57a773", false);
-    ctx.save(); ctx.strokeStyle = ink; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(mid + 268, by - 6, 24, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = ink;
-    ctx.beginPath(); ctx.arc(mid + 259, by - 14, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(mid + 277, by - 14, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(mid + 268, by - 4, 13, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-    ctx.font = `700 30px ${HAND}`; ctx.fillStyle = "#8a7a5c";
-    ctx.fillText("致富軌跡888機器人・每日彙整", W - 500, by + 6);
-    drawNoteStar(ctx, W - 96, by - 28, 16, "#e8a13a");
+    // 品牌
+    ctx.save();
+    ctx.font = `700 29px ${HAND}`; ctx.fillStyle = "#8a7a5c"; ctx.textAlign = "right";
+    ctx.fillText("致富軌跡888機器人・每日彙整", W - 76, H - 58);
+    drawNoteStar(ctx, TEXT_X - 6, H - 74, 17, "#e8a13a");
     ctx.restore();
   });
   $$(".note-dl").forEach(btn => btn.onclick = () => {
@@ -2957,11 +3103,39 @@ function drawDigestNotes() {
   });
 }
 
+
+/* 今日重點短片：台北 22:00 自動產生，只有管理員可下載（介面層限定） */
+function taipeiNowParts() {
+  const parts = new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Taipei",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", hour12: false}).formatToParts(new Date());
+  const g = t => (parts.find(x => x.type === t) || {}).value || "";
+  return {date: `${g("year")}-${g("month")}-${g("day")}`, hour: parseInt(g("hour"), 10) % 24};
+}
+function digestVideoHtml() {
+  const {date, hour} = taipeiNowParts();
+  const m = VIDEO_MANIFEST;
+  let body;
+  if (hour < 22) {
+    body = `<p class="hint">預計 22:00 發布新影片（${esc(date)} 台北時間）</p>`;
+  } else if (m && m.date === date && m.status === "ready" && m.file) {
+    body = isOwner
+      ? `<p><a class="btn digest-video-dl" href="${esc(m.file)}" download>⬇ 下載今日重點短片</a></p>
+         <p class="hint">${esc(m.title || "")}・產生時間 ${esc(m.generatedAt || "")}${m.duration ? `・約 ${Math.round(m.duration)} 秒` : ""}（管理員限定下載）</p>`
+      : `<p class="hint">今日重點短片已發布，管理員限定下載。</p>`;
+  } else if (m && m.date === date && m.status === "skipped") {
+    body = `<p class="hint">今日無新影片：${esc(m.reason || "休市或彙整尚未更新")}</p>`;
+  } else {
+    body = `<p class="hint">影片產生中，請稍後重新整理。</p>`;
+  }
+  return `<div class="digest-video"><h3>🎬 今日重點短片</h3>${body}</div>`;
+}
+
 function renderDigest() {
   const box = $("#digest-body");
   if (!box) return;
   if (!DIGEST || !DIGEST.summary) {
-    box.innerHTML = '<p class="hint">每日彙整尚未產生。正式站由 GitHub Actions ' +
+    box.innerHTML = digestVideoHtml() + '<p class="hint">每日彙整尚未產生。正式站由 GitHub Actions ' +
       '每日台灣時間 20:00 自動產生 data/digest.json（籌碼放大鏡版式盤勢彙整＋策略個股＋財經新聞），' +
       '也可到 Actions 手動執行「每日彙整（盤勢＋新聞）」立即產生。</p>';
     return;
@@ -2981,39 +3155,27 @@ function renderDigest() {
       : "";
   };
   const chartParts = digestChartParts(s);
-  const notePages = digestNotePages();
-  const sectionParts = (sec, si) => {
+  const sectionCharts = (sec, si) => {
     const key = sec.key || ["taiex", "futures", "chips", "global"][si];
     if (key === "taiex") {
       const charts = digestMarketChartsHtml(chartParts);
-      return {noteIndex: 0, charts: charts ? `<div class="digest-illustration">
-        <h4>盤勢圖表</h4>${charts}</div>` : ""};
+      return charts ? `<div class="digest-illustration">
+        <h4>盤勢圖表</h4>${charts}</div>` : "";
     }
     if (key === "chips") {
-      return {noteIndex: 1, charts: chartParts.flow ? `<div class="digest-illustration">
-        <h4>法人買賣超圖表</h4><div class="digest-charts digest-charts-single">${chartParts.flow}</div></div>` : ""};
+      return chartParts.flow ? `<div class="digest-illustration">
+        <h4>法人買賣超圖表</h4><div class="digest-charts digest-charts-single">${chartParts.flow}</div></div>` : "";
     }
-    return {noteIndex: null, charts: ""};
+    return "";
   };
-  const sectionsHtml = (a.sections || []).map((sec, si) => {
-    const {charts, noteIndex} = sectionParts(sec, si);
-    const note = noteIndex !== null ? digestNoteHtml(noteIndex) : "";
-    const page = noteIndex !== null ? notePages[noteIndex] : null;
-    const text = `${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
-      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
-        <p>${esc(sec.verdict)}</p></div>` : ""}
-      ${page ? `<div class="digest-note-points"><h4>筆記重點</h4>
-        <ul>${page.lines.map(l => `<li>${esc(l.text)}</li>`).join("")}</ul></div>` : ""}`;
-    return `
+  const sectionsHtml = (a.sections || []).map((sec, si) => `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
-      ${charts}
-      ${note ? `<div class="digest-two-col">
-        <div class="digest-visual">${note}</div>
-        <div class="digest-text">${text}</div>
-      </div>` : text}
-    </section>`;
-  }).join("");
+      ${sectionCharts(sec, si)}
+      ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
+      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
+        <p>${esc(sec.verdict)}</p></div>` : ""}
+    </section>`).join("");
   const nextDayLabel = (() => {
     const base = new Date((s.dataDate || d.date || "") + "T00:00:00+08:00");
     if (isNaN(base)) return "今晚與明日三大觀察重點";
@@ -3052,6 +3214,7 @@ function renderDigest() {
       ${d.sample ? '<p class="hint" style="margin:0"><span class="tag">範例資料</span></p>' : ""}
       <h2 class="digest-title">${esc(((s.dataDate || d.date || "").slice(5).replace("-", "")) + "籌碼放大鏡")}</h2>
       <p class="digest-subtitle">${esc(a.headline || s.headline || "")}</p>
+      ${digestVideoHtml()}
       <p class="hint">盤勢資料日期 ${esc(s.dataDate || d.date || "—")}・產生時間 ${esc(d.generatedAt || "")}</p>
       ${a.intro ? `<p class="digest-intro">${esc(a.intro)}</p>` : ""}
     </div>
@@ -3073,6 +3236,7 @@ function renderDigest() {
           inst["合計"] >= 0 ? "買超" : "賣超") : ""}
       </div>
     </div>
+    ${digestNoteHtml()}
     <div class="panel">${sectionsHtml}${watchHtml}</div>
     ${groupsHtml}
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
@@ -3097,7 +3261,7 @@ function renderDigestLegacy(box) {
      <span class="hint">成交 ${fmt(i.turnoverValue, 0)} 億</span></div>`).join("") ||
     '<p class="hint">資料未提供</p>';
   const b = s.breadth || {}, m = s.margin;
-  box.innerHTML = `
+  box.innerHTML = `${digestVideoHtml()}
     <div class="panel">
       <h3>${esc(d.date || "")} 每日彙整 ${d.sample ? '<span class="tag">範例資料</span>' : ""}
         <span class="hint">產生時間 ${esc(d.generatedAt || "")}・盤勢資料日期 ${esc(s.dataDate || "—")}</span></h3>
