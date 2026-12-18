@@ -99,7 +99,7 @@ const CONDITIONS = [
       s.revenueQuarters.at(-2) < s.revenueQuarters.at(-1)},
   {group: "基本面", id: "rev_month_yoy_pos", label: "近月營收年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.revenueMonthYoY) && s.revenueMonthYoY > v},
   {group: "基本面", id: "yield_4", label: "殖利率 > {v}%", param: {def: 4, step: 0.5}, test: (s, v) => isNum(s.dividendYield) && s.dividendYield > v},
-  {group: "基本面", id: "pe_lt_20", label: "本益比 < {v}", param: {def: 20, step: 1}, test: (s, v) => isNum(s.pe) && s.pe > 0 && s.pe < v},
+  {group: "基本面", id: "pe_lt_40", label: "本益比 < {v}（可調整）", param: {def: 40, step: 1}, test: (s, v) => isNum(s.pe) && s.pe > 0 && s.pe < v},
 ];
 const COND_BY_ID = Object.fromEntries(CONDITIONS.map(c => [c.id, c]));
 let COND_VALUES = {};
@@ -288,7 +288,7 @@ function attachChartHover(cv, tip, getState) {
     const pt = st.points[best];
     cv._hoverIdx = best;
     st.redraw(best);
-    if (cv.dataset.drawMode === "1") { tip.hidden = true; return; } // 畫線模式不跳 tooltip 擋線
+    if (cv.dataset.drawMode === "1" || cv.dataset.trendDragging === "1") { tip.hidden = true; return; }
     tip.innerHTML = pt.html;
     tip.hidden = false;
     const sx = pt.x / cv.width * rect.width, sy = pt.y / cv.height * rect.height;
@@ -408,13 +408,13 @@ function attachTrendDraw(cv, kind) {
     saveTrendLines(); refreshTrendUI(kind); redraw();
   });
   // 事件座標 -> 圖表錨點（日期吸附最近一根K，價格依Y軸換算，夾在價格區內）
-  const pointAt = (e) => {
+  const pointAt = (e, clamp=false) => {
     const st = getState(); if (!st || !st.geom) return null;
     const g = st.geom, rect = cv.getBoundingClientRect();
-    const px = (e.clientX - rect.left) * cv.width / rect.width;
-    const py = (e.clientY - rect.top) * cv.height / rect.height;
-    // 左界含量分布區：起點/終點可點在量分布上，dx 記相對K線的水平偏移
-    if (px < g.left || px > g.R || py < g.T || py > g.T + g.priceH) return null;
+    let px = (e.clientX - rect.left) * cv.width / rect.width;
+    let py = (e.clientY - rect.top) * cv.height / rect.height;
+    if (clamp) { px = Math.max(g.left, Math.min(g.R, px)); py = Math.max(g.T, Math.min(g.T + g.priceH, py)); }
+    else if (px < g.left || px > g.R || py < g.T || py > g.T + g.priceH) return null;
     const i = Math.max(0, Math.min(g.view.length - 1, Math.round((px - g.L) / g.step - .5)));
     const price = g.hi - (py - g.T) / g.priceH * (g.hi - g.lo);
     const dx = (px - (g.L + g.step * (i + .5))) / g.step;
@@ -427,10 +427,12 @@ function attachTrendDraw(cv, kind) {
   const hitTest = (e) => { // 回傳 {idx, end} 拖端點 / {idx} 選線 / null
     const st = getState(); if (!st || !st.trendXY) return null;
     const [px, py] = eventXY(e), key = trendKeyOf(kind), lines = trendLinesFor(key);
+    const rect = cv.getBoundingClientRect(), scale = cv.width / Math.max(1, rect.width);
+    const endR = 24 * scale, lineR = 16 * scale;
     for (let idx = lines.length - 1; idx >= 0; idx--) {
       for (const end of ["a", "b"]) {
         const xy = st.trendXY(lines[idx][end]);
-        if (xy && Math.hypot(px - xy[0], py - xy[1]) <= 14) return {idx, end};
+        if (xy && Math.hypot(px - xy[0], py - xy[1]) <= endR) return {idx, end};
       }
     }
     for (let idx = lines.length - 1; idx >= 0; idx--) {
@@ -438,16 +440,21 @@ function attachTrendDraw(cv, kind) {
       if (!A || !B) continue;
       const dx = B[0] - A[0], dy = B[1] - A[1], len2 = dx*dx + dy*dy || 1;
       const t = Math.max(0, Math.min(1, ((px-A[0])*dx + (py-A[1])*dy) / len2));
-      if (Math.hypot(px - (A[0] + t*dx), py - (A[1] + t*dy)) <= 8) return {idx};
+      if (Math.hypot(px - (A[0] + t*dx), py - (A[1] + t*dy)) <= lineR) return {idx};
     }
     return null;
   };
-  let dragging = null; // {idx, end}
+  let dragging = null; // {idx, end} 拖端點 / {idx, move:true, start, orig} 拖整條線
   cv.addEventListener("pointerdown", (e) => {
     const key = trendKeyOf(kind), hit = hitTest(e);
-    if (hit && hit.end) { // 拖曳端點調整（畫線模式與一般模式皆可）
-      dragging = hit; TREND_SELECTED = {key, idx: hit.idx};
+    if (hit) { // 拖端點或拖整條線調整（畫線模式與一般模式皆可）
+      const line = trendLinesFor(key)[hit.idx];
+      dragging = hit.end ? hit : {idx: hit.idx, move: true, start: pointAt(e, true),
+        orig: line ? JSON.parse(JSON.stringify(line)) : null};
+      TREND_SELECTED = {key, idx: hit.idx};
+      cv.dataset.trendDragging = "1"; cv.style.cursor = "grabbing";
       try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      if (e.preventDefault) e.preventDefault();
       refreshTrendUI(kind); redraw(); return;
     }
     if (cv.dataset.drawMode !== "1") {
@@ -466,9 +473,18 @@ function attachTrendDraw(cv, kind) {
   });
   cv.addEventListener("pointermove", (e) => {
     if (dragging) {
-      const pt = pointAt(e); if (!pt) return;
+      const pt = pointAt(e, true); if (!pt) return;
       const line = trendLinesFor(trendKeyOf(kind))[dragging.idx];
-      if (line) { line[dragging.end] = pt; redraw(); }
+      if (line && dragging.move && dragging.start && dragging.orig) {
+        const dp = pt.p - dragging.start.p;
+        // 水平位移以 dx 偏移表示（可跨日期），價格同步平移
+        const st = getState(), g = st && st.geom;
+        const ddx = g ? ((pt.dx || 0) - (dragging.start.dx || 0)) +
+          (g.view.findIndex(r => r.d === pt.d) - g.view.findIndex(r => r.d === dragging.start.d)) : 0;
+        line.a = {...dragging.orig.a, p: Math.round((dragging.orig.a.p + dp)*100)/100, dx: Math.round(((dragging.orig.a.dx||0)+ddx)*100)/100};
+        line.b = {...dragging.orig.b, p: Math.round((dragging.orig.b.p + dp)*100)/100, dx: Math.round(((dragging.orig.b.dx||0)+ddx)*100)/100};
+        redraw();
+      } else if (line) { line[dragging.end] = pt; redraw(); }
       return;
     }
     if (cv.dataset.drawMode !== "1") return;
@@ -477,7 +493,7 @@ function attachTrendDraw(cv, kind) {
     const pt = pointAt(e);
     if (pt) { pending.preview = pt; redraw(); }
   });
-  const endDrag = () => { if (dragging) { dragging = null; saveTrendLines(); refreshTrendUI(kind); } };
+  const endDrag = () => { if (dragging) { dragging = null; cv.dataset.trendDragging = ""; cv.style.cursor = ""; saveTrendLines(); refreshTrendUI(kind); redraw(); } };
   cv.addEventListener("pointerup", endDrag);
   cv.addEventListener("pointercancel", endDrag);
   cv.addEventListener("pointerleave", () => {
@@ -586,7 +602,7 @@ function drawProChart(cv, rows, days, opts) {
         ctx.lineWidth = 2;
         ctx.setLineDash([]);
         [ [x1, a.p], [x2, b.p] ].forEach(([x, v]) => {
-          ctx.beginPath(); ctx.arc(x, Y(v), selected ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x, Y(v), selected ? 8 : 6, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = P.dotStroke; ctx.lineWidth = 1.4; ctx.stroke();
           ctx.strokeStyle = P.trend; ctx.lineWidth = 2; });
       };
@@ -673,13 +689,44 @@ function drawProChart(cv, rows, days, opts) {
 
 /* ===== 加權當天即時K線（5分鐘K，data/taiex_intraday.json，盤中每5分鐘更新） ===== */
 let INTRADAY = null, INTRADAY_STATE = null, intradayTimer = null;
+async function fetchIntradayLive() {
+  for (const host of ["query1", "query2"]) {
+    try {
+      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/%5ETWII?interval=5m&range=5d&includePrePost=false&_=${Date.now()}`);
+      if (!r.ok) continue;
+      const j = await r.json(), res = j.chart.result[0], q = res.indicators.quote[0];
+      const byDate = {};
+      (res.timestamp || []).forEach((ts, i) => {
+        if (q.close[i] == null) return;
+        const d = new Date(ts * 1000), parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Taipei", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hour12:false}).formatToParts(d);
+        const g = t => parts.find(p => p.type === t).value;
+        const date = `${g("year")}-${g("month")}-${g("day")}`, t = `${g("hour")}:${g("minute")}`;
+        if (+g("hour") < 9 || +g("hour") > 14) return;
+        (byDate[date] = byDate[date] || []).push({t, open:q.open[i], high:q.high[i], low:q.low[i], close:q.close[i], volume:q.volume[i]});
+      });
+      const dates = Object.keys(byDate).sort(); if (!dates.length) continue;
+      const date = dates.at(-1), pts = byDate[date];
+      const prevDate = dates.filter(x => x < date).at(-1);
+      const mt = res.meta.regularMarketTime;
+      return {date, points: pts, prevClose: prevDate ? byDate[prevDate].at(-1).close : (INTRADAY && INTRADAY.prevClose),
+        updatedAt: mt ? new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei", dateStyle:"short", timeStyle:"short"}).format(new Date(mt*1000)) : "",
+        delayMinutes: mt ? Math.max(0, Math.round(Date.now()/1000 - mt) / 60 | 0) : null};
+    } catch (e) {}
+  }
+  return null;
+}
 async function loadIntraday() {
+  let fileData = null;
   try {
-    const r = await fetch("data/taiex_intraday.json", {cache: "no-cache"});
-    INTRADAY = r.ok ? await r.json() : null;
-  } catch (e) { INTRADAY = null; }
+    const r = await fetch("data/taiex_intraday.json?_=" + Date.now(), {cache: "no-store"});
+    fileData = r.ok ? await r.json() : null;
+  } catch (e) {}
+  const live = await fetchIntradayLive();
+  const stamp = d => d && d.points && d.points.length ? d.date + " " + d.points.at(-1).t : "";
+  INTRADAY = live && stamp(live) >= stamp(fileData) ? live : (fileData || live || INTRADAY);
+  if (INTRADAY && fileData && fileData.prevClose && INTRADAY.date === fileData.date) INTRADAY.prevClose = fileData.prevClose;
   renderIntraday();
-  if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 30000);
+  if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 60000);
 }
 function renderIntraday() {
   const cv = $("#intraday-chart"); if (!cv) return;
@@ -842,8 +889,9 @@ function renderConditions() {
   $$("#condition-groups input[type=checkbox]").forEach(cb => cb.addEventListener("change", () =>
     cb.closest(".cond").classList.toggle("checked", cb.checked)));
   $$("#condition-groups .cond-num").forEach(inp => {
+    inp.addEventListener("pointerdown", e => e.stopPropagation());
     inp.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); inp.focus(); inp.select(); });
-    inp.addEventListener("change", () => {
+    inp.addEventListener("input", () => {
       const c = COND_BY_ID[inp.dataset.condNum];
       const v = Number(inp.value);
       COND_VALUES[c.id] = isFinite(v) && inp.value !== "" ? v : c.param.def;
@@ -1553,6 +1601,191 @@ function digestStockChipHtml(st) {
     `<span class="dc-chip ${cls(st.foreignNet)}">外資 ${signed(st.foreignNet,0)}張</span>`);
   return items.length ? `<div class="dc-chips">${items.join("")}</div>` : "";
 }
+/* ================= 每日彙整：手寫市場筆記圖 =================
+   依當天彙整重點自動產生筆記本風格圖片（canvas），可下載 PNG。
+   只用彙整已有數字；期貨空單/散戶多空比若文章有寫才擷取，沒有就不編造。 */
+function digestNotePages() {
+  const d = DIGEST, s = d.summary, a = d.article || {};
+  const dateStr = s.dataDate || d.date || "";
+  const md = dateStr.slice(5).replace("-", "/");
+  const idx = (s.indices || []).find(x => String(x.name).includes("加權")) || (s.indices || [])[0] || {};
+  const b = s.breadth || {}, m = s.margin || {};
+  const inst = Object.fromEntries((s.institutional || []).map(f => [f.name, f.amount]));
+  const sec = k => (a.sections || []).find(x => x.key === k) || {};
+  const upDown = v => !isNum(v) || v === 0 ? "平" : (v > 0 ? "漲" : "跌");
+  const buySell = v => !isNum(v) || v === 0 ? "持平" : (v > 0 ? "買超" : "賣超");
+  const tone = v => !isNum(v) || v === 0 ? "ink" : (v > 0 ? "red" : "green");
+  const short = (t, n) => { t = String(t || "").trim(); return t.length > n ? t.slice(0, n) + "…" : t; };
+  // 文章若有期貨空單/散戶多空比數字才擷取（範例圖那類重點）
+  const allText = (a.sections || []).flatMap(x => [x.subtitle, ...(x.paragraphs || []), x.verdict]).join(" ");
+  const futLines = [];
+  const mShort = allText.match(/[^。；]*?(?:淨空單|空單)[^。；]*?(?:[\d,]+\s*口|逾[一二三四五六七八九十百千萬]+口)[^。；]*/);
+  if (mShort) futLines.push({text: short(mShort[0].trim(), 42), tone: "green"});
+  const mRetail = allText.match(/[^。；]*?散戶[^。；]*?多空比[^。；]*?[+-]?[\d.]+%[^。；]*/);
+  if (mRetail) futLines.push({text: "溫度計警訊：" + short(mRetail[0].trim(), 38), tone: "red"});
+
+  const page1 = {title: `${md} 晚間市場筆記（1/2）：盤勢重點`, lines: []};
+  if (isNum(idx.value)) page1.lines.push({
+    text: `加權指數收 ${fmt(idx.value)} 點，${upDown(idx.change)} ${fmtInt(Math.abs(idx.change || 0))} 點（${signed(idx.changePct)}%）`,
+    tone: tone(idx.change)});
+  if (isNum(s.turnover)) page1.lines.push({
+    text: `成交金額 ${fmt(s.turnover, 1)} 億元，量能${s.turnover >= 6000 ? "放大" : "溫和"}`,
+    tone: "red"});
+  if (isNum(b.up)) page1.lines.push({
+    text: `上漲 ${fmtInt(b.up)} 檔、下跌 ${fmtInt(b.down)} 檔，漲停 ${fmtInt(b.limitUp)} 檔`,
+    tone: (b.up || 0) >= (b.down || 0) ? "red" : "green"});
+  const strong = (s.sectorStrong || []).slice(0, 3).map(x => x.name).filter(Boolean);
+  if (strong.length) page1.lines.push({text: `強勢產業：${strong.join("、")}`, tone: "red"});
+  const lead = (s.leadingByChange || []).slice(0, 3)
+    .map(x => `${x.name} ${signed(x.changePct, 1)}%`).join("、");
+  if (lead) page1.lines.push({text: `領漲個股：${lead}`, tone: "red"});
+  if (sec("taiex").verdict) page1.lines.push({text: short(sec("taiex").verdict, 44), tone: "green"});
+
+  const page2 = {title: `${md} 晚間市場筆記（2/2）：法人與籌碼動向`, lines: [...futLines]};
+  if (isNum(inst["外資"])) page2.lines.push({
+    text: `外資${buySell(inst["外資"])} ${fmt(Math.abs(inst["外資"]), 1)} 億元`,
+    tone: tone(inst["外資"])});
+  if (isNum(inst["投信"])) page2.lines.push({
+    text: `投信${buySell(inst["投信"])} ${fmt(Math.abs(inst["投信"]), 1)} 億元，內資${inst["投信"] >= 0 ? "撐盤" : "退場"}`,
+    tone: tone(inst["投信"])});
+  if (isNum(inst["自營商"])) page2.lines.push({
+    text: `自營商${buySell(inst["自營商"])} ${fmt(Math.abs(inst["自營商"]), 1)} 億元`,
+    tone: tone(inst["自營商"])});
+  if (isNum(inst["合計"])) page2.lines.push({
+    text: `三大法人合計${buySell(inst["合計"])} ${fmt(Math.abs(inst["合計"]), 1)} 億元`,
+    tone: tone(inst["合計"])});
+  if (isNum(m.marginChange)) page2.lines.push({
+    text: `融資${m.marginChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(m.marginChange))} 張` +
+      (isNum(m.shortChange) ? `，融券${m.shortChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(m.shortChange))} 張` : ""),
+    tone: m.marginChange >= 0 ? "red" : "green"});
+  const instLead = (s.leadingByInstBuy || []).slice(0, 3)
+    .map(x => `${x.name} +${fmtInt(x.instNet)}張`).join("、");
+  if (instLead) page2.lines.push({text: `主力買超領先：${instLead}`, tone: "red"});
+  const watch = (a.watchPoints || [])[0];
+  if (sec("chips").verdict) page2.lines.push({text: short(sec("chips").verdict, 44), tone: "green"});
+  else if (watch) page2.lines.push({text: `明日觀察：${short(watch.body, 40)}`, tone: "green"});
+  return [page1, page2].filter(p => p.lines.length);
+}
+
+function digestNoteHtml() {
+  if (!DIGEST || !DIGEST.summary) return "";
+  const pages = digestNotePages();
+  if (!pages.length) return "";
+  const dateTag = ((DIGEST.summary.dataDate || DIGEST.date || "").slice(5).replace("-", ""));
+  return `<div class="panel"><h3>市場筆記圖
+      <span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h3>
+    <div class="note-pages">${pages.map((p, i) => `
+      <figure class="note-fig">
+        <canvas class="note-canvas" id="digest-note-${i}" width="1200" height="1000"
+          role="img" aria-label="${esc(p.title)}"></canvas>
+        <figcaption><button class="btn-ghost note-dl" data-note="${i}"
+          data-name="${esc(dateTag)}市場筆記-${i + 1}.png">下載筆記圖 ${i + 1}</button></figcaption>
+      </figure>`).join("")}
+    </div>
+    <p class="hint">筆記內容由當天彙整數字自動整理，僅供研究參考，非投資買賣建議。</p></div>`;
+}
+
+function drawNoteStar(ctx, x, y, r, color) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const ang = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * 0.45 : r;
+    const px = x + Math.cos(ang) * rad, py = y + Math.sin(ang) * rad;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke(); ctx.restore();
+}
+function drawDigestNotes() {
+  if (!DIGEST || !DIGEST.summary) return;
+  const pages = digestNotePages();
+  const HAND = '"jf-openhuninn","DFKai-SB","BiauKai","KaiTi","Noto Serif TC",serif';
+  pages.forEach((page, pi) => {
+    const cv = document.getElementById("digest-note-" + pi);
+    if (!cv) return;
+    const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
+    // 紙面：米白＋方格＋左側裝訂紅線
+    ctx.fillStyle = "#fdfaf0"; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(120,140,170,.20)"; ctx.lineWidth = 1;
+    for (let x = 40; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 40; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(220,90,90,.45)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(86, 0); ctx.lineTo(86, H); ctx.stroke();
+    // 裝訂孔
+    for (let y = 90; y < H; y += 170) {
+      ctx.beginPath(); ctx.arc(42, y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = "#efe8d8"; ctx.fill();
+      ctx.strokeStyle = "rgba(150,130,100,.5)"; ctx.lineWidth = 2; ctx.stroke();
+    }
+    const ink = "#23262b";
+    const hl = {red: "rgba(244,114,130,.55)", green: "rgba(110,220,150,.55)", ink: "rgba(250,220,110,.6)"};
+    const wrap = (text, font, maxW) => {
+      ctx.font = font; const out = []; let cur = "";
+      for (const ch of text) {
+        if (ctx.measureText(cur + ch).width > maxW && cur) { out.push(cur); cur = ch; }
+        else cur += ch;
+      }
+      if (cur) out.push(cur);
+      return out;
+    };
+    // 標題（紅螢光底線＋星星）
+    ctx.save(); ctx.translate(120, 108); ctx.rotate(-0.006);
+    ctx.font = `700 44px ${HAND}`; ctx.fillStyle = ink; ctx.textBaseline = "alphabetic";
+    const titleLines = wrap(page.title, ctx.font, W - 260);
+    titleLines.forEach((ln, i) => {
+      const y = i * 56;
+      ctx.fillStyle = hl.red; ctx.fillRect(-4, y + 8, ctx.measureText(ln).width + 10, 12);
+      ctx.fillStyle = ink; ctx.fillText(ln, 0, y);
+    });
+    drawNoteStar(ctx, Math.min(W - 190, ctx.measureText(titleLines[0]).width + 46), -18, 17, "#e8a13a");
+    ctx.restore();
+    // 條列重點
+    let y = 108 + titleLines.length * 56 + 58;
+    page.lines.slice(0, 7).forEach((line, li) => {
+      const font = `700 36px ${HAND}`;
+      const lines = wrap(line.text, font, W - 300);
+      lines.forEach((ln, i) => {
+        ctx.save();
+        ctx.translate(150, y); ctx.rotate((li % 2 ? 1 : -1) * 0.004);
+        ctx.font = font; ctx.fillStyle = ink;
+        if (i === 0) { ctx.beginPath(); ctx.arc(-26, -12, 6, 0, Math.PI * 2); ctx.fill(); }
+        // 螢光筆底線（略歪的手繪感）
+        const w = ctx.measureText(ln).width;
+        ctx.fillStyle = hl[line.tone] || hl.ink;
+        ctx.beginPath();
+        ctx.moveTo(-4, 10); ctx.lineTo(w + 8, 7); ctx.lineTo(w + 8, 19); ctx.lineTo(-4, 22);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = ink; ctx.fillText(ln, 0, 0);
+        ctx.restore();
+        y += 50;
+      });
+      if (li % 2 === 0) drawNoteStar(ctx, W - 92, y - 66, 14, li % 4 ? "#57a773" : "#e8a13a");
+      y += 24;
+    });
+    // 底部塗鴉：箭頭＋笑臉＋品牌
+    const by = H - 64;
+    ctx.save(); ctx.strokeStyle = "#57a773"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(150, by); ctx.lineTo(300, by - 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(272, by - 24); ctx.lineTo(306, by - 6); ctx.lineTo(270, by + 14); ctx.stroke();
+    ctx.strokeStyle = ink; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(370, by - 8, 24, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(361, by - 16, 3, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
+    ctx.beginPath(); ctx.arc(379, by - 16, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(370, by - 6, 13, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    ctx.font = `700 30px ${HAND}`; ctx.fillStyle = "#8a7a5c";
+    ctx.fillText("致富軌跡888機器人・每日彙整", W - 470, by + 4);
+    drawNoteStar(ctx, W - 96, by - 26, 15, "#e8a13a");
+    ctx.restore();
+  });
+  $$(".note-dl").forEach(btn => btn.onclick = () => {
+    const cv = document.getElementById("digest-note-" + btn.dataset.note);
+    if (!cv) return;
+    const aEl = document.createElement("a");
+    aEl.href = cv.toDataURL("image/png");
+    aEl.download = btn.dataset.name || "市場筆記.png";
+    aEl.click();
+  });
+}
+
 function renderDigest() {
   const box = $("#digest-body");
   if (!box) return;
@@ -1637,8 +1870,10 @@ function renderDigest() {
     <div class="panel">${sectionsHtml}${watchHtml}</div>
     ${groupsHtml}
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
+    ${digestNoteHtml()}
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
+  drawDigestNotes();
 }
 
 /* 舊格式彙整（無 article 欄位）備援版面 */

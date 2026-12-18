@@ -18,11 +18,18 @@ OUT = os.path.join(DATA_DIR, "taiex_intraday.json")
 
 
 def fetch_yahoo():
-    url = ("https://query1.finance.yahoo.com/v8/finance/chart/%5ETWII"
-           "?interval=5m&range=5d&includePrePost=false")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+    import time
+    last = None
+    for host in ("query1", "query2", "query1"):
+        try:
+            url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/%5ETWII"
+                   f"?interval=5m&range=5d&includePrePost=false&_={int(time.time())}")
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except Exception as e:
+            last = e; time.sleep(5)
+    raise last
 
 
 def main():

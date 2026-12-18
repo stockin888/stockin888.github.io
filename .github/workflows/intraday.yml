@@ -4,9 +4,13 @@ name: 加權當天即時K線更新
 # 收盤後 14:00 再補最後一筆。GitHub 排程可能延遲數分鐘。
 on:
   schedule:
-    - cron: "*/5 1-5 * * 1-5"
+    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 1-5 * * 1-5"
     - cron: "0 6 * * 1-5"
   workflow_dispatch:
+
+concurrency:
+  group: intraday
+  cancel-in-progress: false
 
 permissions:
   contents: write
