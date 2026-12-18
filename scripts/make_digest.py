@@ -420,12 +420,9 @@ def _strategy_groups(stocks, data_date=None):
         return s.get(k) if is_num(s.get(k)) else None
 
     def hot(s):
-        # 與前端一致：周轉率>10%＋主力買超>0；主力必須是資料日當天，
-        # 落後的主力（如 12/17 值混入 12/18）不得用來選股，改以法人合計判斷
-        main = num(s, "brokerMainNet") if s.get("brokerDate") == data_date else None
-        if main is None:
-            main = num(s, "instNet")
-        return (num(s, "turnoverRate") or 0) > 10 and (main or 0) > 0
+        # Chia 原始定義（12/18 截圖 12 檔核對）：1天周轉率>10%＋1日RSI>70，
+        # 含主力為負者（如彬台、華星光、中華資安），不以主力買超過濾。
+        return (num(s, "turnoverRate") or 0) > 10 and (num(s, "rsi1") or 0) > 70
 
     def turn(s):
         # Chia 定義：1日RSI>65、近1天籌碼集中度>20%、最近1天內突破20日均線、只選所有股票
@@ -450,7 +447,7 @@ def _strategy_groups(stocks, data_date=None):
                 and s.get("threeRatesUp") is True
                 and (num(s, "grossProfitYoY") or 0) > 0
                 and (num(s, "grossProfitQoQ") or 0) > 0
-                and (num(s, "rsi") or 0) > 60)
+                and (num(s, "rsi1") or 0) > 60)
 
     # 與前端 PRESETS 完全同順序、同名稱、同條件、同預設排序：
     # 轉折策略依家數差由小到大，其餘依主力買超由大到小（同 runScreen）。
@@ -473,8 +470,7 @@ def _strategy_groups(stocks, data_date=None):
                 and s.get("grossMarginUp2Q") is True)
 
     defs = [
-        ("熱門籌碼", "1天周轉率大於10%以上・主力買超大於0"
-                     "（無分點主力時以三大法人合計判斷）", hot, by_main),
+        ("熱門籌碼", "1天的周轉率大於10%以上・1日RSI大於70", hot, by_main),
         ("轉折策略", "1日RSI大於65・近1天的籌碼集中度大於20%・"
                      "最近1天內的股價有突破20日均線・只選所有股票", turn,
          by_diff),
@@ -491,7 +487,7 @@ def _strategy_groups(stocks, data_date=None):
          "最新季度存貨季增率大於0%", rev_eps, by_main),
     ]
     intros = {
-        "熱門籌碼": "周轉率衝高、主力又站在買方的股票，是今天盤面上"
+        "熱門籌碼": "周轉率衝高、1日RSI轉強的股票，是今天盤面上"
                     "最熱鬧的攤位；逐檔看家數差與集中度，"
                     "分辨是真買盤還是短線沖浪。",
         "轉折策略": "RSI 轉強、籌碼集中、股價剛突破月線的股票，"

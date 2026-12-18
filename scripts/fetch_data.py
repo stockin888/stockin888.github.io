@@ -705,7 +705,8 @@ def rsi(closes, period=14):
         losses.append(max(-d, 0))
     avg_g, avg_l = statistics.mean(gains), statistics.mean(losses)
     if avg_l == 0:
-        return 100.0
+        # 平盤（漲跌皆 0，如 2609/8088 12/18）RSI=50，不得誤判 100 入選
+        return 100.0 if avg_g > 0 else 50.0
     return round(100 - 100 / (1 + avg_g / avg_l), 1)
 
 
@@ -760,15 +761,24 @@ def compute_indicators(stocks, history, data_date):
         vols = [h["volume"] for h in hist if h.get("volume")]
         s["rsi"] = rsi(closes)
         s["rsi1"] = rsi(closes, 1)
-        if len(closes) >= 5:
-            s["ma5"] = round(statistics.mean(closes[-5:]), 2)
-        if len(closes) >= 20:
-            ma20 = statistics.mean(closes[-20:])
+        # 興櫃轉上市等新掛牌：近 5 筆內有 >=10 天斷檔（如耐特 8058
+        # 12/03 興櫃 75.7 -> 12/17 上市 62.2），均線只用新段計算，
+        # 否則混入興櫃價使 MA20 失真、突破判斷錯誤（同挖土機口徑）。
+        seg = closes
+        dated = [h for h in hist if h.get("close") is not None and h.get("date")]
+        for i in range(max(1, len(dated) - 4), len(dated)):
+            gap = (parse_iso_date(dated[i]["date"])
+                   - parse_iso_date(dated[i - 1]["date"])).days
+            if gap >= 10:
+                seg = [h["close"] for h in dated[i:]]
+        if len(seg) >= 5:
+            s["ma5"] = round(statistics.mean(seg[-5:]), 2)
+        if len(seg) >= 2:
+            ma20 = statistics.mean(seg[-20:])
             s["ma20"] = round(ma20, 2)
-            s["aboveMa20"] = closes[-1] > ma20
-            if len(closes) >= 21:
-                prev_ma20 = statistics.mean(closes[-21:-1])
-                s["breakMa20"] = closes[-2] <= prev_ma20 and closes[-1] > ma20
+            s["aboveMa20"] = seg[-1] > ma20
+            prev_ma20 = statistics.mean(seg[-21:-1]) if len(seg) >= 3 else seg[-2]
+            s["breakMa20"] = seg[-2] <= prev_ma20 and seg[-1] > ma20
         if len(closes) >= 240:
             s["ma240"] = round(statistics.mean(closes[-240:]), 2)
         if len(closes) >= 60:
@@ -1236,12 +1246,12 @@ def fetch_quarterly(stocks, data_date):
         if q0.get("eps") is not None:
             s["epsQuarter"] = round(q0["eps"], 2)
             if q_yoy and q_yoy.get("eps"):
-                s["epsYoY"] = round((q0["eps"] - q_yoy["eps"]) / abs(q_yoy["eps"]) * 100, 1)
+                s["epsYoY"] = round((q0["eps"] - q_yoy["eps"]) / q_yoy["eps"] * 100, 1)  # 分母不取絕對值：去年虧損轉盈年增為負，不入選 EPS YoY>100（同挖土機口徑）
         if q0.get("gross") is not None:
             if q_yoy and q_yoy.get("gross"):
-                s["grossProfitYoY"] = round((q0["gross"] - q_yoy["gross"]) / abs(q_yoy["gross"]) * 100, 1)
+                s["grossProfitYoY"] = round((q0["gross"] - q_yoy["gross"]) / q_yoy["gross"] * 100, 1)
             if q1 and q1.get("gross"):
-                s["grossProfitQoQ"] = round((q0["gross"] - q1["gross"]) / abs(q1["gross"]) * 100, 1)
+                s["grossProfitQoQ"] = round((q0["gross"] - q1["gross"]) / q1["gross"] * 100, 1)
         # 自選股基本面欄位（截圖格式）
         if om0 is not None:
             s["operatingMargin"] = round(om0, 2)
@@ -1282,9 +1292,11 @@ def fetch_quarterly(stocks, data_date):
     return applied
 
 # --- 月營收歷史：MOPS 營收彙總表快取 data/revenue_history.json ---
-def _mops_revenue_month(year_roc, month, typek):
+def _mops_revenue_month(year_roc, month, typek, suffix=0):
+    # suffix=0 本國公司、suffix=1 外國公司（KY，如聯德控股-KY 4912 在 sii_1）；
+    # 只抓 _0 會漏掉全部 KY 月營收，營收策略因此少選 KY 股。
     url = (f"https://mopsov.twse.com.tw/nas/t21/{typek}/"
-           f"t21sc03_{year_roc}_{month}_0.html")
+           f"t21sc03_{year_roc}_{month}_{suffix}.html")
     text = _fetch_retry(url, timeout=40)
     out = {}
     for cells in _html_rows(text):
@@ -1296,8 +1308,8 @@ def _mops_revenue_month(year_roc, month, typek):
                 if len(cells) >= 10:  # 累計營收去年同期增減%
                     entry["cumYoy"] = num(cells[9])
                 out[cells[0]] = entry
-    if len(out) < 100:
-        raise ValueError(f"MOPS 月營收 {typek} {year_roc}/{month} 僅 {len(out)} 檔")
+    if len(out) < (20 if suffix else 100):
+        raise ValueError(f"MOPS 月營收 {typek}_{suffix} {year_roc}/{month} 僅 {len(out)} 檔")
     return out
 
 def fetch_revenue_history(stocks, data_date):
@@ -1320,20 +1332,24 @@ def fetch_revenue_history(stocks, data_date):
     for (yy, mm) in months:
         key = f"{yy}-{mm:02d}"
         cached = cache.get(key) or {}
+        # 舊快取缺 KY（外國公司 _1 檔）時強制重抓補齊
+        ky_codes = [c for c, s in stocks.items() if "-KY" in (s.get("name") or "")]
+        ky_missing = bool(ky_codes) and not any(c in cached for c in ky_codes)
         # 最新月若舊快取缺累月年增/月增率，強制重抓補齊
-        if len(cached) >= 500 and not (
+        if len(cached) >= 500 and not ky_missing and not (
                 (yy, mm) == months[0]
                 and (sum(1 for v in cached.values() if v.get("cumYoy") is not None) < 500
                      or sum(1 for v in cached.values() if v.get("mom") is not None) < 500)):
             continue
         merged = dict(cache.get(key) or {})
         for typek in ("sii", "otc"):
-            try:
-                merged.update(_mops_revenue_month(yy - 1911, mm, typek))
-                print(f"[ok] 月營收 {key} {typek}")
-            except Exception as e:
-                print(f"[warn] 月營收 {key} {typek} 失敗：{e}", file=sys.stderr)
-            _time.sleep(1)
+            for suffix in (0, 1):
+                try:
+                    merged.update(_mops_revenue_month(yy - 1911, mm, typek, suffix))
+                    print(f"[ok] 月營收 {key} {typek}_{suffix}")
+                except Exception as e:
+                    print(f"[warn] 月營收 {key} {typek}_{suffix} 失敗：{e}", file=sys.stderr)
+                _time.sleep(1)
         if merged:
             cache[key] = merged
     cache = {k: cache[k] for k in sorted(cache)[-14:]}
@@ -1485,7 +1501,11 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
     open_missing = {dte for dte, tot in _tot.items() if tot and _miss[dte] / tot > 0.5}
     missing = [day for day in recent if day.isoformat() not in have_dates]
     reopen = [day for day in recent if day.isoformat() in open_missing]
-    want = (missing + reopen)[:max_fetch]
+    # 停牌後恢復交易/減資新股（如競國 6108 12/18 掛牌）歷史只有 1 筆：
+    # 補抓近 35 個平日，只併入短歷史個股，讓 RSI/MA20 可計算。
+    short_codes = {c for c in stocks if len(history.get(c) or []) < 25}
+    short_days = recent[:25] if short_codes else []
+    want = list(dict.fromkeys(missing + reopen + short_days))[:max_fetch + 25]
     if not want:
         return 0
     def fetch_one(day):
@@ -1542,6 +1562,10 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
             if not entries:
                 continue
             for code, entry in entries.items():
+                if code in short_codes or iso not in have_dates or iso in open_missing:
+                    pass
+                else:
+                    continue
                 hist = [h for h in history.get(code, []) if h.get("date") != iso]
                 hist.append(entry)
                 hist.sort(key=lambda h: h["date"])
@@ -1591,11 +1615,11 @@ def _preset_codes(stocks):
                and n(s.get("epsYoY")) and s["epsYoY"] > 100 and s.get("threeRatesUp")
                and n(s.get("grossProfitYoY")) and s["grossProfitYoY"] > 0
                and n(s.get("grossProfitQoQ")) and s["grossProfitQoQ"] > 0
-               and n(s.get("rsi")) and s["rsi"] > 60)
+               and n(s.get("rsi1")) and s["rsi1"] > 60)
         turn = (n(s.get("rsi1")) and s["rsi1"] > 65 and n(s.get("chipConcentration"))
                 and s["chipConcentration"] > 20 and s.get("breakMa20"))
-        main = s.get("brokerMainNet") if n(s.get("brokerMainNet")) else s.get("instNet")
-        hot = n(s.get("turnoverRate")) and s["turnoverRate"] > 10 and n(main) and main > 0
+        hot = (n(s.get("turnoverRate")) and s["turnoverRate"] > 10
+               and n(s.get("rsi1")) and s["rsi1"] > 70)
         gm = bool(s.get("grossMarginUp2Q"))
         rq = s.get("revenueQuarters") or []
         growth = (gm and n(s.get("revenueMonthYoY")) and s["revenueMonthYoY"] > 0
@@ -1611,15 +1635,15 @@ def _priority3_codes(stocks):
     def n(v): return isinstance(v, (int, float))
     codes = set()
     for s in stocks.values():
-        main = s.get("brokerMainNet") if n(s.get("brokerMainNet")) else s.get("instNet")
-        hot = n(s.get("turnoverRate")) and s["turnoverRate"] > 10 and n(main) and main > 0
+        hot = (n(s.get("turnoverRate")) and s["turnoverRate"] > 10
+               and n(s.get("rsi1")) and s["rsi1"] > 70)
         turn = (n(s.get("rsi1")) and s["rsi1"] > 65 and n(s.get("chipConcentration"))
                 and s["chipConcentration"] > 20 and s.get("breakMa20"))
         rev = (n(s.get("rev3mAvg")) and n(s.get("rev12mAvg")) and s["rev3mAvg"] > s["rev12mAvg"]
                and n(s.get("epsYoY")) and s["epsYoY"] > 100 and s.get("threeRatesUp")
                and n(s.get("grossProfitYoY")) and s["grossProfitYoY"] > 0
                and n(s.get("grossProfitQoQ")) and s["grossProfitQoQ"] > 0
-               and n(s.get("rsi")) and s["rsi"] > 60)
+               and n(s.get("rsi1")) and s["rsi1"] > 60)
         if hot or turn or rev:
             codes.add(s["code"])
     return codes

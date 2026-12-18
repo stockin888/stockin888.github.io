@@ -87,9 +87,9 @@ const CONDITIONS = [
                    ? s.brokerMainNet : instOf(s);
                  return isNum(m) && m > 0; }},
   // ---- 技術 ----
-  {group: "技術", id: "rsi_60", label: "RSI > {v}", param: {def: 60, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
+  {group: "技術", id: "rsi_60", label: "1日RSI > {v}", param: {def: 60, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
   {group: "技術", id: "rsi_65", label: "1日RSI > {v}", param: {def: 65, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
-  {group: "技術", id: "rsi_70", label: "RSI > {v}", param: {def: 70, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
+  {group: "技術", id: "rsi_70", label: "1日RSI > {v}", param: {def: 70, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
   {group: "技術", id: "break_ma20", label: "股價站上 20 日均線（今日突破）", test: s => s.breakMa20 === true},
   {group: "技術", id: "ma_bull", label: "均線多頭排列（5>20>60）", test: s => s.maBull === true},
   {group: "技術", id: "volume_up", label: "量增價漲（量 > 5 日均量 {v} 倍且上漲）", param: {def: 1.5, step: 0.1},
@@ -131,8 +131,8 @@ function condValue(c) {
 /* Chia 的五個預設策略 */
 const PRESETS = [
   {name: "熱門籌碼",
-   rules: "1天的周轉率大於10%以上・主力買超大於0（無分點主力時以三大法人合計判斷；原規則1日RSI大於70已改以主力買超過濾）",
-   conds: ["turnover_10", "main_buy"]},
+   rules: ["1天的周轉率大於10%以上", "1日RSI大於70"],
+   conds: ["turnover_10", "rsi_70"]},
   {name: "轉折策略",
    rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票"],
    conds: ["rsi_65", "chip_conc_20", "break_ma20"]},
