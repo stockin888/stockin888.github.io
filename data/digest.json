@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-18 19:14 (Asia/Taipei)",
+ "generatedAt": "2026-12-18 19:41 (Asia/Taipei)",
  "date": "2026-12-18",
  "sample": false,
  "summary": {
@@ -236,7 +236,16 @@
    "今日強勢產業：電機機械、運動休閒、建材營造，明日觀察是否續強或輪動",
    "RSI 過熱（≥75）個股 81 檔，短線追高風險升高"
   ],
-  "headline": "加權指數 38,437.38（▲170.15）；上漲 993 檔／下跌 829 檔；三大法人買超 216.6 億元"
+  "headline": "加權指數 38,437.38（▲170.15）；上漲 993 檔／下跌 829 檔；三大法人買超 216.6 億元",
+  "futuresNight": {
+   "value": 39062.0,
+   "change": 305.0,
+   "changePct": 0.7869546146502567,
+   "prevClose": 38757.0,
+   "time": "19:40",
+   "date": "2026-12-18",
+   "updatedAt": "2026-12-18 19:41:00"
+  }
  },
  "article": {
   "title": "1218籌碼放大鏡",
@@ -255,11 +264,11 @@
    {
     "key": "futures",
     "title": "台指期與夜盤",
-    "subtitle": "夜盤資料未提供",
+    "subtitle": "台指期夜盤 39,062 點，漲 305 點（+0.79%）",
     "paragraphs": [
-     "公開版目前未自動抓取台指期夜盤即時行情，本段不以推估數字替代；隔日開盤請以期交所夜盤與現貨法人動向為準。"
+     "台指期夜盤 19:40 報 39,062 點，較日盤收盤上漲 305 點（+0.79%），日盤收盤參考 38,757 點（夜盤日期 2026-12-18，資料時間 2026-12-18 19:41:00；與市場總覽台指期即時K線同一份資料，彙整產生時點的最新價，之後夜盤仍會變動）。"
     ],
-    "verdict": "沒有夜盤數字就不猜方向，明日觀察重點改看法人與量能。"
+    "verdict": "夜盤就像先幫隔日開盤鋪好紅毯，偏強代表開盤有機會延續買盤；但夜盤量能薄，紅毯走完還是要看現貨法人是否跟進，別把夜盤當保證。"
    },
    {
     "key": "chips",
@@ -1346,22 +1355,22 @@
     "publishedAt": "2026-12-18 14:20"
    },
    {
+    "title": "央行升息　國銀存款利率12/21起調整",
+    "link": "https://tw.stock.yahoo.com/news/%E5%A4%AE%E8%A1%8C%E5%8D%87%E6%81%AF-%E5%9C%8B%E9%8A%80%E5%AD%98%E6%AC%BE%E5%88%A9%E7%8E%8712-21%E8%B5%B7%E8%AA%BF%E6%95%B4-112248161.html",
+    "source": "Yahoo股市",
+    "publishedAt": "2026-12-18 19:22"
+   },
+   {
     "title": "美晶片禁令破功 價值數十億美元輝達高階產品傳走私流入中俄",
     "link": "https://tw.stock.yahoo.com/news/%E7%BE%8E%E6%99%B6%E7%89%87%E7%A6%81%E4%BB%A4%E7%A0%B4%E5%8A%9F-%E5%83%B9%E5%80%BC%E6%95%B8%E5%8D%81%E5%84%84%E7%BE%8E%E5%85%83%E8%BC%9D%E9%81%94%E9%AB%98%E9%9A%8E%E7%94%A2%E5%93%81%E5%82%B3%E8%B5%B0%E7%A7%81%E6%B5%81%E5%85%A5%E4%B8%AD%E4%BF%84-110843955.html",
     "source": "Yahoo股市",
     "publishedAt": "2026-12-18 19:08"
    },
    {
-    "title": "亞馬遜專利訴訟大翻盤 美上訴法院撤銷5.25億美元侵權判決",
-    "link": "https://tw.stock.yahoo.com/news/%E4%BA%9E%E9%A6%AC%E9%81%9C%E5%B0%88%E5%88%A9%E8%A8%B4%E8%A8%9F%E5%A4%A7%E7%BF%BB%E7%9B%A4-%E7%BE%8E%E4%B8%8A%E8%A8%B4%E6%B3%95%E9%99%A2%E6%92%A4%E9%8A%B75-25%E5%84%84%E7%BE%8E%E5%85%83%E4%BE%B5%E6%AC%8A%E5%88%A4%E6%B1%BA-104059351.html",
+    "title": "立院通過普發1萬元預算 賴清德：國人可在年前領紅包、行政團隊將做好準備",
+    "link": "https://tw.stock.yahoo.com/news/%E7%AB%8B%E9%99%A2%E9%80%9A%E9%81%8E%E6%99%AE%E7%99%BC1%E8%90%AC%E5%85%83%E9%A0%90%E7%AE%97-%E8%B3%B4%E6%B8%85%E5%BE%B7-%E5%9C%8B%E4%BA%BA%E5%8F%AF%E5%9C%A8%E5%B9%B4%E5%89%8D%E9%A0%98%E7%B4%85%E5%8C%85-%E8%A1%8C%E6%94%BF%E5%9C%98%E9%9A%8A%E5%B0%87%E5%81%9A%E5%A5%BD%E6%BA%96%E5%82%99-105135630.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-18 18:40"
-   },
-   {
-    "title": "重購自用住宅退稅後別輕忽！5年列管期間違規恐遭追繳",
-    "link": "https://ec.ltn.com.tw/article/breakingnews/5677015",
-    "source": "自由時報財經",
-    "publishedAt": "2026-12-18 16:23"
+    "publishedAt": "2026-12-18 18:51"
    }
   ],
   "AI半導體": [
@@ -1422,6 +1431,12 @@
     "publishedAt": "2026-12-15 20:58"
    },
    {
+    "title": "【公告】中探針受邀參加國票綜合證券舉辦之線上法人說明會",
+    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E4%B8%AD%E6%8E%A2%E9%87%9D%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E5%9C%8B%E7%A5%A8%E7%B6%9C%E5%90%88%E8%AD%89%E5%88%B8%E8%88%89%E8%BE%A6%E4%B9%8B%E7%B7%9A%E4%B8%8A%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-111240761.html",
+    "source": "Yahoo股市",
+    "publishedAt": "2026-12-18 19:12"
+   },
+   {
     "title": "Netflix取得未來兩屆世足美國轉播權　觀眾收看恐得付費",
     "link": "https://tw.stock.yahoo.com/news/netflix%E5%8F%96%E5%BE%97%E6%9C%AA%E4%BE%86%E5%85%A9%E5%B1%86%E4%B8%96%E8%B6%B3%E7%BE%8E%E5%9C%8B%E8%BD%89%E6%92%AD%E6%AC%8A-%E8%A7%80%E7%9C%BE%E6%94%B6%E7%9C%8B%E6%81%90%E5%BE%97%E4%BB%98%E8%B2%BB-105125615.html",
     "source": "Yahoo股市",
@@ -1454,12 +1469,6 @@
    {
     "title": "外資買超台股逾207億　敲進金融股、調節台塑聯電",
     "link": "https://tw.stock.yahoo.com/news/%E5%A4%96%E8%B3%87%E8%B2%B7%E8%B6%85%E5%8F%B0%E8%82%A1%E9%80%BE207%E5%84%84-%E6%95%B2%E9%80%B2%E9%87%91%E8%9E%8D%E8%82%A1-%E8%AA%BF%E7%AF%80%E5%8F%B0%E5%A1%91%E8%81%AF%E9%9B%BB-103708791.html",
-    "source": "Yahoo股市",
-    "publishedAt": "2026-12-18 18:37"
-   },
-   {
-    "title": "【公告】中信金代子公司中國信託商業銀行公告授信資產之轉讓",
-    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E4%B8%AD%E4%BF%A1%E9%87%91%E4%BB%A3%E5%AD%90%E5%85%AC%E5%8F%B8%E4%B8%AD%E5%9C%8B%E4%BF%A1%E8%A8%97%E5%95%86%E6%A5%AD%E9%8A%80%E8%A1%8C%E5%85%AC%E5%91%8A%E6%8E%88%E4%BF%A1%E8%B3%87%E7%94%A2%E4%B9%8B%E8%BD%89%E8%AE%93-103706573.html",
     "source": "Yahoo股市",
     "publishedAt": "2026-12-18 18:37"
    }

@@ -1039,10 +1039,67 @@ function renderOverview() {
       ? `rgba(190,18,60,${.35 + intensity * .6})`
       : `rgba(21,128,61,${.35 + intensity * .6})`;
     const basis = Math.max(11, (h.turnoverValue || 0) / heatTotal * 100 * 2.2);
-    return `<div class="heat-cell" style="background:${bg};flex:${basis} 1 ${basis}%">
-      <span class="ind">${h.name}</span>
-      <span class="pct">${signed(pct)}%・成交 ${fmt(h.turnoverValue, 0)} 億</span></div>`;
+    return `<button type="button" class="heat-cell${h.name === selectedIndustry ? " selected" : ""}"
+      data-industry="${esc(h.name)}" title="點看${esc(h.name)}公司列表"
+      style="background:${bg};flex:${basis} 1 ${basis}%">
+      <span class="ind">${esc(h.name)}</span>
+      <span class="pct">${signed(pct)}%・成交 ${fmt(h.turnoverValue, 0)} 億</span></button>`;
   }).join("");
+  $$("#heatmap .heat-cell").forEach(cell => cell.addEventListener("click", () => {
+    selectedIndustry = selectedIndustry === cell.dataset.industry
+      ? null : cell.dataset.industry;
+    renderOverview();
+    if (selectedIndustry) {
+      const box = $("#industry-stocks");
+      if (box) box.scrollIntoView({behavior: "smooth", block: "nearest"});
+    }
+  }));
+  renderIndustryStocks();
+}
+
+/* 點產業熱力圖 → 該產業公司列表（股價/漲跌/成交值，可點進個股頁） */
+let selectedIndustry = null;
+let industrySort = "turnoverValue";
+function renderIndustryStocks() {
+  const box = $("#industry-stocks");
+  if (!box) return;
+  if (!selectedIndustry) { box.innerHTML = ""; return; }
+  const rows = STOCKS.filter(s => s.industry === selectedIndustry)
+    .slice().sort((a, b2) => (b2[industrySort] ?? -Infinity)
+                            - (a[industrySort] ?? -Infinity));
+  const up = rows.filter(s => isNum(s.changePct) && s.changePct > 0).length;
+  const down = rows.filter(s => isNum(s.changePct) && s.changePct < 0).length;
+  box.innerHTML = `
+    <div class="industry-stocks-head">
+      <h4>${esc(selectedIndustry)}公司列表
+        <span class="hint">${rows.length} 檔・上漲 ${up}・下跌 ${down}（點公司名稱看K線與大戶持股）</span></h4>
+      <label class="hint">排序
+        <select id="industry-sort">
+          <option value="turnoverValue"${industrySort === "turnoverValue" ? " selected" : ""}>成交值</option>
+          <option value="changePct"${industrySort === "changePct" ? " selected" : ""}>漲跌幅</option>
+          <option value="volume"${industrySort === "volume" ? " selected" : ""}>成交量</option>
+        </select></label>
+      <button type="button" id="industry-close">收起</button>
+    </div>
+    ${rows.length ? `<div class="table-wrap"><table class="industry-table">
+      <thead><tr><th>代號</th><th>公司名稱</th><th>股價</th><th>漲跌幅%</th>
+      <th>成交值（億）</th><th>成交量（張）</th></tr></thead>
+      <tbody>${rows.map(s => `<tr>
+        <td><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.code)}</button></td>
+        <td><button class="stock-link" data-stock="${esc(s.code)}" title="看K線與大戶持股">${esc(s.name)}</button></td>
+        <td>${fmt(s.close)}</td>
+        <td>${pctHtml(s.changePct)}</td>
+        <td>${fmt(s.turnoverValue, 1)}</td>
+        <td>${fmtInt(s.volume)}</td></tr>`).join("")}</tbody></table></div>`
+      : '<p class="hint">此產業目前沒有對應公司資料。</p>'}`;
+  $("#industry-sort").addEventListener("change", e => {
+    industrySort = e.target.value;
+    renderIndustryStocks();
+  });
+  $("#industry-close").addEventListener("click", () => {
+    selectedIndustry = null;
+    renderOverview();
+  });
 }
 
 /* ================= 選股器 ================= */

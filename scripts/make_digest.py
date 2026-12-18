@@ -465,9 +465,38 @@ def _strategy_groups(stocks):
     return groups
 
 
+def _futures_night(date_str):
+    """台指期夜盤最新價：讀 data/txf_intraday.json（fetch_futures.py 產生，
+    與市場總覽台指期即時K線同一份資料）。僅接受夜盤且盤別日期不早於
+    盤勢資料日期，避免拿舊夜盤冒充今晚。"""
+    txf = load_json("txf_intraday.json", {}) or {}
+    points = txf.get("points") or []
+    if txf.get("session") != "夜盤" or not points:
+        return None
+    if str(txf.get("date") or "") < str(date_str or ""):
+        return None
+    last = points[-1]
+    value = last.get("close")
+    if not is_num(value):
+        return None
+    ref = txf.get("prevClose")
+    change = value - ref if is_num(ref) else None
+    return {
+        "value": value,
+        "change": change,
+        "changePct": (change / ref * 100
+                      if is_num(change) and is_num(ref) and ref else None),
+        "prevClose": ref,
+        "time": last.get("t"),
+        "date": txf.get("date"),
+        "updatedAt": txf.get("updatedAt"),
+    }
+
+
 def build_article(summary, stocks, news, sources, date_str):
-    taiex, otc, night = (_idx(summary, "加權"), _idx(summary, "櫃買"),
-                         _idx(summary, "台指期"))
+    taiex, otc = _idx(summary, "加權"), _idx(summary, "櫃買")
+    night = _futures_night(date_str) or _idx(summary, "台指期")
+    summary["futuresNight"] = night
     b = summary["breadth"] or {}
     foreign, trust = _flow(summary, "外資"), _flow(summary, "投信")
     dealer, total = _flow(summary, "自營商"), _flow(summary, "合計")
@@ -590,15 +619,26 @@ def build_article(summary, stocks, news, sources, date_str):
     # 二、台指期與夜盤
     if night and is_num(night.get("value")):
         nchg = night.get("change")
+        npct = night.get("changePct")
         futures_sub = (f"台指期夜盤 {night['value']:,.0f} 點"
                        + (f"，{'漲' if nchg > 0 else '跌'} {_pts(nchg)} 點"
+                          + (f"（{npct:+.2f}%）" if is_num(npct) else "")
                           if is_num(nchg) else ""))
         futures_paras = [
-            f"台指期夜盤報 {night['value']:,.0f} 點"
-            + (f"，較前一交易日{'上漲' if nchg > 0 else '下跌'} {_pts(nchg)} 點"
+            f"台指期夜盤"
+            + (f" {night['time']}" if night.get("time") else "")
+            + f" 報 {night['value']:,.0f} 點"
+            + (f"，較日盤收盤{'上漲' if nchg > 0 else '下跌'} "
+               f"{_pts(nchg)} 點"
+               + (f"（{npct:+.2f}%）" if is_num(npct) else "")
                if is_num(nchg) else "")
-            + f"（盤勢資料日期 {summary.get('dataDate') or '—'}；"
-              "夜盤為公開資料彙整時點的數值，非即時行情）。"]
+            + (f"，日盤收盤參考 {night['prevClose']:,.0f} 點"
+               if is_num(night.get("prevClose")) else "")
+            + f"（夜盤日期 {night.get('date') or summary.get('dataDate') or '—'}"
+            + (f"，資料時間 {night['updatedAt']}"
+               if night.get("updatedAt") else "")
+            + "；與市場總覽台指期即時K線同一份資料，彙整產生時點的"
+              "最新價，之後夜盤仍會變動）。"]
         futures_verdict = (
             "夜盤就像先幫隔日開盤鋪好紅毯，偏強代表開盤有機會"
             "延續買盤；但夜盤量能薄，紅毯走完還是要看現貨法人"
@@ -610,9 +650,9 @@ def build_article(summary, stocks, news, sources, date_str):
             "夜盤方向不明，隔日以現貨開盤與法人動向為準。")
     else:
         futures_sub = "夜盤資料未提供"
-        futures_paras = ["公開版目前未自動抓取台指期夜盤即時行情，"
-                         "本段不以推估數字替代；隔日開盤請以期交所夜盤"
-                         "與現貨法人動向為準。"]
+        futures_paras = ["本次彙整產生時尚無今晚夜盤資料（夜盤 15:00 開盤，"
+                         "或資料暫時未更新），本段不以推估數字替代；"
+                         "市場總覽台指期即時K線可看最新夜盤走勢。"]
         futures_verdict = "沒有夜盤數字就不猜方向，明日觀察重點改看法人與量能。"
 
     # 三、外資、主力與內資籌碼動向

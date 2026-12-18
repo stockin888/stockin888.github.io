@@ -30,6 +30,10 @@ jobs:
       - name: 先更新盤後資料（彙整與選股/總覽同一資料日）
         run: python3 scripts/fetch_data.py
 
+      - name: 先更新台指期夜盤（彙整帶入夜盤最新價）
+        run: python3 scripts/fetch_futures.py
+        continue-on-error: true
+
       - name: 產生每日彙整 data/digest.json
         run: python3 scripts/make_digest.py
 

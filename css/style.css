@@ -100,6 +100,14 @@ canvas{width:100%;height:auto}
   flex-direction:column;justify-content:center;color:#fff}
 .heat-cell .ind{font-weight:700;font-size:15px}
 .heat-cell .pct{font-size:13px;opacity:.92}
+button.heat-cell{border:2px solid transparent;cursor:pointer;text-align:left;font:inherit}
+button.heat-cell:hover{border-color:#fff}
+button.heat-cell.selected{border-color:#facc15;box-shadow:0 0 0 2px rgba(250,204,21,.45)}
+.industry-stocks-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0 8px}
+.industry-stocks-head h4{margin:0;font-size:16px}
+.industry-table{width:100%;border-collapse:collapse}
+.industry-table th,.industry-table td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.industry-table th:nth-child(-n+2),.industry-table td:nth-child(-n+2){text-align:left}
 
 /* screener */
 .preset-list{display:flex;flex-wrap:wrap;gap:10px}
