@@ -187,18 +187,42 @@ function showGate(which) {
    Firestore 規則未發布時優雅降級：本機儲存照常，狀態顯示未啟用。 */
 let syncState = "local"; // local|syncing|synced|denied|error
 let syncUid = null, syncLastJson = "", syncTimer = null, syncUnsub = null;
+let syncRetryTimer = null, syncInitPromise = null, syncErrorText = "", syncNextRetryAt = 0;
+function syncErrorReason(e) {
+  const code = (e && e.code) || "";
+  if (code === "permission-denied") return "權限不足（Firestore 規則未發布或未含 userData）";
+  if (code === "unauthenticated") return "未登入或登入已過期";
+  if (code === "unavailable" || code === "deadline-exceeded" || /network|offline|failed to fetch/i.test(String(e && e.message || "")))
+    return "網路連線失敗";
+  return "同步錯誤" + (code ? "（" + code + "）" : "");
+}
 function syncHint() {
   return syncState === "synced" ? "已跨裝置同步（相同帳號）"
     : syncState === "syncing" ? "同步中…"
-    : syncState === "denied" ? "存在此瀏覽器（跨裝置同步未啟用）"
+    : (syncState === "denied" || syncState === "error")
+      ? "存在此瀏覽器（跨裝置同步未啟用：" + syncErrorText + "，將自動重試，也可點頁首同步狀態立即重試）"
     : "存在此瀏覽器";
 }
-function setSyncState(st) {
+function setSyncState(st, err) {
   syncState = st;
+  if (err) syncErrorText = syncErrorReason(err);
+  if (st === "synced") syncErrorText = "";
   const el = $("#sync-status");
-  if (el) el.textContent = st === "synced" ? "☁ 已同步"
+  if (!el) return;
+  el.textContent = st === "synced" ? "☁ 已同步"
     : st === "syncing" ? "☁ 同步中"
-    : st === "denied" ? "☁ 同步未啟用" : "";
+    : st === "denied" ? "☁ 同步未啟用：權限不足（點此重試）"
+    : st === "error" ? "☁ 同步失敗：" + (syncErrorText || "未知錯誤") + "（點此重試）"
+    : demoMode ? "" : "☁ 同步未啟用：未登入";
+  el.title = (st === "denied" || st === "error")
+    ? syncErrorText + "。修正後不用重新整理，系統每 20 秒自動重試；點此可立即重試。"
+    : "自選股與現有庫存跨裝置同步狀態";
+  el.style.cursor = (st === "denied" || st === "error") ? "pointer" : "";
+}
+function scheduleSyncRetry(delayMs) {
+  if (syncRetryTimer) clearTimeout(syncRetryTimer);
+  syncNextRetryAt = Date.now() + (delayMs || 20000);
+  syncRetryTimer = setTimeout(() => { syncRetryTimer = null; initCloudSync(true); }, delayMs || 20000);
 }
 function localStateJson() {
   return JSON.stringify({w: [...watchlist].sort(), h: HOLDINGS});
@@ -214,10 +238,11 @@ function applyCloudState(d) {
   syncLastJson = localStateJson();
   if (STOCKS.length) { renderRanking(); renderWatchlist(); renderInventory(); }
 }
-async function pushCloudState() {
-  if (!db || !syncUid || syncState === "denied") return;
+async function pushCloudState(force) {
+  if (!db || !syncUid) return false;
+  if (!force && Date.now() < syncNextRetryAt) return false;
   const json = localStateJson();
-  if (json === syncLastJson) return;
+  if (!force && json === syncLastJson && syncState === "synced") return true;
   const now = Date.now();
   try {
     await db.collection("userData").doc(syncUid).set({
@@ -227,42 +252,71 @@ async function pushCloudState() {
     syncLastJson = json;
     try { localStorage.setItem("tidebot-sync-ts", String(now)); } catch (e) {}
     setSyncState("synced");
+    return true;
   } catch (e) {
-    setSyncState(e && e.code === "permission-denied" ? "denied" : "error");
+    console.warn("cloud sync push failed", e && e.code, e && e.message);
+    setSyncState(e && e.code === "permission-denied" ? "denied" : "error", e);
+    scheduleSyncRetry(20000);
+    return false;
   }
 }
-async function initCloudSync() {
+async function initCloudSync(force) {
   if (demoMode || !currentUser || !db) { setSyncState("local"); return; }
-  if (syncUid === currentUser.uid) return;
-  syncUid = currentUser.uid;
-  setSyncState("syncing");
-  const ref = db.collection("userData").doc(syncUid);
-  try {
-    const snap = await ref.get();
-    const localTs = Number(localStorage.getItem("tidebot-sync-ts") || 0);
-    if (snap.exists) {
-      const d = snap.data() || {};
-      if ((d.updatedAtMs || 0) >= localTs) applyCloudState(d);
-      else { syncLastJson = ""; await pushCloudState(); }
-    } else {
-      syncLastJson = ""; await pushCloudState();
+  if (syncInitPromise) return syncInitPromise;
+  if (!force && syncUid === currentUser.uid && syncState === "synced") return;
+  syncInitPromise = (async () => {
+    syncUid = currentUser.uid;
+    setSyncState("syncing");
+    const ref = db.collection("userData").doc(syncUid);
+    try {
+      const snap = await ref.get();
+      const localTs = Number(localStorage.getItem("tidebot-sync-ts") || 0);
+      const localDirty = syncLastJson && localStateJson() !== syncLastJson;
+      if (snap.exists && !localDirty && ((snap.data() || {}).updatedAtMs || 0) >= localTs) {
+        applyCloudState(snap.data() || {});
+        // 讀得到不代表寫得進去：merge 探測寫入，確認規則真的允許 userData 讀寫
+        await ref.set({syncProbeAt: firebase.firestore.FieldValue.serverTimestamp()}, {merge: true});
+        setSyncState("synced");
+      } else {
+        syncLastJson = "";
+        if (!await pushCloudState(true)) return;
+      }
+    } catch (e) {
+      console.warn("cloud sync init failed", e && e.code, e && e.message);
+      setSyncState(e && e.code === "permission-denied" ? "denied" : "error", e);
+      scheduleSyncRetry(20000); // 規則發布後自動恢復，不需重新整理/重新登入
+      return;
     }
-    if (syncState !== "denied") setSyncState("synced");
-  } catch (e) {
-    setSyncState(e && e.code === "permission-denied" ? "denied" : "error");
-    return;
-  }
-  if (syncUnsub) syncUnsub();
-  syncUnsub = ref.onSnapshot(d => {
-    if (!d.exists) return;
-    const data = d.data() || {};
-    const localTs = Number(localStorage.getItem("tidebot-sync-ts") || 0);
-    if ((data.updatedAtMs || 0) > localTs) { applyCloudState(data); setSyncState("synced"); }
-  }, () => {});
-  if (syncTimer) clearInterval(syncTimer);
-  syncTimer = setInterval(pushCloudState, 4000);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) pushCloudState(); });
+    if (syncUnsub) syncUnsub();
+    syncUnsub = ref.onSnapshot(d => {
+      if (!d.exists) return;
+      const data = d.data() || {};
+      const localTs = Number(localStorage.getItem("tidebot-sync-ts") || 0);
+      if ((data.updatedAtMs || 0) > localTs) { applyCloudState(data); setSyncState("synced"); }
+    }, e => {
+      console.warn("cloud sync listen failed", e && e.code, e && e.message);
+      setSyncState(e && e.code === "permission-denied" ? "denied" : "error", e);
+      scheduleSyncRetry(20000);
+    });
+    if (syncTimer) clearInterval(syncTimer);
+    syncTimer = setInterval(() => pushCloudState(false), 4000);
+  })();
+  try { await syncInitPromise; } finally { syncInitPromise = null; }
 }
+function stopCloudSync() {
+  if (syncUnsub) { syncUnsub(); syncUnsub = null; }
+  if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  if (syncRetryTimer) { clearTimeout(syncRetryTimer); syncRetryTimer = null; }
+  syncUid = null; syncLastJson = ""; syncNextRetryAt = 0;
+  setSyncState("local");
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pushCloudState(false);
+  else if (syncState === "denied" || syncState === "error") initCloudSync(true);
+});
+window.addEventListener("online", () => {
+  if (syncState === "denied" || syncState === "error") initCloudSync(true);
+});
 
 function enterApp() {
   const l = $("#auth-loading"); if (l) l.hidden = true;
@@ -354,7 +408,9 @@ $("#btn-google").addEventListener("click", async () => {
 });
 $("#btn-demo").addEventListener("click", () => { demoMode = true; enterApp(); });
 $("#btn-recheck").addEventListener("click", () => { if (currentUser) checkApproval(currentUser); });
-const doLogout = () => { if (auth) auth.signOut(); demoMode = false; showGate("login"); };
+const doLogout = () => { stopCloudSync(); if (auth) auth.signOut(); demoMode = false; showGate("login"); };
+const syncStatusEl = $("#sync-status");
+if (syncStatusEl) syncStatusEl.addEventListener("click", () => initCloudSync(true));
 $("#btn-logout").addEventListener("click", doLogout);
 $("#btn-logout-pending").addEventListener("click", doLogout);
 $("#btn-logout-rejected").addEventListener("click", doLogout);
