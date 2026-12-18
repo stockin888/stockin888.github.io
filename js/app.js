@@ -1954,108 +1954,145 @@ function holdWord(cur, prev, changePp) {
     : `比上月${d > 0 ? "增加" : "減少"} ${fmt(Math.abs(d))} 個百分點`;
   return `${fmt(cur)}%（上月 ${fmt(prev)}%，${word}）`;
 }
-function interpretStock(s) {
+function interpretStock(s, peers) {
   const sampleTag = META.sample ? "（範例資料）" : "";
   const cp = s.changePct;
   const move = !isNum(cp) ? ""
     : cp >= 9.5 ? `攻上漲停、大漲 ${fmt(cp, 1)}%`
     : cp <= -9.5 ? `跌停、大跌 ${fmt(Math.abs(cp), 1)}%`
-    : cp > 3 ? `大漲 ${fmt(cp, 1)}%`
-    : cp > 0 ? `上漲 ${fmt(cp, 1)}%`
-    : cp < -3 ? `大跌 ${fmt(Math.abs(cp), 1)}%`
-    : cp < 0 ? `下跌 ${fmt(Math.abs(cp), 1)}%` : "平盤";
+    : cp > 5 ? `大漲 ${fmt(cp, 1)}%`
+    : cp > 2 ? `上漲 ${fmt(cp, 1)}%`
+    : cp > 0 ? `小漲 ${fmt(cp, 1)}%`
+    : cp < -5 ? `大跌 ${fmt(Math.abs(cp), 1)}%`
+    : cp < -2 ? `下跌 ${fmt(Math.abs(cp), 1)}%`
+    : cp < 0 ? `小跌 ${fmt(Math.abs(cp), 1)}%` : "平盤";
+  const volWord = isNum(s.volumeRatio) && s.volumeRatio >= 2 ? "爆出"
+    : isNum(s.turnoverRate) && s.turnoverRate >= 20 ? "爆出" : "成交量";
+  const conc = isNum(s.brokerConcentration) ? s.brokerConcentration : s.chipConcentration;
+  // 同組相對標註（有才寫）：家數差全場負值最深／集中度全場最高
+  const peerList = (peers && peers.length > 1) ? peers : null;
+  const diffs = peerList ? peerList.map(x => x.brokerBuySellDiff).filter(isNum) : [];
+  const concs = peerList ? peerList.map(x =>
+    isNum(x.brokerConcentration) ? x.brokerConcentration : x.chipConcentration).filter(isNum) : [];
+  let diffNote = "";
+  if (isNum(s.brokerBuySellDiff)) {
+    if (s.brokerBuySellDiff < 0 && diffs.length && s.brokerBuySellDiff === Math.min(...diffs))
+      diffNote = "（全場負值最深，籌碼高度集中）";
+    else if (s.brokerBuySellDiff < 0) diffNote = "（負值，籌碼集中）";
+    else if (s.brokerBuySellDiff > 0) diffNote = "（正值，籌碼分散）";
+    else diffNote = "（持平）";
+  }
+  const concNote = isNum(conc) && concs.length && conc === Math.max(...concs) && conc > 0
+    ? "（集中度全場最高）" : "";
   const head = `${esc(s.name)}（${esc(s.code)}）：收盤 ${fmt(s.close)} 元` +
     (move ? `、${move}` : "") +
-    (isNum(s.volume) ? `，成交量 ${fmtInt(s.volume)} 張` : "") + "。";
+    (isNum(s.volume) ? `，${volWord} ${fmtInt(s.volume)} 張` : "") +
+    (isNum(s.brokerBuySellDiff)
+      ? `，買賣家數差 ${fmtInt(s.brokerBuySellDiff)} 間${diffNote}` : "") +
+    (isNum(conc) ? `，籌碼集中度 ${fmt(conc, 1)}%${concNote}` : "") + "。";
 
-  // 主力（分點前15名，自動抓取）／外資／家數差／集中度
-  let chip;
-  if (isNum(s.brokerMainNet) || isNum(s.brokerBuySellDiff)) {
-    const parts = [];
-    if (isNum(s.brokerMainNet)) parts.push(`主力${lotsWord(s.brokerMainNet)}`);
-    if (isNum(s.foreignNet)) parts.push(`外資${lotsWord(s.foreignNet)}`);
-    if (isNum(s.brokerBuySellDiff))
-      parts.push(`買賣家數差 ${signed(s.brokerBuySellDiff, 0)} 間` +
-        `（${s.brokerBuySellDiff < 0 ? "負值，籌碼集中" :
-             s.brokerBuySellDiff > 0 ? "正值，籌碼分散" : "持平"}` +
-        (isNum(s.brokerDiff5d) ? `；近 ${s.brokerDiffDays || 5} 日合計 ${signed(s.brokerDiff5d, 0)} 間` : "") + "）");
-    if (isNum(s.brokerConcentration))
-      parts.push(`籌碼集中度 ${fmt(s.brokerConcentration, 1)}%（主力買賣超÷成交量）`);
-    chip = parts.join("、") + "。" +
-      sampleTag;
-  } else {
-    chip = (isNum(s.foreignNet) ? `外資${lotsWord(s.foreignNet)}。` : "") +
-      "主力（分點前15名）、買賣家數差與籌碼集中度資料未提供" +
-      "（分點主力與家數差自動抓取候選股，未抓到者顯示「—」，不推估）。";
-  }
+  // 五路資金：主力／中實戶／外資／投信／自營商
+  const mid = midHolderOf(s), dealer = dealerOf(s);
+  const routes = [
+    ["主力", s.brokerMainNet, v => lotsWord(v)],
+    ["中實戶", mid, v => !isNum(v) ? null : v === 0 ? "持平"
+      : (v > 0 ? "買進 " : "賣出 ") + fmtInt(Math.abs(v)) + " 張"],
+    ["外資", s.foreignNet, v => lotsWord(v)],
+    ["投信", s.trustNet, v => lotsWord(v)],
+    ["自營商", dealer, v => lotsWord(v)],
+  ];
+  const routeParts = routes.filter(([, v]) => isNum(v))
+    .map(([name, v, f]) => `${name}${f(v)}`);
+  const known = routes.filter(([, v]) => isNum(v));
+  const buyers = known.filter(([, v]) => v > 0).map(([n]) => n);
+  const sellers = known.filter(([, v]) => v < 0).map(([n]) => n);
+  const instBuy = ["外資", "投信", "自營商"].every(n =>
+    known.some(([name, v]) => name === n && v > 0));
+  let summary = "";
+  if (known.length === 5 && buyers.length === 5) summary = "五路齊買";
+  else if (known.length === 5 && sellers.length === 5) summary = "五路齊賣";
+  else if (instBuy && isNum(s.brokerMainNet) && s.brokerMainNet > 0)
+    summary = "主力帶頭、三大法人齊買";
+  else if (instBuy) summary = "三大法人齊買";
+  else if (isNum(s.brokerMainNet) && s.brokerMainNet > 0 && sellers.length)
+    summary = `主力吃下${sellers.join("、")}的調節`;
+  else if (isNum(s.brokerMainNet) && s.brokerMainNet < 0 && buyers.length)
+    summary = `${buyers.join("、")}低接主力調節`;
+  const chip = routeParts.length
+    ? routeParts.join("、") + (summary ? `，${summary}` : "") + "。" + sampleTag
+    : "主力、外資等籌碼資料未提供，不推估。";
+  const instNote = isNum(s.foreignNet) && s.instDate && META.dataDate &&
+    s.instDate !== META.dataDate
+    ? `（法人買賣超為 ${esc(s.instDate)} 資料）` : "";
 
-  if (isNum(s.foreignNet) && s.instDate && META.dataDate && s.instDate !== META.dataDate)
-    chip += `（法人買賣超為 ${esc(s.instDate)} 資料，當日尚未發布，先以前一交易日顯示）`;
-  // 融資／融券增減（附券資比）
+  // 融資／融券（券資比）／借券賣出
   const marginParts = [];
   if (isNum(s.marginChange))
     marginParts.push(`融資${s.marginChange > 0 ? "增加" : s.marginChange < 0 ? "減少" : "持平"} ${fmtInt(Math.abs(s.marginChange))} 張`);
   if (isNum(s.shortChange))
-    marginParts.push(`融券${s.shortChange > 0 ? "增加" : s.shortChange < 0 ? "減少" : "持平"} ${fmtInt(Math.abs(s.shortChange))} 張`);
-  if (isNum(s.shortMarginRatio)) marginParts.push(`券資比 ${fmt(s.shortMarginRatio, 1)}%`);
-  const margin = marginParts.length ? marginParts.join("、") + "。"
-    : "融資融券資料未提供（上櫃或當日尚未發布）。";
+    marginParts.push(`融券${s.shortChange > 0 ? "增加" : s.shortChange < 0 ? "減少" : "持平"} ${fmtInt(Math.abs(s.shortChange))} 張` +
+      (isNum(s.shortMarginRatio) ? `（券資比 ${fmt(s.shortMarginRatio, 1)}%）` : ""));
+  else if (isNum(s.shortMarginRatio)) marginParts.push(`券資比 ${fmt(s.shortMarginRatio, 1)}%`);
+  if (isNum(s.sblNet))
+    marginParts.push(`借券賣出${s.sblNet > 0 ? "增加" : s.sblNet < 0 ? "減少" : "持平"} ${fmtInt(Math.abs(s.sblNet))} 張`);
+  const margin = marginParts.length ? marginParts.join("、") + "。" : "";
 
   // 持股比：外資／400 張大戶（含與上月增減）
   const holds = `外資持股比 ${holdWord(s.foreignHoldingRatio, s.foreignHoldingPrevRatio, s.foreignHoldingChangePp)}，` +
     `400張以上大戶持股比 ${holdWord(s.bigHolder400Ratio, s.bigHolder400PrevRatio, s.bigHolder400ChangePp)}` +
     (s.holderDate ? `（週資料 ${esc(s.holderDate)}）` : sampleTag) + "。";
 
-  // 白話判讀（規則式，僅供參考）
+  // 判斷句：量能背景＋法人主力行為＋融資融券＋結論比喻（規則式，僅供參考）
   const judge = [];
-  const foreign = isNum(s.foreignNet) ? s.foreignNet : 0;
-  if (isNum(s.brokerBuySellDiff) && isNum(s.brokerMainNet)) {
-    if (s.brokerBuySellDiff < 0 && s.brokerMainNet > 0)
-      judge.push("家數差為負，賣的人多、買的人少，籌碼被少數主力收走，偏集中");
-    else if (s.brokerBuySellDiff > 0 && s.brokerMainNet < 0)
-      judge.push("家數差為正但主力在賣，籌碼趨於分散");
-    else if (s.brokerBuySellDiff > 0 && s.brokerMainNet > 0 && isNum(cp) && cp > 3)
-      judge.push("主力有買，但家數差為正，買盤比較分散，留意散戶追價");
-    else if (s.brokerBuySellDiff < 0 && s.brokerMainNet < 0)
-      judge.push("家數差為負但主力在賣，少數分點集中出貨，留意賣壓");
-  }
-  if (isNum(s.brokerMainNet) && s.brokerMainNet !== 0 && foreign !== 0) {
-    if (Math.sign(s.brokerMainNet) === Math.sign(foreign))
-      judge.push(s.brokerMainNet > 0
-        ? "主力跟外資站在同一邊買，買盤比較有力"
-        : "主力跟外資站在同一邊賣，賣壓比較重");
-    else
-      judge.push("主力跟外資方向不一致，先看接下來誰續買、誰續賣");
-  } else if (foreign !== 0 && isNum(s.trustNet) && s.trustNet !== 0 &&
-             Math.sign(foreign) !== Math.sign(s.trustNet)) {
-    judge.push("外資與投信方向相反，法人看法分歧");
-  }
-  if (isNum(s.marginChange) && s.marginChange > 0 && isNum(cp) && cp > 3)
+  if (isNum(s.volumeRatio) && s.volumeRatio >= 2)
+    judge.push(`量能放大到平常 ${fmt(s.volumeRatio, 1)} 倍，換手相當激烈`);
+  else if (isNum(s.turnoverRate) && s.turnoverRate >= 10)
+    judge.push(`周轉率 ${fmt(s.turnoverRate, 1)}% 偏高，盤面熱度不低`);
+  if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0 &&
+      isNum(s.brokerMainNet) && s.brokerMainNet > 0)
+    judge.push("賣的人多、買的人少，籌碼被少數主力收走");
+  else if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff > 0 &&
+           isNum(s.brokerMainNet) && s.brokerMainNet < 0)
+    judge.push("家數差為正、主力又在賣，籌碼趨於分散");
+  else if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0 &&
+           isNum(s.brokerMainNet) && s.brokerMainNet < 0)
+    judge.push("家數差為負但主力在賣，少數分點集中出貨，留意賣壓");
+  if (isNum(s.marginChange) && s.marginChange < 0 && isNum(cp) && cp > 0)
+    judge.push("融資退場、散戶下車");
+  else if (isNum(s.marginChange) && s.marginChange > 0 && isNum(cp) && cp > 3)
     judge.push("融資跟著增加，散戶開始追價，短線震盪會變大");
-  else if (isNum(s.marginChange) && s.marginChange < 0 && isNum(cp) && cp > 0)
-    judge.push("股價漲、融資反而減少，籌碼比較乾淨");
-  if (isNum(s.shortMarginRatio) && s.shortMarginRatio >= 25 &&
-      isNum(s.shortChange) && s.shortChange > 0)
+  if (isNum(s.shortChange) && s.shortChange > 0 && isNum(s.shortMarginRatio) &&
+      s.shortMarginRatio >= 25)
     judge.push(`融券續增、券資比 ${fmt(s.shortMarginRatio, 1)}% 偏高，空方還沒退，軋空火種還在`);
-  else if (isNum(s.shortMarginRatio) && s.shortMarginRatio >= 25 &&
-           isNum(s.shortChange) && s.shortChange < 0 && isNum(cp) && cp > 0)
-    judge.push(`券資比 ${fmt(s.shortMarginRatio, 1)}% 偏高、融券回補中，軋空力道推升股價`);
-  const ppJudge = (pp, upText, downText) => {
-    if (!isNum(pp)) return;
-    if (pp >= 0.3) judge.push(upText);
-    else if (pp <= -0.3) judge.push(downText);
-  };
-  ppJudge(isNum(s.foreignHoldingChangePp) ? s.foreignHoldingChangePp
-          : (isNum(s.foreignHoldingRatio) && isNum(s.foreignHoldingPrevRatio)
-             ? s.foreignHoldingRatio - s.foreignHoldingPrevRatio : null),
-          "外資持股比比上月增加，外資這一個月有在加碼",
-          "外資持股比比上月減少，外資這一個月偏向退場");
-  ppJudge(isNum(s.bigHolder400ChangePp) ? s.bigHolder400ChangePp
-          : (isNum(s.bigHolder400Ratio) && isNum(s.bigHolder400PrevRatio)
-             ? s.bigHolder400Ratio - s.bigHolder400PrevRatio : null),
-          "400張大戶持股比比上月增加，籌碼往大戶集中",
-          "400張大戶持股比比上月減少，大戶持股有鬆動");
-  if (!judge.length) judge.push("主力與外資方向還不明顯，先觀察買賣超是否延續");
+  else if (isNum(s.shortChange) && s.shortChange < 0 && isNum(s.shortMarginRatio) &&
+           s.shortMarginRatio >= 25 && isNum(cp) && cp > 0)
+    judge.push(`融券回補、券資比 ${fmt(s.shortMarginRatio, 1)}% 偏高，軋空力道推升股價`);
+  // 結論比喻
+  let verdict = "";
+  if (isNum(cp) && cp >= 9.5 && isNum(s.brokerMainNet) && s.brokerMainNet > 0 &&
+      isNum(s.marginChange) && s.marginChange < 0)
+    verdict = "結構最紮實、籌碼最乾淨的領頭羊";
+  else if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff <= -100 &&
+           isNum(conc) && conc >= 20 && isNum(s.brokerMainNet) && s.brokerMainNet > 0)
+    verdict = "大戶鎖碼、散戶下車的高鎖碼穩健盤";
+  else if (isNum(cp) && Math.abs(cp) < 2 && isNum(s.brokerMainNet) &&
+           s.brokerMainNet > 0 && isNum(s.foreignNet) && s.foreignNet > 0)
+    verdict = "股價低調、法人默默吸籌的大換手盤";
+  else if (isNum(s.marginChange) && s.marginChange < 0 &&
+           isNum(s.shortChange) && s.shortChange > 0 && isNum(cp) && cp > 0)
+    verdict = "浮額消化力道極強，後勢看空方何時認輸";
+  else if (buyers.length >= 4 && isNum(cp) && cp > 0)
+    verdict = "買盤同向、籌碼面站在多方這邊";
+  else if (sellers.length >= 4)
+    verdict = "賣壓同向，先等賣盤消化再說";
+  else if (isNum(s.brokerMainNet) && isNum(s.foreignNet) &&
+           Math.sign(s.brokerMainNet) !== Math.sign(s.foreignNet) &&
+           s.brokerMainNet !== 0 && s.foreignNet !== 0)
+    verdict = "主力與外資方向不一致，先看接下來誰續買、誰續賣";
+  if (!judge.length && !verdict)
+    verdict = "主力與外資方向還不明顯，先觀察買賣超是否延續";
+  const judgeText = judge.slice(0, 3).join("，") +
+    (verdict ? (judge.length ? "，" : "") + verdict : "") + "。";
 
   // 技術面：五日線／月線／季線／年線站上或跌破
   const maLines = [
@@ -2074,16 +2111,17 @@ function interpretStock(s) {
   if (missing.length)
     techParts.push(`${missing.map(l => l.label).join("、")}資料累積中` +
       (missing.some(l => l.label === "年線") ? "（年線需累積約 240 個交易日）" : ""));
-  const verdict = below.length === 0 && above.length >= 3 ? "短中長期趨勢都偏多"
+  const techVerdict = below.length === 0 && above.length >= 3 ? "短中長期趨勢都偏多"
     : above.length === 0 && below.length >= 3 ? "短中長期趨勢都偏弱"
     : "趨勢還在整理，方向未明";
   const tech = techParts.length
-    ? `技術面：股價${techParts.join("，")}，${verdict}。`
+    ? `技術面：股價${techParts.join("，")}，${techVerdict}。`
     : "技術面：均線資料累積中，暫未提供。";
 
   return `<div class="plain-body">
-    <p>${head}${chip}${margin}${holds}</p>
-    <p class="plain-judge">${judge.slice(0, 4).join("；")}。</p>
+    <p>${head}${chip}${instNote}${margin}</p>
+    <p class="plain-judge">${judgeText}</p>
+    <p>${holds}</p>
     <p class="plain-tech">${tech}</p>
   </div>`;
 }
@@ -3238,7 +3276,7 @@ function renderDigest() {
       const snap = byName[preset.name] || {};
       return {name: preset.name, desc: snap.desc || "",
               intro: snap.intro || "", total: hits.length,
-              stocks: hits.slice(0, 10)};
+              stocks: hits.slice(0, 10), peers: hits};
     });
   })();
   const groupsHtml = digestGroups.map(g => `
@@ -3253,7 +3291,7 @@ function renderDigest() {
             <span class="hint">${esc(st.code)}</span></span>
             <span class="s-price">${fmt(st.close)} 元
               ${isNum(st.changePct) ? pctHtml(st.changePct) : ""}</span>
-          </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestChipTableHtml(st)}${interpretStock(st)}${digestStockChartsHtml(st)}</article>`;
+          </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
       }).join("") : `<p class="hint">今日無符合「${esc(g.name)}」條件的股票。</p>`}
       ${g.total > (g.stocks || []).length
         ? `<p class="hint">共 ${g.total} 檔符合，僅列前 ${(g.stocks || []).length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
