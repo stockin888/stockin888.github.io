@@ -1768,6 +1768,27 @@ function watchAnalysis(s) {
       ? "主力跟外資同邊賣，籌碼面偏空，先看賣壓何時停。"
       : "籌碼方向還不一致，先看主力與外資是否延續同一方向。";
   const chip = chipParts.length ? chipParts.join("、") + "。" + chipJudge : "籌碼資料未提供，不推估。";
+  /* 綜合版白話整理：把四面訊號合併成一段結論（優點／風險／觀察重點） */
+  const good = [], risk = [];
+  if (isNum(s.changePct) && isNum(peerAvg) && s.changePct > peerAvg) good.push("產業相對強勢");
+  else if (isNum(s.changePct) && isNum(peerAvg)) risk.push("產業表現未突出");
+  if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0 && isNum(s.epsYoY) && s.epsYoY > 0) good.push("營收與 EPS 同步成長");
+  else if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY <= 0) risk.push("營收動能偏弱");
+  const maVals = [maOf(5, s.ma5), maOf(20, s.ma20), maOf(60, s.ma60), maOf(120, s.ma120), maOf(240, s.ma240)].filter(isNum);
+  const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
+  if (maVals.length && aboveMa >= Math.ceil(maVals.length * 0.6)) good.push(`股價站上 ${aboveMa}/${maVals.length} 條均線`);
+  else if (maVals.length) risk.push(`股價僅站上 ${aboveMa}/${maVals.length} 條均線，趨勢還沒轉強`);
+  if (isNum(s.rsi) && s.rsi > 90) risk.push("RSI 超過 90，短線過熱");
+  if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet > 0 && s.foreignNet > 0) good.push("主力與外資同邊買超");
+  else if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet < 0 && s.foreignNet < 0) risk.push("主力與外資同邊賣超");
+  else risk.push("籌碼方向不一致");
+  if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0) good.push("家數差為負、籌碼集中");
+  const verdict = good.length >= 3 && good.length > risk.length ? "綜合偏多"
+    : risk.length >= 3 && risk.length > good.length ? "綜合偏保守" : "綜合中性、好壞參半";
+  const composite = `${esc(s.name)}目前${verdict}。` +
+    (good.length ? `加分的地方：${good.join("、")}。` : "目前沒有明顯加分訊號。") +
+    (risk.length ? `要留意：${risk.join("、")}。` : "暫無明顯風險訊號。") +
+    `接下來觀察：營收與 EPS 能否延續、股價能否守住月線（${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) : "—"}）、主力與外資是否連續同方向，訊號轉強再積極、轉弱先保守。`;
   const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
   return `<div class="watch-analysis-in-card">
     <div class="watch-group-title">分析（產業面／基本面／技術面／籌碼面）</div>
@@ -1775,6 +1796,7 @@ function watchAnalysis(s) {
       ${sec("產業面", industry)}${sec("基本面", fundamental)}
       ${sec("技術面", technical)}${sec("籌碼面", chip)}
     </div>
+    <div class="watch-composite"><h4>綜合整理</h4><p>${composite}</p></div>
     <p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p>
   </div>`;
 }
