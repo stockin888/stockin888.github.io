@@ -27,6 +27,14 @@ button{font-family:inherit;cursor:pointer}
 h3{margin:0 0 12px;font-size:16px}
 .hint{color:var(--muted);font-size:12px;font-weight:normal}
 .up{color:var(--up)} .down{color:var(--down)}
+/* 漲停亮燈紅底白字／跌停亮燈綠底白字（照 Chia 截圖） */
+.limit-up,.limit-down{display:inline-block;color:#fff;font-weight:800;
+  padding:1px 7px;border-radius:4px;line-height:1.35;white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+.limit-up{background:#f43f5e}
+.limit-down{background:#16a34a}
+:root[data-theme="light"] .limit-up{background:#e11d48}
+:root[data-theme="light"] .limit-down{background:#15803d}
 
 /* gate */
 #gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}

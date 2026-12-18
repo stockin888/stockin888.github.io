@@ -10,6 +10,16 @@ const fmt = (v, d = 2) => isNum(v) ? v.toLocaleString("zh-TW", {minimumFractionD
 const fmtInt = (v) => isNum(v) ? Math.round(v).toLocaleString("zh-TW") : "—";
 const signed = (v, d = 2) => isNum(v) ? (v > 0 ? "+" : "") + fmt(v, d) : "—";
 const cls = (v) => !isNum(v) || v === 0 ? "" : (v > 0 ? "up" : "down"); // 紅漲綠跌
+/* 漲停亮燈（紅底白字）／跌停亮燈（綠底白字）：台股漲跌幅限制 10%，
+   因跳動單位取整，漲停實際漲幅常為 9.5%~10%（如上銀 +9.95%），
+   與全站漲停家數統計同門檻（>=9.5% 漲停、<=-9.5% 跌停）。 */
+const limitCls = (v) => !isNum(v) ? "" : v >= 9.5 ? "limit-up" : v <= -9.5 ? "limit-down" : "";
+function pctHtml(v, d = 2, suffix = "%") {
+  if (!isNum(v)) return "—";
+  const lc = limitCls(v);
+  const title = lc === "limit-up" ? ' title="漲停"' : lc === "limit-down" ? ' title="跌停"' : "";
+  return `<span class="${lc || cls(v)}"${title}>${signed(v, d)}${suffix}</span>`;
+}
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g,
   c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
@@ -1070,7 +1080,7 @@ function renderChipTable() {
           aria-label="${open ? "收合" : "展開"} ${esc(s.code)} ${esc(s.name)} 籌碼白話分析">${open ? "收合" : "分析"}</button>
         <div class="chip-code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}</div></td>
       <td><strong>${fmt(s.close)}</strong></td>
-      <td class="${cls(s.changePct)}"><strong>${isNum(s.changePct) ? signed(s.changePct) + "%" : "—"}</strong></td>
+      <td><strong>${pctHtml(s.changePct)}</strong></td>
       <td>${isNum(s.volume) ? chipTag(fmtInt(s.volume) + "張", "flat") : '<span class="chip-missing">—</span>'}</td>
       <td>${buySellTag(s.brokerMainNet, s.volume, 0.10)}</td>
       <td>${diffCell}</td>
@@ -1143,7 +1153,7 @@ const COLUMNS = [
   {key: "code", label: "代號"},
   {key: "name", label: "名稱"},
   {key: "close", label: "收盤", num: true, f: s => fmt(s.close)},
-  {key: "changePct", label: "漲跌%", num: true, f: s => `<span class="${cls(s.changePct)}">${signed(s.changePct)}</span>`},
+  {key: "changePct", label: "漲跌%", num: true, f: s => pctHtml(s.changePct, 2, "")},
   {key: "turnoverValue", label: "成交值(億)", num: true, f: s => fmt(s.turnoverValue, 1)},
   {key: "turnoverRate", label: "周轉率%", num: true, f: s => fmt(s.turnoverRate, 1)},
   {key: "rsi", label: "RSI", num: true, f: s => fmt(s.rsi, 0)},
@@ -1410,7 +1420,7 @@ function mfRankPanel(title, rows, valueFn, formatFn) {
     <tr class="mf-row" data-mf-code="${esc(s.code)}" title="點看籌碼白話分析">
       <td>${esc(s.code)}</td><td><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
       <td class="${cls(valueFn(s))}">${formatFn(valueFn(s))}</td>
-      <td class="${cls(s.changePct)}">${signed(s.changePct)}%</td>
+      <td>${pctHtml(s.changePct)}</td>
     </tr>`).join("")
     : '<tr><td colspan="4" class="hint">目前資料未提供</td></tr>';
   return `<div class="panel mf-panel"><h3>${title}</h3>
@@ -2084,8 +2094,15 @@ function renderDigest() {
       </div>` : text}
     </section>`;
   }).join("");
+  const nextDayLabel = (() => {
+    const base = new Date((s.dataDate || d.date || "") + "T00:00:00+08:00");
+    if (isNaN(base)) return "今晚與明日三大觀察重點";
+    const nd = new Date(base);
+    do { nd.setDate(nd.getDate() + 1); } while ([0, 6].includes(nd.getDay()));
+    return `明日（${nd.getMonth() + 1}/${nd.getDate()} 週${"日一二三四五六"[nd.getDay()]}）三大觀察重點`;
+  })();
   const watchHtml = (a.watchPoints || []).length ? `
-    <section class="digest-section"><h3>今晚與明日三大觀察重點</h3>
+    <section class="digest-section"><h3>${esc(nextDayLabel)}</h3>
       <ol class="watch-list">${a.watchPoints.map((w, i) => `<li>
         <span class="watch-num">${i + 1}</span>
         <span><strong>${esc(w.title)}：</strong>${esc(w.body)}</span></li>`).join("")}
@@ -2093,6 +2110,7 @@ function renderDigest() {
   const groupsHtml = (a.strategyGroups || []).map(g => `
     <div class="panel">
       <h3>${esc(g.name)}（${g.total} 檔） <span class="hint">${esc(g.desc || "")}</span></h3>
+      ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
       ${(g.stocks || []).length ? g.stocks.map(snap => {
         const live = STOCKS.find(x => x.code === snap.code);
         const st = live || snap;
@@ -2100,7 +2118,7 @@ function renderDigest() {
           <div class="s-head">${stockStarHtml(st.code)}<span class="s-name"><button class="stock-link" data-stock="${esc(st.code)}" title="看K線與大戶持股">${esc(st.name)}</button>
             <span class="hint">${esc(st.code)}</span></span>
             <span class="s-price">${fmt(st.close)} 元
-              <span class="${cls(st.changePct)}">${isNum(st.changePct) ? signed(st.changePct, 1) + "%" : ""}</span></span>
+              ${isNum(st.changePct) ? pctHtml(st.changePct) : ""}</span>
           </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestStockChipHtml(st)}${interpretStock(st)}${digestStockChartsHtml(st)}</article>`;
       }).join("") : `<p class="hint">今日無符合「${esc(g.name)}」條件的股票。</p>`}
       ${g.total > (g.stocks || []).length
@@ -2147,7 +2165,7 @@ function renderDigestLegacy(box) {
   const stockRows = (rows, valFn) => (rows || []).map(x => `<tr>
       <td>${esc(x.code)}</td><td><button class="stock-link" data-stock="${esc(x.code)}">${esc(x.name)}</button></td>
       <td>${fmt(x.close)}</td>
-      <td class="${cls(x.changePct)}">${signed(x.changePct)}%</td>
+      <td>${pctHtml(x.changePct)}</td>
       <td>${valFn(x)}</td></tr>`).join("") ||
     '<tr><td colspan="5" class="hint">資料未提供</td></tr>';
   const sectorList = (rows) => (rows || []).map(i =>
@@ -2367,7 +2385,7 @@ async function openStock(code) {
     <div class="detail-title">${stockStarHtml(s.code)}<span class="detail-name">${esc(s.name)}</span>
       <span class="detail-code">${esc(s.code)}</span>
       <span class="detail-price ${cls(s.changePct)}">${fmt(s.close)} 元
-        <span>${isNum(s.changePct) ? signed(s.changePct) + "%" : ""}</span></span></div>
+        ${isNum(s.changePct) ? pctHtml(s.changePct) : ""}</span></div>
     ${stockHeadMetaHtml(s, META.dataDate || "")}
     <div class="hint">成交量 ${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "—"}
       ・本益比 ${fmt(s.pe)}・殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</div>`;
@@ -2458,7 +2476,7 @@ function renderStockIntraday() {
   const Y = v => T + (hi - v) / (hi - lo) * (PB - T);
   const infoHTML = i => { const p = pts[i], chg = p.c - prev;
     return `<b>${STOCK_INTRADAY.date} ${p.t}</b>　<b class="${cls(chg)}">${fmt(p.c)}</b> ` +
-      `<span class="${cls(chg)}">${signed(chg)}（${signed(prev ? chg / prev * 100 : 0)}%）</span>` +
+      `<span class="${cls(chg)}">${signed(chg)}（</span>${pctHtml(prev ? chg / prev * 100 : 0)}<span class="${cls(chg)}">）</span>` +
       `　均價 ${fmt(p.avg)}　總量 ${fmtInt(p.cumV)} 張　昨收 ${fmt(prev)}`; };
   function paint(hover) {
     const P = chartPalette(), ctx = cv.getContext("2d");

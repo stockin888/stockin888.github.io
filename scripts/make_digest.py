@@ -373,22 +373,28 @@ def _divergence(summary):
         if up and foreign < 0 and is_num(trust) and trust > 0:
             return (f"指數大漲 {_pts(chg)} 點，外資卻賣超 {_yi(foreign)} 億，"
                     f"投信買超 {_yi(trust)} 億撐盤",
-                    "指數大漲、外資卻站在賣方，真正撐盤的是內資，"
-                    "籌碼出現背離：漲勢能不能延續，要看外資何時回頭、"
-                    "內資買盤能不能接力。")
+                    "這就像一場派對，內資朋友已經衝進舞池跳舞，"
+                    "外資大哥卻站在門口往外走——指數大漲、真正撐盤的"
+                    "卻是內資，籌碼出現背離。漲勢能不能延續，要看外資"
+                    "何時回頭、內資買盤能不能接力；狂歡中別忘了看溫度計。")
         if not up and chg < 0 and foreign > 0 and is_num(trust) and trust < 0:
             return (f"指數下跌 {_pts(chg)} 點，外資買超 {_yi(foreign)} 億，"
                     f"投信賣超 {_yi(trust)} 億殺盤",
-                    "指數下跌、外資卻站在買方，殺盤的是內資，籌碼出現背離："
-                    "要看內資賣壓何時收斂、外資買盤能不能撐住。")
+                    "這就像下雨天外資撐著傘進場撿便宜，內資卻急著"
+                    "往門外衝——指數下跌、殺盤的是內資，籌碼出現背離。"
+                    "要看內資賣壓何時收斂、外資買盤能不能把地板撐住。")
         if up and foreign > 0:
             return (f"指數上漲 {_pts(chg)} 點，外資買超 {_yi(foreign)} 億，"
                     "法人站在買方",
-                    "指數與外資方向一致，法人站在買方，籌碼沒有明顯背離。")
+                    "指數與外資方向一致，就像順風行船、帆跟槳一起出力，"
+                    "法人站在買方，籌碼沒有明顯背離；接下來看量能"
+                    "能不能跟上，不要只剩價格在跑。")
         if chg < 0 and foreign < 0:
             return (f"指數下跌 {_pts(chg)} 點，外資賣超 {_yi(foreign)} 億，"
                     "法人站在賣方",
-                    "指數與外資方向一致，法人站在賣方，賣壓還沒看到收斂訊號。")
+                    "指數與外資方向一致，就像退潮時船跟水一起往外退，"
+                    "法人站在賣方，賣壓還沒看到收斂訊號；先等賣壓"
+                    "縮小，不要急著逆勢接刀。")
     if is_num(total):
         return (f"三大法人{_buy_sell_word(total)}",
                 "法人合計方向如上，個股籌碼分歧時以策略分組逐檔判讀為準。")
@@ -436,11 +442,23 @@ def _strategy_groups(stocks):
          "1日RSI大於60", growth,
          lambda s: -(num(s, "epsYoY") or 0)),
     ]
+    intros = {
+        "熱門籌碼": "周轉率衝高、主力又站在買方的股票，是今天盤面上"
+                    "最熱鬧的攤位；逐檔看家數差與集中度，"
+                    "分辨是真買盤還是短線沖浪。",
+        "轉折策略": "RSI 轉強、籌碼集中、股價剛突破月線的股票，"
+                    "像剛轉過彎的車隊；逐檔確認主力與外資"
+                    "是不是站在同一邊。",
+        "營收成長及法人佈局": "營收與毛利一起成長、法人又提前佈局的股票，"
+                    "是基本面與籌碼面同時亮燈的名單；逐檔看"
+                    "外資與大戶持股有沒有跟著增加。",
+    }
     groups = []
     for name, desc, test, sort_key in defs:
         hits = sorted([s for s in stocks if test(s)], key=sort_key)
         groups.append({
             "name": name, "desc": desc, "total": len(hits),
+            "intro": intros.get(name, ""),
             "stocks": [{k: s.get(k) for k in SNAPSHOT_FIELDS}
                        for s in hits[:10]],
         })
@@ -457,22 +475,49 @@ def build_article(summary, stocks, news, sources, date_str):
     headline, diverge = _divergence(summary)
     mmdd = date_str[5:].replace("-", "") if len(date_str) >= 10 else date_str
 
-    # 開頭總結
-    intro_parts = []
+    # 開頭總結：照《籌碼放大鏡》寫法——先下戲劇化主題，再給關鍵數字，
+    # 最後點出籌碼背離/溫度計訊號。主題只依當天數字規則產生，不編造事件。
+    chg0 = taiex.get("change") if taiex else None
+    pct0 = (chg0 / (taiex["value"] - chg0) * 100
+            if taiex and is_num(chg0) and is_num(taiex.get("value"))
+            and taiex["value"] != chg0 else None)
+    if is_num(pct0) and pct0 >= 2:
+        theme = "多頭大反攻"
+    elif is_num(pct0) and pct0 >= 0.5:
+        theme = "多頭穩步推進"
+    elif is_num(pct0) and pct0 <= -2:
+        theme = "空頭重擊"
+    elif is_num(pct0) and pct0 <= -0.5:
+        theme = "賣壓罩頂"
+    else:
+        theme = "多空拉鋸"
+    if is_num(foreign) and is_num(trust) and foreign * trust < 0:
+        theme += "＋內外資背離" if foreign < 0 else "＋法人看法分歧"
+    elif is_num(total) and total > 0:
+        theme += "＋法人站在買方"
+    elif is_num(total) and total < 0:
+        theme += "＋法人站在賣方"
+    intro_parts = [f"今天的市場演了一齣「{theme}」的重頭戲！"]
     if taiex and is_num(taiex.get("value")):
-        chg = taiex.get("change")
+        verb = ("直接噴出" if is_num(pct0) and pct0 >= 2 else
+                "上漲" if is_num(chg0) and chg0 > 0 else
+                "重挫" if is_num(pct0) and pct0 <= -2 else
+                "下跌" if is_num(chg0) and chg0 < 0 else "收")
         intro_parts.append(
-            f"台股加權指數收 {taiex['value']:,.2f} 點"
-            + (f"，{'上漲' if chg > 0 else '下跌' if chg < 0 else '平盤'} "
-               f"{_pts(chg)} 點（{chg / (taiex['value'] - chg) * 100:+.2f}%）"
-               if is_num(chg) and taiex["value"] != chg else "")
+            f"台股加權指數{verb} "
+            + (f"{_pts(chg0)} 點（{pct0:+.2f}%）、" if is_num(pct0) else "")
+            + f"收在 {taiex['value']:,.2f} 點"
             + (f"，成交金額 {summary['turnover']:,.1f} 億元"
                if is_num(summary.get("turnover")) else "") + "。")
     if b.get("up") is not None and b.get("down") is not None:
         intro_parts.append(
-            f"漲跌家數上漲 {b['up']} 檔、下跌 {b['down']} 檔"
-            + (f"，漲停 {b['limitUp']} 檔" if is_num(b.get("limitUp")) else "")
-            + "。")
+            f"盤面上漲 {b['up']} 檔、下跌僅 {b['down']} 檔"
+            if is_num(b.get("up")) and is_num(b.get("down"))
+            and b["up"] > b["down"] else
+            f"盤面上漲 {b['up']} 檔、下跌 {b['down']} 檔")
+        intro_parts[-1] += (
+            f"，上市櫃合計 {b['limitUp']} 檔亮燈漲停"
+            if is_num(b.get("limitUp")) and b["limitUp"] else "") + "。"
     intro_parts.append(diverge)
     intro = "".join(intro_parts)
 
@@ -483,13 +528,35 @@ def build_article(summary, stocks, news, sources, date_str):
         f"{x['name']}（{x['code']}）{x['changePct']:+.1f}%"
         for x in summary["leadingByChange"][:3]
         if is_num(x.get("changePct")))
-    taiex_sub = (f"加權指數 {taiex['value']:,.0f} 點"
-                 + (f"，{'漲' if taiex['change'] > 0 else '跌'} "
-                    f"{_pts(taiex['change'])} 點"
-                    if is_num(taiex.get("change")) else "")
-                 if taiex and is_num(taiex.get("value")) else "指數資料未提供")
+    _tverb = ("狂飆" if is_num(pct0) and pct0 >= 2 else
+              "上漲" if is_num(chg0) and chg0 > 0 else
+              "重挫" if is_num(pct0) and pct0 <= -2 else
+              "下跌" if is_num(chg0) and chg0 < 0 else "收")
+    taiex_sub = (
+        f"{_tverb} {_pts(chg0)} 點收 {taiex['value']:,.0f} 點"
+        + (f"，上市櫃 {b['limitUp']} 檔亮燈漲停"
+           if is_num(b.get("limitUp")) and b["limitUp"] >= 20 else
+           f"，上市櫃 {b['limitDown']} 檔跌停"
+           if is_num(b.get("limitDown")) and b["limitDown"] >= 20 else "")
+        if taiex and is_num(taiex.get("value")) and is_num(chg0)
+        else "指數資料未提供")
     taiex_paras = []
     p = []
+    if taiex and is_num(taiex.get("value")):
+        md = date_str[5:].replace("-", "/") if len(date_str) >= 10 else date_str
+        p.append(f"今日收盤與盤勢結構（{md}）加權指數終場"
+                 + (f"{'大漲' if is_num(pct0) and pct0 >= 2 else '上漲' if is_num(chg0) and chg0 > 0 else '大跌' if is_num(pct0) and pct0 <= -2 else '下跌' if is_num(chg0) and chg0 < 0 else '平盤'} "
+                    f"{_pts(chg0)} 點（{pct0:+.2f}%）、" if is_num(pct0) else "")
+                 + f"收在 {taiex['value']:,.2f} 點"
+                 + (f"，成交金額 {summary['turnover']:,.1f} 億元"
+                    if is_num(summary.get("turnover")) else "") + "。")
+    if b.get("up") is not None and b.get("down") is not None:
+        p.append(f"收盤時上漲 {b['up']} 家、下跌 {b['down']} 家"
+                 + (f"，上市櫃合計 {b['limitUp']} 檔收漲停"
+                    if is_num(b.get("limitUp")) and b["limitUp"] else "")
+                 + (f"、{b['limitDown']} 檔收跌停"
+                    if is_num(b.get("limitDown")) and b["limitDown"] else "")
+                 + "。")
     if otc and is_num(otc.get("value")):
         p.append(f"櫃買指數收 {otc['value']:,.2f} 點"
                  + (f"，{'上漲' if otc['change'] > 0 else '下跌'} "
@@ -508,12 +575,17 @@ def build_article(summary, stocks, news, sources, date_str):
     if is_num(b.get("up")) and is_num(b.get("down")) and b["up"] + b["down"]:
         breadth_ratio = b["up"] / (b["up"] + b["down"])
     taiex_verdict = (
-        "漲跌家數明顯偏多，盤面不是只靠權值股撐，買盤有擴散；"
-        "但漲停家數多時短線情緒偏熱，追高要留意隔日承接。"
+        "今天的台股就像「躲在防空洞裡的部隊一聽到勝利號角，"
+        "全軍一口氣衝出洞口」——漲跌家數明顯偏多，盤面不是只靠"
+        "權值股撐，買盤有擴散。不過漲停家數多時短線情緒偏熱，"
+        "接下來會遇到前波套牢籌碼的解套考驗，追高要留意隔日承接。"
         if breadth_ratio is not None and breadth_ratio >= 0.75 else
-        "漲跌家數明顯偏空，賣壓擴散到多數個股，先看權值股能不能止穩。"
+        "今天的台股就像「退潮的海灘，多數股票一起被水往外帶」——"
+        "漲跌家數明顯偏空，賣壓擴散到多數個股。先看權值股能不能"
+        "止穩、跌停家數能不能收斂，再談反彈。"
         if breadth_ratio is not None and breadth_ratio <= 0.25 else
-        "漲跌家數接近，盤面偏向個股表現，資金集中在哪個族群比指數漲跌更重要。")
+        "今天的盤面像「各打各的巷戰」——漲跌家數接近，偏向個股"
+        "表現，資金集中在哪個族群，比指數漲跌幾點更重要。")
 
     # 二、台指期與夜盤
     if night and is_num(night.get("value")):
@@ -528,10 +600,12 @@ def build_article(summary, stocks, news, sources, date_str):
             + f"（盤勢資料日期 {summary.get('dataDate') or '—'}；"
               "夜盤為公開資料彙整時點的數值，非即時行情）。"]
         futures_verdict = (
-            "夜盤偏強，隔日開盤有機會延續買盤，但夜盤量能薄，"
-            "開盤後還是要看現貨法人是否跟進。"
+            "夜盤就像先幫隔日開盤鋪好紅毯，偏強代表開盤有機會"
+            "延續買盤；但夜盤量能薄，紅毯走完還是要看現貨法人"
+            "是否跟進，別把夜盤當保證。"
             if is_num(nchg) and nchg > 0 else
-            "夜盤偏弱，隔日開盤先留意賣壓，現貨法人方向確認前不要急著接。"
+            "夜盤偏弱就像隔日開盤先下毛毛雨，留意賣壓，"
+            "現貨法人方向確認前不要急著接。"
             if is_num(nchg) and nchg < 0 else
             "夜盤方向不明，隔日以現貨開盤與法人動向為準。")
     else:
@@ -542,7 +616,7 @@ def build_article(summary, stocks, news, sources, date_str):
         futures_verdict = "沒有夜盤數字就不猜方向，明日觀察重點改看法人與量能。"
 
     # 三、外資、主力與內資籌碼動向
-    chips_sub = (f"外資{_buy_sell_word(foreign)}、投信{_buy_sell_word(trust)}"
+    chips_sub = ("「" + headline + "」"
                  if is_num(foreign) or is_num(trust) else "法人資料未提供")
     chips_paras = []
     p = []
@@ -583,8 +657,10 @@ def build_article(summary, stocks, news, sources, date_str):
             "；".join(f"「{n['title']}」（{n.get('source') or ''}）"
                       for n in macro_items) +
             "。完整標題與連結見文末「重要金融與產業新聞」。"]
-        global_verdict = ("國際消息以新聞標題為準，本彙整不轉載內文、"
-                          "不做額外推論；留意利率與匯率消息對外資動向的影響。")
+        global_verdict = ("國際消息就像派對現場的背景音樂，音量不大時"
+                          "不影響跳舞，但利率與匯率一變調，外資的腳步"
+                          "最先跟著換。本彙整只引用標題、不轉載內文、"
+                          "不做額外推論，留意它對外資動向的影響。")
     elif any_news:
         global_sub = "過去一天無重大國際總經消息"
         global_paras = ["本次抓到的新聞以國內產業與市場消息為主，"
