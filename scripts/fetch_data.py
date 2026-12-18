@@ -407,7 +407,7 @@ def fetch_margin(stocks, data_date=None):
     # tables 結構隨版本不同，盡力解析含「融資」字樣的表格
     for table in data.get("tables", []):
         fields = table.get("fields") or []
-        flat = " ".join(str(f) for f in fields)
+        flat = " ".join(str(f) for f in fields) + " " + str(table.get("title") or "")
         if "融資" not in flat or "代號" not in fields:
             continue
         for row in table.get("data") or []:

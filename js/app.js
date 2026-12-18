@@ -1409,14 +1409,19 @@ function renderChipTable() {
     if (!isNum(vb)) return -1;
     return (va - vb) * chipSort.dir;
   });
-  const cov = META.branchCoverage || {};
   const coveredDiff = STOCKS.filter(s => isNum(s.brokerBuySellDiff)).length;
   const coveredMain = STOCKS.filter(s => isNum(s.brokerMainNet)).length;
   const rowsMain = rows.filter(s => isNum(s.brokerMainNet)).length;
   const rowsDiff = rows.filter(s => isNum(s.brokerBuySellDiff)).length;
+  // 涵蓋日期以個股實際最新日期為準（逐檔公布時不被舊 meta 日期誤標）
+  const latestOf = (key, valKey) => {
+    let d = "";
+    for (const s of STOCKS) if (isNum(s[valKey]) && s[key] && s[key] > d) d = s[key];
+    return d ? `${d}・${STOCKS.filter(s => isNum(s[valKey]) && s[key] === d).length} 檔` : "—";
+  };
   const dateRange = (META.dataDate ? `資料日期 ${esc(META.dataDate)}（單日）` : "資料日期 —") +
-    `・主力涵蓋 ${coveredMain}／${STOCKS.length} 檔（${esc(cov.mainDate || "—")}）` +
-    `・家數差涵蓋 ${coveredDiff}／${STOCKS.length} 檔（${esc(cov.diffDate || cov.date || "—")}）` +
+    `・主力涵蓋 ${coveredMain}／${STOCKS.length} 檔（最新 ${esc(latestOf("brokerDate", "brokerMainNet"))}）` +
+    `・家數差涵蓋 ${coveredDiff}／${STOCKS.length} 檔（最新 ${esc(latestOf("brokerDiffDate", "brokerBuySellDiff"))}）` +
     `・本表 ${rows.length} 檔：主力 ${rowsMain} 檔、家數差 ${rowsDiff} 檔有資料`;
   const sortHead = (key, text) =>
     `<th class="chip-sort" data-chip-sort="${key}" title="點欄位標題排序">${text}` +
