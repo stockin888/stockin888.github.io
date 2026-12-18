@@ -32463,7 +32463,6 @@
    "brokerConcentration": 1.0,
    "brokerDate": "2026-12-17",
    "brokerSource": "Yahoo股市主力進出",
-   "govBrokerNet": null,
    "foreignHoldingChangePp": -0.52,
    "bigHolder400ChangePp": -0.27,
    "bigHolder1000ChangePp": -0.23,

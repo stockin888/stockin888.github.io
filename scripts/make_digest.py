@@ -341,7 +341,7 @@ SNAPSHOT_FIELDS = [
     "marginChange", "shortChange", "shortMarginRatio",
     "brokerMainNet", "brokerBuySellDiff", "brokerConcentration",
     "chipConcentration", "brokerDiffDate", "instDate", "marginDate",
-    "sblNet", "sblDate", "govBrokerNet", "govDate", "turnoverRate",
+    "sblNet", "sblDate", "turnoverRate",
     "brokerDiff5d", "brokerDiffDays", "brokerDate", "brokerSource",
     "foreignHoldingRatio", "foreignHoldingPrevRatio",
     "foreignHoldingChangePp", "bigHolder400Ratio",

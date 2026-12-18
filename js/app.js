@@ -1308,10 +1308,9 @@ function runScreen(label) {
 
 /* ================= 篩選結果：籌碼日報表格 =================
    欄位：股票名稱/代號、收盤價、漲幅、成交量、主力、家數差、籌碼集中、
-   外資、投信、自營商、中實戶、八大官股、融資、融券、券資比、借券賣。
+   外資、投信、自營商、中實戶、融資、融券、券資比、借券賣。
    主力/家數差自動更新（家數差隔日補齊標日期），
    其餘「—」；中實戶＝主力－外資－投信－自營商（主力有值才算）；
-   八大官股未抓到顯示「—」。
    標籤：大買/大賣＝|買賣超|佔成交量達門檻（主力10%、法人3%）；
    融資激增＝單日增加1,000張以上；融券激增＝增加200張以上且佔量1.5%以上；
    籌碼集中 高度≥30%、中度≥1%。紅漲綠跌。 */
@@ -1326,7 +1325,7 @@ function buySellTag(net, volume, bigRatio) {
   const word = lots > 0 ? (big ? "大買" : "小買") : (big ? "大賣" : "小賣");
   return chipTag(`${word}${fmtInt(Math.abs(lots))}張`, lots > 0 ? "up" : "down", big);
 }
-function inOutTag(net) { // 中實戶/八大官股：買進X張/賣出-X張/中立0張
+function inOutTag(net) { // 中實戶：買進X張/賣出-X張/中立0張
   if (!isNum(net)) return '<span class="chip-missing">—</span>';
   const lots = Math.round(net);
   if (lots === 0) return chipTag("中立0張", "flat");
@@ -1384,7 +1383,6 @@ function chipRowHtml(s, opts = {}) {
     <td>${buySellTag(s.trustNet, s.volume, 0.03)}${dateSub(s.instDate)}</td>
     <td>${buySellTag(dealerOf(s), s.volume, 0.03)}${dateSub(s.instDate)}</td>
     <td>${inOutTag(midHolderOf(s))}${dateSub(s.instDate)}</td>
-    <td>${inOutTag(s.govBrokerNet)}${dateSub(s.govDate)}</td>
     <td>${changeTag(s.marginChange, s.volume, "margin")}${dateSub(s.marginDate)}</td>
     <td>${changeTag(s.shortChange, s.volume, "short")}${dateSub(s.marginDate)}</td>
     <td class="${isNum(s.shortMarginRatio) && s.shortMarginRatio >= 30 ? "down" : ""}">${
@@ -1428,7 +1426,7 @@ function renderChipTable() {
     (chipSort.key === key ? (chipSort.dir < 0 ? " ↓" : " ↑") : "") + "</th>";
   const body = sorted.map(s => chipRowHtml(s, {analysis: true, open: chipOpen.has(s.code)}) +
     (chipOpen.has(s.code)
-      ? `<tr class="interp-row"><td colspan="16">${interpretStock(s)}</td></tr>` : "")).join("");
+      ? `<tr class="interp-row"><td colspan="15">${interpretStock(s)}</td></tr>` : "")).join("");
   box.innerHTML = `
     <p class="hint" style="margin:0 0 8px"><strong style="color:var(--text)">${rows.length} 筆${label ? "，" + esc(label) : ""}</strong>
       ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : "依主力排序"}（點漲幅／成交量／主力／家數差／籌碼集中／外資可改排序）・點「分析」看籌碼白話分析
@@ -1441,14 +1439,14 @@ function renderChipTable() {
     <div class="chip-table-wrap"><table class="chip-table">
       <thead>
         <tr class="chip-date-row"><th>股票名稱<br>股票代號</th>
-          <th colspan="15">${dateRange}</th></tr>
+          <th colspan="14">${dateRange}</th></tr>
         <tr class="chip-col-row"><th></th><th>收盤價</th>
           ${sortHead("changePct", "漲幅(%)")}${sortHead("volume", "成交量")}
           ${sortHead("main", "主力")}${sortHead("diff", "家數差")}${sortHead("conc", "籌碼集中")}
           ${sortHead("foreign", "外資")}<th>投信</th><th>自營商</th><th>中實戶</th>
-          <th>八大官股</th><th>融資</th><th>融券</th><th>券資比</th><th>借券賣</th></tr>
+          <th>融資</th><th>融券</th><th>券資比</th><th>借券賣</th></tr>
       </thead>
-      <tbody>${body || '<tr><td colspan="16" class="hint">無符合條件的股票。</td></tr>'}</tbody>
+      <tbody>${body || '<tr><td colspan="15" class="hint">無符合條件的股票。</td></tr>'}</tbody>
     </table></div>`;
   box.querySelectorAll("[data-chip-sort]").forEach(th =>
     th.addEventListener("click", () => {
@@ -2413,7 +2411,7 @@ function digestChipTableHtml(st) {
   return `<div class="chip-table-wrap digest-chip-wrap"><table class="chip-table digest-chip-table">
     <thead><tr class="chip-col-row"><th>股票名稱<br>股票代號</th><th>收盤價</th>
       <th>漲幅(%)</th><th>成交量</th><th>主力</th><th>家數差</th><th>籌碼集中</th>
-      <th>外資</th><th>投信</th><th>自營商</th><th>中實戶</th><th>八大官股</th>
+      <th>外資</th><th>投信</th><th>自營商</th><th>中實戶</th>
       <th>融資</th><th>融券</th><th>券資比</th><th>借券賣</th></tr></thead>
     <tbody>${chipRowHtml(st)}</tbody>
   </table></div>`;

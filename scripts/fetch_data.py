@@ -939,8 +939,7 @@ def apply_holdings_comparison(stocks, history):
 #   brokerConcentration 集中度% ＝ 主力買賣超 ÷ 成交量 × 100（腳本計算）
 #   brokerDiff5d        近 5 日家數差合計（由 data/branch_history.json 累積計算）
 #   brokerDate          資料日期；brokerSource 來源註記（手動維護時填）
-#   govBrokerNet        八大官股買賣超（張）；sblNet 借券賣淨額（張）
-#                       同樣無公開自動來源，僅手動維護，未填前端顯示「—」
+#   sblNet              借券賣淨額（張）
 # 無公開自動來源（見檔頭說明），數值由站長查證後填 data/fundamentals.json。
 
 def apply_branch_fields(stocks, branch_history, data_date):
@@ -1009,7 +1008,7 @@ def merge_fundamentals(stocks):
     （快照累積未滿一個月時可手動補查證過的上月值），
     以及買賣家數差／分點主力欄位 brokerBuySellDiff / brokerMainNet /
     brokerConcentration / brokerDiff5d / brokerDate / brokerSource /
-    govBrokerNet（八大官股）/ sblNet（借券賣）
+    sblNet（借券賣）
     （無公開自動來源，見檔頭說明；集中度與近 5 日家數差可由腳本計算，
     手動值存在時以手動值為準）。
     檔案不存在時全部留空，不影響其他功能。
@@ -1966,13 +1965,13 @@ def export_holdings_monthly(holdings_history, data_date, stocks=None):
 
 def carry_forward_previous(stocks, data_date):
     """仍空白的籌碼欄位用上一版 data/stocks.json 的最近值補上並標日期。
-    涵蓋法人/融資融券/借券賣/八大官股（無自動來源時至少顯示最近一筆，不空白）。"""
+    涵蓋法人/融資融券/借券賣（無自動來源時至少顯示最近一筆，不空白）。"""
     prev=load_json("stocks.json",{})
     prev_meta=prev.get("meta") or {}
     prev_map={str(x.get("code")):x for x in prev.get("stocks") or []}
     groups=[(["foreignNet","trustNet","dealerNet","instNet"],"instDate"),
             (["marginChange","shortChange","marginBalance","shortBalance","shortMarginRatio"],"marginDate"),
-            (["sblNet"],"sblDate"),(["govBrokerNet"],"govDate"),
+            (["sblNet"],"sblDate"),
             (["grossMarginStreak","revenueCumYoY","revenueMonthMoM","epsCumulative",
               "epsCumVsLastYearPct","operatingMargin","netMargin",
               "inventoryQoQ","grossMargin","epsQuarter","epsYoY"],"quarterLabel")]
