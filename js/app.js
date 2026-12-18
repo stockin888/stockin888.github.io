@@ -43,7 +43,7 @@ function concOf(s) {
   return isNum(inst) && s.volume ? Math.round(inst / s.volume * 1000) / 10 : null;
 }
 
-let MARKET = null, STOCKS = [], META = {}, DIGEST = null, VIDEO_MANIFEST = null;
+let MARKET = null, STOCKS = [], META = {}, DIGEST = null, VIDEO_MANIFEST = null, CUSTOM_VIDEO = null;
 let currentUser = null, isOwner = false, demoMode = false;
 let watchlist = new Set(JSON.parse(localStorage.getItem("tidebot-watchlist") || "[]"));
 let rankKey = "changePct", sortState = {};
@@ -445,6 +445,7 @@ async function loadDigest() {
     const vr = await fetch("data/video.json", {cache: "no-cache"});
     VIDEO_MANIFEST = vr.ok ? await vr.json() : null;
   } catch (e) { VIDEO_MANIFEST = null; }
+  await probeCustomVideo();
   // 策略股分析下方要畫 K 線與每月大戶持股表，先載入既有歷史資料
   try { await loadDetailData(); } catch (e) {}
   renderDigest();
@@ -3345,6 +3346,64 @@ function taipeiNowParts() {
   const g = t => (parts.find(x => x.type === t) || {}).value || "";
   return {date: `${g("year")}-${g("month")}-${g("day")}`, hour: parseInt(g("hour"), 10) % 24};
 }
+/* 管理員自製版：Firebase Storage 尚未啟用（新專案啟用需 Blaze 付費方案），
+   改走免費替代——管理員把影片上傳到 GitHub repo 的 videos/ 資料夾，
+   檔名 custom-YYYYMMDD.mp4，站上自動偵測並取代當日自動版播放；
+   刪除該檔即回復自動版。核准用戶播放、管理員下載（介面層控管，
+   GitHub Pages 檔案公開可直連，真正存取控制需付費後端）。 */
+const CUSTOM_VIDEO_REPO = "https://github.com/stockin888/stockin888.github.io";
+function customVideoName(date) { return `custom-${String(date).replace(/-/g, "")}.mp4`; }
+async function probeCustomVideo() {
+  CUSTOM_VIDEO = null;
+  const {date} = taipeiNowParts();
+  const dates = [...new Set([DIGEST && DIGEST.date, date, VIDEO_MANIFEST && VIDEO_MANIFEST.date].filter(Boolean))];
+  for (const d of dates) {
+    const file = `videos/${customVideoName(d)}`;
+    try {
+      const r = await fetch(file, {method: "HEAD", cache: "no-cache"});
+      if (r.ok) { CUSTOM_VIDEO = {date: d, file}; return; }
+    } catch (e) {}
+  }
+}
+window.copyCustomVideoName = async function(btn) {
+  const name = btn.dataset.name || "";
+  try { await navigator.clipboard.writeText(name); btn.textContent = "已複製檔名 ✓"; }
+  catch (e) { btn.textContent = name; }
+  setTimeout(() => { btn.textContent = "複製檔名"; }, 2500);
+};
+window.previewCustomVideo = function(input) {
+  const f = input.files && input.files[0];
+  const box = document.getElementById("custom-video-preview");
+  if (!f || !box) return;
+  const mb = f.size / 1024 / 1024;
+  const warn = mb > 25
+    ? `<p class="hint">⚠️ 檔案 ${mb.toFixed(1)}MB，超過 GitHub 網頁上傳 25MB 上限，請先壓縮或改用 Codespaces 上傳。</p>`
+    : `<p class="hint">檔案 ${mb.toFixed(1)}MB，可用 GitHub 網頁上傳（上限 25MB）。上傳前請把檔名改成上方指定檔名。</p>`;
+  box.innerHTML = `<div class="digest-video-player"><video controls playsinline src="${URL.createObjectURL(f)}"></video></div>${warn}`;
+};
+function customVideoAdminHtml(date) {
+  if (!isOwner) return "";
+  const name = customVideoName(date);
+  const cur = CUSTOM_VIDEO;
+  return `
+    <details class="custom-video-admin">
+      <summary>🛠 管理員：上傳自己的版本取代自動版</summary>
+      ${cur ? `<p class="hint">目前播放的是管理員上傳版（${esc(cur.date)}，${esc(cur.file)}）。
+        要回復自動版：到 <a href="${CUSTOM_VIDEO_REPO}/blob/main/${esc(cur.file)}" target="_blank" rel="noopener">GitHub 該檔案頁</a>
+        點右上「…」→ Delete file → Commit changes，約 1–2 分鐘後重新整理即回復自動版。</p>` : ""}
+      <ol class="hint custom-video-steps">
+        <li>先在下方選你的影片檔預覽確認（只在本機預覽，還沒上傳）。</li>
+        <li>把影片檔名改成 <b>${esc(name)}</b>
+          <button type="button" class="btn" data-name="${esc(name)}" onclick="copyCustomVideoName(this)">複製檔名</button></li>
+        <li>點 <a href="${CUSTOM_VIDEO_REPO}/upload/main/videos" target="_blank" rel="noopener">上傳到 GitHub videos 資料夾</a>，
+          把改好檔名的影片拖進去 → 按 Commit changes。</li>
+        <li>等 1–2 分鐘回本站重新整理，播放器會自動換成你的版本；核准用戶可播放，下載仍只有管理員。</li>
+      </ol>
+      <p><input type="file" accept="video/mp4,video/*" onchange="previewCustomVideo(this)"></p>
+      <div id="custom-video-preview"></div>
+      <p class="hint">說明：站內直接上傳需要 Firebase Storage，本站免費方案尚未啟用（啟用需升級付費方案），所以用 GitHub 上傳替代；影片檔放在公開 repo，知道連結的人可直連觀看。</p>
+    </details>`;
+}
 function digestVideoHtml() {
   const {date, hour} = taipeiNowParts();
   const m = VIDEO_MANIFEST;
@@ -3352,7 +3411,20 @@ function digestVideoHtml() {
   let body = "";
   if (hour < 22)
     body += `<p class="hint">預計 22:00 發布新影片（${esc(date)} 台北時間）</p>`;
-  if (m && m.status === "ready" && m.file && m.date <= date && canPlay) {
+  const custom = (CUSTOM_VIDEO && canPlay &&
+    (!m || !m.date || CUSTOM_VIDEO.date >= m.date)) ? CUSTOM_VIDEO : null;
+  if (custom) {
+    body += `
+      <div class="digest-video-player">
+        <video controls playsinline preload="metadata"
+          ${isOwner ? "" : 'controlsList="nodownload"'}
+          src="${esc(custom.file)}"></video>
+      </div>
+      <p class="hint">${esc(custom.date)} 影片・管理員上傳版</p>
+      ${isOwner
+        ? `<p><a class="btn digest-video-dl" href="${esc(custom.file)}" download>⬇ 下載管理員上傳版</a></p>`
+        : `<p class="hint">可線上播放，下載僅限管理員。</p>`}`;
+  } else if (m && m.status === "ready" && m.file && m.date <= date && canPlay) {
     const isToday = m.date === date;
     body += `
       <div class="digest-video-player">
@@ -3371,6 +3443,7 @@ function digestVideoHtml() {
   } else if (hour >= 22) {
     body += `<p class="hint">影片產生中，請稍後重新整理。</p>`;
   }
+  body += customVideoAdminHtml((DIGEST && DIGEST.date) || (m && m.date) || date);
   return `<div class="digest-video"><h3>🎬 今日重點短片</h3>${body}</div>`;
 }
 
