@@ -1593,6 +1593,25 @@ def _preset_codes(stocks):
             codes.add(s["code"])
     return codes
 
+def _priority3_codes(stocks):
+    """Chia 指定 21:40 前必更新的三策略（熱門籌碼／轉折策略／營收成長+法人佈局）
+    目前選出的股票，家數差抓取最優先、重抓間隔最短。定義同前端 PRESETS。"""
+    def n(v): return isinstance(v, (int, float))
+    codes = set()
+    for s in stocks.values():
+        main = s.get("brokerMainNet") if n(s.get("brokerMainNet")) else s.get("instNet")
+        hot = n(s.get("turnoverRate")) and s["turnoverRate"] > 10 and n(main) and main > 0
+        turn = (n(s.get("rsi1")) and s["rsi1"] > 65 and n(s.get("chipConcentration"))
+                and s["chipConcentration"] > 20 and s.get("breakMa20"))
+        rev = (n(s.get("rev3mAvg")) and n(s.get("rev12mAvg")) and s["rev3mAvg"] > s["rev12mAvg"]
+               and n(s.get("epsYoY")) and s["epsYoY"] > 100 and s.get("threeRatesUp")
+               and n(s.get("grossProfitYoY")) and s["grossProfitYoY"] > 0
+               and n(s.get("grossProfitQoQ")) and s["grossProfitQoQ"] > 0
+               and n(s.get("rsi")) and s["rsi"] > 60)
+        if hot or turn or rev:
+            codes.add(s["code"])
+    return codes
+
 def fetch_broker_candidates(stocks, data_date, cap=1600):
     """分點主力與家數差：全市場覆蓋為目標。
     優先序：五策略選股 > 主力/家數差缺值 > 資料日期落後 > 成交量大；
@@ -1601,6 +1620,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
     抓不到保留舊值並標實際日期，不編造。快取 data/broker_cache.json。"""
     cache = load_json("broker_cache.json", {})
     preset = _preset_codes(stocks)
+    priority3 = _priority3_codes(stocks)
     now = _time.time()
     todo = []  # (priority, volume, stock, need_main, need_diff)
     for s in stocks.values():
@@ -1612,14 +1632,16 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
                      and now - main_at > 3600)
         # 家數差落後資料日時短間隔重抓（來源公布時間不固定，公布後盡快補齊）：
         # 策略股 30 分鐘、其他 1 小時；缺值 30 分鐘。
-        diff_retry = (1800 if entry.get("brokerBuySellDiff") is None
+        # 三策略（21:40 前必更新）10 分鐘重抓、其他策略 30 分鐘、其餘 1 小時
+        diff_retry = (600 if s["code"] in priority3
+                      else 1800 if entry.get("brokerBuySellDiff") is None
                       else 1800 if s["code"] in preset else 3600)
         need_diff = ((entry.get("brokerBuySellDiff") is None
                       or (entry.get("brokerDiffDate") or "") < data_date)
                      and now - diff_at > diff_retry)
         if not (need_main or need_diff):
             continue
-        score = 100 if s["code"] in preset else 0
+        score = (1000 if s["code"] in priority3 else 0) + (100 if s["code"] in preset else 0)
         if entry.get("brokerMainNet") is None:
             score += 40
         if entry.get("brokerBuySellDiff") is None:
@@ -1709,7 +1731,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
                        if s.get("brokerMainNet") is not None)
     covered_diff = sum(1 for s in stocks.values()
                        if s.get("brokerBuySellDiff") is not None)
-    print(f"[ok] 分點本輪抓 {len(todo)} 檔（策略選股 {len(preset)} 檔優先），"
+    print(f"[ok] 分點本輪抓 {len(todo)} 檔（三策略 {len(priority3)} 檔最優先、策略選股 {len(preset)} 檔優先），"
           f"新抓主力 {got_main}（失敗 {fail_main}）、家數差 {got_diff}"
           f"（失敗 {fail_diff}），全市場主力涵蓋 {covered_main}／"
           f"{len(stocks)}、家數差涵蓋 {covered_diff}／{len(stocks)}")

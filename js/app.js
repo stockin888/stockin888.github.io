@@ -2897,12 +2897,9 @@ function digestNotePageHtml(idx) {
   if (!DIGEST || !DIGEST.summary) return "";
   const page = digestNotePages().find(p => p.idx === idx);
   if (!page) return "";
-  const dateTag = ((DIGEST.summary.dataDate || DIGEST.date || "").slice(5).replace("-", ""));
   return `<figure class="note-fig note-single">
         <canvas class="note-canvas" id="digest-note-${idx}" width="1200" height="1100"
           role="img" aria-label="${esc(page.title)}"></canvas>
-        <figcaption><button class="btn-ghost note-dl" data-note="${idx}"
-          data-name="${esc(dateTag)}市場筆記-${idx + 1}of4.png">下載筆記圖 ${idx + 1}/4</button></figcaption>
       </figure>`;
 }
 
@@ -3113,14 +3110,6 @@ function drawDigestNotes() {
     ctx.fillText("致富軌跡888機器人・每日彙整", W - 76, H - 58);
     drawNoteStar(ctx, TEXT_X - 6, H - 74, 17, "#e8a13a");
     ctx.restore();
-  });
-  $$(".note-dl").forEach(btn => btn.onclick = () => {
-    const cv = document.getElementById("digest-note-" + btn.dataset.note);
-    if (!cv) return;
-    const aEl = document.createElement("a");
-    aEl.href = cv.toDataURL("image/png");
-    aEl.download = btn.dataset.name || "市場筆記.png";
-    aEl.click();
   });
 }
 
