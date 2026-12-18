@@ -1,4 +1,4 @@
-name: 加權當天即時K線更新
+name: 加權與台指期即時K線更新
 
 # 台灣時間週一至五盤中每 5 分鐘（09:00-13:55）更新當天K線，
 # 收盤後 14:00 再補最後一筆。GitHub 排程可能延遲數分鐘。
@@ -6,6 +6,8 @@ on:
   schedule:
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 1-5 * * 1-5"
     - cron: "0 6 * * 1-5"
+    # 台指期夜盤備援（台北 15:00-05:00 = UTC 07:00-21:00，每 15 分鐘；前端另每30秒直抓）
+    - cron: "3,18,33,48 7-21 * * 1-5"
   workflow_dispatch:
 
 concurrency:
@@ -23,9 +25,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python3 scripts/fetch_intraday.py
+      - run: python3 scripts/fetch_intraday.py && python3 scripts/fetch_futures.py
       - run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add data/taiex_intraday.json
-          if git diff --cached --quiet; then echo "分時無變動"; else git commit -m "data: 加權分時走勢" && git pull --rebase && git push; fi
+          git add data/taiex_intraday.json data/txf_intraday.json data/txf_history.json
+          if git diff --cached --quiet; then echo "分時無變動"; else git commit -m "data: 加權與台指期分時走勢" && git pull --rebase && git push; fi

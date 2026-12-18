@@ -60,6 +60,7 @@ function applyTheme(theme) {
   });
   if (MARKET) renderOverview(); // 圖表跟隨全畫面主題重畫
   try { if (INTRADAY) renderIntraday(); } catch (e) {}
+  try { renderTxf(); renderTxfHistory(); } catch (e) {}
   try { if (STOCK_INTRADAY) renderStockIntraday(); } catch (e) {}
   try { if (detailCode) drawDetailChart(); } catch (e) {}
 }
@@ -267,7 +268,7 @@ async function loadData() {
   $("#meta-line").textContent =
     (META.sample ? "目前為範例資料，執行 GitHub Actions 更新後會換成真實盤後資料。" : "") +
     (META.updatedAt ? " 最後更新：" + META.updatedAt : "");
-  renderOverview(); loadIntraday(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
+  renderOverview(); loadIntraday(); loadTxf(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
   if (isOwner) renderAdmin();
   loadDigest(); loadCalendar();
 }
@@ -315,7 +316,7 @@ function attachChartHover(cv, tip, getState) {
   cv.addEventListener("pointerleave", hide);
   cv.addEventListener("pointercancel", hide);
 }
-let TAIEX_STATE = null, DETAIL_STATE = null;
+let TAIEX_STATE = null, DETAIL_STATE = null, TXF_STATE = null;
 
 /* ===== 玩股網式專業圖表：K線實體＋MA5/10/20/60/120/240＋量＋RSI5/10 ===== */
 function chartPalette() {
@@ -375,9 +376,9 @@ function trendLinesFor(key) { return Array.isArray(TREND_LINES[key]) ? TREND_LIN
 function saveTrendLines() {
   try { localStorage.setItem("tidebot-trendlines", JSON.stringify(TREND_LINES)); } catch (e) {}
 }
-function trendKeyOf(kind) { return kind === "taiex" ? "taiex" : "stock:" + detailCode; }
+function trendKeyOf(kind) { return kind === "taiex" ? "taiex" : kind === "txf" ? "txf" : "stock:" + detailCode; }
 function refreshTrendUI(kind) {
-  const cv = $(kind === "taiex" ? "#taiex-chart" : "#detail-chart");
+  const cv = $(kind === "taiex" ? "#taiex-chart" : kind === "txf" ? "#txf-hist-chart" : "#detail-chart");
   const btn = $("#" + kind + "-trend-draw"), status = $("#" + kind + "-trend-status");
   if (!cv || !btn || !status) return;
   const key = trendKeyOf(kind), n = trendLinesFor(key).length;
@@ -396,7 +397,7 @@ function refreshTrendUI(kind) {
 function attachTrendDraw(cv, kind) {
   if (!cv || cv.dataset.trendBound) return;
   cv.dataset.trendBound = "1";
-  const getState = () => kind === "taiex" ? TAIEX_STATE : DETAIL_STATE;
+  const getState = () => kind === "taiex" ? TAIEX_STATE : kind === "txf" ? TXF_STATE : DETAIL_STATE;
   const redraw = () => { const st = getState(); if (st) st.redraw(cv._hoverIdx ?? -1); };
   const setMode = (on) => {
     cv.dataset.drawMode = on ? "1" : "";
@@ -855,6 +856,117 @@ function renderIntraday() {
   attachChartHover(cv, $("#intraday-tip"), () => INTRADAY_STATE);
 }
 
+/* ===== 台指期：即時5分鐘K（日盤/夜盤，前端每30秒刷新）＋歷史日K均線 ===== */
+let TXF = null, TXF_HIST = null, TXF_INTRADAY_STATE = null, txfTimer = null, txfDays = 260;
+async function fetchTxfLive() {
+  try {
+    const to = Math.floor(Date.now()/1000) + 3600, from = to - 3*86400;
+    const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1&symbol=TWF:TXF:INDEX&from=${from}&to=${to}`);
+    if (!r.ok) return null;
+    const d = (await r.json()).data;
+    const rows = (d.t||[]).map((ts,i)=>({ts,o:d.o[i],h:d.h[i],l:d.l[i],c:d.c[i],v:(d.v||[])[i]}))
+      .filter(x=>x.c!=null).sort((a,b)=>a.ts-b.ts);
+    if (!rows.length) return null;
+    let seg=[rows.at(-1)];
+    for (let i=rows.length-2;i>=0;i--){ if(seg[0].ts-rows[i].ts>1800)break; seg.unshift(rows[i]); }
+    const parts = ts => { const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date(ts*1000));
+      const g=t=>p.find(x=>x.type===t).value; return {date:`${g("year")}-${g("month")}-${g("day")}`,hh:+g("hour"),mm:+g("minute")}; };
+    const buckets={};
+    seg.forEach(x=>{ const f=parts(x.ts);
+      const key=f.date+String(f.hh).padStart(2,"0")+":"+String(Math.floor(f.mm/5)*5).padStart(2,"0");
+      const b=buckets[key]||(buckets[key]={t:key.slice(10),open:x.o,high:x.h,low:x.l,close:x.c,volume:0,ts:x.ts});
+      b.high=Math.max(b.high,x.h); b.low=Math.min(b.low,x.l); b.close=x.c; b.ts=x.ts; if(x.v)b.volume+=x.v; });
+    const pts=Object.values(buckets).sort((a,b)=>a.ts-b.ts);
+    const f0=parts(seg[0].ts), night=f0.hh>=15||f0.hh<5;
+    let ref=null;
+    ((TXF_HIST&&TXF_HIST.rows)||[]).forEach(r=>{ if(r.date<f0.date||(night&&r.date===f0.date)) ref=r.close; });
+    const lastTs=seg.at(-1).ts;
+    return {date:f0.date,session:night?"夜盤":"日盤",prevClose:ref,points:pts,
+      updatedAt:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",dateStyle:"short",timeStyle:"medium"}).format(new Date(lastTs*1000)),
+      delayMinutes:Math.max(0,Math.round((Date.now()/1000-lastTs)/60))};
+  } catch(e) { return null; }
+}
+async function loadTxf() {
+  try { const r=await fetch("data/txf_history.json?_="+Date.now(),{cache:"no-store"});
+    if (r.ok) TXF_HIST=await r.json(); } catch(e) {}
+  let fileData=null;
+  try { const r=await fetch("data/txf_intraday.json?_="+Date.now(),{cache:"no-store"});
+    fileData=r.ok?await r.json():null; } catch(e) {}
+  const live=await fetchTxfLive();
+  const stamp=d=>d&&d.points&&d.points.length?d.date+" "+d.session+" "+d.points.at(-1).t:"";
+  TXF=live&&stamp(live)>=stamp(fileData)?live:(fileData||live||TXF);
+  renderTxf(); renderTxfHistory();
+  if (!txfTimer) txfTimer=setInterval(loadTxf,30000);
+}
+function renderTxf() {
+  const cv=$("#txf-chart"); if(!cv) return;
+  const pts=(TXF&&TXF.points||[]).filter(p=>isNum(p.close));
+  if (pts.length<2){ $("#txf-hint").textContent="台指期即時資料累積中（日盤 08:45–13:45、夜盤 15:00–05:00，每 30 秒自動更新）。"; return; }
+  const prev=isNum(TXF.prevClose)?TXF.prevClose:pts[0].close;
+  $("#txf-date").textContent=`${TXF.date} ${TXF.session||""}（5 分鐘K線）`;
+  const W=cv.width,H=cv.height,L=56,R=W-76,T=16,B=H-34;
+  const ohlc=pts.map((p,i)=>{const o=isNum(p.open)?p.open:(i?pts[i-1].close:p.close);
+    return {t:p.t,o,h:isNum(p.high)?Math.max(p.high,o,p.close):Math.max(o,p.close),
+      l:isNum(p.low)?Math.min(p.low,o,p.close):Math.min(o,p.close),c:p.close,vol:p.volume};});
+  let hi=Math.max(prev,...ohlc.map(p=>p.h)),lo=Math.min(prev,...ohlc.map(p=>p.l));
+  const pad=(hi-lo)*.08||1; hi+=pad; lo-=pad;
+  const X=i=>L+(i+.5)/ohlc.length*(R-L), Y=v=>T+(hi-v)/(hi-lo)*(B-T);
+  const bw=Math.max(3,Math.min(16,(R-L)/ohlc.length*.68));
+  const infoHTML=i=>{const p=ohlc[i],chg=p.c-prev;
+    return `<b>${TXF.date} ${TXF.session||""} ${p.t}</b>　台指期 <b class="${cls(chg)}">${fmt(p.c,0)}</b> `+
+      `<span class="${cls(chg)}">${signed(chg,0)}（${signed(prev?chg/prev*100:0)}%）</span>`+
+      `　開 ${fmt(p.o,0)}　高 ${fmt(p.h,0)}　低 ${fmt(p.l,0)}　參考 ${fmt(prev,0)}`+
+      (isNum(p.vol)&&p.vol?`　量 ${fmtInt(p.vol)}口`:"");};
+  function paint(hover){
+    const P=chartPalette(),ctx=cv.getContext("2d");
+    ctx.clearRect(0,0,W,H); ctx.fillStyle=P.bg; ctx.fillRect(0,0,W,H);
+    ctx.font="12px sans-serif"; ctx.strokeStyle=P.grid; ctx.fillStyle=P.text; ctx.lineWidth=1;
+    for(let g=0;g<=4;g++){const v=lo+(hi-lo)*g/4,y=Y(v);
+      ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(R,y);ctx.stroke();ctx.fillText(fmt(v,0),R+8,y+4);}
+    ctx.strokeStyle=P.cross;ctx.setLineDash([5,5]);
+    ctx.beginPath();ctx.moveTo(L,Y(prev));ctx.lineTo(R,Y(prev));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=P.text;ctx.fillText("參考 "+fmt(prev,0),L+4,Y(prev)-5);
+    ohlc.forEach((p,i)=>{const col=p.c>=p.o?P.up:P.down;
+      ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.moveTo(X(i),Y(p.h));ctx.lineTo(X(i),Y(p.l));ctx.stroke();
+      const y1=Y(Math.max(p.o,p.c)),y2=Y(Math.min(p.o,p.c));
+      ctx.fillRect(X(i)-bw/2,y1,bw,Math.max(2,y2-y1));});
+    const lastP=ohlc.at(-1);
+    ctx.strokeStyle=lastP.c>=prev?P.up:P.down;ctx.setLineDash([2,4]);ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(L,Y(lastP.c));ctx.lineTo(R,Y(lastP.c));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=P.text;
+    const step=Math.max(1,Math.ceil(ohlc.length/6));
+    ohlc.forEach((p,i)=>{if(i%step===0||i===ohlc.length-1)ctx.fillText(p.t,Math.min(R-34,X(i)-14),H-10);});
+    if(hover>=0&&ohlc[hover]){const hx=X(hover),hy=Y(ohlc[hover].c);
+      ctx.strokeStyle=P.cross;ctx.setLineDash([4,4]);ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(hx,T);ctx.lineTo(hx,B);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(L,hy);ctx.lineTo(R,hy);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=P.dot;ctx.beginPath();ctx.arc(hx,hy,4.5,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=P.dotStroke;ctx.lineWidth=1.6;ctx.stroke();}
+  }
+  paint(-1);
+  $("#txf-info").innerHTML=infoHTML(ohlc.length-1);
+  const delay=isNum(TXF.delayMinutes)?`行情延遲約 ${TXF.delayMinutes} 分鐘`:"行情延遲以更新時間為準";
+  $("#txf-hint").textContent=`${TXF.date} ${TXF.session||""} 5分鐘K線，最後更新 ${TXF.updatedAt||""}（每 30 秒自動更新，${delay}；滑鼠移到圖上看當時）`;
+  TXF_INTRADAY_STATE={points:ohlc.map((p,i)=>({x:X(i),y:Y(p.c),
+      html:`<div class="tip-date">${TXF.date} ${p.t}</div>`+infoHTML(i).replace(/^<b>[^<]*<\/b>　/,"")})),
+    redraw:i=>{paint(i);$("#txf-info").innerHTML=infoHTML(i>=0?i:ohlc.length-1);}};
+  attachChartHover(cv,$("#txf-tip"),()=>TXF_INTRADAY_STATE);
+}
+function renderTxfHistory() {
+  const cv=$("#txf-hist-chart"); if(!cv) return;
+  const rows=((TXF_HIST&&TXF_HIST.rows)||[]).filter(p=>isNum(p.close)).map(p=>({
+    d:p.date,o:isNum(p.open)?p.open:null,h:isNum(p.high)?p.high:p.close,
+    l:isNum(p.low)?p.low:p.close,c:p.close,vol:isNum(p.volume)?p.volume:null}));
+  if (rows.length<2){ $("#txf-hist-hint").textContent="台指期歷史資料累積中（每日自動更新）。"; return; }
+  TXF_STATE=drawProChart(cv,rows,txfDays,
+    {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),trendKey:"txf"});
+  attachChartHover(cv,$("#txf-hist-tip"),()=>TXF_STATE);
+  attachTrendDraw(cv,"txf"); refreshTrendUI("txf");
+  const last=(TXF_HIST.rows||[]).at(-1);
+  $("#txf-hist-hint").textContent=`${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日，近月合約 ${last&&last.contract||""}（滑鼠移到圖上看當天，均線可點選顯示/隱藏）`;
+}
+
 let taiexDays = 260;
 function renderOverview() {
   if (!MARKET) return;
@@ -1216,6 +1328,10 @@ const COLUMNS = [
    f: s => fmt(s.epsCumVsLastYearPct, 0)},
   {key: "operatingMargin", label: "最新單季營益率%", num: true, f: s => fmt(s.operatingMargin, 1)},
   {key: "netMargin", label: "最新單季淨利率%", num: true, f: s => fmt(s.netMargin, 1)},
+  {key: "dividendCash", label: "配發現金股利(元)", num: true, f: s => fmt(s.dividendCash)},
+  {key: "dividendStock", label: "配發股票股利(元)", num: true, f: s => fmt(s.dividendStock)},
+  {key: "dividendYield", label: "殖利率%", num: true, f: s => fmt(isNum(s.dividendYield) ? s.dividendYield : s.dividendYieldCalc, 2)},
+  {key: "exDividendDate", label: "預計除權息/配發時間", f: s => esc(s.exDividendDate || (s.dividendBoardDate ? "董事會分派 " + s.dividendBoardDate : "—"))},
   {key: "inventoryQoQ", label: "最新季度存貨季增%", num: true,
    f: s => isNum(s.inventoryQoQ)
      ? `<span class="${cls(s.inventoryQoQ)}">${signed(s.inventoryQoQ, 1)}</span>` : "—"},
@@ -1223,7 +1339,8 @@ const COLUMNS = [
 /* 自選股欄位順序：星號/代號/名稱固定欄後，先基本面（截圖順序），再籌碼欄 */
 const FUND_KEYS = ["grossMarginStreak", "revenueMonthYoY", "revenueCumYoY",
   "epsQuarter", "epsCumulative", "epsYoY", "epsCumVsLastYearPct",
-  "grossMargin", "operatingMargin", "netMargin", "inventoryQoQ"];
+  "grossMargin", "operatingMargin", "netMargin", "inventoryQoQ",
+  "dividendCash", "dividendStock", "dividendYield", "exDividendDate"];
 
 const RANK_KEYS = ["star", "code", "name", "close", "changePct", "turnoverValue",
   "turnoverRate", "rsi", "foreignNet", "trustNet", "dealerNet", "instNet"];
@@ -3155,11 +3272,16 @@ document.addEventListener("click", e => {
     MA_HIDDEN.has(n) ? MA_HIDDEN.delete(n) : MA_HIDDEN.add(n);
     try { localStorage.setItem("tidebot-ma-hidden", JSON.stringify([...MA_HIDDEN])); } catch (err) {}
     if (MARKET) renderOverview();
+    try { renderTxfHistory(); } catch (err) {}
     try { if (detailCode) drawDetailChart(); } catch (err) {}
     return; }
   const link = e.target.closest("[data-stock]");
   if (link) { openStock(link.dataset.stock); return; }
   if (e.target.id === "btn-detail-back") showView(prevView);
+  const xper = e.target.closest("#txf-periods button");
+  if (xper) { txfDays = Number(xper.dataset.days);
+    $$("#txf-periods button").forEach(b => b.classList.toggle("active", b === xper));
+    renderTxfHistory(); }
   const tper = e.target.closest("#taiex-periods button");
   if (tper) { taiexDays = Number(tper.dataset.days);
     $$("#taiex-periods button").forEach(b => b.classList.toggle("active", b === tper));

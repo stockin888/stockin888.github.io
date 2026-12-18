@@ -222,6 +222,37 @@ def fetch_valuation(stocks):
             })
 
 
+def fetch_dividends(stocks):
+    """股利分派（上市 t187ap45_L）＋除權息預告日（TWT48U_ALL）。"""
+    rows = fetch_json("https://openapi.twse.com.tw/v1/opendata/t187ap45_L")
+    for r in rows:
+        code = str(r.get("公司代號", "")).strip()
+        if code not in stocks: continue
+        cash = sum(num(r.get(k)) or 0 for k in r if "現金股利(元/股)" in k or "發放之現金(元/股)" in k)
+        stock = sum(num(r.get(k)) or 0 for k in r if "轉增資配股(元/股)" in k)
+        s = stocks[code]
+        s["dividendCash"] = round(cash, 4) if cash else None
+        s["dividendStock"] = round(stock, 4) if stock else None
+        s["dividendYear"] = str(r.get("股利年度", "")).strip() or None
+        bd = str(r.get("董事會（擬議）股利分派日", "")).strip()
+        if len(bd) == 7 and bd.isdigit():
+            s["dividendBoardDate"] = f"{int(bd[:3])+1911}-{bd[3:5]}-{bd[5:]}"
+        if cash and s.get("close"):
+            s["dividendYieldCalc"] = round(cash / s["close"] * 100, 2)
+    try:
+        ex = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL")
+        for r in ex:
+            code = str(r.get("Code", "")).strip()
+            if code in stocks:
+                d = str(r.get("Date", "")).strip()
+                if len(d) == 7 and d.isdigit():
+                    stocks[code]["exDividendDate"] = f"{int(d[:3])+1911}-{d[3:5]}-{d[5:]}"
+                if num(r.get("CashDividend")):
+                    stocks[code]["dividendCash"] = num(r.get("CashDividend"))
+    except Exception:
+        pass
+
+
 def fetch_institutional(stocks, data_date=None):
     """三大法人買賣超（上市，T86）。以資料日期為準往前找最近已發布交易日，
     避免盤前/假日用「今天」抓到空資料；實際日期寫入 instDate。"""
@@ -988,7 +1019,7 @@ def fetch_quarterly(stocks, data_date):
             if (entries.get(code) or {}).get("inv") is None:
                 todo.append((key, code, ry + 1911, ss))
     todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
-    todo = todo[:1600]
+    todo = todo[:int(os.environ.get("INVENTORY_CAP","400"))]
     if todo:
         def _inv_job(t):
             key, code, yy, ss = t
@@ -1796,6 +1827,7 @@ def main():
         ("上市個股", lambda: fetch_twse_stocks(stocks)),
         ("上櫃個股", lambda: fetch_tpex_stocks(stocks)),
         ("本益比/殖利率", lambda: fetch_valuation(stocks)),
+        ("股利分派", lambda: fetch_dividends(stocks)),
         ("三大法人（上市）", lambda: fetch_institutional(stocks, data_date)),
         ("三大法人（上櫃）", lambda: fetch_tpex_institutional(stocks, data_date)),
         ("融資融券", lambda: fetch_margin(stocks, data_date)),
@@ -1857,7 +1889,7 @@ def main():
     export_kline(history)
     export_holdings_monthly(holdings_history, data_date, stocks)
     try:
-        fetch_broker_candidates(stocks, data_date)
+        fetch_broker_candidates(stocks, data_date, cap=int(os.environ.get("BRANCH_CAP","1600")))
     except Exception as e:
         errors.append(f"分點主力/家數差: {e}")
         print(f"[warn] 分點主力/家數差失敗：{e}", file=sys.stderr)
