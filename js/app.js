@@ -1301,10 +1301,77 @@ $("#rank-switch").addEventListener("click", (e) => {
   renderRanking();
 });
 
+/* 自選股卡片式排版：欄位格子依螢幕寬度自動換列，不用橫向捲軸 */
+let watchSort = {key: "", dir: -1};
+function watchSortVal(s, key) {
+  return key === "dealerNet" ? dealerOf(s)
+    : key === "instNet" ? instOf(s)
+    : key === "chipConcentration" ? concOf(s) : s[key];
+}
+function renderWatchCards(box, rows) {
+  if (!box) return;
+  const fieldKeys = [...FUND_KEYS].concat(COLUMNS.map(c => c.key)
+    .filter(k => !["star", "code", "name", "close", "changePct", ...FUND_KEYS].includes(k)));
+  const fields = fieldKeys.map(k => COLUMNS.find(c => c.key === k));
+  const sortCols = COLUMNS.filter(c => c.key !== "star");
+  let sorted = rows.slice();
+  if (watchSort.key) {
+    const {key, dir} = watchSort;
+    sorted.sort((a, b) => {
+      const va = watchSortVal(a, key), vb = watchSortVal(b, key);
+      if (!isNum(va) && !isNum(vb)) return String(va || "").localeCompare(String(vb || "")) * dir;
+      if (!isNum(va)) return 1;
+      if (!isNum(vb)) return -1;
+      return (va - vb) * dir;
+    });
+  }
+  box.innerHTML = !rows.length ? "" :
+    `<div class="watch-sort"><label for="watch-sort-key">排序</label>
+       <select id="watch-sort-key">
+         <option value="">加入順序</option>` +
+       sortCols.map(c => `<option value="${c.key}"${watchSort.key === c.key ? " selected" : ""}>${c.label}</option>`).join("") +
+    `</select>
+       <button type="button" id="watch-sort-dir" class="btn-ghost small"
+         title="切換排序方向">${watchSort.dir > 0 ? "由小到大 ▲" : "由大到小 ▼"}</button>
+     </div>` +
+    sorted.map(s => `<article class="watch-card">
+      <div class="watch-card-head">
+        <button class="star ${watchlist.has(s.code) ? "on" : ""}" data-star="${esc(s.code)}"
+          title="加入/移除自選股">${watchlist.has(s.code) ? "★" : "☆"}</button>
+        <button class="stock-link watch-card-name" data-stock="${esc(s.code)}"
+          title="看K線與大戶持股">${esc(s.name)} ${esc(s.code)}</button>
+        <span class="tag">${esc(s.industry || "")}</span>
+        <span class="watch-card-price">${fmt(s.close)} ${pctHtml(s.changePct, 2, "")}</span>
+        <button class="watch-remove" data-remove="${esc(s.code)}"
+          title="從自選股移除 ${esc(s.code)} ${esc(s.name)}">移除</button>
+      </div>
+      <div class="watch-fields">` +
+      fields.map(c => `<div class="watch-field">
+          <span class="watch-field-label">${c.label}</span>
+          <span class="watch-field-value">${c.f(s)}</span>
+        </div>`).join("") +
+    `</div></article>`).join("");
+  const sel = box.querySelector("#watch-sort-key");
+  if (sel) sel.addEventListener("change", () => { watchSort.key = sel.value; renderWatchlist(); });
+  const dirBtn = box.querySelector("#watch-sort-dir");
+  if (dirBtn) dirBtn.addEventListener("click", () => { watchSort.dir = -watchSort.dir; renderWatchlist(); });
+  box.querySelectorAll("[data-star]").forEach(btn => btn.addEventListener("click", () => {
+    const code = btn.dataset.star;
+    watchlist.has(code) ? watchlist.delete(code) : watchlist.add(code);
+    try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
+    renderRanking(); renderWatchlist();
+  }));
+  box.querySelectorAll("[data-remove]").forEach(btn => btn.addEventListener("click", () => {
+    watchlist.delete(btn.dataset.remove);
+    try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
+    renderRanking(); renderWatchlist(); renderWatchSuggest();
+  }));
+}
+
 function renderWatchlist() {
   const rows = STOCKS.filter(s => watchlist.has(s.code));
   $("#watch-empty").hidden = rows.length > 0;
-  renderStockTable($("#watch-table"), rows, {extra: true, remove: true});
+  renderWatchCards($("#watch-cards"), rows);
   if (rows.length && typeof KLINE !== "undefined" && !KLINE && typeof loadDetailData === "function")
     loadDetailData().then(() => renderWatchlist());
   const box = $("#watch-analysis");
@@ -2260,25 +2327,42 @@ function drawDigestNotes() {
   pages.forEach((page, pi) => {
     const cv = document.getElementById("digest-note-" + pi);
     if (!cv) return;
-    // 依內容長度調整畫布高度，文字完整顯示不截斷
-    const estLines = page.lines.reduce((n, l) => n + Math.max(1, Math.ceil(String(l.text).length / 24)), 0);
-    cv.height = Math.max(1000, 340 + estLines * 50 + page.lines.length * 24);
-    const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
-    // 紙面：米白＋方格＋左側裝訂紅線
-    ctx.fillStyle = "#fdfaf0"; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = "rgba(120,140,170,.20)"; ctx.lineWidth = 1;
-    for (let x = 40; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = 40; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-    ctx.strokeStyle = "rgba(220,90,90,.45)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(86, 0); ctx.lineTo(86, H); ctx.stroke();
-    // 裝訂孔
-    for (let y = 90; y < H; y += 170) {
-      ctx.beginPath(); ctx.arc(42, y, 13, 0, Math.PI * 2);
-      ctx.fillStyle = "#efe8d8"; ctx.fill();
-      ctx.strokeStyle = "rgba(150,130,100,.5)"; ctx.lineWidth = 2; ctx.stroke();
-    }
+    cv.width = 1600;
+    const est = page.lines.reduce((n, l) => n + Math.max(1, Math.ceil(String(l.text).length / 17)), 0);
+    cv.height = Math.max(1020, 360 + Math.ceil(est / 2) * 54 + page.lines.length * 22);
+    const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, mid = W / 2;
     const ink = "#23262b";
-    const hl = {red: "rgba(244,114,130,.55)", green: "rgba(110,220,150,.55)", ink: "rgba(250,220,110,.6)"};
+    const hl = {red: "rgba(244,114,130,.50)", green: "rgba(110,220,150,.50)", ink: "rgba(250,220,110,.62)"};
+    const solid = {red: "#d92b3a", green: "#159947", ink: "#e8a13a"};
+    // 桌面底＋雙頁攤開筆記本
+    ctx.fillStyle = "#e9e2d2"; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.shadowColor = "rgba(60,45,20,.35)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 10;
+    ctx.fillStyle = "#fdfaf0"; ctx.fillRect(36, 30, W - 72, H - 60);
+    ctx.restore();
+    // 方格紙（左右頁）
+    ctx.strokeStyle = "rgba(120,140,170,.18)"; ctx.lineWidth = 1;
+    for (let x = 76; x < W - 40; x += 40) { ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, H - 30); ctx.stroke(); }
+    for (let y = 70; y < H - 30; y += 40) { ctx.beginPath(); ctx.moveTo(36, y); ctx.lineTo(W - 36, y); ctx.stroke(); }
+    // 中縫陰影＋裝訂孔
+    const grad = ctx.createLinearGradient(mid - 46, 0, mid + 46, 0);
+    grad.addColorStop(0, "rgba(0,0,0,0)"); grad.addColorStop(.5, "rgba(90,70,40,.28)"); grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad; ctx.fillRect(mid - 46, 30, 92, H - 60);
+    ctx.strokeStyle = "rgba(120,90,50,.45)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mid, 30); ctx.lineTo(mid, H - 30); ctx.stroke();
+    for (let y = 100; y < H - 60; y += 150) {
+      [-24, 24].forEach(dx => {
+        ctx.beginPath(); ctx.arc(mid + dx, y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = "#efe8d8"; ctx.fill();
+        ctx.strokeStyle = "rgba(150,130,100,.55)"; ctx.stroke();
+      });
+      ctx.strokeStyle = "rgba(110,110,120,.8)"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(mid, y, 24, Math.PI * .15, Math.PI * .85, true); ctx.stroke();
+    }
+    // 左右頁紅邊線
+    ctx.strokeStyle = "rgba(220,90,90,.45)"; ctx.lineWidth = 2;
+    [104, mid + 68].forEach(x => { ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, H - 30); ctx.stroke(); });
+
     const wrap = (text, font, maxW) => {
       ctx.font = font; const out = []; let cur = "";
       for (const ch of text) {
@@ -2288,53 +2372,85 @@ function drawDigestNotes() {
       if (cur) out.push(cur);
       return out;
     };
-    // 標題（紅螢光底線＋星星）
-    ctx.save(); ctx.translate(120, 108); ctx.rotate(-0.006);
-    ctx.font = `700 44px ${HAND}`; ctx.fillStyle = ink; ctx.textBaseline = "alphabetic";
-    const titleLines = wrap(page.title, ctx.font, W - 260);
+    const doodleBang = (x, y, color) => {
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(x, y, 21, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = color; ctx.font = `700 34px ${HAND}`; ctx.textAlign = "center";
+      ctx.fillText("!", x, y + 12); ctx.restore();
+    };
+    const doodleArrow = (x, y, color, flip) => {
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.lineCap = "round";
+      const d = flip ? -1 : 1;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 42 * d, y - 20, x + 82 * d, y - 4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 58 * d, y - 24); ctx.lineTo(x + 86 * d, y - 4); ctx.lineTo(x + 56 * d, y + 14); ctx.stroke();
+      ctx.restore();
+    };
+    // 標題（左頁上方，螢光色塊＋星星＋驚嘆號）
+    ctx.save(); ctx.translate(132, 116); ctx.rotate(-0.007);
+    ctx.font = `700 46px ${HAND}`; ctx.textBaseline = "alphabetic";
+    const titleLines = wrap(page.title, ctx.font, mid - 230);
     titleLines.forEach((ln, i) => {
-      const y = i * 56;
-      ctx.fillStyle = hl.red; ctx.fillRect(-4, y + 8, ctx.measureText(ln).width + 10, 12);
+      const y = i * 58, w = ctx.measureText(ln).width;
+      ctx.fillStyle = hl.red;
+      ctx.beginPath(); ctx.moveTo(-6, y - 38); ctx.lineTo(w + 12, y - 42); ctx.lineTo(w + 10, y + 12); ctx.lineTo(-6, y + 14);
+      ctx.closePath(); ctx.fill();
       ctx.fillStyle = ink; ctx.fillText(ln, 0, y);
     });
-    drawNoteStar(ctx, Math.min(W - 190, ctx.measureText(titleLines[0]).width + 46), -18, 17, "#e8a13a");
+    drawNoteStar(ctx, mid - 190, -34, 20, "#e8a13a");
     ctx.restore();
-    // 條列重點
-    let y = 108 + titleLines.length * 56 + 58;
-    page.lines.slice(0, 7).forEach((line, li) => {
-      const font = `700 36px ${HAND}`;
-      const lines = wrap(line.text, font, W - 300);
-      lines.forEach((ln, i) => {
-        ctx.save();
-        ctx.translate(150, y); ctx.rotate((li % 2 ? 1 : -1) * 0.004);
-        ctx.font = font; ctx.fillStyle = ink;
-        if (i === 0) { ctx.beginPath(); ctx.arc(-26, -12, 6, 0, Math.PI * 2); ctx.fill(); }
-        // 螢光筆底線（略歪的手繪感）
-        const w = ctx.measureText(ln).width;
-        ctx.fillStyle = hl[line.tone] || hl.ink;
-        ctx.beginPath();
-        ctx.moveTo(-4, 10); ctx.lineTo(w + 8, 7); ctx.lineTo(w + 8, 19); ctx.lineTo(-4, 22);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = ink; ctx.fillText(ln, 0, 0);
-        ctx.restore();
-        y += 50;
+    doodleBang(mid - 92, 92, solid.red);
+
+    // 條列分左右頁
+    const half = Math.ceil(page.lines.length / 2);
+    const cols = [page.lines.slice(0, half), page.lines.slice(half)];
+    cols.forEach((lines, ci) => {
+      const x0 = ci === 0 ? 150 : mid + 104;
+      let y = ci === 0 ? 116 + titleLines.length * 58 + 66 : 150;
+      lines.forEach((line, li) => {
+        const font = `700 35px ${HAND}`;
+        const wrapped = wrap(line.text, font, mid - 250);
+        wrapped.forEach((ln, i) => {
+          ctx.save();
+          ctx.translate(x0, y); ctx.rotate((li % 2 ? 1 : -1) * 0.005);
+          ctx.font = font;
+          const w = ctx.measureText(ln).width;
+          // 螢光筆：奇數行色塊、偶數行底線
+          ctx.fillStyle = hl[line.tone] || hl.ink;
+          ctx.beginPath();
+          if (li % 2 === 0) {
+            ctx.moveTo(-5, -31); ctx.lineTo(w + 9, -35); ctx.lineTo(w + 8, 11); ctx.lineTo(-5, 13);
+          } else {
+            ctx.moveTo(-5, 7); ctx.lineTo(w + 9, 4); ctx.lineTo(w + 9, 17); ctx.lineTo(-5, 19);
+          }
+          ctx.closePath(); ctx.fill();
+          if (i === 0) {
+            ctx.fillStyle = solid[line.tone] || solid.ink;
+            ctx.beginPath(); ctx.arc(-28, -12, 7, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = ink; ctx.fillText(ln, 0, 0);
+          ctx.restore();
+          y += 52;
+        });
+        // 塗鴉：星星／箭頭／驚嘆號輪替，紅綠跟重點走
+        const col = solid[line.tone] || solid.ink;
+        if (li % 3 === 0) drawNoteStar(ctx, x0 + mid - 205, y - 78, 15, li % 2 ? "#57a773" : "#e8a13a");
+        else if (li % 3 === 1) doodleArrow(x0 + mid - 310, y - 58, col, false);
+        else doodleBang(x0 + mid - 205, y - 72, col);
+        y += 30;
       });
-      if (li % 2 === 0) drawNoteStar(ctx, W - 92, y - 66, 14, li % 4 ? "#57a773" : "#e8a13a");
-      y += 24;
     });
-    // 底部塗鴉：箭頭＋笑臉＋品牌
-    const by = H - 64;
-    ctx.save(); ctx.strokeStyle = "#57a773"; ctx.lineWidth = 5; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(150, by); ctx.lineTo(300, by - 6); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(272, by - 24); ctx.lineTo(306, by - 6); ctx.lineTo(270, by + 14); ctx.stroke();
-    ctx.strokeStyle = ink; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(370, by - 8, 24, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(361, by - 16, 3, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
-    ctx.beginPath(); ctx.arc(379, by - 16, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(370, by - 6, 13, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    // 底部塗鴉＋品牌（右頁）
+    const by = H - 78;
+    doodleArrow(mid + 120, by, "#57a773", false);
+    ctx.save(); ctx.strokeStyle = ink; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(mid + 268, by - 6, 24, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.arc(mid + 259, by - 14, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mid + 277, by - 14, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mid + 268, by - 4, 13, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
     ctx.font = `700 30px ${HAND}`; ctx.fillStyle = "#8a7a5c";
-    ctx.fillText("致富軌跡888機器人・每日彙整", W - 470, by + 4);
-    drawNoteStar(ctx, W - 96, by - 26, 15, "#e8a13a");
+    ctx.fillText("致富軌跡888機器人・每日彙整", W - 500, by + 6);
+    drawNoteStar(ctx, W - 96, by - 28, 16, "#e8a13a");
     ctx.restore();
   });
   $$(".note-dl").forEach(btn => btn.onclick = () => {

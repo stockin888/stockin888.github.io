@@ -977,7 +977,7 @@ def fetch_quarterly(stocks, data_date):
             _time.sleep(1)
         if merged:
             cache[key] = merged
-    # 存貨：最新季與前一季逐檔補抓（每輪上限 400 檔季，靠快取累積全市場；
+    # 存貨：最新季與前一季逐檔補抓（每輪上限 1600 檔季，靠快取累積全市場；
     # 依成交值優先，讓熱門/自選常見股先有資料）
     from concurrent.futures import ThreadPoolExecutor as _TPE2
     todo = []
@@ -988,13 +988,13 @@ def fetch_quarterly(stocks, data_date):
             if (entries.get(code) or {}).get("inv") is None:
                 todo.append((key, code, ry + 1911, ss))
     todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
-    todo = todo[:400]
+    todo = todo[:1600]
     if todo:
         def _inv_job(t):
             key, code, yy, ss = t
             return key, code, _mops_inventory_stock(code, yy, ss)
         got = 0
-        with _TPE2(max_workers=8) as ex:
+        with _TPE2(max_workers=12) as ex:
             for key, code, inv in ex.map(_inv_job, todo):
                 if inv is not None:
                     cache[key].setdefault(code, {})["inv"] = inv
@@ -1466,11 +1466,15 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
                 # 只進不退：來源偶爾回舊日期時，不得覆蓋已抓到的較新家數差
                 # （zip 舊快取／排程重跑也不得讓日期倒退）。
                 if ((cm.get("brokerDiffDate") or "") <= data_date
-                        and (cm.get("brokerDiffDate") or "")
-                        >= (entry.get("brokerDiffDate") or "")):
+                        and ((cm.get("brokerDiffDate") or "")
+                             > (entry.get("brokerDiffDate") or "")
+                             or ((cm.get("brokerDiffDate") or "")
+                                 == (entry.get("brokerDiffDate") or "")
+                                 and not entry.get("brokerDiffManual")))):
                     gd = 1
                     entry.update({k: v for k, v in cm.items()
                                   if not k.startswith("_")})
+                    entry["brokerDiffManual"] = False
             except Exception as e:
                 fd = 1
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
@@ -1506,7 +1510,10 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
     for s in stocks.values():
         entry = cache.get(s["code"]) or {}
         # 快取套用同樣只進不退，避免舊 zip 快取覆蓋較新的家數差／主力。
-        if (entry.get("brokerDiffDate") or "") >= (s.get("brokerDiffDate") or ""):
+        if ((entry.get("brokerDiffDate") or "") > (s.get("brokerDiffDate") or "")
+                or ((entry.get("brokerDiffDate") or "")
+                    == (s.get("brokerDiffDate") or "")
+                    and not s.get("brokerDiffManual"))):
             for k in ("brokerBuySellDiff", "brokerDiffDate",
                       "brokerDiff5d", "brokerDiffDays"):
                 if entry.get(k) is not None:
@@ -1767,15 +1774,20 @@ def carry_forward_previous(stocks, data_date):
     prev_map={str(x.get("code")):x for x in prev.get("stocks") or []}
     groups=[(["foreignNet","trustNet","dealerNet","instNet"],"instDate"),
             (["marginChange","shortChange","marginBalance","shortBalance","shortMarginRatio"],"marginDate"),
-            (["sblNet"],"sblDate"),(["govBrokerNet"],"govDate")]
+            (["sblNet"],"sblDate"),(["govBrokerNet"],"govDate"),
+            (["grossMarginStreak","revenueCumYoY","epsCumulative",
+              "epsCumVsLastYearPct","operatingMargin","netMargin",
+              "inventoryQoQ","grossMargin","epsQuarter","epsYoY"],"quarterLabel")]
     filled=0
     for code,s in stocks.items():
         old=prev_map.get(code)
         if not old: continue
         for fields,date_key in groups:
-            if all(s.get(f) is None for f in fields) and any(old.get(f) is not None for f in fields):
-                for f in fields: s[f]=old.get(f)
-                s[date_key]=old.get(date_key) or prev_meta.get("dataDate")
+            if any(s.get(f) is None and old.get(f) is not None for f in fields):
+                for f in fields:
+                    if s.get(f) is None: s[f]=old.get(f)
+                if s.get(date_key) is None:
+                    s[date_key]=old.get(date_key) or prev_meta.get("dataDate")
                 filled+=1
     if filled: print(f"[ok] 前一日資料補齊 {filled} 組欄位")
     return filled

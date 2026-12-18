@@ -23,14 +23,45 @@
    "bigHolder400PrevRatio": null,
    "bigHolder1000PrevRatio": null,
    "holderPrevDate": null,
-   "brokerBuySellDiff": null,
+   "brokerBuySellDiff": -301,
    "brokerMainNet": null,
    "brokerConcentration": null,
    "brokerDiff5d": null,
    "brokerDate": null,
    "brokerSource": null,
    "govBrokerNet": null,
-   "sblNet": null
+   "sblNet": null,
+   "brokerDiffDate": "2026-12-17",
+   "brokerDiffManual": true,
+   "brokerDiffDays": null
+  },
+  "6697": {
+   "brokerBuySellDiff": -168,
+   "brokerDiffDate": "2026-12-17",
+   "brokerDiffManual": true,
+   "brokerDiff5d": null,
+   "brokerDiffDays": null
+  },
+  "2609": {
+   "brokerBuySellDiff": -607,
+   "brokerDiffDate": "2026-12-17",
+   "brokerDiffManual": true,
+   "brokerDiff5d": null,
+   "brokerDiffDays": null
+  },
+  "1519": {
+   "brokerBuySellDiff": -513,
+   "brokerDiffDate": "2026-12-17",
+   "brokerDiffManual": true,
+   "brokerDiff5d": null,
+   "brokerDiffDays": null
+  },
+  "4916": {
+   "brokerBuySellDiff": -283,
+   "brokerDiffDate": "2026-12-17",
+   "brokerDiffManual": true,
+   "brokerDiff5d": null,
+   "brokerDiffDays": null
   }
  }
 }
