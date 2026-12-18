@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """加權指數當天即時K線（5分鐘OHLC） -> data/taiex_intraday.json
 
-來源：Yahoo Finance chart API（^TWII，5 分鐘線，公開介面）。
-Yahoo 台股指數為延遲行情（約延遲 15-20 分鐘，以 regularMarketTime 為準，
-前端誠實標示最後更新時間）。盤中由 GitHub Actions 每 5 分鐘排程執行；
-非交易時間保留最近一個交易日的完整分時。
+來源：鉅亨網公開 charting 介面（1 分鐘資料聚合 5 分鐘K，延遲約 1 分鐘內，
+2026-12-18 13:03 實測時間戳 13:03）；失敗時退回 Yahoo 延遲行情。
+前端每 30 秒直接抓即時來源，本腳本為排程備援。
 """
 import json
 import os
@@ -31,8 +30,50 @@ def fetch_yahoo():
             last = e; time.sleep(5)
     raise last
 
+def fetch_realtime():
+    import time
+    to = int(time.time()) + 3600
+    url = ("https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1"
+           f"&symbol=TWS:TSE01:INDEX&from={to-5*86400}&to={to}")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        d = json.load(r)["data"]
+    rows = sorted(zip(d["t"], d["o"], d["h"], d["l"], d["c"]))
+    by_date = {}
+    for ts, o, h, l, c in rows:
+        if c is None: continue
+        dt = datetime.fromtimestamp(ts, TAIPEI)
+        if dt.hour < 9 or dt.hour > 13 or (dt.hour == 13 and dt.minute > 30): continue
+        by_date.setdefault(dt.strftime("%Y-%m-%d"), []).append((dt, o, h, l, c))
+    if not by_date: raise ValueError("no realtime rows")
+    date = max(by_date); day = by_date[date]
+    prev_close = day[0][1] if (day[0][0].hour, day[0][0].minute) == (9, 0) else None
+    buckets = {}
+    for dt, o, h, l, c in day:
+        if (dt.hour, dt.minute) == (9, 0): continue
+        key = dt.strftime("%H:") + f"{dt.minute//5*5:02d}"
+        b = buckets.setdefault(key, {"t": key, "open": round(o,2), "high": round(h,2),
+                                      "low": round(l,2), "close": round(c,2), "volume": None})
+        b["high"] = max(b["high"], round(h,2)); b["low"] = min(b["low"], round(l,2)); b["close"] = round(c,2)
+    points = [buckets[k] for k in sorted(buckets)]
+    last_ts = day[-1][0].timestamp()
+    return {"date": date, "prevClose": round(prev_close,2) if prev_close else None,
+            "points": points,
+            "updatedAt": day[-1][0].strftime("%Y-%m-%d %H:%M:%S"),
+            "delayMinutes": max(0, round((datetime.now(timezone.utc).timestamp()-last_ts)/60)),
+            "note": "盤中每 30 秒自動更新，行情延遲約 1 分鐘內"}
+
 
 def main():
+    try:
+        out = fetch_realtime()
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(OUT, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
+        print(f"[ok] 即時分時 {out['date']} 共 {len(out['points'])} 點，最後 {out['points'][-1]}，更新 {out['updatedAt']}，延遲 {out['delayMinutes']} 分鐘")
+        return 0
+    except Exception as e:
+        print(f"[warn] 即時來源失敗，退回延遲來源：{e}", file=sys.stderr)
     try:
         payload = fetch_yahoo()
         result = payload["chart"]["result"][0]

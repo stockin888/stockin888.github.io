@@ -75,7 +75,7 @@ const CONDITIONS = [
                  return isNum(m) && m > 0; }},
   // ---- 技術 ----
   {group: "技術", id: "rsi_60", label: "RSI > {v}", param: {def: 60, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
-  {group: "技術", id: "rsi_65", label: "RSI > {v}", param: {def: 65, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
+  {group: "技術", id: "rsi_65", label: "1日RSI > {v}", param: {def: 65, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
   {group: "技術", id: "rsi_70", label: "RSI > {v}", param: {def: 70, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
   {group: "技術", id: "break_ma20", label: "股價站上 20 日均線（今日突破）", test: s => s.breakMa20 === true},
   {group: "技術", id: "ma_bull", label: "均線多頭排列（5>20>60）", test: s => s.maBull === true},
@@ -120,8 +120,8 @@ const PRESETS = [
            "1日RSI大於60"],
    conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_60"]},
   {name: "轉折策略",
-   rules: "近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・買賣家數差小於0・只選所有股票（原規則1日RSI大於65與實際名單對不上，不以RSI過濾；家數差隔日補齊並標日期，未抓到者保留為候選、家數差≥0者剔除；結果預設依家數差由小到大排序）",
-   conds: ["chip_conc_20", "break_ma20", "diff_neg"]},
+   rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票"],
+   conds: ["rsi_65", "chip_conc_20", "break_ma20"]},
   {name: "熱門籌碼",
    rules: "1天的周轉率大於10%以上・主力買超大於0（無分點主力時以三大法人合計判斷；原規則1日RSI大於70已改以主力買超過濾）",
    conds: ["turnover_10", "main_buy"]},
@@ -690,6 +690,37 @@ function drawProChart(cv, rows, days, opts) {
 /* ===== 加權當天即時K線（5分鐘K，data/taiex_intraday.json，盤中每5分鐘更新） ===== */
 let INTRADAY = null, INTRADAY_STATE = null, intradayTimer = null;
 async function fetchIntradayLive() {
+  // 即時來源（CORS 開放、1分鐘資料聚合5分鐘K，延遲約1分鐘內）
+  try {
+    const to = Math.floor(Date.now()/1000) + 3600, from = to - 5*86400;
+    const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1&symbol=TWS:TSE01:INDEX&from=${from}&to=${to}`);
+    if (r.ok) {
+      const d = (await r.json()).data;
+      const rows = (d.t||[]).map((ts,i)=>({ts,o:d.o[i],h:d.h[i],l:d.l[i],c:d.c[i]}))
+        .filter(x=>x.c!=null).sort((a,b)=>a.ts-b.ts);
+      const fmtParts = ts => { const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date(ts*1000));
+        const g=t=>parts.find(x=>x.type===t).value; return {date:`${g("year")}-${g("month")}-${g("day")}`,hh:+g("hour"),mm:+g("minute")}; };
+      const byDate={};
+      rows.forEach(x=>{ const f=fmtParts(x.ts); if(f.hh<9||f.hh>13||(f.hh===13&&f.mm>30))return;
+        (byDate[f.date]=byDate[f.date]||[]).push({...x,...f}); });
+      const dates=Object.keys(byDate).sort();
+      if (dates.length) {
+        const date=dates.at(-1), day=byDate[date];
+        const prevClose = day[0].hh===9&&day[0].mm===0 ? day[0].o : null;
+        const buckets={};
+        day.filter(x=>!(x.hh===9&&x.mm===0)).forEach(x=>{
+          const bm=Math.floor(x.mm/5)*5, key=`${String(x.hh).padStart(2,"0")}:${String(bm).padStart(2,"0")}`;
+          const b=buckets[key]||(buckets[key]={t:key,open:x.o,high:x.h,low:x.l,close:x.c,ts:x.ts});
+          b.high=Math.max(b.high,x.h); b.low=Math.min(b.low,x.l); b.close=x.c; b.ts=x.ts;
+        });
+        const pts=Object.values(buckets).sort((a,b)=>a.t<b.t?-1:1);
+        const lastTs=day.at(-1).ts;
+        if (pts.length>=2) return {date,points:pts,prevClose,
+          updatedAt:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",dateStyle:"short",timeStyle:"medium"}).format(new Date(lastTs*1000)),
+          delayMinutes:Math.max(0,Math.round((Date.now()/1000-lastTs)/60))};
+      }
+    }
+  } catch(e) {}
   for (const host of ["query1", "query2"]) {
     try {
       const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/%5ETWII?interval=5m&range=5d&includePrePost=false&_=${Date.now()}`);
@@ -726,7 +757,7 @@ async function loadIntraday() {
   INTRADAY = live && stamp(live) >= stamp(fileData) ? live : (fileData || live || INTRADAY);
   if (INTRADAY && fileData && fileData.prevClose && INTRADAY.date === fileData.date) INTRADAY.prevClose = fileData.prevClose;
   renderIntraday();
-  if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 60000);
+  if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 30000);
 }
 function renderIntraday() {
   const cv = $("#intraday-chart"); if (!cv) return;
@@ -788,7 +819,7 @@ function renderIntraday() {
   $("#intraday-info").innerHTML = infoHTML(ohlc.length-1);
   const delay = isNum(INTRADAY.delayMinutes) ? `行情延遲約 ${INTRADAY.delayMinutes} 分鐘` : "行情約延遲 15-20 分鐘";
   $("#intraday-hint").textContent =
-    `${INTRADAY.date} 當天5分鐘K線，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）`;
+    `${INTRADAY.date} 當天5分鐘K線，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 30 秒自動更新，${delay}；滑鼠移到圖上看當時）`;
   INTRADAY_STATE = {
     points: ohlc.map((p,i) => ({x: X(p.t), y: Y(p.c),
       html: `<div class="tip-date">${INTRADAY.date} ${p.t}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),

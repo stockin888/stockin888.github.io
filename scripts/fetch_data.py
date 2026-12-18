@@ -586,6 +586,7 @@ def compute_indicators(stocks, history, data_date):
         closes = [h["close"] for h in hist if h.get("close") is not None]
         vols = [h["volume"] for h in hist if h.get("volume")]
         s["rsi"] = rsi(closes)
+        s["rsi1"] = rsi(closes, 1)
         if len(closes) >= 5:
             s["ma5"] = round(statistics.mean(closes[-5:]), 2)
         if len(closes) >= 20:
@@ -1286,7 +1287,8 @@ def _preset_codes(stocks):
                and n(s.get("grossProfitYoY")) and s["grossProfitYoY"] > 0
                and n(s.get("grossProfitQoQ")) and s["grossProfitQoQ"] > 0
                and n(s.get("rsi")) and s["rsi"] > 60)
-        turn = n(s.get("chipConcentration")) and s["chipConcentration"] > 20 and s.get("breakMa20")
+        turn = (n(s.get("rsi1")) and s["rsi1"] > 65 and n(s.get("chipConcentration"))
+                and s["chipConcentration"] > 20 and s.get("breakMa20"))
         main = s.get("brokerMainNet") if n(s.get("brokerMainNet")) else s.get("instNet")
         hot = n(s.get("turnoverRate")) and s["turnoverRate"] > 10 and n(main) and main > 0
         gm = bool(s.get("grossMarginUp2Q"))

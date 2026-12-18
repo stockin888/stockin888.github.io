@@ -408,12 +408,10 @@ def _strategy_groups(stocks):
         return (num(s, "turnoverRate") or 0) > 10 and (main or 0) > 0
 
     def turn(s):
-        # 原規則 RSI>65 與實際名單對不上（公開日K RSI 約47-55），不以 RSI 過濾；
-        # 家數差<0 過濾，但公開版家數差僅手動維護，未維護者保留為候選
-        diff = num(s, "brokerBuySellDiff")
-        return ((num(s, "chipConcentration") or 0) > 20
-                and s.get("breakMa20") is True
-                and (diff is None or diff < 0))
+        # Chia 定義：1日RSI>65、近1天籌碼集中度>20%、最近1天內突破20日均線、只選所有股票
+        return ((num(s, "rsi1") or 0) > 65
+                and (num(s, "chipConcentration") or 0) > 20
+                and s.get("breakMa20") is True)
 
     def growth(s):
         return (is_num(s.get("rev3mAvg")) and is_num(s.get("rev12mAvg"))
@@ -428,9 +426,8 @@ def _strategy_groups(stocks):
         ("熱門籌碼", "1天周轉率大於10%以上・主力買超大於0"
                      "（無分點主力時以三大法人合計判斷）", hot,
          lambda s: -(num(s, "turnoverRate") or 0)),
-        ("轉折策略", "近1天的籌碼集中度大於20%・"
-                     "最近1天內的股價有突破20日均線・買賣家數差小於0・只選所有股票"
-                     "（原規則1日RSI大於65不以RSI過濾；家數差未維護者保留為候選）", turn,
+        ("轉折策略", "1日RSI大於65・近1天的籌碼集中度大於20%・"
+                     "最近1天內的股價有突破20日均線・只選所有股票", turn,
          lambda s: (num(s, "brokerBuySellDiff") is None,
                     num(s, "brokerBuySellDiff") or 0)),
         ("營收成長及法人佈局",
