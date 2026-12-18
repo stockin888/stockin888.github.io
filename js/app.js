@@ -1284,9 +1284,9 @@ function renderDigest() {
     <div class="panel">
       <p class="hint" style="margin:0">每晚 20:00 自動彙整・籌碼放大鏡版式
         ${d.sample ? '<span class="tag">範例資料</span>' : ""}</p>
-      <h2 class="digest-title">${esc(a.title || ((d.date || "").slice(5).replace("-", "") + "籌碼放大鏡"))}</h2>
+      <h2 class="digest-title">${esc(((s.dataDate || d.date || "").slice(5).replace("-", "")) + "籌碼放大鏡")}</h2>
       <p class="digest-subtitle">${esc(a.headline || s.headline || "")}</p>
-      <p class="hint">${esc(d.date || "")} 彙整・盤勢資料日期 ${esc(s.dataDate || "—")}・產生時間 ${esc(d.generatedAt || "")}</p>
+      <p class="hint">盤勢資料日期 ${esc(s.dataDate || d.date || "—")}・產生時間 ${esc(d.generatedAt || "")}</p>
       ${a.intro ? `<p class="digest-intro">${esc(a.intro)}</p>` : ""}
     </div>
     <div class="panel"><h3>盤勢數據 <span class="hint">盤勢資料 ${esc(s.dataDate || "—")} 盤後</span></h3>

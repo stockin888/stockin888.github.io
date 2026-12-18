@@ -689,13 +689,16 @@ def build_digest(no_news=False):
     summary = summarize_market(market, stocks)
     news, statuses = collect_news(no_news=no_news)
     now = datetime.now(TPE)
+    # 標題/彙整日期以盤勢資料日期為準：盤中資料還是前一交易日，
+    # 開頭就寫前一天；盤後資料更新為當天後才用當天日期。
+    data_date = summary.get("dataDate") or now.strftime("%Y-%m-%d")
     digest = {
         "generatedAt": now.strftime("%Y-%m-%d %H:%M") + " (Asia/Taipei)",
-        "date": now.strftime("%Y-%m-%d"),
+        "date": data_date,
         "sample": summary["sample"],
         "summary": summary,
         "article": build_article(summary, stocks, news, statuses,
-                                 now.strftime("%Y-%m-%d")),
+                                 data_date),
         "news": news,
         "sources": statuses,
         "note": ("新聞僅取公開 RSS／公開 JSON 的標題與連結，版權屬原媒體；"
