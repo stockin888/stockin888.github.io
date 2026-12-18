@@ -8,7 +8,7 @@
 try{document.documentElement.dataset.theme=
   localStorage.getItem("tidebot-theme")==="light"?"light":"dark";}catch(e){}
 </script>
-<link rel="stylesheet" href="css/style.css?v=20261218av">
+<link rel="stylesheet" href="css/style.css?v=20261218ax">
 </head>
 <body>
 
@@ -188,7 +188,13 @@ try{document.documentElement.dataset.theme=
 
     <section id="view-watchlist" class="view" hidden>
       <div class="panel">
-        <h3>我的自選股 <span class="hint">在排行／選股結果點 ☆ 加入，儲存在此瀏覽器</span></h3>
+        <h3>我的自選股 <span class="hint">輸入股號或名稱加入，或在排行／選股結果點 ☆ 加入，儲存在此瀏覽器</span></h3>
+        <div class="watch-add">
+          <input id="watch-search" class="cal-search" type="search" placeholder="輸入股號或名稱，例如 1519 或 華城" autocomplete="off">
+          <button id="watch-add-btn" class="btn-primary" type="button">加入自選股</button>
+          <span id="watch-add-msg" class="hint" role="status"></span>
+          <div id="watch-suggest" class="watch-suggest" hidden></div>
+        </div>
         <div class="table-wrap"><table id="watch-table"></table></div>
         <p id="watch-empty" class="hint">尚無自選股。</p>
       </div>
@@ -275,7 +281,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261218av"></script>
-<script src="js/app.js?v=20261218av"></script>
+<script src="js/firebase-config.js?v=20261218ax"></script>
+<script src="js/app.js?v=20261218ax"></script>
 </body>
 </html>

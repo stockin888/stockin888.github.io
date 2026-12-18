@@ -1210,7 +1210,8 @@ function renderStockTable(table, rows, opts = {}) {
   table.innerHTML =
     "<thead><tr>" + cols.map(c =>
       `<th data-key="${c.key}">${c.label}${sortState[table.id] && sortState[table.id].key === c.key
-        ? (sortState[table.id].dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr></thead>" +
+        ? (sortState[table.id].dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") +
+      (opts.remove ? "<th>移除</th>" : "") + "</tr></thead>" +
     "<tbody>" + rows.map(s => "<tr>" + cols.map(c => {
       if (c.key === "star")
         return `<td><button class="star ${watchlist.has(s.code) ? "on" : ""}"
@@ -1218,8 +1219,11 @@ function renderStockTable(table, rows, opts = {}) {
       if (c.key === "code") return `<td><button class="stock-link" data-stock="${esc(s.code)}" title="看K線與大戶持股">${esc(s.code)}</button></td>`;
       if (c.key === "name") return `<td><button class="stock-link" data-stock="${esc(s.code)}" title="看K線與大戶持股">${esc(s.name)}</button> <span class="tag">${esc(s.industry || "")}</span></td>`;
       return `<td>${c.f(s)}</td>`;
-    }).join("") + "</tr>" + (opts.interpret
-      ? `<tr class="interp-row"><td colspan="${cols.length}">
+    }).join("") + (opts.remove
+      ? `<td><button class="watch-remove" data-remove="${esc(s.code)}"
+           title="從自選股移除 ${esc(s.code)} ${esc(s.name)}">移除</button></td>` : "") +
+      "</tr>" + (opts.interpret
+      ? `<tr class="interp-row"><td colspan="${cols.length + (opts.remove ? 1 : 0)}">
            <details class="interp" ${rows.length <= 5 ? "open" : ""}>
              <summary>📝 ${esc(s.code)} ${esc(s.name)} 籌碼白話分析</summary>
              ${interpretStock(s)}
@@ -1251,6 +1255,11 @@ function renderStockTable(table, rows, opts = {}) {
     btn.textContent = watchlist.has(code) ? "★" : "☆";
     btn.classList.toggle("on", watchlist.has(code));
   }));
+  table.querySelectorAll("[data-remove]").forEach(btn => btn.addEventListener("click", () => {
+    watchlist.delete(btn.dataset.remove);
+    try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
+    renderRanking(); renderWatchlist(); renderWatchSuggest();
+  }));
 }
 
 function renderRanking() {
@@ -1269,8 +1278,76 @@ $("#rank-switch").addEventListener("click", (e) => {
 function renderWatchlist() {
   const rows = STOCKS.filter(s => watchlist.has(s.code));
   $("#watch-empty").hidden = rows.length > 0;
-  renderStockTable($("#watch-table"), rows, {extra: true, interpret: true});
+  renderStockTable($("#watch-table"), rows, {extra: true, interpret: true, remove: true});
 }
+
+/* 自選股：輸入股號或名稱搜尋加入（建議清單點選、Enter 或按鈕加入第一筆符合） */
+function watchSearch(q) {
+  q = String(q || "").trim().toLowerCase();
+  if (!q) return [];
+  const exact = [], starts = [], includes = [];
+  STOCKS.forEach(s => {
+    const code = String(s.code).toLowerCase(), name = String(s.name || "").toLowerCase();
+    if (code === q || name === q) exact.push(s);
+    else if (code.startsWith(q) || name.startsWith(q)) starts.push(s);
+    else if (code.includes(q) || name.includes(q)) includes.push(s);
+  });
+  return exact.concat(starts, includes).slice(0, 10);
+}
+function addToWatchlist(code) {
+  const s = STOCKS.find(x => x.code === code);
+  const msg = $("#watch-add-msg");
+  if (!s) { if (msg) msg.textContent = "找不到這個股號或名稱"; return false; }
+  if (watchlist.has(code)) {
+    if (msg) msg.textContent = `${s.code} ${s.name} 已在自選股`;
+    return false;
+  }
+  watchlist.add(code);
+  try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
+  if (msg) msg.textContent = `已加入 ${s.code} ${s.name}`;
+  renderRanking(); renderWatchlist();
+  return true;
+}
+function renderWatchSuggest() {
+  const box = $("#watch-suggest"), input = $("#watch-search");
+  if (!box || !input) return;
+  const q = input.value.trim();
+  if (!q) { box.hidden = true; box.innerHTML = ""; return; }
+  const hits = watchSearch(q);
+  box.innerHTML = hits.length ? hits.map(s =>
+    `<button type="button" class="watch-suggest-item" data-watch-add="${esc(s.code)}">
+       <span>${esc(s.name)}</span><span class="code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}</span>
+       <span class="state${watchlist.has(s.code) ? " added" : ""}">${watchlist.has(s.code) ? "已加入" : "＋加入"}</span>
+     </button>`).join("")
+    : `<div class="watch-suggest-item">找不到「${esc(q)}」，請確認股號或名稱</div>`;
+  box.hidden = false;
+  box.querySelectorAll("[data-watch-add]").forEach(btn => btn.addEventListener("click", () => {
+    if (addToWatchlist(btn.dataset.watchAdd)) {
+      input.value = ""; renderWatchSuggest(); input.focus();
+    } else renderWatchSuggest();
+  }));
+}
+function submitWatchAdd() {
+  const input = $("#watch-search"), msg = $("#watch-add-msg");
+  const q = input.value.trim();
+  if (!q) { if (msg) msg.textContent = "請先輸入股號或名稱"; input.focus(); return; }
+  const hits = watchSearch(q);
+  if (!hits.length) { if (msg) msg.textContent = `找不到「${q}」，請確認股號或名稱`; renderWatchSuggest(); return; }
+  if (addToWatchlist(hits[0].code)) { input.value = ""; renderWatchSuggest(); }
+  else renderWatchSuggest();
+  input.focus();
+}
+$("#watch-search").addEventListener("input", () => {
+  $("#watch-add-msg").textContent = ""; renderWatchSuggest();
+});
+$("#watch-search").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); submitWatchAdd(); }
+  if (e.key === "Escape") { $("#watch-suggest").hidden = true; }
+});
+$("#watch-add-btn").addEventListener("click", submitWatchAdd);
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".watch-add")) $("#watch-suggest").hidden = true;
+});
 
 /* ================= 籌碼白話分析 =================
    只講籌碼重點、不複雜：主力／外資買賣超、融資融券增減（附券資比）、

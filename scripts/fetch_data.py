@@ -784,7 +784,19 @@ def apply_branch_fields(stocks, branch_history, data_date):
     for code, s in stocks.items():
         if s.get("brokerBuySellDiff") is not None:
             covered += 1
-            bdate = s.get("brokerDate") or data_date
+            # 家數差日期與主力日期不同，歷史必須用家數差本身日期；
+            # 舊版誤用主力日期（12/17）標記 12/16 家數差，先修復該筆。
+            bdate = s.get("brokerDiffDate") or data_date
+            if s.get("brokerDiffDate"):
+                fixed = []
+                for h in branch_history.get(code, []):
+                    if (h.get("date") or "") > bdate and h.get("diff") == s["brokerBuySellDiff"]:
+                        h = {"date": bdate, "diff": h["diff"]}
+                    elif (h.get("date") or "") == (s.get("brokerDate") or "") > bdate:
+                        continue  # 誤用主力日期寫入的家數差歷史，移除
+                    if h not in fixed:
+                        fixed.append(h)
+                branch_history[code] = fixed
             if parse_iso_date(bdate):
                 latest_date = max(latest_date or bdate, bdate)
                 hist = [h for h in branch_history.get(code, [])
@@ -1283,6 +1295,7 @@ def _cmoney_diff(code):
     rows = re.findall(r"(\d{4}/\d{2}/\d{2})\|([\d,.]+)\|(-?[\d,]+)\|(-?[\d,]+)\|", plain)
     if not rows:
         raise ValueError("CMoney 家數差找不到")
+    rows.sort(key=lambda r: r[0], reverse=True)
     date_s, _close, _main, diff = rows[0]
     diffs = [int(r[3].replace(",", "")) for r in rows[:5]]
     return {"brokerBuySellDiff": int(diff.replace(",", "")),
@@ -1365,7 +1378,11 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
             entry["diffFetchedAt"] = _time.time()
             try:
                 cm = _cmoney_diff(code)
-                if (cm.get("brokerDiffDate") or "") <= data_date:
+                # 只進不退：來源偶爾回舊日期時，不得覆蓋已抓到的較新家數差
+                # （zip 舊快取／排程重跑也不得讓日期倒退）。
+                if ((cm.get("brokerDiffDate") or "") <= data_date
+                        and (cm.get("brokerDiffDate") or "")
+                        >= (entry.get("brokerDiffDate") or "")):
                     gd = 1
                     entry.update({k: v for k, v in cm.items()
                                   if not k.startswith("_")})
@@ -1375,7 +1392,9 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
         if need_main:
             entry["mainFetchedAt"] = _time.time()
             try:
-                entry.update(_yahoo_main(code, s.get("market"))); gm = 1
+                ym = _yahoo_main(code, s.get("market"))
+                if (ym.get("brokerDate") or "") >= (entry.get("brokerDate") or ""):
+                    entry.update(ym); gm = 1
             except Exception as e:
                 fm = 1
                 print(f"[warn] 主力 {code} 失敗：{e}", file=sys.stderr)
@@ -1401,11 +1420,16 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
     # 快取套用到全市場（歷次排程抓過的股票都填值並標日期）
     for s in stocks.values():
         entry = cache.get(s["code"]) or {}
-        for k in ("brokerMainNet", "brokerDate", "brokerSource",
-                  "brokerBuySellDiff", "brokerDiffDate",
-                  "brokerDiff5d", "brokerDiffDays"):
-            if entry.get(k) is not None:
-                s[k] = entry[k]
+        # 快取套用同樣只進不退，避免舊 zip 快取覆蓋較新的家數差／主力。
+        if (entry.get("brokerDiffDate") or "") >= (s.get("brokerDiffDate") or ""):
+            for k in ("brokerBuySellDiff", "brokerDiffDate",
+                      "brokerDiff5d", "brokerDiffDays"):
+                if entry.get(k) is not None:
+                    s[k] = entry[k]
+        if (entry.get("brokerDate") or "") >= (s.get("brokerDate") or ""):
+            for k in ("brokerMainNet", "brokerDate", "brokerSource"):
+                if entry.get(k) is not None:
+                    s[k] = entry[k]
         if s.get("brokerMainNet") is not None and s.get("volume"):
             s["brokerConcentration"] = round(
                 s["brokerMainNet"] / s["volume"] * 100, 1)

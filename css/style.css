@@ -436,3 +436,21 @@ table.digest-chip-table thead .chip-col-row th{top:0}
 .intel-card p{margin:6px 0;line-height:1.65;font-size:14px}
 .intel-card a{color:var(--text);text-decoration:none}
 .intel-card a:hover{color:var(--accent);text-decoration:underline}
+
+/* 自選股：輸入股號/名稱搜尋加入 */
+.watch-add{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
+.watch-add .btn-primary{padding:10px 18px;cursor:pointer}
+.watch-suggest{position:absolute;top:calc(100% + 4px);left:0;z-index:30;width:min(460px,100%);
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 12px 32px rgba(0,0,0,.25);overflow:hidden}
+.watch-suggest-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:none;border:none;border-bottom:1px solid var(--line);color:var(--text);
+  padding:11px 14px;font-size:15px;cursor:pointer}
+.watch-suggest-item:last-child{border-bottom:none}
+.watch-suggest-item:hover{background:var(--panel2)}
+.watch-suggest-item .code{color:var(--muted);font-size:13px}
+.watch-suggest-item .state{margin-left:auto;color:var(--accent);font-weight:700;white-space:nowrap}
+.watch-suggest-item .state.added{color:var(--muted)}
+.watch-remove{background:transparent;color:var(--up);border:1px solid var(--up);
+  border-radius:8px;padding:5px 12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.watch-remove:hover{background:var(--up);color:#fff}
