@@ -24,10 +24,10 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g,
   c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 /* 主力＝三大法人合計。自營商/合計欄位缺漏時以其餘欄位推算（不編造：三者缺二以上回傳 null） */
-function dealerOf(s) {
+function dealerOf(s) { // 自營商(自行買賣)，避險另欄 dealerHedgeNet
   if (isNum(s.dealerNet)) return s.dealerNet;
   if (isNum(s.instNet) && isNum(s.foreignNet) && isNum(s.trustNet))
-    return s.instNet - s.foreignNet - s.trustNet;
+    return s.instNet - s.foreignNet - s.trustNet - (isNum(s.dealerHedgeNet) ? s.dealerHedgeNet : 0);
   return null;
 }
 function instOf(s) {
@@ -83,7 +83,8 @@ const CONDITIONS = [
   {group: "籌碼", id: "diff_neg", label: "買賣家數差 < {v}（未維護者保留候選）", param: {def: 0, step: 10},
     test: (s, v) => !isNum(s.brokerBuySellDiff) || s.brokerBuySellDiff < v},
   {group: "籌碼", id: "main_buy", label: "主力買超 > 0（無分點主力時以三大法人合計）",
-    test: s => { const m = isNum(s.brokerMainNet) ? s.brokerMainNet : instOf(s);
+    test: s => { const m = (isNum(s.brokerMainNet) && s.brokerDate === META.dataDate)
+                   ? s.brokerMainNet : instOf(s);
                  return isNum(m) && m > 0; }},
   // ---- 技術 ----
   {group: "技術", id: "rsi_60", label: "RSI > {v}", param: {def: 60, step: 1}, test: (s, v) => isNum(s.rsi) && s.rsi > v},
@@ -1347,16 +1348,17 @@ function changeTag(change, volume, kind) { // 融資/融券/借券賣增減
 function concTag(pct) {
   if (!isNum(pct)) return '<span class="chip-missing">—</span>';
   const level = pct >= 30 ? "高度" : pct >= 1 ? "中度" : pct <= -1 ? "賣超" : "低度";
-  return chipTag(`${level}${fmt(pct, 1)}%`, pct > 0 ? "up" : pct < 0 ? "down" : "flat");
+  return chipTag(`${level}${fmt(pct, 2)}%`, pct > 0 ? "up" : pct < 0 ? "down" : "flat");
 }
 function dateSub(d) { // 欄位日期與資料日期不同時標示（如前一日資料）
   return d && META.dataDate && d !== META.dataDate
     ? `<span class="cell-sub">${esc(d.slice(5).replace("-","/"))} 資料</span>` : "";
 }
-function midHolderOf(s) { // 中實戶＝主力－外資－投信－自營商
-  const d = dealerOf(s);
-  return isNum(s.brokerMainNet) && isNum(s.foreignNet) && isNum(s.trustNet) && isNum(d)
-    ? s.brokerMainNet - s.foreignNet - s.trustNet - d : null;
+function midHolderOf(s) { // 中實戶＝主力－外資－投信－自營商（必須同日期，禁止跨日相減）
+  const tot = instOf(s);
+  return isNum(s.brokerMainNet) && isNum(tot)
+    && s.brokerDate && s.instDate && s.brokerDate === s.instDate
+    ? s.brokerMainNet - tot : null;
 }
 function chipRowHtml(s, opts = {}) {
   const open = !!opts.open;
@@ -1372,17 +1374,17 @@ function chipRowHtml(s, opts = {}) {
       <button class="chip-name stock-link" data-stock="${esc(s.code)}" title="看技術面">${esc(s.name)}</button>
       ${opts.analysis ? `<button class="btn-analysis" data-analysis="${esc(s.code)}"
         aria-label="${open ? "收合" : "展開"} ${esc(s.code)} ${esc(s.name)} 籌碼白話分析">${open ? "收合" : "分析"}</button>` : ""}
-      <div class="chip-code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}</div></td>
+      <div class="chip-code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}${s.dataAuditIssue ? ` <span class="down" title="${esc(s.dataAuditIssue)}">⚠</span>` : ""}</div></td>
     <td><strong>${fmt(s.close)}</strong></td>
     <td><strong>${pctHtml(s.changePct)}</strong></td>
     <td>${isNum(s.volume) ? chipTag(fmtInt(s.volume) + "張", "flat") : '<span class="chip-missing">—</span>'}</td>
-    <td>${buySellTag(s.brokerMainNet, s.volume, 0.10)}</td>
+    <td>${buySellTag(s.brokerMainNet, s.volume, 0.10)}${dateSub(s.brokerDate)}</td>
     <td>${diffCell}</td>
-    <td>${concTag(isNum(s.brokerConcentration) ? s.brokerConcentration : s.chipConcentration)}</td>
+    <td>${concTag(isNum(s.brokerConcentration) ? s.brokerConcentration : s.chipConcentration)}${dateSub(s.brokerDate)}</td>
     <td>${buySellTag(s.foreignNet, s.volume, 0.03)}${dateSub(s.instDate)}</td>
     <td>${buySellTag(s.trustNet, s.volume, 0.03)}${dateSub(s.instDate)}</td>
     <td>${buySellTag(dealerOf(s), s.volume, 0.03)}${dateSub(s.instDate)}</td>
-    <td>${inOutTag(midHolderOf(s))}${dateSub(s.instDate)}</td>
+    <td>${inOutTag(midHolderOf(s))}${dateSub(s.brokerDate)}</td>
     <td>${changeTag(s.marginChange, s.volume, "margin")}${dateSub(s.marginDate)}</td>
     <td>${changeTag(s.shortChange, s.volume, "short")}${dateSub(s.marginDate)}</td>
     <td class="${isNum(s.shortMarginRatio) && s.shortMarginRatio >= 30 ? "down" : ""}">${
@@ -2000,6 +2002,8 @@ function interpretStock(s, peers) {
     ["外資", s.foreignNet, v => lotsWord(v)],
     ["投信", s.trustNet, v => lotsWord(v)],
     ["自營商", dealer, v => lotsWord(v)],
+    ["自營避險", isNum(s.dealerHedgeNet) && s.dealerHedgeNet !== 0 ? s.dealerHedgeNet : null,
+     v => lotsWord(v)],
   ];
   const routeParts = routes.filter(([, v]) => isNum(v))
     .map(([name, v, f]) => `${name}${f(v)}`);
@@ -2024,6 +2028,9 @@ function interpretStock(s, peers) {
   const instNote = isNum(s.foreignNet) && s.instDate && META.dataDate &&
     s.instDate !== META.dataDate
     ? `（法人買賣超為 ${esc(s.instDate)} 資料）` : "";
+  const brokerNote = isNum(s.brokerMainNet) && s.brokerDate && META.dataDate &&
+    s.brokerDate !== META.dataDate
+    ? `（主力為 ${esc(s.brokerDate)} 資料）` : "";
 
   // 融資／融券（券資比）／借券賣出
   const marginParts = [];
@@ -2119,7 +2126,7 @@ function interpretStock(s, peers) {
     : "技術面：均線資料累積中，暫未提供。";
 
   return `<div class="plain-body">
-    <p>${head}${chip}${instNote}${margin}</p>
+    <p>${head}${chip}${brokerNote}${instNote}${margin}</p>
     <p class="plain-judge">${judgeText}</p>
     <p>${holds}</p>
     <p class="plain-tech">${tech}</p>
@@ -3823,7 +3830,7 @@ function renderBigSmall(s) {
   const card = (label, v, sub) => `<div class="bigsmall-card"><div class="label">${label}</div>` +
     `<div class="value ${cls(v)}">${isNum(v) ? signed(v, 0) + " 張" : "—"}</div>` +
     `<div class="hint">${sub || ""}</div></div>`;
-  const branchDate = s.branchDate || META.dataDate || "";
+  const branchDate = s.brokerDate || "";
   const instDate = s.instDate || META.instDate || META.dataDate || "";
   box.innerHTML =
     `<p class="hint">盤中大戶／散戶即時買賣超目前無合規公開來源，不推估；以下為盤後籌碼（主力＝分點前15名，中實戶＝主力－外資－投信－自營商）。</p>` +
@@ -3833,7 +3840,7 @@ function renderBigSmall(s) {
     card("外資買賣超", s.foreignNet, instDate ? "法人資料 " + instDate : "") +
     card("投信買賣超", s.trustNet, instDate ? "法人資料 " + instDate : "") +
     card("自營商買賣超", d, instDate ? "法人資料 " + instDate : "") +
-    card("買賣家數差", s.brokerBuySellDiff, branchDate ? "分點資料 " + branchDate + "（負＝集中）" : "") +
+    card("買賣家數差", s.brokerBuySellDiff, s.brokerDiffDate ? "分點資料 " + s.brokerDiffDate + "（負＝集中）" : "") +
     `</div>` +
     (isNum(s.brokerConcentration) ? `<p class="hint">籌碼集中度 ${fmt(s.brokerConcentration, 1)}%（主力買賣超÷成交量）</p>` : "");
 }

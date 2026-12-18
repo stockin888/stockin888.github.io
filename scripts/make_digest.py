@@ -337,7 +337,7 @@ def collect_news(no_news=False):
 
 SNAPSHOT_FIELDS = [
     "code", "name", "industry", "close", "changePct", "volume",
-    "foreignNet", "trustNet", "dealerNet", "instNet",
+    "foreignNet", "trustNet", "dealerNet", "dealerHedgeNet", "instNet",
     "marginChange", "shortChange", "shortMarginRatio",
     "brokerMainNet", "brokerBuySellDiff", "brokerConcentration",
     "chipConcentration", "brokerDiffDate", "instDate", "marginDate",
@@ -414,14 +414,15 @@ def _divergence(summary):
     return ("盤勢資料未提供", "當日盤勢資料不足，以下僅整理已取得的數字。")
 
 
-def _strategy_groups(stocks):
+def _strategy_groups(stocks, data_date=None):
     """三策略分組（條件與前端預設策略一致），每組列前 10 檔快照。"""
     def num(s, k):
         return s.get(k) if is_num(s.get(k)) else None
 
     def hot(s):
-        # 與前端一致：周轉率>10%＋主力買超>0（無分點主力時以三大法人合計）
-        main = num(s, "brokerMainNet")
+        # 與前端一致：周轉率>10%＋主力買超>0；主力必須是資料日當天，
+        # 落後的主力（如 12/17 值混入 12/18）不得用來選股，改以法人合計判斷
+        main = num(s, "brokerMainNet") if s.get("brokerDate") == data_date else None
         if main is None:
             main = num(s, "instNet")
         return (num(s, "turnoverRate") or 0) > 10 and (main or 0) > 0
@@ -634,7 +635,7 @@ def _quad_witching(date_str):
 
 
 def build_article(summary, stocks, news, sources, date_str):
-    groups = _strategy_groups(stocks)
+    groups = _strategy_groups(stocks, summary.get("dataDate") or date_str)
     taiex, otc = _idx(summary, "加權"), _idx(summary, "櫃買")
     night = _futures_night(date_str) or _idx(summary, "台指期")
     summary["futuresNight"] = night

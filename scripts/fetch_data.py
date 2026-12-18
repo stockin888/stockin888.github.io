@@ -184,7 +184,7 @@ def fetch_twse_stocks(stocks):
                     "name": str(r.get("證券名稱", code)).strip().strip('"'),
                     "market": "上市", "close": close,
                     "changePct": round(change / prev * 100, 2) if prev else None,
-                    "volume": int(num(r.get("成交股數")) or 0) // 1000,
+                    "volume": int(round((num(r.get("成交股數")) or 0) / 1000)),
                     "turnoverValue": round((num(r.get("成交金額")) or 0) / 1e8, 2),
                     "high": num(r.get("最高價")), "low": num(r.get("最低價")),
                 })
@@ -207,7 +207,7 @@ def fetch_twse_stocks(stocks):
             "name": r.get("Name", code), "market": "上市",
             "close": close,
             "changePct": round(change / prev * 100, 2) if prev else None,
-            "volume": int(num(r.get("TradeVolume")) or 0) // 1000,  # 張
+            "volume": int(round((num(r.get("TradeVolume")) or 0) / 1000)),  # 張
             "turnoverValue": round((num(r.get("TradeValue")) or 0) / 1e8, 2),  # 億元
             "high": num(r.get("HighestPrice")), "low": num(r.get("LowestPrice")),
         })
@@ -216,9 +216,12 @@ def fetch_twse_stocks(stocks):
 
 
 def fetch_tpex_stocks(stocks):
-    """上櫃個股當日成交。OpenAPI 逾時時改用櫃買 dailyQuotes 全市場行情。"""
+    """上櫃個股當日成交。以櫃買 dailyQuotes 指定日期全市場行情為準；
+    OpenAPI 實測 12/18 穩懋量 63,548 張 vs dailyQuotes 64,499 張，
+    OpenAPI 為盤中/部分統計，僅作備援。"""
+    rows = None
     try:
-        rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes")
+        raise RuntimeError("prefer dailyQuotes")
     except Exception:
         today = datetime.now(TPE).date()
         for back in range(0, 5):
@@ -245,7 +248,7 @@ def fetch_tpex_stocks(stocks):
                         "name": row[idx["名稱"]] if "名稱" in idx else code,
                         "market": "上櫃", "close": close,
                         "changePct": round(chg / prev * 100, 2) if prev else None,
-                        "volume": int((num(row[idx["成交股數"]]) or 0) // 1000) if "成交股數" in idx else 0,
+                        "volume": int(round((num(row[idx["成交股數"]]) or 0) / 1000)) if "成交股數" in idx else 0,
                         "turnoverValue": round((num(row[idx["成交金額(元)"]]) or 0) / 1e8, 2) if "成交金額(元)" in idx else None,
                         "high": num(row[idx["最高"]]) if "最高" in idx else None,
                         "low": num(row[idx["最低"]]) if "最低" in idx else None,
@@ -254,7 +257,7 @@ def fetch_tpex_stocks(stocks):
             if got:
                 print(f"[ok] 上櫃個股（dailyQuotes {day}，{got} 檔）")
                 return
-        raise
+        rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes")
     for r in rows:
         code = str(r.get("SecuritiesCompanyCode", "")).strip()
         if len(code) != 4 or not code.isdigit():
@@ -266,7 +269,7 @@ def fetch_tpex_stocks(stocks):
             "name": r.get("CompanyName", code), "market": "上櫃",
             "close": close,
             "changePct": round(change / prev * 100, 2) if prev else None,
-            "volume": int(num(r.get("TradingShares")) or 0) // 1000,
+            "volume": int(round((num(r.get("TradingShares")) or 0) / 1000)),
             "turnoverValue": round((num(r.get("TransactionAmount")) or 0) / 1e8, 2),
             "high": num(r.get("High")), "low": num(r.get("Low")),
         })
@@ -379,14 +382,17 @@ def fetch_institutional(stocks, data_date=None):
             code=str(row[0]).strip()
             if code not in stocks: continue
             foreign=col(row,"外陸資買賣超股數(不含外資自營商)","外資買賣超股數")
-            trust=col(row,"投信買賣超股數"); dealer=col(row,"自營商買賣超股數")
+            trust=col(row,"投信買賣超股數")
+            # 自營欄口徑同股票挖土機：自營商(自行買賣)，避險另欄；
+            # 三大法人合計 = 外資+投信+自營自行+自營避險
+            dealer=col(row,"自營商買賣超股數(自行買賣)","自營商買賣超股數")
+            hedge=col(row,"自營商買賣超股數(避險)")
             total=col(row,"三大法人買賣超股數")
+            def lots(v): return int(round(v/1000)) if v is not None else None
             stocks[code].update({
-                "foreignNet": int(foreign//1000) if foreign is not None else None,
-                "trustNet": int(trust//1000) if trust is not None else None,
-                "dealerNet": int(dealer//1000) if dealer is not None else None,
-                "instNet": int(total//1000) if total is not None else None,
-                "instDate": day.isoformat(),
+                "foreignNet": lots(foreign), "trustNet": lots(trust),
+                "dealerNet": lots(dealer), "dealerHedgeNet": lots(hedge),
+                "instNet": lots(total), "instDate": day.isoformat(),
             }); applied+=1
         if applied:
             print(f"[ok] 三大法人（上市）資料日期 {day}，{applied} 檔")
@@ -566,9 +572,11 @@ def fetch_tpex_institutional(stocks, data_date=None):
             code=str(row[0]).strip()
             if code not in stocks: continue
             def lots(i):
-                v=num(row[i]); return int(v//1000) if v is not None else None
+                v=num(row[i]); return int(round(v/1000)) if v is not None else None
+            # idx16 自營自行、idx19 自營避險、idx22 自營合計、idx23 三大合計
             stocks[code].update({"foreignNet":lots(10),"trustNet":lots(13),
-                "dealerNet":lots(22),"instNet":lots(23),"instDate":day.isoformat()})
+                "dealerNet":lots(16),"dealerHedgeNet":lots(19),
+                "instNet":lots(23),"instDate":day.isoformat()})
             applied+=1
         if applied:
             print(f"[ok] 三大法人（上櫃）資料日期 {day}，{applied} 檔")
@@ -779,15 +787,16 @@ def compute_indicators(stocks, history, data_date):
         # 主力（三大法人合計）與自營商互相推算
         f, tr, de, tot = (s.get("foreignNet"), s.get("trustNet"),
                           s.get("dealerNet"), s.get("instNet"))
+        hedge = s.get("dealerHedgeNet") or 0
         if tot is None and None not in (f, tr, de):
-            s["instNet"] = f + tr + de
+            s["instNet"] = f + tr + de + hedge
         elif de is None and None not in (tot, f, tr):
-            s["dealerNet"] = tot - f - tr
+            s["dealerNet"] = tot - f - tr - hedge
         if len(vols) >= 6 and statistics.mean(vols[-6:-1]) > 0:
             s["volumeRatio"] = round(vols[-1] / statistics.mean(vols[-6:-1]), 2)
         # 籌碼集中度：三大法人買賣超佔成交量（與站內定義一致）
         if s.get("instNet") is not None and s.get("volume"):
-            s["chipConcentration"] = round(s["instNet"] / s["volume"] * 100, 1)
+            s["chipConcentration"] = round(s["instNet"] / s["volume"] * 100, 2)
         # 周轉率需發行股數：由 fundamentals.json 提供 sharesOutstanding（張）時計算
         shares = s.get("sharesOutstanding")
         if shares and s.get("volume"):
@@ -968,10 +977,14 @@ def apply_branch_fields(stocks, branch_history, data_date):
                 hist.append({"date": bdate, "diff": s["brokerBuySellDiff"]})
                 hist.sort(key=lambda h: h["date"])
                 branch_history[code] = hist[-10:]
+        # 集中度分母必須是主力資料日當天成交量；主力日期落後時
+        # 不得拿今日成交量去除昨日主力（7765 事故：12/17 主力÷12/18 量）。
+        # fetch_broker_candidates 已用主力日歷史量計算，此處僅同日補算。
         if (s.get("brokerConcentration") is None
-                and s.get("brokerMainNet") is not None and s.get("volume")):
+                and s.get("brokerMainNet") is not None and s.get("volume")
+                and (s.get("brokerDate") or data_date) == data_date):
             s["brokerConcentration"] = round(
-                s["brokerMainNet"] / s["volume"] * 100, 1)
+                s["brokerMainNet"] / s["volume"] * 100, 2)
         hist = branch_history.get(code) or []
         if s.get("brokerDiff5d") is None and hist:
             last5 = hist[-5:]
@@ -1495,7 +1508,7 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
                             "open": num(row[idx["開盤價"]]) if "開盤價" in idx else None,
                             "high": num(row[idx["最高價"]]),
                             "low": num(row[idx["最低價"]]),
-                            "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)}
+                            "volume": int(round((num(row[idx["成交股數"]]) or 0) / 1000))}
         except Exception as e:
             print(f"[warn] 歷史K {iso} 上市失敗：{e}", file=sys.stderr)
         try:
@@ -1517,7 +1530,7 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
                                     num(row[idx["最高"]]) if "最高" in idx else None,
                             "low": num(row[idx["低"]]) if "低" in idx else
                                    num(row[idx["最低"]]) if "最低" in idx else None,
-                            "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)
+                            "volume": int(round((num(row[idx["成交股數"]]) or 0) / 1000))
                                       if "成交股數" in idx else None}
         except Exception as e:
             print(f"[warn] 歷史K {iso} 上櫃失敗：{e}", file=sys.stderr)
@@ -1611,7 +1624,7 @@ def _priority3_codes(stocks):
             codes.add(s["code"])
     return codes
 
-def fetch_broker_candidates(stocks, data_date, cap=1600):
+def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
     """分點主力與家數差：全市場覆蓋為目標。
     優先序：五策略選股 > 主力/家數差缺值 > 資料日期落後 > 成交量大；
     每輪上限 cap 檔、16 並行，排程多次執行靠快取續抓到全市場。
@@ -1624,11 +1637,16 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
     todo = []  # (priority, volume, stock, need_main, need_diff)
     for s in stocks.values():
         entry = cache.get(s["code"]) or {}
-        main_at = entry.get("mainFetchedAt") or (entry.get("fetchedAt") if entry.get("brokerMainNet") is not None else 0) or 0
+        # 主力/家數差重抓時間必須分開記：舊版共用 fetchedAt，
+        # 只抓家數差也會更新 fetchedAt，害主力被誤判「剛抓過」延後 1 小時
+        # （7765 主力停在 12/17、家數差已 12/18 的根因之一）。
+        main_at = entry.get("mainFetchedAt") or 0
         diff_at = entry.get("diffFetchedAt") or (entry.get("fetchedAt") if entry.get("brokerBuySellDiff") is not None else 0) or 0
+        main_retry = (600 if s["code"] in priority3
+                      else 1800 if s["code"] in preset else 3600)
         need_main = ((entry.get("brokerMainNet") is None
                       or (entry.get("brokerDate") or "") < data_date)
-                     and now - main_at > 3600)
+                     and now - main_at > main_retry)
         # 家數差落後資料日時短間隔重抓（來源公布時間不固定，公布後盡快補齊）：
         # 策略股 30 分鐘、其他 1 小時；缺值 30 分鐘。
         # 三策略（21:40 前必更新）10 分鐘重抓、其他策略 30 分鐘、其餘 1 小時
@@ -1661,7 +1679,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
         entry["fetchedAt"] = _time.time()
         gm = gd = fm = fd = 0
         cm = None
-        if need_diff or (need_main and entry.get("brokerMainNet") is None):
+        if need_diff or need_main:
             entry["diffFetchedAt"] = _time.time()
             try:
                 cm = _cmoney_diff(code)
@@ -1674,14 +1692,28 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
                     entry.update({k: v for k, v in cm.items()
                                   if not k.startswith("_")})
                     entry.pop("brokerDiffManual", None)
+                # 同一回應含同日主力買賣超：日期較新時必須同步更新主力，
+                # 不可只更新家數差、把主力留在前一日（7765 事故主因：
+                # 家數差 12/18、主力仍 12/17 的 +1,635，實際 12/18 為 -1,094）。
+                if (cm.get("_cmoneyMain") is not None
+                        and (cm.get("brokerDiffDate") or "") <= data_date
+                        and (cm.get("brokerDiffDate") or "")
+                        > (entry.get("brokerDate") or "")):
+                    entry["brokerMainNet"] = cm["_cmoneyMain"]
+                    entry["brokerDate"] = cm.get("brokerDiffDate")
+                    entry["brokerSource"] = "CMoney主力"
+                    entry["mainFetchedAt"] = _time.time()
+                    gm = 1
             except Exception as e:
                 fd = 1
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
-        if need_main:
+        if need_main and (entry.get("brokerDate") or "") < data_date:
             entry["mainFetchedAt"] = _time.time()
             try:
                 ym = _yahoo_main(code, s.get("market"))
-                if (ym.get("brokerDate") or "") >= (entry.get("brokerDate") or ""):
+                if ((ym.get("brokerDate") or "") <= data_date
+                        and (ym.get("brokerDate") or "")
+                        >= (entry.get("brokerDate") or "")):
                     entry.update(ym); gm = 1
             except Exception as e:
                 fm = 1
@@ -1719,12 +1751,21 @@ def fetch_broker_candidates(stocks, data_date, cap=1600):
             for k in ("brokerMainNet", "brokerDate", "brokerSource"):
                 if entry.get(k) is not None:
                     s[k] = entry[k]
-        if s.get("brokerMainNet") is not None and s.get("volume"):
-            s["brokerConcentration"] = round(
-                s["brokerMainNet"] / s["volume"] * 100, 1)
-            # 籌碼集中度以分點主力為準（同挖土機定義），無分點時維持法人集中度
-            s["chipConcentration"] = s["brokerConcentration"]
-            s["chipConcSource"] = "分點主力"
+        if s.get("brokerMainNet") is not None:
+            # 分母用主力資料日當天成交量（今日量或歷史量），禁止跨日相除
+            bvol = s.get("volume") if (s.get("brokerDate") or data_date) == data_date else None
+            if not bvol and history:
+                for h in history.get(s["code"], []):
+                    if h.get("date") == s.get("brokerDate") and h.get("volume"):
+                        bvol = h["volume"]; break
+            if bvol:
+                s["brokerConcentration"] = round(
+                    s["brokerMainNet"] / bvol * 100, 2)
+                # 籌碼集中度以分點主力為準（同挖土機定義），無分點時維持法人集中度
+                s["chipConcentration"] = s["brokerConcentration"]
+                s["chipConcSource"] = "分點主力"
+            else:
+                s["brokerConcentration"] = None
     save_json_compact("broker_cache.json", cache)
     covered_main = sum(1 for s in stocks.values()
                        if s.get("brokerMainNet") is not None)
@@ -1969,7 +2010,7 @@ def carry_forward_previous(stocks, data_date):
     prev=load_json("stocks.json",{})
     prev_meta=prev.get("meta") or {}
     prev_map={str(x.get("code")):x for x in prev.get("stocks") or []}
-    groups=[(["foreignNet","trustNet","dealerNet","instNet"],"instDate"),
+    groups=[(["foreignNet","trustNet","dealerNet","dealerHedgeNet","instNet"],"instDate"),
             (["marginChange","shortChange","marginBalance","shortBalance","shortMarginRatio"],"marginDate"),
             (["sblNet"],"sblDate"),
             (["grossMarginStreak","revenueCumYoY","revenueMonthMoM","epsCumulative",
@@ -1988,6 +2029,47 @@ def carry_forward_previous(stocks, data_date):
                 filled+=1
     if filled: print(f"[ok] 前一日資料補齊 {filled} 組欄位")
     return filled
+
+
+def audit_chip_data(stocks, data_date):
+    """自動勾稽檢查（每輪排程執行）：
+    1) 三大法人 = 外資+投信+自營自行+自營避險（四捨五入容差 2 張）
+    2) 集中度 = 主力/主力日成交量（容差 0.02%）
+    3) 中實戶 = 主力-三大法人（前端同日期才顯示，此處驗算可算性）
+    4) 主力/家數差/法人日期落後資料日 -> 標示並靠排程短間隔重抓
+    異常寫入 s["dataAuditIssue"] 供前端標示，彙總回傳供 meta。"""
+    anomalies = []
+    lag = {"brokerDate": 0, "brokerDiffDate": 0, "instDate": 0}
+    for s in stocks.values():
+        issues = []
+        for k in lag:
+            if (s.get(k) or "") < data_date:
+                lag[k] += 1
+        f, tr, de = s.get("foreignNet"), s.get("trustNet"), s.get("dealerNet")
+        hedge, tot = s.get("dealerHedgeNet"), s.get("instNet")
+        if None not in (f, tr, de, tot):
+            if abs((f + tr + de + (hedge or 0)) - tot) > 2:
+                issues.append("三大法人勾稽不符")
+        main, conc = s.get("brokerMainNet"), s.get("brokerConcentration")
+        if main is not None and conc is not None and s.get("brokerDate") == data_date and s.get("volume"):
+            if abs(main / s["volume"] * 100 - conc) > 0.02:
+                issues.append("集中度勾稽不符")
+        if (s.get("brokerDate") or "") < data_date and main is not None:
+            issues.append(f"主力為{s.get('brokerDate')}資料")
+        # 主力與家數差同屬分點資料，日期不一致代表一邊是舊值（如定穎投控
+        # 3715 主力停在 12/17 的 +2,728、家數差已 12/18），標示並續抓
+        if (main is not None and s.get("brokerDate") and s.get("brokerDiffDate")
+                and s["brokerDate"] != s["brokerDiffDate"]):
+            issues.append(f"主力{s['brokerDate']}與家數差{s['brokerDiffDate']}日期不一致")
+        if issues:
+            s["dataAuditIssue"] = "；".join(issues)
+            anomalies.append({"code": s["code"], "issues": issues})
+        else:
+            s.pop("dataAuditIssue", None)
+    print(f"[audit] 勾稽檢查 {len(stocks)} 檔，異常 {len(anomalies)} 檔，"
+          f"日期落後 主力{lag['brokerDate']} 家數差{lag['brokerDiffDate']} 法人{lag['instDate']}")
+    return {"checked": len(stocks), "anomalyCount": len(anomalies),
+            "anomalies": anomalies[:50], "lag": lag, "dataDate": data_date}
 
 def main():
     stocks = {}
@@ -2060,7 +2142,7 @@ def main():
     export_kline(history)
     export_holdings_monthly(holdings_history, data_date, stocks)
     try:
-        fetch_broker_candidates(stocks, data_date, cap=int(os.environ.get("BRANCH_CAP","1600")))
+        fetch_broker_candidates(stocks, data_date, cap=int(os.environ.get("BRANCH_CAP","2200")), history=history)
     except Exception as e:
         errors.append(f"分點主力/家數差: {e}")
         print(f"[warn] 分點主力/家數差失敗：{e}", file=sys.stderr)
@@ -2068,6 +2150,7 @@ def main():
     branch_coverage = apply_branch_fields(stocks, branch_history, data_date)
     branch_coverage["source"] = "Yahoo主力/CMoney家數差（全市場續抓）" if branch_coverage["covered"] else None
     save_json_compact("branch_history.json", branch_history)
+    data_audit = audit_chip_data(stocks, data_date)
 
     for s in stocks.values():
         s.pop("_revMonth", None)
@@ -2091,6 +2174,7 @@ def main():
         },
         # 買賣家數差覆蓋範圍（無公開自動來源，僅手動維護個股；前端據此誠實標示）
         "branchCoverage": branch_coverage,
+        "dataAudit": data_audit,
         "instDate": max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
         "instDateMin": min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
     }
