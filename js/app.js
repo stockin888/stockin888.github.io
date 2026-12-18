@@ -2611,8 +2611,13 @@ function stockHeadMetaHtml(s, dateStr) {
   if (s.industry) parts.push(esc(s.industry));
   if (s.quarterLabel) parts.push("最新財報 " + esc(s.quarterLabel) +
     (isNum(s.epsQuarter) ? "・EPS " + fmt(s.epsQuarter) + " 元" : ""));
-  if (s.revenueMonthLabel) parts.push("月營收 " + esc(s.revenueMonthLabel) +
-    (isNum(s.revenueMonthYoY) ? " 年增 " + signed(s.revenueMonthYoY, 1) + "%" : ""));
+  if (s.revenueMonthLabel) {
+    const rev = [];
+    if (isNum(s.revenueMonthMoM)) rev.push("月增率 " + signed(s.revenueMonthMoM, 1) + "%");
+    if (isNum(s.revenueMonthYoY)) rev.push("年增率 " + signed(s.revenueMonthYoY, 1) + "%");
+    if (isNum(s.revenueCumYoY)) rev.push("累積年增率 " + signed(s.revenueCumYoY, 1) + "%");
+    parts.push("月營收 " + esc(s.revenueMonthLabel) + (rev.length ? " " + rev.join("・") : ""));
+  }
   if (s.investorConferenceDate) parts.push("法說會 " + esc(s.investorConferenceDate));
   if (s.transcriptDate) parts.push("逐字稿 " + esc(s.transcriptDate));
   return parts.length ? `<div class="s-meta hint">${parts.join("｜")}</div>` : "";
@@ -2720,7 +2725,7 @@ function digestNoteHtml(onlyIndex = null) {
           data-name="${esc(dateTag)}市場筆記-${i + 1}.png">下載筆記圖 ${i + 1}</button></figcaption>
       </figure>`).join("");
   if (onlyIndex !== null) return `<div class="digest-illustration">
-    <h4>市場筆記圖（${onlyIndex + 1}/2）<span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h4>
+    <h4>市場筆記圖（${onlyIndex + 1}/2）</h4>
     <div class="note-pages note-inline">${figs}</div></div>`;
   const rows = shown.map(({p, i}) => `<div class="digest-two-col note-row">
       <div class="digest-visual"><figure class="note-fig">
@@ -2732,8 +2737,7 @@ function digestNoteHtml(onlyIndex = null) {
       <div class="digest-text"><h4>${esc(p.title)}</h4>
         ${p.lines.map(l => `<p>${esc(l.text)}</p>`).join("")}</div>
     </div>`).join("");
-  return `<div class="panel"><h3>市場筆記圖
-      <span class="hint">依當天彙整重點自動產生，可下載圖片分享</span></h3>
+  return `<div class="panel"><h3>市場筆記圖</h3>
     ${rows}
     <p class="hint">筆記內容由當天彙整數字自動整理，僅供研究參考，非投資買賣建議。</p></div>`;
 }
@@ -2748,20 +2752,36 @@ function drawNoteStar(ctx, x, y, r, color) {
   }
   ctx.closePath(); ctx.stroke(); ctx.restore();
 }
-let noteHandFontState = 0; // 0 未載入 1 載入中 2 已載入（手寫字型）
+let noteHandFontKey = ""; // 已載入子集字型的字元集合
+function ensureNoteHandFont(pages) {
+  // 手寫字型完整檔約 12MB、載入太慢，canvas 先畫會變系統字。
+  // 改用 Google Fonts text 子集：只下載筆記實際用到的字（小很多），載入完成後重畫。
+  try {
+    const chars = [...new Set(pages.map(p => p.title + p.lines.map(l => l.text).join("")).join("") +
+      "致富軌跡機器人每日彙整0123456789.,%+-()（）「」：・")].join("");
+    if (!chars || chars === noteHandFontKey) return;
+    noteHandFontKey = chars;
+    const cssUrl = "https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&text=" +
+      encodeURIComponent(chars);
+    fetch(cssUrl).then(r => r.text()).then(css => {
+      const m = css.match(/url\((https:[^)]+)\)/);
+      if (!m) throw new Error("no font url");
+      return new FontFace("LXGW WenKai TC", `url(${m[1]})`, {weight: "700"}).load();
+    }).then(face => {
+      document.fonts.add(face);
+      drawDigestNotes();
+    }).catch(() => {
+      // 子集失敗時退回完整字型載入，載入後同樣重畫
+      if (document.fonts && document.fonts.load)
+        document.fonts.load('700 37px "LXGW WenKai TC"', chars)
+          .then(() => drawDigestNotes()).catch(() => {});
+    });
+  } catch (e) { /* 字型載入失敗不影響筆記圖繪製 */ }
+}
 function drawDigestNotes() {
   if (!DIGEST || !DIGEST.summary) return;
-  // 筆記圖手寫字型（LXGW WenKai TC，免費開源楷體手寫風）載入後重畫一次，
-  // 確保 canvas 與下載 PNG 都是手寫字，不是系統預設字。
-  if (noteHandFontState === 0 && document.fonts && document.fonts.load) {
-    noteHandFontState = 1;
-    Promise.all([
-      document.fonts.load('700 35px "LXGW WenKai TC"'),
-      document.fonts.load('400 35px "LXGW WenKai TC"'),
-    ]).then(() => { noteHandFontState = 2; drawDigestNotes(); })
-      .catch(() => { noteHandFontState = 2; });
-  }
   const pages = digestNotePages();
+  ensureNoteHandFont(pages);
   const HAND = '"LXGW WenKai TC","DFKai-SB","BiauKai","KaiTi","Noto Serif TC",serif';
   pages.forEach((page, pi) => {
     const cv = document.getElementById("digest-note-" + pi);
@@ -2994,8 +3014,7 @@ function renderDigest() {
     </div>`).join("");
   box.innerHTML = `
     <div class="panel">
-      <p class="hint" style="margin:0">每次資料更新自動重產彙整・籌碼放大鏡版式（盤後/法人/夜盤/重訊/新聞同步帶入）
-        ${d.sample ? '<span class="tag">範例資料</span>' : ""}</p>
+      ${d.sample ? '<p class="hint" style="margin:0"><span class="tag">範例資料</span></p>' : ""}
       <h2 class="digest-title">${esc(((s.dataDate || d.date || "").slice(5).replace("-", "")) + "籌碼放大鏡")}</h2>
       <p class="digest-subtitle">${esc(a.headline || s.headline || "")}</p>
       <p class="hint">盤勢資料日期 ${esc(s.dataDate || d.date || "—")}・產生時間 ${esc(d.generatedAt || "")}</p>

@@ -1280,7 +1280,7 @@ def _mops_revenue_month(year_roc, month, typek):
         if len(cells) >= 7 and len(cells[0]) == 4 and cells[0].isdigit():
             rev, yoy = num(cells[2]), num(cells[6])
             if rev is not None:
-                entry = {"rev": rev, "yoy": yoy}
+                entry = {"rev": rev, "yoy": yoy, "mom": num(cells[5])}
                 if len(cells) >= 10:  # 累計營收去年同期增減%
                     entry["cumYoy"] = num(cells[9])
                 out[cells[0]] = entry
@@ -1308,10 +1308,11 @@ def fetch_revenue_history(stocks, data_date):
     for (yy, mm) in months:
         key = f"{yy}-{mm:02d}"
         cached = cache.get(key) or {}
-        # 最新月若舊快取缺累月年增，強制重抓補齊
+        # 最新月若舊快取缺累月年增/月增率，強制重抓補齊
         if len(cached) >= 500 and not (
                 (yy, mm) == months[0]
-                and sum(1 for v in cached.values() if v.get("cumYoy") is not None) < 500):
+                and (sum(1 for v in cached.values() if v.get("cumYoy") is not None) < 500
+                     or sum(1 for v in cached.values() if v.get("mom") is not None) < 500)):
             continue
         merged = dict(cache.get(key) or {})
         for typek in ("sii", "otc"):
@@ -1337,6 +1338,10 @@ def fetch_revenue_history(stocks, data_date):
                 s["revenueMonthYoY"] = round(latest["yoy"], 2)
             if latest.get("cumYoy") is not None:
                 s["revenueCumYoY"] = round(latest["cumYoy"], 2)
+            if latest.get("mom") is not None:
+                s["revenueMonthMoM"] = round(latest["mom"], 2)
+            elif len(series) >= 2 and series[-2]:
+                s["revenueMonthMoM"] = round((series[-1] / series[-2] - 1) * 100, 2)
             s["revenueMonthLabel"] = f"{months[0][0]}/{months[0][1]:02d}"
         last3 = [v for v in series[-3:] if v is not None]
         last12 = [v for v in series if v is not None]
@@ -1946,7 +1951,7 @@ def carry_forward_previous(stocks, data_date):
     groups=[(["foreignNet","trustNet","dealerNet","instNet"],"instDate"),
             (["marginChange","shortChange","marginBalance","shortBalance","shortMarginRatio"],"marginDate"),
             (["sblNet"],"sblDate"),(["govBrokerNet"],"govDate"),
-            (["grossMarginStreak","revenueCumYoY","epsCumulative",
+            (["grossMarginStreak","revenueCumYoY","revenueMonthMoM","epsCumulative",
               "epsCumVsLastYearPct","operatingMargin","netMargin",
               "inventoryQoQ","grossMargin","epsQuarter","epsYoY"],"quarterLabel")]
     filled=0
