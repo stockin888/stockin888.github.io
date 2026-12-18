@@ -6,7 +6,7 @@
      標題、開頭總結、四段盤勢（台股大盤／台指期與夜盤／外資、主力與
      內資籌碼動向／美股、全球宏觀經濟與利率消息，各帶數字小標、數據段
      與白話判讀）、今晚與明日三大觀察重點、三策略分組（熱門籌碼／轉折
-     策略／營收成長及法人佈局，逐檔快照供前端籌碼白話分析）。
+     策略／營收成長+法人佈局，逐檔快照供前端籌碼白話分析）。
      依當日公開資料規則產生，不編造數字；新聞段只引用已抓到的標題。
   1. 今日盤勢彙總：由 data/market.json + data/stocks.json（15:45 盤後更新的結果）
      彙整指數、成交金額、漲跌家數、三大法人、融資融券合計、產業強弱、
@@ -340,6 +340,8 @@ SNAPSHOT_FIELDS = [
     "foreignNet", "trustNet", "dealerNet", "instNet",
     "marginChange", "shortChange", "shortMarginRatio",
     "brokerMainNet", "brokerBuySellDiff", "brokerConcentration",
+    "chipConcentration", "brokerDiffDate", "instDate", "marginDate",
+    "sblNet", "sblDate", "govBrokerNet", "govDate", "turnoverRate",
     "brokerDiff5d", "brokerDiffDays", "brokerDate", "brokerSource",
     "foreignHoldingRatio", "foreignHoldingPrevRatio",
     "foreignHoldingChangePp", "bigHolder400Ratio",
@@ -449,39 +451,16 @@ def _strategy_groups(stocks):
                 and (num(s, "grossProfitQoQ") or 0) > 0
                 and (num(s, "rsi") or 0) > 60)
 
-    defs = [
-        ("熱門籌碼", "1天周轉率大於10%以上・主力買超大於0"
-                     "（無分點主力時以三大法人合計判斷）", hot,
-         lambda s: -(num(s, "turnoverRate") or 0)),
-        ("轉折策略", "1日RSI大於65・近1天的籌碼集中度大於20%・"
-                     "最近1天內的股價有突破20日均線・只選所有股票", turn,
-         lambda s: (num(s, "brokerBuySellDiff") is None,
-                    num(s, "brokerBuySellDiff") or 0)),
-        ("超越大盤選股策略",
-         "單月與累月營收年增率皆大於0%・2026Q3 EPS年增率大於0%・"
-         "最新單季三率分別大於大盤平均（毛利19.44%、營益12.99%、淨利10.97%）・"
-         "最新季度存貨季增率大於0%", rev_eps,
-         lambda s: -(num(s, "epsYoY") or 0)),
-        ("營收成長及法人佈局",
-         "3個月平均營收大於12個月平均營收0%以上・近1季EPS的YoY都大於100%以上・"
-         "連續1季三率三升・最近1季的毛利YoY都大於0%・最近1季的毛利QoQ都大於0%・"
-         "1日RSI大於60", growth,
-         lambda s: -(num(s, "epsYoY") or 0)),
-    ]
-    intros = {
-        "熱門籌碼": "周轉率衝高、主力又站在買方的股票，是今天盤面上"
-                    "最熱鬧的攤位；逐檔看家數差與集中度，"
-                    "分辨是真買盤還是短線沖浪。",
-        "轉折策略": "RSI 轉強、籌碼集中、股價剛突破月線的股票，"
-                    "像剛轉過彎的車隊；逐檔確認主力與外資"
-                    "是不是站在同一邊。",
-        "超越大盤選股策略": "營收、EPS 一起成長，三率又贏過大盤平均、"
-                    "存貨還在增加備貨的股票，是基本面全面亮燈的名單；"
-                    "逐檔看籌碼有沒有跟上基本面。",
-        "營收成長及法人佈局": "營收與毛利一起成長、法人又提前佈局的股票，"
-                    "是基本面與籌碼面同時亮燈的名單；逐檔看"
-                    "外資與大戶持股有沒有跟著增加。",
-    }
+    # 與前端 PRESETS 完全同順序、同名稱、同條件、同預設排序：
+    # 轉折策略依家數差由小到大，其餘依主力買超由大到小（同 runScreen）。
+    def by_main(s):
+        v = num(s, "brokerMainNet")
+        return (v is None, -(v or 0))
+
+    def by_diff(s):
+        v = num(s, "brokerBuySellDiff")
+        return (v is None, v or 0)
+
     def gm2q(s):
         return s.get("grossMarginUp2Q") is True
 
@@ -492,10 +471,44 @@ def _strategy_groups(stocks):
                 and (num(s, "revenueMonthYoY") or 0) > 0
                 and s.get("grossMarginUp2Q") is True)
 
+    defs = [
+        ("熱門籌碼", "1天周轉率大於10%以上・主力買超大於0"
+                     "（無分點主力時以三大法人合計判斷）", hot, by_main),
+        ("轉折策略", "1日RSI大於65・近1天的籌碼集中度大於20%・"
+                     "最近1天內的股價有突破20日均線・只選所有股票", turn,
+         by_diff),
+        ("營收成長+法人佈局",
+         "3個月平均營收大於12個月平均營收0%以上・近1季EPS的YoY都大於100%以上・"
+         "連續1季三率三升・最近1季的毛利YoY都大於0%・最近1季的毛利QoQ都大於0%・"
+         "1日RSI大於60", growth, by_main),
+        ("毛利率連續增加兩季", "毛利率連續增加兩季", gm2q, by_main),
+        ("成長股類型", "近三季營收逐季上升＋近月營收年增＋毛利率連續兩季上揚",
+         grow_type, by_main),
+        ("超越大盤選股策略",
+         "單月與累月營收年增率皆大於0%・2026Q3 EPS年增率大於0%・"
+         "最新單季三率分別大於大盤平均（毛利19.44%、營益12.99%、淨利10.97%）・"
+         "最新季度存貨季增率大於0%", rev_eps, by_main),
+    ]
+    intros = {
+        "熱門籌碼": "周轉率衝高、主力又站在買方的股票，是今天盤面上"
+                    "最熱鬧的攤位；逐檔看家數差與集中度，"
+                    "分辨是真買盤還是短線沖浪。",
+        "轉折策略": "RSI 轉強、籌碼集中、股價剛突破月線的股票，"
+                    "像剛轉過彎的車隊；逐檔確認主力與外資"
+                    "是不是站在同一邊。",
+        "營收成長+法人佈局": "營收與毛利一起成長、法人又提前佈局的股票，"
+                    "是基本面與籌碼面同時亮燈的名單；逐檔看"
+                    "外資與大戶持股有沒有跟著增加。",
+        "毛利率連續增加兩季": "毛利率連續兩季往上走的股票，代表產品組合"
+                    "或定價能力正在改善；逐檔看主力與外資有沒有跟上。",
+        "成長股類型": "近三季營收逐季上升、近月營收年增、毛利率連續兩季"
+                    "上揚的股票，是成長動能延續中的名單；逐檔看籌碼方向。",
+        "超越大盤選股策略": "營收、EPS 一起成長，三率又贏過大盤平均、"
+                    "存貨還在增加備貨的股票，是基本面全面亮燈的名單；"
+                    "逐檔看籌碼有沒有跟上基本面。",
+    }
     totals = {name: sum(1 for x in stocks if test(x))
               for name, _, test, _ in defs}
-    totals["毛利率連續增加兩季"] = sum(1 for x in stocks if gm2q(x))
-    totals["成長股類型"] = sum(1 for x in stocks if grow_type(x))
     _strategy_groups.totals = totals
     groups = []
     for name, desc, test, sort_key in defs:
@@ -1157,7 +1170,7 @@ def build_article(summary, stocks, news, sources, date_str):
         {"title": "量能變化",
          "body": "明日觀察成交金額是否延續今日水準，量縮上漲續攻需補量。"},
         {"title": "策略個股延續性",
-         "body": "明日觀察熱門籌碼／轉折策略／營收成長及法人佈局"
+         "body": "明日觀察熱門籌碼／轉折策略／營收成長+法人佈局"
                  "三組個股的法人買賣超是否延續。"},
         {"title": "國際消息",
          "body": "今晚留意美股與利率相關新聞標題，"

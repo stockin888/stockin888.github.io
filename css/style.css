@@ -355,7 +355,7 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .detail-holdings th:first-child,.detail-holdings td:first-child{left:0;box-shadow:2px 0 4px rgba(0,0,0,.12)}
 
 /* 每日彙整市場筆記圖 */
-.note-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.note-single{max-width:min(760px,100%);margin:16px auto;box-sizing:border-box}
 .note-fig{margin:0}
 .note-canvas{width:100%;height:auto;display:block;border-radius:10px;
   box-shadow:0 4px 18px rgba(0,0,0,.18);border:1px solid var(--line)}
@@ -490,6 +490,7 @@ table.digest-chip-table thead .chip-col-row th{top:0}
 /* 自選股卡片式排版：依螢幕寬度自動換列，不用橫向捲軸 */
 .watch-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
 .watch-sort{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:14px}
+.chip-sort-mobile{display:none}
 .watch-sort select{background:var(--panel2);color:var(--text);border:1px solid var(--line);
   border-radius:8px;padding:7px 10px;font:inherit;max-width:100%}
 .watch-sort .btn-ghost{margin:0}
@@ -613,8 +614,7 @@ main,footer{width:100%}
 .cards{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
 .mf-grid{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
 .digest-charts{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
-.note-pages{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:900px){.note-pages{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.note-single{max-width:100%;margin:12px auto}}
 .intel-grid{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
 .bigsmall-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
 .digest-charts-single{grid-template-columns:minmax(min(320px,100%),640px)}
@@ -663,19 +663,23 @@ h3,.digest-title,.detail-name,.brand{overflow-wrap:break-word}
     border:0;border-radius:0}
   .table-wrap table,.chip-table-wrap table{display:block;width:100%;
     min-width:0!important;white-space:normal}
-  .table-wrap thead,.table-wrap tbody,.table-wrap tr,
+  .table-wrap tbody,.table-wrap tr,
   .chip-table-wrap thead,.chip-table-wrap tbody,.chip-table-wrap tr{display:block}
-  .table-wrap thead,.chip-table-wrap thead{margin-bottom:10px}
-  .table-wrap thead tr,.chip-table-wrap thead tr{display:flex;flex-wrap:wrap;gap:6px}
-  .table-wrap thead th,.chip-table-wrap thead th{position:static!important;
+  /* 卡片每格已有欄位名稱，表頭欄位列不重複顯示（排序用下拉/切換鈕） */
+  .table-wrap thead{display:none}
+  .chip-table-wrap thead{margin-bottom:10px}
+  .chip-table-wrap thead tr{display:flex;flex-wrap:wrap;gap:6px}
+  .chip-table-wrap thead th{position:static!important;
     flex:0 1 auto;width:auto!important;min-width:0!important;left:auto!important;
     padding:6px 10px;border:1px solid var(--line);border-radius:999px;
     background:var(--panel2)!important;color:var(--muted)!important;
     white-space:normal;text-align:left;box-shadow:none!important;line-height:1.4}
+  table.chip-table thead .chip-col-row{display:none}
+  .chip-table-wrap thead:not(:has(.chip-date-row)){display:none}
+  .chip-sort-mobile{display:inline-flex;gap:6px;align-items:center;margin-left:8px}
   /* 籌碼表日期列整排跳行顯示；股票名稱欄已在每張卡第一格，不重複 */
   table.chip-table thead .chip-date-row{margin-bottom:6px}
-  table.chip-table thead .chip-date-row th:first-child,
-  table.chip-table thead .chip-col-row th:first-child{display:none}
+  table.chip-table thead .chip-date-row th:first-child{display:none}
   table.chip-table thead .chip-date-row th:last-child{flex:1 1 100%;
     border-radius:10px;line-height:1.6}
   .table-wrap tbody,.chip-table-wrap tbody{display:grid;gap:12px}

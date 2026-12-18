@@ -1426,7 +1426,13 @@ function renderChipTable() {
       ? `<tr class="interp-row"><td colspan="16">${interpretStock(s)}</td></tr>` : "")).join("");
   box.innerHTML = `
     <p class="hint" style="margin:0 0 8px"><strong style="color:var(--text)">${rows.length} 筆${label ? "，" + esc(label) : ""}</strong>
-      ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : "依主力排序"}（點漲幅／成交量／主力／家數差／籌碼集中／外資可改排序）・點「分析」看籌碼白話分析</p>
+      ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : "依主力排序"}（點漲幅／成交量／主力／家數差／籌碼集中／外資可改排序）・點「分析」看籌碼白話分析
+      <span class="chip-sort-mobile"><label for="chip-sort-key">排序</label>
+        <select id="chip-sort-key">${[["main","主力"],["diff","家數差"],["changePct","漲幅(%)"],
+          ["volume","成交量"],["conc","籌碼集中"],["foreign","外資"]]
+          .map(([k,t]) => `<option value="${k}"${chipSort.key===k?" selected":""}>${t}</option>`).join("")}</select>
+        <button type="button" id="chip-sort-dir" class="btn-ghost small">${chipSort.dir<0?"由大到小":"由小到大"}</button>
+      </span></p>
     <div class="chip-table-wrap"><table class="chip-table">
       <thead>
         <tr class="chip-date-row"><th>股票名稱<br>股票代號</th>
@@ -1447,6 +1453,17 @@ function renderChipTable() {
         : {key, dir: key === "diff" ? 1 : -1};
       renderChipTable();
     }));
+  const sortSel = box.querySelector("#chip-sort-key");
+  if (sortSel) sortSel.addEventListener("change", () => {
+    const key = sortSel.value;
+    chipSort = {key, dir: key === "diff" ? 1 : -1};
+    renderChipTable();
+  });
+  const sortDir = box.querySelector("#chip-sort-dir");
+  if (sortDir) sortDir.addEventListener("click", () => {
+    chipSort = {key: chipSort.key, dir: chipSort.dir < 0 ? 1 : -1};
+    renderChipTable();
+  });
   box.querySelectorAll("[data-analysis]").forEach(btn =>
     btn.addEventListener("click", () => {
       const code = btn.dataset.analysis;
@@ -2865,24 +2882,23 @@ function digestNotePages() {
     ["保持彈性、", "blue"], ["嚴控風險", "blue"], ["，迎接後續行情", null]], "star"));
   const page4 = {title: `${md} 市場筆記（4/4）：${nextLabel}展望與投資策略`, lines: p4.slice(0, 6)};
 
-  return [page1, page2, page3, page4].filter(p => p.lines.length);
+  return [page1, page2, page3, page4].map((p, i) => ({...p, idx: i}))
+    .filter(p => p.lines.length);
 }
 
-function digestNoteHtml() {
+/* 筆記圖依段落分散放置（不集中一開始放四張）：
+   1/4 台股大盤段、2/4 美股宏觀段、3/4 外資法人籌碼段、4/4 觀察重點段 */
+function digestNotePageHtml(idx) {
   if (!DIGEST || !DIGEST.summary) return "";
-  const pages = digestNotePages();
-  if (!pages.length) return "";
+  const page = digestNotePages().find(p => p.idx === idx);
+  if (!page) return "";
   const dateTag = ((DIGEST.summary.dataDate || DIGEST.date || "").slice(5).replace("-", ""));
-  const figs = pages.map((p, i) => `
-      <figure class="note-fig">
-        <canvas class="note-canvas" id="digest-note-${i}" width="1200" height="1100"
-          role="img" aria-label="${esc(p.title)}"></canvas>
-        <figcaption><button class="btn-ghost note-dl" data-note="${i}"
-          data-name="${esc(dateTag)}市場筆記-${i + 1}of${pages.length}.png">下載筆記圖 ${i + 1}/${pages.length}</button></figcaption>
-      </figure>`).join("");
-  return `<div class="panel"><h3>市場筆記圖（共 ${pages.length} 頁）</h3>
-    <div class="note-pages">${figs}</div>
-    <p class="hint">筆記內容由當天彙整數字自動整理，僅供研究參考，非投資買賣建議。</p></div>`;
+  return `<figure class="note-fig note-single">
+        <canvas class="note-canvas" id="digest-note-${idx}" width="1200" height="1100"
+          role="img" aria-label="${esc(page.title)}"></canvas>
+        <figcaption><button class="btn-ghost note-dl" data-note="${idx}"
+          data-name="${esc(dateTag)}市場筆記-${idx + 1}of4.png">下載筆記圖 ${idx + 1}/4</button></figcaption>
+      </figure>`;
 }
 
 function drawNoteStar(ctx, x, y, r, color) {
@@ -2928,8 +2944,8 @@ function drawDigestNotes() {
   const HAND = '"LXGW WenKai TC","DFKai-SB","BiauKai","KaiTi","Noto Serif TC",serif';
   const HL = {yellow: "rgba(250,224,110,.65)", pink: "rgba(246,170,190,.60)",
               blue: "rgba(150,205,240,.60)", green: "rgba(150,225,180,.60)"};
-  pages.forEach((page, pi) => {
-    const cv = document.getElementById("digest-note-" + pi);
+  pages.forEach((page) => {
+    const cv = document.getElementById("digest-note-" + page.idx);
     if (!cv) return;
     const W = 1200, MARGIN = 118, TEXT_X = 168, TEXT_W = W - TEXT_X - 150;
     const FONT = `700 41px ${HAND}`, LINE_H = 56, GAP = 34;
@@ -3168,14 +3184,22 @@ function renderDigest() {
     }
     return "";
   };
-  const sectionsHtml = (a.sections || []).map((sec, si) => `
+  const NOTE_BY_SECTION = {taiex: 0, global: 1, chips: 2};
+  const placedNotes = new Set();
+  const sectionsHtml = (a.sections || []).map((sec, si) => {
+    const key = sec.key || ["taiex", "futures", "chips", "global"][si];
+    const noteIdx = NOTE_BY_SECTION[key];
+    if (noteIdx !== undefined) placedNotes.add(noteIdx);
+    return `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
       ${sectionCharts(sec, si)}
       ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
       ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
         <p>${esc(sec.verdict)}</p></div>` : ""}
-    </section>`).join("");
+      ${noteIdx !== undefined ? digestNotePageHtml(noteIdx) : ""}
+    </section>`;
+  }).join("");
   const nextDayLabel = (() => {
     const base = new Date((s.dataDate || d.date || "") + "T00:00:00+08:00");
     if (isNaN(base)) return "今晚與明日三大觀察重點";
@@ -3191,8 +3215,37 @@ function renderDigest() {
       <ol class="watch-list">${a.watchPoints.map((w, i) => `<li>
         <span class="watch-num">${i + 1}</span>
         <span><strong>${esc(w.title)}：</strong>${esc(w.body)}</span></li>`).join("")}
-      </ol></section>` : "";
-  const groupsHtml = (a.strategyGroups || []).map(g => `
+      </ol>${digestNotePageHtml(3)}</section>` : digestNotePageHtml(3);
+  // 策略分組與選股頁同一份資料：彙整日期與選股資料日期相同時，
+  // 直接用 STOCKS 以預設策略原始門檻重算（同定義、同排序），
+  // 避免彙整快照生成後資料續抓（家數差/主力補齊）造成兩處不一致。
+  const digestGroups = (() => {
+    const snapGroups = a.strategyGroups || [];
+    if (!STOCKS.length || !META.dataDate ||
+        META.dataDate !== (s.dataDate || d.date)) return snapGroups;
+    const byName = Object.fromEntries(snapGroups.map(g =>
+      [String(g.name).replace("營收成長及法人佈局", "營收成長+法人佈局"), g]));
+    return PRESETS.map(preset => {
+      const conds = preset.conds.map(id => COND_BY_ID[id]).filter(Boolean);
+      const hits = STOCKS.filter(st =>
+        conds.every(c => c.test(st, c.param ? c.param.def : undefined)));
+      const key = preset.name.includes("轉折策略")
+        ? "brokerBuySellDiff" : "brokerMainNet";
+      const dir = preset.name.includes("轉折策略") ? 1 : -1;
+      hits.sort((x, y) => {
+        const vx = x[key], vy = y[key];
+        if (!isNum(vx) && !isNum(vy)) return 0;
+        if (!isNum(vx)) return 1;
+        if (!isNum(vy)) return -1;
+        return (vx - vy) * dir;
+      });
+      const snap = byName[preset.name] || {};
+      return {name: preset.name, desc: snap.desc || "",
+              intro: snap.intro || "", total: hits.length,
+              stocks: hits.slice(0, 10)};
+    });
+  })();
+  const groupsHtml = digestGroups.map(g => `
     <div class="panel">
       <h3>${esc(g.name)}（${g.total} 檔） <span class="hint">${esc(g.desc || "")}</span></h3>
       ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
@@ -3236,8 +3289,8 @@ function renderDigest() {
           inst["合計"] >= 0 ? "買超" : "賣超") : ""}
       </div>
     </div>
-    ${digestNoteHtml()}
-    <div class="panel">${sectionsHtml}${watchHtml}</div>
+    <div class="panel">${sectionsHtml}${watchHtml}${[0, 1, 2]
+      .filter(i => !placedNotes.has(i)).map(i => digestNotePageHtml(i)).join("")}</div>
     ${groupsHtml}
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
     ${digestNewsHtml(d)}
@@ -3295,6 +3348,7 @@ function renderDigestLegacy(box) {
           <h3 style="margin-top:16px">產業弱勢</h3>${sectorList(s.sectorWeak)}</div>
       </div>
     </div>
+    ${digestNotePageHtml(0)}
     <div class="mf-grid">
       <div class="panel mf-panel"><h3>領漲個股</h3><div class="table-wrap">
         <table class="mf-table"><thead><tr><th>代號</th><th>名稱</th><th>收盤</th><th>漲跌%</th><th>成交值(億)</th></tr></thead>
@@ -3307,11 +3361,13 @@ function renderDigestLegacy(box) {
         <tbody>${stockRows(s.leadingByInstBuy, x =>
           `<span class="${cls(x.instNet)}">${signed(x.instNet, 0)}</span>`)}</tbody></table></div></div>
     </div>
+    ${digestNotePageHtml(2)}
     <div class="panel"><h3>明日觀察 <span class="hint">依當日資料自動整理，非預測、非投資建議</span></h3>
       <ul class="news-list">${(s.tomorrowWatch || []).map(w => `<li>${esc(w)}</li>`).join("")}</ul>
+      ${digestNotePageHtml(3)}
     </div>
     ${digestChartsHtml(s)}
-    ${digestNoteHtml()}
+    ${digestNotePageHtml(1)}
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
   updateDigestTaiexChart();
