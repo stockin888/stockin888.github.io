@@ -328,12 +328,12 @@ def fetch_indices():
 
 def fetch_institutional_amount(data_date=None):
     """三大法人買賣金額（億元，BFI82U）。當日未發布往前抓最近交易日。"""
-    data={"data":[]}
+    data={"data":[]}; found_day=None
     for day in trading_day_candidates(data_date):
         url=f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={day:%Y%m%d}&type=day&response=json"
         try: cand=fetch_json(url)
         except Exception: continue
-        if cand.get("data"): data=cand; break
+        if cand.get("data"): data=cand; found_day=day; break
     out, total = [], 0.0
     rename = {"外資及陸資(不含外資自營商)": "外資", "投信": "投信", "自營商(自行買賣)": "自營商"}
     for row in data.get("data") or []:
@@ -344,7 +344,32 @@ def fetch_institutional_amount(data_date=None):
             total += amt
     if out:
         out.append({"name": "合計", "amount": round(total, 2)})
-    return out
+    return out, (found_day.isoformat() if found_day else None)
+
+def fetch_taiex_history(data_date, months=4):
+    """證交所 MI_5MINS_HIST 回補加權指數日收盤（近 months 個月），圖直接有線。"""
+    from datetime import date as _date
+    y, m = int(data_date[:4]), int(data_date[5:7])
+    series = {}
+    for back in range(months):
+        mm, yy = m - back, y
+        while mm <= 0:
+            mm += 12; yy -= 1
+        try:
+            d = fetch_json("https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST"
+                           f"?date={yy}{mm:02d}01&response=json")
+        except Exception as e:
+            print(f"[warn] 指數歷史 {yy}-{mm:02d} 失敗：{e}", file=sys.stderr)
+            continue
+        for row in d.get("data") or []:
+            parts = str(row[0]).split("/")
+            if len(parts) != 3:
+                continue
+            iso = f"{int(parts[0]) + 1911}-{int(parts[1]):02d}-{int(parts[2]):02d}"
+            close = num(row[4])
+            if close and iso <= data_date:
+                series[iso] = close
+    return [{"date": k, "close": series[k]} for k in sorted(series)]
 
 
 
@@ -1117,7 +1142,7 @@ def fetch_tpex_margin(stocks, data_date):
     return applied
 
 # --- 歷史日K回補（證交所 MI_INDEX＋櫃買 dailyQuotes，全市場逐日） ---
-def backfill_price_history(stocks, history, data_date, target_days=35):
+def backfill_price_history(stocks, history, data_date, target_days=260, max_fetch=45):
     have_dates = set()
     for hist in history.values():
         for h in hist:
@@ -1127,11 +1152,11 @@ def backfill_price_history(stocks, history, data_date, target_days=35):
         return 0
     # 只補最近 target_days 個交易日內缺的日期；已有足夠歷史就不再往舊回補
     recent, cur = [], d
-    while len(recent) < target_days and (d - cur).days < 130:
+    while len(recent) < target_days and (d - cur).days < 430:
         if cur.weekday() < 5:
             recent.append(cur)
         cur -= timedelta(days=1)
-    want = [day for day in recent if day.isoformat() not in have_dates]
+    want = [day for day in recent if day.isoformat() not in have_dates][-max_fetch:]
     fetched = 0
     for day in sorted(want):
         iso, ymd = day.isoformat(), day.strftime("%Y%m%d")
@@ -1151,6 +1176,7 @@ def backfill_price_history(stocks, history, data_date, target_days=35):
                     if code in stocks and close:
                         hist = [h for h in history.get(code, []) if h.get("date") != iso]
                         hist.append({"date": iso, "close": close,
+                                     "open": num(row[idx["開盤價"]]) if "開盤價" in idx else None,
                                      "high": num(row[idx["最高價"]]),
                                      "low": num(row[idx["最低價"]]),
                                      "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)})
@@ -1174,6 +1200,7 @@ def backfill_price_history(stocks, history, data_date, target_days=35):
                     if code in stocks and close:
                         hist = [h for h in history.get(code, []) if h.get("date") != iso]
                         hist.append({"date": iso, "close": close,
+                                     "open": num(row[idx["開盤"]]) if "開盤" in idx else None,
                                      "high": num(row[idx["最高"]]) if "最高" in idx else None,
                                      "low": num(row[idx["最低"]]) if "最低" in idx else None,
                                      "volume": int((num(row[idx["成交股數"]]) or 0) // 1000)
@@ -1216,15 +1243,41 @@ def _cmoney_diff(code):
     diffs = [int(r[3].replace(",", "")) for r in rows[:5]]
     return {"brokerBuySellDiff": int(diff.replace(",", "")),
             "brokerDiffDate": date_s.replace("/", "-"),
-            "brokerDiff5d": sum(diffs), "brokerDiffDays": len(diffs)}
+            "brokerDiff5d": sum(diffs), "brokerDiffDays": len(diffs),
+            "_cmoneyMain": int(_main.replace(",", ""))}
 
-def fetch_broker_candidates(stocks, data_date, cap=200):
-    """對候選股（突破月線/高周轉/法人集中/大量）抓分點主力與家數差。
-    快取 data/broker_cache.json（同日不重抓）；抓不到保留舊值並標日期。"""
+def _preset_codes(stocks):
+    """五個預設策略目前選出的股票（與前端 js/app.js PRESETS 同定義），
+    分點抓取最優先，確保選股結果主力/家數差/集中度不空白。"""
+    def n(v): return isinstance(v, (int, float))
+    codes = set()
+    for s in stocks.values():
+        rev = (n(s.get("rev3mAvg")) and n(s.get("rev12mAvg")) and s["rev3mAvg"] > s["rev12mAvg"]
+               and n(s.get("epsYoY")) and s["epsYoY"] > 100 and s.get("threeRatesUp")
+               and n(s.get("grossProfitYoY")) and s["grossProfitYoY"] > 0
+               and n(s.get("grossProfitQoQ")) and s["grossProfitQoQ"] > 0
+               and n(s.get("rsi")) and s["rsi"] > 60)
+        turn = n(s.get("chipConcentration")) and s["chipConcentration"] > 20 and s.get("breakMa20")
+        main = s.get("brokerMainNet") if n(s.get("brokerMainNet")) else s.get("instNet")
+        hot = n(s.get("turnoverRate")) and s["turnoverRate"] > 10 and n(main) and main > 0
+        gm = bool(s.get("grossMarginUp2Q"))
+        rq = s.get("revenueQuarters") or []
+        growth = (gm and n(s.get("revenueMonthYoY")) and s["revenueMonthYoY"] > 0
+                  and len(rq) >= 3 and all(n(x) for x in rq[-3:])
+                  and rq[-3] < rq[-2] < rq[-1])
+        if rev or turn or hot or gm or growth:
+            codes.add(s["code"])
+    return codes
+
+def fetch_broker_candidates(stocks, data_date, cap=700):
+    """分點主力與家數差：五策略選股最優先，其次突破月線/高周轉/法人集中/大量，
+    再以成交量補滿上限；多次排程靠快取累積涵蓋。快取 data/broker_cache.json
+    （同日不重抓）；抓不到保留舊值並標日期；快取套用到全市場股票。"""
     cache = load_json("broker_cache.json", {})
+    preset = _preset_codes(stocks)
     cands = []
     for s in stocks.values():
-        score = 0
+        score = 100 if s["code"] in preset else 0
         if s.get("breakMa20"):
             score += 3
         if (s.get("turnoverRate") or 0) > 8:
@@ -1233,36 +1286,46 @@ def fetch_broker_candidates(stocks, data_date, cap=200):
             score += 2
         if (s.get("volume") or 0) > 20000:
             score += 1
-        if score:
-            cands.append((score, s.get("volume") or 0, s))
+        cands.append((score, s.get("volume") or 0, s))
     cands.sort(key=lambda x: (-x[0], -x[1]))
     cands = [s for _sc, _v, s in cands[:cap]]
     got_main = got_diff = 0
-    for s in cands:
+    def _fetch_one(s):
         code = s["code"]
-        entry = cache.get(code) or {}
+        entry = {"fetchDate": data_date, "fetchedAt": _time.time()}
+        gm = gd = 0
+        try:
+            entry.update(_yahoo_main(code, s.get("market"))); gm = 1
+        except Exception as e:
+            print(f"[warn] 主力 {code} 失敗：{e}", file=sys.stderr)
+        try:
+            if (code in preset or s.get("breakMa20")
+                    or abs(entry.get("brokerMainNet") or 0) > (s.get("volume") or 1) * 0.1):
+                cm = _cmoney_diff(code); gd = 1
+                if entry.get("brokerMainNet") is None and cm.get("_cmoneyMain") is not None:
+                    entry["brokerMainNet"] = cm["_cmoneyMain"]
+                    entry["brokerDate"] = cm.get("brokerDiffDate")
+                entry.update({k: v for k, v in cm.items() if not k.startswith("_")})
+        except Exception as e:
+            print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
+        return code, entry, gm, gd
+    todo = []
+    for s in cands:
+        entry = cache.get(s["code"]) or {}
         stale = ((entry.get("brokerBuySellDiff") is None
                   and _time.time() - (entry.get("fetchedAt") or 0) > 1800)
                  or (_time.time() - (entry.get("fetchedAt") or 0) > 3 * 3600
                      and (entry.get("brokerDiffDate") or "") < data_date))
         if entry.get("fetchDate") != data_date or stale:
-            entry = {"fetchDate": data_date, "fetchedAt": _time.time()}
-            try:
-                entry.update(_yahoo_main(code, s.get("market")))
-                got_main += 1
-            except Exception as e:
-                print(f"[warn] Yahoo主力 {code} 失敗：{e}", file=sys.stderr)
-            _time.sleep(0.1)
-            try:
-                if s.get("breakMa20") or abs(entry.get("brokerMainNet") or 0) > (s.get("volume") or 1) * 0.1:
-                    entry.update(_cmoney_diff(code))
-                got_diff += 1
-            except Exception as e:
-                print(f"[warn] CMoney家數差 {code} 失敗：{e}", file=sys.stderr)
-            _time.sleep(0.15)
-            cache[code] = entry
-            if len(cache) % 20 == 0:
-                save_json_compact("broker_cache.json", cache)
+            todo.append(s)
+    if todo:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for code, entry, gm, gd in ex.map(_fetch_one, todo):
+                cache[code] = entry; got_main += gm; got_diff += gd
+        save_json_compact("broker_cache.json", cache)
+    for s in cands:
+        entry = cache.get(s["code"]) or {}
         for k in ("brokerMainNet", "brokerDate", "brokerSource",
                   "brokerBuySellDiff", "brokerDiffDate", "brokerDiff5d", "brokerDiffDays"):
             if entry.get(k) is not None:
@@ -1272,10 +1335,67 @@ def fetch_broker_candidates(stocks, data_date, cap=200):
             # 籌碼集中度以分點主力為準（同挖土機定義），無分點時維持法人集中度
             s["chipConcentration"] = s["brokerConcentration"]
             s["chipConcSource"] = "分點主力"
+    # 快取累積套用到全市場（歷次排程抓過的股票都填值並標日期）
+    for s in stocks.values():
+        entry = cache.get(s["code"]) or {}
+        for k in ("brokerMainNet", "brokerDate", "brokerSource",
+                  "brokerBuySellDiff", "brokerDiffDate", "brokerDiff5d", "brokerDiffDays"):
+            if s.get(k) is None and entry.get(k) is not None:
+                s[k] = entry[k]
+        if s.get("brokerMainNet") is not None and s.get("volume"):
+            s["brokerConcentration"] = round(s["brokerMainNet"] / s["volume"] * 100, 1)
+            s["chipConcentration"] = s["brokerConcentration"]
+            s["chipConcSource"] = "分點主力"
     save_json_compact("broker_cache.json", cache)
-    print(f"[ok] 分點候選 {len(cands)} 檔，新抓主力 {got_main}、家數差 {got_diff}")
-    return len(cands)
+    covered = sum(1 for s in stocks.values() if s.get("brokerMainNet") is not None)
+    print(f"[ok] 分點候選 {len(cands)} 檔（策略選股 {len(preset)} 檔優先），"
+          f"新抓主力 {got_main}、家數差 {got_diff}，全市場主力涵蓋 {covered} 檔")
+    return covered
 
+
+def export_kline(history):
+    """個股詳情 K 線緊湊檔：dates 共用，per code [open,high,low,close,volume] 陣列。"""
+    dates = sorted({h["date"] for hist in history.values() for h in hist if h.get("date")})[-260:]
+    di = {d: i for i, d in enumerate(dates)}
+    series = {}
+    for code, hist in history.items():
+        arr = [None] * len(dates)
+        for h in hist:
+            if h.get("date") in di and h.get("close") is not None:
+                arr[di[h["date"]]] = [h.get("open"), h.get("high"), h.get("low"),
+                                      h["close"], h.get("volume")]
+        if any(arr):
+            series[code] = arr
+    save_json_compact("kline.json", {"dates": dates, "series": series})
+    print(f"[ok] K線檔 {len(dates)} 日、{len(series)} 檔")
+
+def export_holdings_monthly(holdings_history, data_date):
+    """大戶持股變化表：外資逐月回補（近10月）、400張大戶靠週快照累積，董監無來源標—。"""
+    foreign = holdings_history.setdefault("foreign", {})
+    cur = parse_iso_date(data_date)
+    if cur:
+        for back in range(1, 11):
+            y, m = cur.year, cur.month - back
+            while m <= 0:
+                m += 12; y -= 1
+            if any(d.startswith(f"{y}-{m:02d}") for d in foreign):
+                continue
+            for day in (28, 25, 20, 15):
+                try:
+                    parsed = parse_qfiis(fetch_json(
+                        "https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS"
+                        f"?date={y}{m:02d}{day:02d}&selectType=ALLBUT0999&response=json"))
+                except Exception:
+                    continue
+                snap = {c: r for c, (r, _d) in parsed.items()}
+                snap_date = next((d for _r, d in parsed.values() if d), None)
+                if len(snap) >= SNAPSHOT_MIN_CODES and snap_date:
+                    foreign[snap_date] = snap
+                    print(f"[ok] 外資持股月回補 {snap_date}")
+                    break
+    save_json_compact("holdings_history.json", holdings_history)
+    save_json_compact("holdings_monthly.json",
+                      {"foreign": foreign, "holders": holdings_history.get("holders") or {}})
 
 def carry_forward_previous(stocks, data_date):
     """仍空白的籌碼欄位用上一版 data/stocks.json 的最近值補上並標日期。
@@ -1365,6 +1485,8 @@ def main():
         print(f"[warn] 歷史K回補失敗：{e}", file=sys.stderr)
     compute_indicators(stocks, history, data_date)
     save_json_compact("history.json", history)
+    export_kline(history)
+    export_holdings_monthly(holdings_history, data_date)
     try:
         fetch_broker_candidates(stocks, data_date)
     except Exception as e:
@@ -1404,13 +1526,13 @@ def main():
                               "stocks": sorted(stocks.values(), key=lambda x: x["code"])})
 
     # 市場總覽
-    indices, flows = [], []
+    indices, flows, flows_date = [], [], None
     for name, fn in [("指數", fetch_indices), ("法人金額", fetch_institutional_amount)]:
         try:
             if name == "指數":
                 indices = fn()
             else:
-                flows = fn(data_date) if name=="法人金額" else fn()
+                flows, flows_date = fn(data_date)
             print(f"[ok] {name}")
         except Exception as e:
             errors.append(f"{name}: {e}")
@@ -1443,9 +1565,22 @@ def main():
         })
     industries.sort(key=lambda x: -x["turnoverValue"])
 
-    # 加權指數歷史序列（逐日累積）
+    # 加權指數歷史序列：證交所歷史回補＋逐日累積，圖直接有線
     market = load_json("market.json", {})
     series = [p for p in market.get("taiexSeries", []) if not market.get("meta", {}).get("sample")]
+    if len(series) < 60:
+        try:
+            hist_series = fetch_taiex_history(data_date)
+            merged = {p["date"]: p["close"] for p in hist_series}
+            merged.update({p["date"]: p["close"] for p in series})
+            series = [{"date": k, "close": merged[k]} for k in sorted(merged)]
+            print(f"[ok] 加權指數歷史回補 {len(hist_series)} 日")
+        except Exception as e:
+            errors.append(f"指數歷史回補: {e}")
+    if not flows and market.get("institutional"):
+        flows = market["institutional"]
+        flows_date = market.get("institutionalDate") or (market.get("meta") or {}).get("dataDate")
+        print(f"[ok] 三大法人金額沿用最近一筆 {flows_date}")
     taiex = next((i for i in indices if i["name"] == "加權指數"), None)
     if taiex and taiex.get("value") is not None:
         if not series or series[-1]["date"] != data_date:
@@ -1454,7 +1589,8 @@ def main():
             series[-1]["close"] = taiex["value"]
     save_json("market.json", {
         "meta": meta, "indices": indices, "taiexSeries": series[-120:],
-        "institutional": flows, "breadth": breadth, "industries": industries[:24],
+        "institutional": flows, "institutionalDate": flows_date,
+        "breadth": breadth, "industries": industries[:24],
     })
     print(f"完成：{len(stocks)} 檔，資料日期 {data_date}，來源警告 {len(errors)} 項")
     return 0

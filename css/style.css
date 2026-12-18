@@ -234,3 +234,16 @@ table.chip-table thead .chip-col-row th:first-child{background:var(--sticky)}
 .strategy-stock .s-price{margin-left:auto;font-weight:700}
 
 [hidden]{display:none !important;}
+.stock-link{background:none;border:none;color:inherit;font:inherit;font-weight:700;cursor:pointer;padding:0;text-decoration:underline dotted}
+.stock-link:hover{color:var(--accent,#38bdf8)}
+.detail-title{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 4px}
+.detail-name{font-size:28px;font-weight:800}.detail-code{font-size:18px;opacity:.7}
+.detail-price{font-size:34px;font-weight:800}.detail-price span{font-size:18px}
+.detail-periods{display:flex;gap:8px;margin:12px 0 6px}
+.detail-periods button{padding:6px 16px;border-radius:999px;border:1px solid var(--border,#334155);background:transparent;color:inherit;cursor:pointer}
+.detail-periods button.active{background:var(--accent,#2563eb);color:#fff}
+.detail-legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:4px 0}
+#detail-chart{width:100%;height:auto;border-radius:12px}
+.detail-holdings{width:100%;border-collapse:collapse;font-size:13px}
+.detail-holdings th,.detail-holdings td{border:1px solid var(--border,#334155);padding:6px 8px;text-align:right;white-space:nowrap}
+.detail-holdings td:first-child{text-align:left;font-weight:700}

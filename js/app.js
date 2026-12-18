@@ -113,7 +113,7 @@ const PRESETS = [
            "1日RSI大於60"],
    conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_60"]},
   {name: "轉折策略",
-   rules: "近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・買賣家數差小於0・只選所有股票（原規則1日RSI大於65與實際名單對不上，不以RSI過濾；家數差自動抓取（CMoney，隔日補齊並標日期），未抓到者保留為候選、家數差≥0者剔除；結果預設依家數差由小到大排序）",
+   rules: "近1天的籌碼集中度大於20%・最近1天內的股價有突破20日均線・買賣家數差小於0・只選所有股票（原規則1日RSI大於65與實際名單對不上，不以RSI過濾；家數差隔日補齊並標日期，未抓到者保留為候選、家數差≥0者剔除；結果預設依家數差由小到大排序）",
    conds: ["chip_conc_20", "break_ma20", "diff_neg"]},
   {name: "熱門籌碼",
    rules: "1天的周轉率大於10%以上・主力買超大於0（無分點主力時以三大法人合計判斷；原規則1日RSI大於70已改以主力買超過濾）",
@@ -313,7 +313,9 @@ function renderOverview() {
       <div class="flow-bar-wrap"><div class="flow-bar"
         style="left:${left}%;width:${w}%;background:${color}"></div></div>
       <span class="amt ${cls(f.amount)}">${signed(f.amount, 1)} 億</span></div>`;
-  }).join("") || '<p class="hint">尚無資料</p>';
+  }).join("") + (flows.length && MARKET.institutionalDate
+    ? `<p class="hint">資料日期 ${MARKET.institutionalDate}</p>` : "")
+    || '<p class="hint">尚無資料</p>';
 
   // 漲跌分布
   const b = MARKET.breadth || {};
@@ -338,7 +340,9 @@ function renderOverview() {
     return `<div class="heat-cell" style="background:${bg};flex:${basis} 1 ${basis}%">
       <span class="ind">${h.name}</span>
       <span class="pct">${signed(pct)}%・成交 ${fmt(h.turnoverValue, 0)} 億</span></div>`;
-  }).join("") || '<p class="hint">尚無資料</p>';
+  }).join("") + (flows.length && MARKET.institutionalDate
+    ? `<p class="hint">資料日期 ${MARKET.institutionalDate}</p>` : "")
+    || '<p class="hint">尚無資料</p>';
 }
 
 /* ================= 選股器 ================= */
@@ -401,9 +405,9 @@ function runScreen(label) {
 /* ================= 篩選結果：籌碼日報表格 =================
    欄位：股票名稱/代號、收盤價、漲幅、成交量、主力、家數差、籌碼集中、
    外資、投信、自營商、中實戶、八大官股、融資、融券、券資比、借券賣。
-   主力＝Yahoo主力進出（同日晚間）、家數差＝CMoney（隔日補齊標日期），候選股自動抓取，
+   主力/家數差自動更新（家數差隔日補齊標日期），
    其餘「—」；中實戶＝主力－外資－投信－自營商（主力有值才算）；
-   借券賣＝證交所/櫃買官方日報自動抓取；八大官股無公開自動來源，未抓到顯示「—」。
+   八大官股未抓到顯示「—」。
    標籤：大買/大賣＝|買賣超|佔成交量達門檻（主力10%、法人3%）；
    融資激增＝單日增加1,000張以上；融券激增＝增加200張以上且佔量1.5%以上；
    籌碼集中 高度≥30%、中度≥1%。紅漲綠跌。 */
@@ -471,7 +475,7 @@ function renderChipTable() {
   const cov = META.branchCoverage || {};
   const covered = STOCKS.filter(s => isNum(s.brokerBuySellDiff)).length;
   const dateRange = (META.dataDate ? `資料日期 ${esc(META.dataDate)}（單日）` : "資料日期 —") +
-    `・主力／家數差涵蓋 ${covered}／${STOCKS.length} 檔（自動抓取候選股${cov.date ? "，" + esc(cov.date) : ""}，未抓到顯示「—」）`;
+    `・分點資料 ${esc(cov.date || META.dataDate || "—")}・主力／家數差涵蓋 ${covered}／${STOCKS.length} 檔`;
   const sortHead = (key, text) =>
     `<th class="chip-sort" data-chip-sort="${key}" title="點欄位標題排序">${text}` +
     (chipSort.key === key ? (chipSort.dir < 0 ? " ↓" : " ↑") : "") + "</th>";
@@ -486,7 +490,7 @@ function renderChipTable() {
     return `<tr>
       <td><button class="star ${watchlist.has(s.code) ? "on" : ""}" data-star="${esc(s.code)}"
             title="加入/移除自選股">${watchlist.has(s.code) ? "★" : "☆"}</button>
-        <span class="chip-name">${esc(s.name)}</span>
+        <button class="chip-name stock-link" data-stock="${esc(s.code)}" title="看技術面">${esc(s.name)}</button>
         <button class="btn-analysis" data-analysis="${esc(s.code)}"
           aria-label="${open ? "收合" : "展開"} ${esc(s.code)} ${esc(s.name)} 籌碼白話分析">${open ? "收合" : "分析"}</button>
         <div class="chip-code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}</div></td>
@@ -666,7 +670,7 @@ function renderWatchlist() {
    只講籌碼重點、不複雜：主力／外資買賣超、融資融券增減（附券資比）、
    家數差、成交量、籌碼集中度、外資持股比與 400 張大戶持股比（含與上月
    增減）、技術面五日線／月線／季線／年線站上或跌破，最後一句白話判讀。
-   主力（分點前15名，Yahoo）、家數差（CMoney隔日）、集中度自動抓取候選股
+   主力（分點前15名）、家數差、集中度自動更新
    有值，缺漏誠實註明、不推估。 */
 function buySell(v) { // 買超/賣超 + 張數
   if (!isNum(v)) return "資料未提供";
@@ -716,7 +720,7 @@ function interpretStock(s) {
     if (isNum(s.brokerConcentration))
       parts.push(`籌碼集中度 ${fmt(s.brokerConcentration, 1)}%（主力買賣超÷成交量）`);
     chip = parts.join("、") + "。" +
-      (s.brokerDate ? `（分點資料 ${esc(s.brokerDate)}，自動抓取${s.brokerSource ? "，來源：" + esc(s.brokerSource) : ""}）` : sampleTag);
+      sampleTag;
   } else {
     chip = (isNum(s.foreignNet) ? `外資${lotsWord(s.foreignNet)}。` : "") +
       "主力（分點前15名）、買賣家數差與籌碼集中度資料未提供" +
@@ -738,7 +742,7 @@ function interpretStock(s) {
   // 持股比：外資／400 張大戶（含與上月增減）
   const holds = `外資持股比 ${holdWord(s.foreignHoldingRatio, s.foreignHoldingPrevRatio, s.foreignHoldingChangePp)}，` +
     `400張以上大戶持股比 ${holdWord(s.bigHolder400Ratio, s.bigHolder400PrevRatio, s.bigHolder400ChangePp)}` +
-    (s.holderDate ? `（集保週資料 ${esc(s.holderDate)}）` : sampleTag) + "。";
+    (s.holderDate ? `（週資料 ${esc(s.holderDate)}）` : sampleTag) + "。";
 
   // 白話判讀（規則式，僅供參考）
   const judge = [];
@@ -829,7 +833,7 @@ function interpretStock(s) {
 function mfRankPanel(title, rows, valueFn, formatFn) {
   const body = rows.length ? rows.map(s => `
     <tr class="mf-row" data-mf-code="${esc(s.code)}" title="點看籌碼白話分析">
-      <td>${esc(s.code)}</td><td>${esc(s.name)}</td>
+      <td>${esc(s.code)}</td><td><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
       <td class="${cls(valueFn(s))}">${formatFn(valueFn(s))}</td>
       <td class="${cls(s.changePct)}">${signed(s.changePct)}%</td>
     </tr>`).join("")
@@ -846,11 +850,9 @@ function branchPanels(top) {
   const dateNote = cov.date ? `，資料日期 ${esc(cov.date)}` : "";
   const head = `<div class="panel mf-panel"><h3>買賣家數差／分點主力</h3>
     <p class="hint" style="font-size:13px;line-height:1.8">
-    證交所分點資料為逐檔驗證碼查詢、櫃買中心亦同，沒有可自動抓取的全市場公開 API，
-    本站不爬付費產品、不推估數字。家數差（負＝集中、正＝分散）、主力買賣超（分點前 15 名）、
-    集中度（主力買賣超÷成交量）自動抓取候選股（Yahoo主力/CMoney家數差）：
-    目前涵蓋 ${covered.length}／${STOCKS.length} 檔${dateNote}。
-    維護方式見 README「買賣家數差」。</p></div>`;
+    家數差（負＝集中、正＝分散）、主力買賣超（分點前 15 名）、
+    集中度（主力買賣超÷成交量）自動更新：
+    目前涵蓋 ${covered.length}／${STOCKS.length} 檔${dateNote}。</p></div>`;
   if (!covered.length) return head;
   return head +
     mfRankPanel("買賣家數差排行（負＝最集中）", top(s => s.brokerBuySellDiff, 1),
@@ -916,7 +918,7 @@ function renderMainForce() {
     mfRankPanel("外資買超排行", top(s => s.foreignNet), s => s.foreignNet, lots) +
     mfRankPanel("外資持股比排行", top(s => s.foreignHoldingRatio),
       s => s.foreignHoldingRatio, pct2) +
-    mfRankPanel("400 張大戶持股比排行（集保週資料）", top(s => s.bigHolder400Ratio),
+    mfRankPanel("400 張大戶持股比排行（週資料）", top(s => s.bigHolder400Ratio),
       s => s.bigHolder400Ratio, pct2) +
     mfRankPanel("外資持股比月增排行（vs 上月，百分點）", top(s => s.foreignHoldingChangePp),
       s => s.foreignHoldingChangePp, v => signed(v) + "pp") +
@@ -953,7 +955,7 @@ function digestNewsHtml(d) {
           <a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>
           <span class="hint">${esc(n.source || "")}${n.publishedAt ? "・" + esc(n.publishedAt) : ""}</span>
         </li>`).join("") + "</ul>"
-      : '<p class="hint">本類本次無新聞（來源未取得或無符合標題）。</p>') + "</div>";
+      : '<p class="hint">本類本次無新聞。</p>') + "</div>";
   }).join("");
   return `<div class="panel"><h3>重要金融與產業新聞
       <span class="hint">過去一天精選，標題與連結，點開看原文（版權屬原媒體）</span></h3>
@@ -1051,8 +1053,7 @@ function renderDigest() {
     </div>
     <div class="panel">${sectionsHtml}${watchHtml}</div>
     ${groupsHtml}
-    <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度公開版無自動來源，
-      自動抓取候選股並標示日期，未抓到者於白話分析中註明未提供，不推估。</p>
+    <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
 }
@@ -1061,7 +1062,7 @@ function renderDigest() {
 function renderDigestLegacy(box) {
   const d = DIGEST, s = d.summary;
   const stockRows = (rows, valFn) => (rows || []).map(x => `<tr>
-      <td>${esc(x.code)}</td><td>${esc(x.name)}</td>
+      <td>${esc(x.code)}</td><td><button class="stock-link" data-stock="${esc(x.code)}">${esc(x.name)}</button></td>
       <td>${fmt(x.close)}</td>
       <td class="${cls(x.changePct)}">${signed(x.changePct)}%</td>
       <td>${valFn(x)}</td></tr>`).join("") ||
@@ -1163,9 +1164,182 @@ $("#tabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-view]");
   if (!btn) return;
   $$("#tabs button").forEach(b => b.classList.toggle("active", b === btn));
-  ["overview", "digest", "mainforce", "screener", "ranking", "watchlist", "admin"].forEach(v =>
+  ["overview", "digest", "mainforce", "screener", "ranking", "watchlist", "admin", "detail"].forEach(v =>
     $("#view-" + v).hidden = v !== btn.dataset.view);
   if (btn.dataset.view === "admin") renderAdmin();
+});
+
+
+/* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
+let KLINE = null, HOLDINGS_M = null, detailCode = null, detailDays = 260, prevView = "screener";
+async function loadDetailData() {
+  if (!KLINE) {
+    try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
+    catch (e) { KLINE = {dates: [], series: {}}; }
+  }
+  if (!HOLDINGS_M) {
+    try { HOLDINGS_M = await (await fetch("data/holdings_monthly.json", {cache: "no-cache"})).json(); }
+    catch (e) { HOLDINGS_M = {foreign: {}, holders: {}}; }
+  }
+}
+function showView(name) {
+  ["overview","digest","mainforce","screener","ranking","watchlist","admin","detail"]
+    .forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
+  $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  window.scrollTo(0, 0);
+}
+async function openStock(code) {
+  const s = STOCKS.find(x => x.code === code);
+  if (!s) return;
+  const cur = ["overview","digest","mainforce","screener","ranking","watchlist"]
+    .find(v => !$("#view-" + v).hidden);
+  if (cur) prevView = cur;
+  detailCode = code;
+  showView("detail");
+  const cap = isNum(s.sharesOutstanding) ? fmt(s.sharesOutstanding / 100, 2) + " 億" : "—";
+  $("#detail-head").innerHTML = `
+    <div class="detail-title"><span class="detail-name">${esc(s.name)}</span>
+      <span class="detail-code">${esc(s.code)}</span>
+      <span class="tag">${esc(s.market || "")}</span>
+      ${s.industry ? `<span class="tag">${esc(s.industry)}</span>` : ""}
+      ${s.quarterLabel ? `<span class="tag">最新財報 ${esc(s.quarterLabel)}</span>` : ""}</div>
+    <div class="detail-price ${cls(s.changePct)}">${fmt(s.close)}
+      <span>${isNum(s.changePct) ? signed(s.changePct) + "%" : ""}</span></div>
+    <div class="hint">資料日期 ${esc(META.dataDate || "")}・股本 ${cap}・成交量 ${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "—"}
+      ・本益比 ${fmt(s.pe)}・殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</div>`;
+  $("#detail-hint").textContent = "載入中…";
+  await loadDetailData();
+  drawDetailChart();
+  renderDetailHoldings(s);
+  $("#detail-interp").innerHTML = interpretStock(s);
+}
+function maSeries(closes, n) {
+  return closes.map((_, i) => i + 1 >= n
+    ? closes.slice(i + 1 - n, i + 1).reduce((a, b) => a + b, 0) / n : null);
+}
+function drawDetailChart() {
+  const cv = $("#detail-chart"), ctx = cv.getContext("2d");
+  const dates = (KLINE && KLINE.dates) || [];
+  const arr = (KLINE && KLINE.series && KLINE.series[detailCode]) || [];
+  const rows = dates.map((d, i) => ({d, v: arr[i]})).filter(r => r.v && isNum(r.v[3]));
+  const closesAll = rows.map(r => r.v[3]);
+  const mas = {20: maSeries(closesAll, 20), 60: maSeries(closesAll, 60),
+               120: maSeries(closesAll, 120), 240: maSeries(closesAll, 240)};
+  const view = rows.slice(-detailDays), off = rows.length - view.length;
+  const maColors = {20: "#f59e0b", 60: "#38bdf8", 120: "#a78bfa", 240: "#f472b6"};
+  const maNames = {20: "20日線（月線）", 60: "季線（60日）", 120: "半年線（120日）", 240: "年線（240日）"};
+  $("#detail-legend").innerHTML = Object.keys(mas).map(n => {
+    const v = mas[n].at(-1);
+    return `<span style="color:${maColors[n]}">— ${maNames[n]} ${isNum(v) ? fmt(v) : "累積中"}</span>`;
+  }).join("");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (view.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
+  const dark = currentTheme() === "dark";
+  ctx.fillStyle = dark ? "#0b1020" : "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  const L = 150, R = cv.width - 70, T = 16, priceH = 380, volT = T + priceH + 24, volH = 110;
+  let hi = -Infinity, lo = Infinity;
+  view.forEach(r => { hi = Math.max(hi, r.v[1] ?? r.v[3]); lo = Math.min(lo, r.v[2] ?? r.v[3]); });
+  Object.values(mas).forEach(m => m.slice(off).forEach(v => {
+    if (isNum(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } }));
+  const pad = (hi - lo) * .06 || 1; hi += pad; lo -= pad;
+  const X = i => L + i * (R - L) / Math.max(1, view.length - 1);
+  const Y = v => T + (hi - v) / (hi - lo) * priceH;
+  const bw = Math.max(1, (R - L) / view.length * .65);
+  // 左側價格區間成交量分布（紅=上漲日量、綠=下跌日量）
+  const bins = 24, binVol = Array.from({length: bins}, () => ({up: 0, dn: 0}));
+  view.forEach((r, i) => {
+    const b = Math.min(bins - 1, Math.max(0, Math.floor((r.v[3] - lo) / (hi - lo) * bins)));
+    const upDay = i === 0 || r.v[3] >= view[i - 1].v[3];
+    binVol[b][upDay ? "up" : "dn"] += r.v[4] || 0;
+  });
+  const maxBin = Math.max(1, ...binVol.map(b => b.up + b.dn));
+  binVol.forEach((b, i) => {
+    const y = Y(lo + (i + 1) / bins * (hi - lo)), h = priceH / bins - 1;
+    const wUp = b.up / maxBin * (L - 46), wDn = b.dn / maxBin * (L - 46);
+    ctx.fillStyle = "rgba(244,63,94,.75)"; ctx.fillRect(L - 40 - wUp, y, wUp, h);
+    ctx.fillStyle = "rgba(34,197,94,.75)"; ctx.fillRect(L - 40 - wUp - wDn, y, wDn, h);
+  });
+  ctx.fillStyle = dark ? "#93a1bd" : "#64748b"; ctx.font = "12px sans-serif";
+  ctx.fillText("量分布", 8, T + 10);
+  // 格線與價格軸
+  ctx.strokeStyle = dark ? "#24314f" : "#e2e8f0"; ctx.lineWidth = 1;
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+    ctx.fillText(fmt(v, v >= 100 ? 0 : 1), R + 8, y + 4);
+  }
+  // K線
+  view.forEach((r, i) => {
+    const [o, h, l, c] = [r.v[0] ?? r.v[3], r.v[1] ?? r.v[3], r.v[2] ?? r.v[3], r.v[3]];
+    const up = c >= o;
+    ctx.strokeStyle = ctx.fillStyle = up ? "#f43f5e" : "#22c55e";
+    ctx.beginPath(); ctx.moveTo(X(i), Y(h)); ctx.lineTo(X(i), Y(l)); ctx.stroke();
+    const y1 = Y(Math.max(o, c)), y2 = Y(Math.min(o, c));
+    ctx.fillRect(X(i) - bw / 2, y1, bw, Math.max(1, y2 - y1));
+  });
+  // 均線
+  Object.entries(mas).forEach(([n, m]) => {
+    ctx.strokeStyle = maColors[n]; ctx.lineWidth = 1.8; ctx.beginPath();
+    let started = false;
+    m.slice(off).forEach((v, i) => {
+      if (!isNum(v)) return;
+      started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true;
+    });
+    ctx.stroke();
+  });
+  // 成交量柱
+  const maxVol = Math.max(1, ...view.map(r => r.v[4] || 0));
+  view.forEach((r, i) => {
+    const up = i === 0 || r.v[3] >= view[i - 1].v[3];
+    ctx.fillStyle = up ? "rgba(244,63,94,.8)" : "rgba(34,197,94,.8)";
+    const h = (r.v[4] || 0) / maxVol * volH;
+    ctx.fillRect(X(i) - bw / 2, volT + volH - h, bw, h);
+  });
+  ctx.fillStyle = dark ? "#93a1bd" : "#64748b";
+  ctx.fillText(view[0].d, L, volT + volH + 18);
+  const lastD = view.at(-1).d;
+  ctx.fillText(lastD, R - ctx.measureText(lastD).width, volT + volH + 18);
+  $("#detail-hint").textContent =
+    `${view[0].d} ～ ${lastD}，共 ${view.length} 個交易日（歷史共 ${rows.length} 日）` +
+    (rows.length < 240 ? "；年線需 240 日，歷史回補累積中" : "");
+}
+function renderDetailHoldings(s) {
+  const months = [];
+  const now = new Date((META.dataDate || "2026-12-17") + "T00:00:00");
+  for (let i = 9; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push(`${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
+  const pick = (snaps) => months.map(mo => {
+    const key = Object.keys(snaps || {}).filter(d => d.replace("-", "/").startsWith(mo)).sort().at(-1);
+    return key && snaps[key] ? snaps[key][s.code] : null;
+  });
+  const foreign = pick(HOLDINGS_M && HOLDINGS_M.foreign);
+  const holdersRaw = {};
+  Object.entries((HOLDINGS_M && HOLDINGS_M.holders) || {}).forEach(([d, m]) => {
+    holdersRaw[d] = {}; Object.entries(m || {}).forEach(([c, v]) =>
+      holdersRaw[d][c] = (v && typeof v === "object") ? (v.big400 ?? v.ratio400 ?? null) : v);
+  });
+  const big = pick(holdersRaw);
+  const cell = v => isNum(v) ? fmt(v) + "%" : "—";
+  $("#detail-holdings").innerHTML =
+    `<thead><tr><th>年度/月份</th>${months.map(m => `<th>${m}</th>`).join("")}</tr></thead>
+     <tbody>
+     <tr><td>外資持股比率</td>${foreign.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
+     <tr><td>董監持股比率</td>${months.map(() => "<td>—</td>").join("")}</tr>
+     <tr><td>400張以上持股比率</td>${big.map(v => `<td>${cell(v)}</td>`).join("")}</tr>
+     </tbody>`;
+}
+document.addEventListener("click", e => {
+  const link = e.target.closest("[data-stock]");
+  if (link) { openStock(link.dataset.stock); return; }
+  if (e.target.id === "btn-detail-back") showView(prevView);
+  const per = e.target.closest("#detail-periods button");
+  if (per) {
+    detailDays = Number(per.dataset.days);
+    $$("#detail-periods button").forEach(b => b.classList.toggle("active", b === per));
+    drawDetailChart();
+  }
 });
 
 initAuth();

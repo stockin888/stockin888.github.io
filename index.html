@@ -8,7 +8,7 @@
 try{document.documentElement.dataset.theme=
   localStorage.getItem("tidebot-theme")==="light"?"light":"dark";}catch(e){}
 </script>
-<link rel="stylesheet" href="css/style.css?v=20261218f">
+<link rel="stylesheet" href="css/style.css?v=20261218i">
 </head>
 <body>
 
@@ -121,12 +121,10 @@ try{document.documentElement.dataset.theme=
         <h3>資料說明與限制</h3>
         <p class="hint" style="font-size:13px;line-height:1.8">
           主力買賣超＝三大法人合計買賣超（張）；籌碼集中度＝三大法人買賣超 ÷ 成交量 × 100。
-          外資持股比來自證交所／櫃買中心公開資料；400 張／1,000 張大戶持股比來自集保結算所股權分散表（每週更新，非每日）。
-          兩者皆附與上個月比較（本月% vs 上月%、增減百分點，紅增綠減）：外資上月值可由證交所歷史資料回補（上市），
-          集保大戶比無歷史來源、靠每週快照累積，約 4 週後才顯示，在此之前標示「上月比較累積中」。
+          400 張／1,000 張大戶持股比為週資料（每週更新，非每日）。
+          兩者皆附與上個月比較（本月% vs 上月%、增減百分點，紅增綠減）；大戶比上月比較累積約 4 週後顯示，在此之前標示「上月比較累積中」。
           買賣家數差（負＝集中、正＝分散）、主力買賣超（分點前 15 名）、集中度（主力買賣超÷成交量）：
-          證交所分點資料為逐檔驗證碼查詢、無全市場公開 API，本站不爬付費產品、不推估，
-          主力與家數差自動抓取候選股並標示涵蓋檔數與日期；法人等欄位當日未發布時以前一交易日資料顯示並標日期。
+          主力與家數差自動更新並標示涵蓋檔數與日期；法人等欄位當日未發布時以前一交易日資料顯示並標日期。
           欄位缺漏時顯示「—」或於解讀中註明未提供。自動判讀僅供研究參考，非投資買賣建議。
         </p>
       </div>
@@ -151,7 +149,7 @@ try{document.documentElement.dataset.theme=
         <div id="screen-table"></div>
         <p class="hint chip-note">主力＝分點買超前15名－賣超前15名（自動抓取候選股）；家數差＝買進券商家數－賣出券商家數（負＝籌碼集中、正＝分散）；
           籌碼集中＝主力買賣超÷成交量（高度≥20%、中度≥1%）；中實戶＝主力－外資－投信－自營商（主力有資料時才計算）；
-          借券賣自動抓取官方日報；八大官股無公開自動來源，顯示最近一筆並標日期，無資料顯示「—」，不推估。外資／投信／自營商／融資融券當日未發布時以前一交易日顯示，格內標日期。
+          八大官股顯示最近一筆並標日期，無資料顯示「—」。外資／投信／自營商／融資融券當日未發布時以前一交易日顯示，格內標日期。
           大買/大賣＝買賣超佔成交量達門檻（主力10%、法人3%）；融資激增＝單日增加1,000張以上；融券激增＝增加200張以上且佔量1.5%以上。</p>
       </div>
     </section>
@@ -185,11 +183,26 @@ try{document.documentElement.dataset.theme=
         <div id="admin-list"></div>
       </div>
     </section>
+    <section id="view-detail" class="view" hidden>
+      <div class="panel detail-panel">
+        <button id="btn-detail-back" class="btn-ghost small">← 返回</button>
+        <div id="detail-head"></div>
+        <div class="detail-periods" id="detail-periods">
+          <button data-days="22">一月</button><button data-days="66">一季</button>
+          <button data-days="132">半年</button><button data-days="260" class="active">一年</button>
+        </div>
+        <div class="detail-legend" id="detail-legend"></div>
+        <canvas id="detail-chart" width="1180" height="560"></canvas>
+        <p class="hint" id="detail-hint"></p>
+        <h3>大戶持股變化</h3>
+        <div class="table-wrap"><table class="detail-holdings" id="detail-holdings"></table></div>
+        <div id="detail-interp"></div>
+      </div>
+    </section>
   </main>
 
   <footer>
-    <p>資料來源：證交所、櫃買中心、集保結算所公開資料，每日盤後自動更新（GitHub Actions）；大戶持股比為集保週資料。
-       每日彙整於台灣時間 20:00 產生，新聞標題與連結來自公開 RSS／公開 JSON（中央社、Yahoo股市、自由時報財經、鉅亨網），版權屬原媒體。
+    <p>每日盤後自動更新；每日彙整於台灣時間 20:00 產生。
        本站僅供研究參考，非投資買賣建議，請勿以此為買賣依據。</p>
     <p>致富軌跡888機器人官方網站：請認明本站網址，並由致富軌跡官方頻道公布的連結進入；非官方連結公布之網站皆非本站。</p>
     <p id="meta-line" class="hint"></p>
@@ -199,7 +212,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261218f"></script>
-<script src="js/app.js?v=20261218f"></script>
+<script src="js/firebase-config.js?v=20261218i"></script>
+<script src="js/app.js?v=20261218i"></script>
 </body>
 </html>
