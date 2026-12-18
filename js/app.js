@@ -264,7 +264,36 @@ async function loadDigest() {
 }
 
 /* ================= 市場總覽 ================= */
-function renderOverview() {
+
+/* 圖表 hover：十字線＋tooltip（滑鼠與觸控） */
+function attachChartHover(cv, tip, getState) {
+  if (!cv || cv.dataset.hoverBound) return;
+  cv.dataset.hoverBound = "1";
+  const hide = () => { tip.hidden = true; const st = getState(); if (st) st.redraw(-1); };
+  const move = (e) => {
+    const st = getState();
+    if (!st || !st.points.length) return;
+    const rect = cv.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * cv.width / rect.width;
+    let best = 0, bd = Infinity;
+    st.points.forEach((pt, i) => { const d = Math.abs(pt.x - px); if (d < bd) { bd = d; best = i; } });
+    const pt = st.points[best];
+    st.redraw(best);
+    tip.innerHTML = pt.html;
+    tip.hidden = false;
+    const sx = pt.x / cv.width * rect.width, sy = pt.y / cv.height * rect.height;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = Math.max(4, Math.min(rect.width - tw - 4, sx + 14)) + "px";
+    tip.style.top = Math.max(4, Math.min(rect.height - th - 4, sy - th - 12)) + "px";
+  };
+  cv.addEventListener("pointermove", move);
+  cv.addEventListener("pointerdown", move);
+  cv.addEventListener("pointerleave", hide);
+  cv.addEventListener("pointercancel", hide);
+}
+let TAIEX_STATE = null, DETAIL_STATE = null;
+
+function renderOverview(taiexHover = -1) {
   if (!MARKET) return;
   const idx = MARKET.indices || [];
   $("#index-cards").innerHTML = idx.map(i => `
@@ -296,8 +325,29 @@ function renderOverview() {
     ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim() || "#93a1bd"; ctx.font = "13px sans-serif";
     ctx.fillText(fmt(max, 0), 14, 18);
     ctx.fillText(fmt(min, 0), 14, cv.height - 6);
+    if (taiexHover >= 0 && series[taiexHover]) {
+      const hx = X(taiexHover), hy = Y(series[taiexHover].close);
+      ctx.strokeStyle = "rgba(148,163,184,.8)"; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+      ctx.beginPath(); ctx.moveTo(hx, 12); ctx.lineTo(hx, cv.height - 24); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(12, hy); ctx.lineTo(cv.width - 12, hy); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = up ? "#f43f5e" : "#22c55e";
+      ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    }
+    TAIEX_STATE = {
+      points: series.map((p, i) => {
+        const prev = i ? series[i-1].close : p.close;
+        const chg = p.close - prev, pct = prev ? chg / prev * 100 : 0;
+        return {x: X(i), y: Y(p.close), html:
+          `<div class="tip-date">${p.date}</div>加權指數 ${fmt(p.close)}<br>` +
+          `<span class="${cls(chg)}">${signed(chg)}（${signed(pct)}%）</span>`};
+      }),
+      redraw: (i) => renderOverview(i)
+    };
+    attachChartHover(cv, $("#taiex-tip"), () => TAIEX_STATE);
     $("#taiex-hint").textContent =
-      `${series[0].date} ～ ${series.at(-1).date}，共 ${series.length} 個交易日`;
+      `${series[0].date} ～ ${series.at(-1).date}，共 ${series.length} 個交易日（滑鼠移到圖上看當天）`;
   } else {
     $("#taiex-hint").textContent = "歷史資料累積中（每日更新會逐日補齊）。";
   }
@@ -1217,7 +1267,7 @@ function maSeries(closes, n) {
   return closes.map((_, i) => i + 1 >= n
     ? closes.slice(i + 1 - n, i + 1).reduce((a, b) => a + b, 0) / n : null);
 }
-function drawDetailChart() {
+function drawDetailChart(hoverIdx = -1) {
   const cv = $("#detail-chart"), ctx = cv.getContext("2d");
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[detailCode]) || [];
@@ -1299,8 +1349,32 @@ function drawDetailChart() {
   ctx.fillText(view[0].d, L, volT + volH + 18);
   const lastD = view.at(-1).d;
   ctx.fillText(lastD, R - ctx.measureText(lastD).width, volT + volH + 18);
+  if (hoverIdx >= 0 && view[hoverIdx]) {
+    const hx = X(hoverIdx), hy = Y(view[hoverIdx].v[3]);
+    ctx.strokeStyle = "rgba(148,163,184,.85)"; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, volT + volH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(L, hy); ctx.lineTo(R, hy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#f59e0b";
+    ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+  }
+  DETAIL_STATE = {
+    points: view.map((r, i) => {
+      const [o, hh, ll, c, vol] = [r.v[0] ?? r.v[3], r.v[1] ?? r.v[3], r.v[2] ?? r.v[3], r.v[3], r.v[4]];
+      const prev = i ? view[i-1].v[3] : (off ? closesAll[off-1] : c);
+      const chg = c - prev, pct = prev ? chg / prev * 100 : 0;
+      return {x: X(i), y: Y(c), html:
+        `<div class="tip-date">${r.d}</div>` +
+        `開 ${fmt(o)}　高 ${fmt(hh)}<br>低 ${fmt(ll)}　收 ${fmt(c)}<br>` +
+        `<span class="${cls(chg)}">${signed(chg)}（${signed(pct)}%）</span>` +
+        (isNum(vol) ? `<br>成交量 ${fmtInt(vol)} 張` : "")};
+    }),
+    redraw: (i) => drawDetailChart(i)
+  };
+  attachChartHover(cv, $("#detail-tip"), () => DETAIL_STATE);
   $("#detail-hint").textContent =
-    `${view[0].d} ～ ${lastD}，共 ${view.length} 個交易日（歷史共 ${rows.length} 日）` +
+    `${view[0].d} ～ ${lastD}，共 ${view.length} 個交易日（歷史共 ${rows.length} 日，滑鼠移到圖上看當天）` +
     (rows.length < 240 ? "；年線需 240 日，歷史回補累積中" : "");
 }
 function renderDetailHoldings(s) {
