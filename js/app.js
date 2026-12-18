@@ -3195,14 +3195,17 @@ function renderDigest() {
     const key = sec.key || ["taiex", "futures", "chips", "global"][si];
     const noteIdx = NOTE_BY_SECTION[key];
     if (noteIdx !== undefined) placedNotes.add(noteIdx);
+    const textHtml = `
+      ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
+      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
+        <p>${esc(sec.verdict)}</p></div>` : ""}`;
     return `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
       ${sectionCharts(sec, si)}
-      ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
-      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
-        <p>${esc(sec.verdict)}</p></div>` : ""}
-      ${noteIdx !== undefined ? digestNotePageHtml(noteIdx) : ""}
+      ${noteIdx !== undefined
+        ? `<div class="digest-note-layout"><div class="digest-note-col">${digestNotePageHtml(noteIdx)}</div><div class="digest-text-col">${textHtml}</div></div>`
+        : textHtml}
     </section>`;
   }).join("");
   const nextDayLabel = (() => {
@@ -3217,10 +3220,11 @@ function renderDigest() {
   })();
   const watchHtml = (a.watchPoints || []).length ? `
     <section class="digest-section"><h3>${esc(nextDayLabel)}</h3>
-      <ol class="watch-list">${a.watchPoints.map((w, i) => `<li>
+      <div class="digest-note-layout"><div class="digest-note-col">${digestNotePageHtml(3)}</div>
+      <div class="digest-text-col"><ol class="watch-list">${a.watchPoints.map((w, i) => `<li>
         <span class="watch-num">${i + 1}</span>
         <span><strong>${esc(w.title)}：</strong>${esc(w.body)}</span></li>`).join("")}
-      </ol>${digestNotePageHtml(3)}</section>` : digestNotePageHtml(3);
+      </ol></div></div></section>` : digestNotePageHtml(3);
   // 策略分組與選股頁同一份資料：彙整日期與選股資料日期相同時，
   // 直接用 STOCKS 以預設策略原始門檻重算（同定義、同排序），
   // 避免彙整快照生成後資料續抓（家數差/主力補齊）造成兩處不一致。

@@ -361,6 +361,13 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
   box-shadow:0 4px 18px rgba(0,0,0,.18);border:1px solid var(--line)}
 .note-fig figcaption{margin-top:8px;text-align:center}
 .note-dl{cursor:pointer}
+/* 每日彙整段落：筆記圖在左、文字+小結在右；手機上下堆疊 */
+.digest-note-layout{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:22px;align-items:start;margin-top:14px}
+.digest-note-col{min-width:0}
+.digest-note-col .note-single{max-width:100%;margin:0}
+.digest-text-col{min-width:0;line-height:1.75;overflow-wrap:break-word}
+.digest-text-col>p:first-child{margin-top:0}
+@media (max-width:900px){.digest-note-layout{grid-template-columns:minmax(0,1fr);gap:14px}.digest-note-col .note-single{max-width:min(640px,100%);margin:0 auto}}
 
 /* 每日彙整：圖表/筆記圖穿插段落 */
 .digest-illustration{margin:14px 0;padding:14px;border:1px solid var(--line);
