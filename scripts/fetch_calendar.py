@@ -134,8 +134,23 @@ def main():
         print(f"除權息預告抓取失敗，保留既有：{e}")
         exdiv = old.get("exdiv") or []
     announcements = fetch_announcements()
-    if not announcements:
-        announcements = old.get("announcements") or []
+    # 累積近90天重大訊息，搜尋個股才找得到過去紀錄（來源只給最新）
+    cutoff=(datetime.now(TPE)-timedelta(days=90)).strftime("%Y-%m-%d")
+    seen=set(); merged=[]
+    for x in announcements+(old.get("announcements") or []):
+        k=(x.get("date"),x.get("time"),x.get("code"),x.get("title"))
+        if k in seen or (x.get("date") or "")<cutoff: continue
+        seen.add(k); merged.append(x)
+    merged.sort(key=lambda x:(x.get("date",""),x.get("time","")),reverse=True)
+    announcements=merged[:3000]
+    # 除權息同樣累積（保留近90天已除息+未來預告）
+    seen=set(); merged=[]
+    for x in exdiv+(old.get("exdiv") or []):
+        k=(x.get("date"),x.get("code"))
+        if k in seen or (x.get("date") or "")<cutoff: continue
+        seen.add(k); merged.append(x)
+    merged.sort(key=lambda x:(x.get("date",""),x.get("code","")))
+    exdiv=merged
 
     obj = {
         "updatedAt": datetime.now(TPE).strftime("%Y-%m-%d %H:%M"),

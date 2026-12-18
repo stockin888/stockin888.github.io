@@ -413,3 +413,26 @@ button.cal-name:hover{color:var(--accent)}
 .s-meta{margin:2px 0 6px}
 .detail-title .star{font-size:24px}
 .detail-title .detail-price{font-size:22px;font-weight:800}
+
+/* RSI 超過 90 風險提示 */
+.rsi-risk{color:#f43f5e;font-weight:800}
+.digest-rsi-legend{display:flex;flex-wrap:wrap;gap:2px 12px;margin:0 0 6px;font-size:13px;font-weight:700}
+
+/* 彙整 K 線圖滑鼠十字線＋當天資訊列 */
+.digest-kline-svg{cursor:crosshair;touch-action:pan-y}
+.digest-kline-info{min-height:3.4em;margin:0 0 6px;font-size:13px}
+.digest-cross line{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
+.digest-cross .dc-cross-dot{fill:var(--accent2);stroke:var(--panel2);stroke-width:1.6}
+.digest-chip-wrap{max-height:none;margin:10px 0 12px}
+table.digest-chip-table thead .chip-col-row th{top:0}
+.news-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-weight:700;margin:8px 0}
+.news-row{display:flex;justify-content:space-between;gap:16px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.news-row a{color:var(--text);text-decoration:none;line-height:1.6}
+.news-row a:hover{color:var(--accent);text-decoration:underline}
+.news-block{margin-bottom:14px}
+.intel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.intel-card{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.intel-card h4{margin:0 0 8px}
+.intel-card p{margin:6px 0;line-height:1.65;font-size:14px}
+.intel-card a{color:var(--text);text-decoration:none}
+.intel-card a:hover{color:var(--accent);text-decoration:underline}

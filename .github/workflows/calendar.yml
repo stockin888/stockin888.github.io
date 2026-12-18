@@ -24,8 +24,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 scripts/fetch_calendar.py
+      - run: python3 scripts/fetch_stock_news.py --limit 160
       - run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add data/calendar.json
+          git add data/calendar.json data/stock_news.json
           if git diff --cached --quiet; then echo "重訊無變動"; else git commit -m "data: 重訊行事曆更新" && git pull --rebase && git push; fi

@@ -801,7 +801,21 @@ def apply_branch_fields(stocks, branch_history, data_date):
             last5 = hist[-5:]
             s["brokerDiff5d"] = sum(h["diff"] for h in last5)
             s["brokerDiffDays"] = len(last5)
-    return {"covered": covered, "total": len(stocks), "date": latest_date,
+    main_covered = sum(1 for s in stocks.values()
+                       if s.get("brokerMainNet") is not None)
+    both = sum(1 for s in stocks.values()
+               if s.get("brokerMainNet") is not None
+               and s.get("brokerBuySellDiff") is not None)
+    def _mode_date(key):
+        from collections import Counter
+        dates = [s.get(key) for s in stocks.values() if s.get(key)]
+        return Counter(dates).most_common(1)[0][0] if dates else None
+    main_date = _mode_date("brokerDate")
+    latest_date = _mode_date("brokerDiffDate") or latest_date
+    return {"covered": covered, "diffCovered": covered,
+            "mainCovered": main_covered, "bothCovered": both,
+            "total": len(stocks), "date": latest_date,
+            "diffDate": latest_date, "mainDate": main_date,
             "source": "manual" if covered else None}
 
 
@@ -1300,88 +1314,110 @@ def _preset_codes(stocks):
             codes.add(s["code"])
     return codes
 
-def fetch_broker_candidates(stocks, data_date, cap=700):
-    """分點主力與家數差：五策略選股最優先，其次突破月線/高周轉/法人集中/大量，
-    再以成交量補滿上限；多次排程靠快取累積涵蓋。快取 data/broker_cache.json
-    （同日不重抓）；抓不到保留舊值並標日期；快取套用到全市場股票。"""
+def fetch_broker_candidates(stocks, data_date, cap=1600):
+    """分點主力與家數差：全市場覆蓋為目標。
+    優先序：五策略選股 > 主力/家數差缺值 > 資料日期落後 > 成交量大；
+    每輪上限 cap 檔、16 並行，排程多次執行靠快取續抓到全市場。
+    主力與家數差分開判斷是否需重抓（家數差公布較晚，避免每輪全市場重抓）；
+    抓不到保留舊值並標實際日期，不編造。快取 data/broker_cache.json。"""
     cache = load_json("broker_cache.json", {})
     preset = _preset_codes(stocks)
-    cands = []
+    now = _time.time()
+    todo = []  # (priority, volume, stock, need_main, need_diff)
     for s in stocks.values():
+        entry = cache.get(s["code"]) or {}
+        main_at = entry.get("mainFetchedAt") or (entry.get("fetchedAt") if entry.get("brokerMainNet") is not None else 0) or 0
+        diff_at = entry.get("diffFetchedAt") or (entry.get("fetchedAt") if entry.get("brokerBuySellDiff") is not None else 0) or 0
+        need_main = ((entry.get("brokerMainNet") is None
+                      or (entry.get("brokerDate") or "") < data_date)
+                     and now - main_at > 3600)
+        diff_retry = (3600 if entry.get("brokerBuySellDiff") is None
+                      else 3 * 3600 if s["code"] in preset else 8 * 3600)
+        need_diff = ((entry.get("brokerBuySellDiff") is None
+                      or (entry.get("brokerDiffDate") or "") < data_date)
+                     and now - diff_at > diff_retry)
+        if not (need_main or need_diff):
+            continue
         score = 100 if s["code"] in preset else 0
+        if entry.get("brokerMainNet") is None:
+            score += 40
+        if entry.get("brokerBuySellDiff") is None:
+            score += 40
         if s.get("breakMa20"):
             score += 3
         if (s.get("turnoverRate") or 0) > 8:
             score += 2
-        if abs(s.get("chipConcentration") or 0) > 15:
-            score += 2
-        if (s.get("volume") or 0) > 20000:
-            score += 1
-        cands.append((score, s.get("volume") or 0, s))
-    cands.sort(key=lambda x: (-x[0], -x[1]))
-    cands = [s for _sc, _v, s in cands[:cap]]
-    got_main = got_diff = 0
-    def _fetch_one(s):
+        todo.append((score, s.get("volume") or 0, s, need_main, need_diff))
+    todo.sort(key=lambda x: (-x[0], -x[1]))
+    todo = todo[:cap]
+    got_main = got_diff = fail_main = fail_diff = 0
+    def _fetch_one(item):
+        _score, _vol, s, need_main, need_diff = item
         code = s["code"]
-        entry = {"fetchDate": data_date, "fetchedAt": _time.time()}
-        gm = gd = 0
-        try:
-            entry.update(_yahoo_main(code, s.get("market"))); gm = 1
-        except Exception as e:
-            print(f"[warn] 主力 {code} 失敗：{e}", file=sys.stderr)
-        try:
-            if (code in preset or s.get("breakMa20")
-                    or abs(entry.get("brokerMainNet") or 0) > (s.get("volume") or 1) * 0.1):
+        entry = dict(cache.get(code) or {})  # 保留舊值，失敗不清空
+        entry["fetchDate"] = data_date
+        entry["fetchedAt"] = _time.time()
+        gm = gd = fm = fd = 0
+        cm = None
+        if need_diff or (need_main and entry.get("brokerMainNet") is None):
+            entry["diffFetchedAt"] = _time.time()
+            try:
                 cm = _cmoney_diff(code); gd = 1
-                if entry.get("brokerMainNet") is None and cm.get("_cmoneyMain") is not None:
+                entry.update({k: v for k, v in cm.items()
+                              if not k.startswith("_")})
+            except Exception as e:
+                fd = 1
+                print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
+        if need_main:
+            entry["mainFetchedAt"] = _time.time()
+            try:
+                entry.update(_yahoo_main(code, s.get("market"))); gm = 1
+            except Exception as e:
+                fm = 1
+                print(f"[warn] 主力 {code} 失敗：{e}", file=sys.stderr)
+                # Yahoo 抓不到時以家數差同來源主力備援，日期照實標示；
+                # 已有較新主力值時不覆蓋。
+                if (cm and cm.get("_cmoneyMain") is not None
+                        and (entry.get("brokerMainNet") is None
+                             or (entry.get("brokerDate") or "")
+                             <= (cm.get("brokerDiffDate") or ""))):
                     entry["brokerMainNet"] = cm["_cmoneyMain"]
                     entry["brokerDate"] = cm.get("brokerDiffDate")
-                entry.update({k: v for k, v in cm.items() if not k.startswith("_")})
-        except Exception as e:
-            print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
-        return code, entry, gm, gd
-    todo = []
-    for s in cands:
-        entry = cache.get(s["code"]) or {}
-        stale = ((entry.get("brokerBuySellDiff") is None
-                  and _time.time() - (entry.get("fetchedAt") or 0) > 1800)
-                 or (_time.time() - (entry.get("fetchedAt") or 0) > 3 * 3600
-                     and (entry.get("brokerDiffDate") or "") < data_date))
-        if entry.get("fetchDate") != data_date or stale:
-            todo.append(s)
+                    entry["brokerSource"] = "CMoney主力"
+                    gm = 1
+        return code, entry, gm, gd, fm, fd
     if todo:
         from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=10) as ex:
-            for code, entry, gm, gd in ex.map(_fetch_one, todo):
-                cache[code] = entry; got_main += gm; got_diff += gd
+        with ThreadPoolExecutor(max_workers=16) as ex:
+            for code, entry, gm, gd, fm, fd in ex.map(_fetch_one, todo):
+                cache[code] = entry
+                got_main += gm; got_diff += gd
+                fail_main += fm; fail_diff += fd
         save_json_compact("broker_cache.json", cache)
-    for s in cands:
-        entry = cache.get(s["code"]) or {}
-        for k in ("brokerMainNet", "brokerDate", "brokerSource",
-                  "brokerBuySellDiff", "brokerDiffDate", "brokerDiff5d", "brokerDiffDays"):
-            if entry.get(k) is not None:
-                s[k] = entry[k]
-        if s.get("brokerMainNet") is not None and s.get("volume"):
-            s["brokerConcentration"] = round(s["brokerMainNet"] / s["volume"] * 100, 1)
-            # 籌碼集中度以分點主力為準（同挖土機定義），無分點時維持法人集中度
-            s["chipConcentration"] = s["brokerConcentration"]
-            s["chipConcSource"] = "分點主力"
-    # 快取累積套用到全市場（歷次排程抓過的股票都填值並標日期）
+    # 快取套用到全市場（歷次排程抓過的股票都填值並標日期）
     for s in stocks.values():
         entry = cache.get(s["code"]) or {}
         for k in ("brokerMainNet", "brokerDate", "brokerSource",
-                  "brokerBuySellDiff", "brokerDiffDate", "brokerDiff5d", "brokerDiffDays"):
-            if s.get(k) is None and entry.get(k) is not None:
+                  "brokerBuySellDiff", "brokerDiffDate",
+                  "brokerDiff5d", "brokerDiffDays"):
+            if entry.get(k) is not None:
                 s[k] = entry[k]
         if s.get("brokerMainNet") is not None and s.get("volume"):
-            s["brokerConcentration"] = round(s["brokerMainNet"] / s["volume"] * 100, 1)
+            s["brokerConcentration"] = round(
+                s["brokerMainNet"] / s["volume"] * 100, 1)
+            # 籌碼集中度以分點主力為準（同挖土機定義），無分點時維持法人集中度
             s["chipConcentration"] = s["brokerConcentration"]
             s["chipConcSource"] = "分點主力"
     save_json_compact("broker_cache.json", cache)
-    covered = sum(1 for s in stocks.values() if s.get("brokerMainNet") is not None)
-    print(f"[ok] 分點候選 {len(cands)} 檔（策略選股 {len(preset)} 檔優先），"
-          f"新抓主力 {got_main}、家數差 {got_diff}，全市場主力涵蓋 {covered} 檔")
-    return covered
+    covered_main = sum(1 for s in stocks.values()
+                       if s.get("brokerMainNet") is not None)
+    covered_diff = sum(1 for s in stocks.values()
+                       if s.get("brokerBuySellDiff") is not None)
+    print(f"[ok] 分點本輪抓 {len(todo)} 檔（策略選股 {len(preset)} 檔優先），"
+          f"新抓主力 {got_main}（失敗 {fail_main}）、家數差 {got_diff}"
+          f"（失敗 {fail_diff}），全市場主力涵蓋 {covered_main}／"
+          f"{len(stocks)}、家數差涵蓋 {covered_diff}／{len(stocks)}")
+    return covered_main
 
 
 def export_kline(history):
@@ -1707,7 +1743,7 @@ def main():
         print(f"[warn] 分點主力/家數差失敗：{e}", file=sys.stderr)
     branch_history = load_json("branch_history.json", {})
     branch_coverage = apply_branch_fields(stocks, branch_history, data_date)
-    branch_coverage["source"] = "Yahoo主力/CMoney家數差（候選股）" if branch_coverage["covered"] else None
+    branch_coverage["source"] = "Yahoo主力/CMoney家數差（全市場續抓）" if branch_coverage["covered"] else None
     save_json_compact("branch_history.json", branch_history)
 
     for s in stocks.values():
