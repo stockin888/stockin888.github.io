@@ -1103,20 +1103,58 @@ function renderIndustryStocks() {
 }
 
 /* ================= 選股器 ================= */
+let PRESET_RULES_HIDDEN = new Set();
+try { PRESET_RULES_HIDDEN = new Set(JSON.parse(localStorage.getItem("tidebot-preset-rules-hidden") || "[]")); } catch (e) {}
+function savePresetRulesHidden() {
+  try { localStorage.setItem("tidebot-preset-rules-hidden", JSON.stringify([...PRESET_RULES_HIDDEN])); } catch (e) {}
+}
 function renderPresets() {
-  $("#preset-list").innerHTML = PRESETS.map((p, i) => `
-    <button class="preset" data-preset="${i}">
-      <div class="pname">${p.name}</div>
+  $("#preset-list").innerHTML = PRESETS.map((p, i) => {
+    const hidden = PRESET_RULES_HIDDEN.has(p.name);
+    return `
+    <div class="preset${hidden ? " rules-hidden" : ""}" data-preset-card="${i}">
+      <div class="preset-card-head">
+        <button class="preset-apply" type="button" data-preset="${i}" title="一鍵套用「${p.name}」"><span class="pname">${p.name}</span></button>
+        <button class="preset-toggle" type="button" data-preset-toggle="${i}" aria-expanded="${!hidden}">${hidden ? "顯示條件 ▾" : "隱藏條件 ▴"}</button>
+      </div>
+      <div class="prules-wrap"${hidden ? " hidden" : ""}>
       ${Array.isArray(p.rules)
         ? `<ul class="prules">${p.rules.map(r => `<li>${r}</li>`).join("")}</ul>`
         : `<div class="prules">${p.rules}</div>`}
-    </button>`).join("");
-  $$("#preset-list .preset").forEach(btn => btn.addEventListener("click", () => {
-    const preset = PRESETS[Number(btn.dataset.preset)];
+      </div>
+    </div>`;
+  }).join("");
+  const applyPreset = i => {
+    const preset = PRESETS[i];
     resetCondValues();
     setCheckedConds(preset.conds);
     runScreen(preset.name);
+  };
+  $$("#preset-list .preset-apply").forEach(btn => btn.addEventListener("click", () =>
+    applyPreset(Number(btn.dataset.preset))));
+  // 點卡片其他位置（切換鈕除外）也套用，保留原本一鍵手感
+  $$("#preset-list .preset").forEach(card => card.addEventListener("click", e => {
+    if (e.target.closest(".preset-toggle, .preset-apply")) return;
+    applyPreset(Number(card.dataset.presetCard));
   }));
+  $$("#preset-list .preset-toggle").forEach(btn => btn.addEventListener("click", e => {
+    e.stopPropagation();
+    const name = PRESETS[Number(btn.dataset.presetToggle)].name;
+    if (PRESET_RULES_HIDDEN.has(name)) PRESET_RULES_HIDDEN.delete(name);
+    else PRESET_RULES_HIDDEN.add(name);
+    savePresetRulesHidden();
+    renderPresets();
+  }));
+  const allBtn = $("#preset-rules-toggle-all");
+  if (allBtn) {
+    const allHidden = PRESETS.every(p => PRESET_RULES_HIDDEN.has(p.name));
+    allBtn.textContent = allHidden ? "全部顯示條件" : "全部隱藏條件";
+    allBtn.onclick = () => {
+      PRESET_RULES_HIDDEN = allHidden ? new Set() : new Set(PRESETS.map(p => p.name));
+      savePresetRulesHidden();
+      renderPresets();
+    };
+  }
 }
 function renderConditions() {
   const groups = [...new Set(CONDITIONS.map(c => c.group))];
