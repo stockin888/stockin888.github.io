@@ -50,6 +50,7 @@ function applyTheme(theme) {
   });
   if (MARKET) renderOverview(); // 圖表跟隨全畫面主題重畫
   try { if (INTRADAY) renderIntraday(); } catch (e) {}
+  try { if (STOCK_INTRADAY) renderStockIntraday(); } catch (e) {}
   try { if (detailCode) drawDetailChart(); } catch (e) {}
 }
 $$(".theme-toggle").forEach(b => b.addEventListener("click", () =>
@@ -1669,8 +1670,16 @@ function monthlyHoldings(code, baseDate) {
   };
 }
 
-/* 彙整策略股：左 K 線圖（近 66 個交易日＋月線＋成交量） */
-function digestKlineSvg(code) {
+/* 彙整策略股 K 線均線開關：月線/季線/半年線/年線可點選顯示/隱藏（同個股頁），
+   狀態存 localStorage；資料不足該線不畫、圖例標「資料累積中」，不推估。 */
+const DIGEST_MA_DEFS = [20, 60, 120, 240];
+let DIGEST_MA_HIDDEN = new Set();
+try { DIGEST_MA_HIDDEN = new Set(JSON.parse(localStorage.getItem("tidebot-digest-ma-hidden") || "[]")); } catch (e) {}
+function digestMaColor(n) {
+  const hit = chartPalette().ma.find(([m]) => m === n);
+  return hit ? hit[1] : "#f59e0b";
+}
+function digestKlineRows(code) {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
   let rows = dates.map((d, i) => ({d, v: arr[i]}))
@@ -1681,12 +1690,36 @@ function digestKlineSvg(code) {
   let segStart = 0;
   for (let i = 1; i < rows.length; i++)
     if ((new Date(rows[i].d) - new Date(rows[i - 1].d)) / 864e5 > 14) segStart = i;
-  rows = rows.slice(segStart);
+  return rows.slice(segStart);
+}
+function digestMaLegendHtml(code) {
+  const rows = digestKlineRows(code);
+  const closes = rows.map(r => r.c);
+  return `<div class="digest-ma-legend">` + DIGEST_MA_DEFS.map(n => {
+    const series = maSeries(closes, n);
+    const latest = series.length ? series.at(-1) : null;
+    const off = DIGEST_MA_HIDDEN.has(n);
+    const label = isNum(latest) ? `${MA_LABEL[n]} ${fmt(latest)}`
+      : `${MA_LABEL[n]} 資料累積中（需 ${n} 日）`;
+    return `<button type="button" class="ma-toggle${off ? " ma-off" : ""}" data-digest-ma="${n}" ` +
+      `title="點選顯示/隱藏${MA_LABEL[n]}" style="color:${digestMaColor(n)}">— ${label}</button>`;
+  }).join("") + `</div>`;
+}
+
+/* 彙整策略股：左 K 線圖（近 66 個交易日＋月/季/半年/年線可開關＋成交量） */
+function digestKlineSvg(code) {
+  const rows = digestKlineRows(code);
   const view = rows.slice(-66);
   if (view.length < 2)
     return '<p class="hint">K線歷史資料累積中。</p>';
   const W = 560, H = 300, L = 10, R = 58, T = 14, priceH = 196, volT = 226, volH = 42;
-  const hi = Math.max(...view.map(r => r.h)), lo = Math.min(...view.map(r => r.l));
+  const closes = rows.map(r => r.c), offset = rows.length - view.length;
+  const maByN = {};
+  DIGEST_MA_DEFS.forEach(n => { maByN[n] = maSeries(closes, n); });
+  const maVals = DIGEST_MA_DEFS.filter(n => !DIGEST_MA_HIDDEN.has(n))
+    .flatMap(n => maByN[n].slice(offset).filter(isNum));
+  const hi = Math.max(...view.map(r => r.h), ...maVals),
+        lo = Math.min(...view.map(r => r.l), ...maVals);
   const pad = (hi - lo) * 0.06 || 1, top = hi + pad, bot = lo - pad;
   const step = (W - L - R) / view.length;
   const X = i => L + step * (i + 0.5);
@@ -1711,19 +1744,22 @@ function digestKlineSvg(code) {
       vols += `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${(volT + volH - vh).toFixed(1)}" width="${bw.toFixed(1)}" height="${vh.toFixed(1)}" fill="${color}" opacity="0.55"/>`;
     }
   });
-  // 月線 MA20（用顯示區間之前的收盤一起算，線從最左邊就有）
-  const maPts = [];
-  const offset = rows.length - view.length;
-  view.forEach((r, i) => {
-    const end = offset + i;
-    if (end >= 19) {
-      let sum = 0;
-      for (let j = end - 19; j <= end; j++) sum += rows[j].c;
-      maPts.push(`${X(i).toFixed(1)},${Y(sum / 20).toFixed(1)}`);
-    }
+  // 月/季/半年/年線（用顯示區間之前的收盤一起算；缺值段斷開，不推估）
+  let ma = "";
+  DIGEST_MA_DEFS.forEach(n => {
+    if (DIGEST_MA_HIDDEN.has(n)) return;
+    let pts = [];
+    const flush = () => {
+      if (pts.length > 1)
+        ma += `<polyline points="${pts.join(" ")}" fill="none" stroke="${digestMaColor(n)}" stroke-width="1.8"/>`;
+      pts = [];
+    };
+    view.forEach((r, i) => {
+      const v = maByN[n][offset + i];
+      if (isNum(v)) pts.push(`${X(i).toFixed(1)},${Y(v).toFixed(1)}`); else flush();
+    });
+    flush();
   });
-  const ma = maPts.length > 1
-    ? `<polyline points="${maPts.join(" ")}" fill="none" stroke="#f59e0b" stroke-width="1.8"/>` : "";
   const last = view.at(-1);
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(code)} K線圖">
     ${grid}${vols}${candles}${ma}
@@ -1750,10 +1786,38 @@ function digestHoldingsTableHtml(code) {
   </div>`;
 }
 
+/* 個股標題格式（彙整/個股頁共用）：★名稱 代號 收盤價 漲幅%
+   次行：日期收盤｜上市/上櫃｜股本｜產業｜最新財報｜月營收｜法說會｜逐字稿日期
+   缺資料欄位誠實省略不編造（法說會/逐字稿目前無資料來源，有欄位才顯示）。
+   sharesOutstanding 單位為張，股本（面額10元）= 張×1000股×10元 = 張/10000 億。 */
+function stockCapitalText(s) {
+  return isNum(s.sharesOutstanding) ? "股本 " + fmt(s.sharesOutstanding / 10000) + " 億" : "";
+}
+function stockHeadMetaHtml(s, dateStr) {
+  const parts = [];
+  if (dateStr) parts.push(esc(dateStr) + " 收盤");
+  if (s.market) parts.push(esc(s.market));
+  const cap = stockCapitalText(s); if (cap) parts.push(cap);
+  if (s.industry) parts.push(esc(s.industry));
+  if (s.quarterLabel) parts.push("最新財報 " + esc(s.quarterLabel) +
+    (isNum(s.epsQuarter) ? "・EPS " + fmt(s.epsQuarter) + " 元" : ""));
+  if (s.revenueMonthLabel) parts.push("月營收 " + esc(s.revenueMonthLabel) +
+    (isNum(s.revenueMonthYoY) ? " 年增 " + signed(s.revenueMonthYoY, 1) + "%" : ""));
+  if (s.investorConferenceDate) parts.push("法說會 " + esc(s.investorConferenceDate));
+  if (s.transcriptDate) parts.push("逐字稿 " + esc(s.transcriptDate));
+  return parts.length ? `<div class="s-meta hint">${parts.join("｜")}</div>` : "";
+}
+function stockStarHtml(code) {
+  const on = watchlist.has(code);
+  return `<button type="button" class="star ${on ? "on" : ""}" data-star-head="${esc(code)}" ` +
+    `title="加入/移除自選股">${on ? "★" : "☆"}</button>`;
+}
+
 function digestStockChartsHtml(st) {
   return `<div class="strategy-charts">
-    <div class="digest-chart strategy-chart">
-      <h4>K線圖 <span class="hint">近 66 個交易日・橘線為月線</span></h4>
+    <div class="digest-chart strategy-chart" data-digest-kline="${esc(st.code)}">
+      <h4>K線圖 <span class="hint">近 66 個交易日・均線可點選顯示/隱藏</span></h4>
+      ${digestMaLegendHtml(st.code)}
       ${digestKlineSvg(st.code)}
     </div>
     <div class="digest-chart strategy-chart">
@@ -1987,31 +2051,35 @@ function renderDigest() {
       : "";
   };
   const chartParts = digestChartParts(s);
-  const sectionIllustration = (sec, si) => {
+  const notePages = digestNotePages();
+  const sectionParts = (sec, si) => {
     const key = sec.key || ["taiex", "futures", "chips", "global"][si];
     if (key === "taiex") {
       const charts = [chartParts.spark, chartParts.breadth, chartParts.industry].filter(Boolean);
-      return (charts.length ? `<div class="digest-illustration">
-        <h4>盤勢圖表</h4><div class="digest-charts">${charts.join("")}</div></div>` : "")
-        + digestNoteHtml(0);
+      return {noteIndex: 0, charts: charts.length ? `<div class="digest-illustration">
+        <h4>盤勢圖表</h4><div class="digest-charts">${charts.join("")}</div></div>` : ""};
     }
     if (key === "chips") {
-      return (chartParts.flow ? `<div class="digest-illustration">
-        <h4>法人買賣超圖表</h4><div class="digest-charts digest-charts-single">${chartParts.flow}</div></div>` : "")
-        + digestNoteHtml(1);
+      return {noteIndex: 1, charts: chartParts.flow ? `<div class="digest-illustration">
+        <h4>法人買賣超圖表</h4><div class="digest-charts digest-charts-single">${chartParts.flow}</div></div>` : ""};
     }
-    return "";
+    return {noteIndex: null, charts: ""};
   };
   const sectionsHtml = (a.sections || []).map((sec, si) => {
-    const visual = sectionIllustration(sec, si);
+    const {charts, noteIndex} = sectionParts(sec, si);
+    const note = noteIndex !== null ? digestNoteHtml(noteIndex) : "";
+    const page = noteIndex !== null ? notePages[noteIndex] : null;
     const text = `${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
       ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">判讀</span>
-        <p>${esc(sec.verdict)}</p></div>` : ""}`;
+        <p>${esc(sec.verdict)}</p></div>` : ""}
+      ${page ? `<div class="digest-note-points"><h4>筆記重點</h4>
+        <ul>${page.lines.map(l => `<li>${esc(l.text)}</li>`).join("")}</ul></div>` : ""}`;
     return `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
-      ${visual ? `<div class="digest-two-col">
-        <div class="digest-visual">${visual}</div>
+      ${charts}
+      ${note ? `<div class="digest-two-col">
+        <div class="digest-visual">${note}</div>
         <div class="digest-text">${text}</div>
       </div>` : text}
     </section>`;
@@ -2029,12 +2097,11 @@ function renderDigest() {
         const live = STOCKS.find(x => x.code === snap.code);
         const st = live || snap;
         return `<article class="strategy-stock">
-          <div class="s-head"><span class="s-name"><button class="stock-link" data-stock="${esc(st.code)}" title="看K線與大戶持股">${esc(st.name)}</button>
-            <span class="hint">(${esc(st.code)})</span></span>
-            ${st.industry ? `<span class="tag">${esc(st.industry)}</span>` : ""}
+          <div class="s-head">${stockStarHtml(st.code)}<span class="s-name"><button class="stock-link" data-stock="${esc(st.code)}" title="看K線與大戶持股">${esc(st.name)}</button>
+            <span class="hint">${esc(st.code)}</span></span>
             <span class="s-price">${fmt(st.close)} 元
               <span class="${cls(st.changePct)}">${isNum(st.changePct) ? signed(st.changePct, 1) + "%" : ""}</span></span>
-          </div>${digestStockChipHtml(st)}${interpretStock(st)}${digestStockChartsHtml(st)}</article>`;
+          </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestStockChipHtml(st)}${interpretStock(st)}${digestStockChartsHtml(st)}</article>`;
       }).join("") : `<p class="hint">今日無符合「${esc(g.name)}」條件的股票。</p>`}
       ${g.total > (g.stocks || []).length
         ? `<p class="hint">共 ${g.total} 檔符合，僅列前 ${(g.stocks || []).length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
@@ -2193,7 +2260,7 @@ async function renderAdmin() {
 
 
 /* ================= 重訊行事曆：除權息預告＋重大訊息 ================= */
-let CALENDAR = null, calendarLoadedAt = 0;
+let CALENDAR = null, calendarLoadedAt = 0, calMonths = 3; // 預設3個月內，0=全部
 async function loadCalendar(force = false) {
   if (!force && CALENDAR && Date.now() - calendarLoadedAt < 10 * 60 * 1000) {
     renderCalendar(); return;
@@ -2222,13 +2289,23 @@ function renderCalendar() {
   const q = ($("#cal-search").value || "").trim().toLowerCase();
   const match = x => !q || x.code.toLowerCase().includes(q) || (x.name || "").toLowerCase().includes(q);
   const slash = d => (d || "").replaceAll("-", "/");
-  const ex = (CALENDAR.exdiv || []).filter(match);
+  // 時間篩選：除權息看未來N個月內，重大訊息看近N個月；全部不篩
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const limit = new Date(today); limit.setMonth(limit.getMonth() + calMonths);
+  const since = new Date(today); since.setMonth(since.getMonth() - calMonths);
+  const inFuture = x => !calMonths || (new Date(x.date + "T00:00:00") >= today && new Date(x.date + "T00:00:00") <= limit);
+  const inPast = x => !calMonths || new Date(x.date + "T00:00:00") >= since;
+  const hint = $("#cal-range-hint");
+  if (hint) hint.textContent = calMonths
+    ? `除權息：未來${calMonths}個月內（至 ${limit.getFullYear()}/${limit.getMonth() + 1}/${limit.getDate()}）・重大訊息：近${calMonths}個月`
+    : "顯示全部";
+  const ex = (CALENDAR.exdiv || []).filter(match).filter(inFuture);
   exBox.innerHTML = ex.length ? ex.map(x =>
     `<div class="cal-row"><span class="cal-date">${slash(x.date)}</span>` +
     `${calNameHtml(x.code, x.name)}<span class="cal-code">${esc(x.code)}</span>` +
     `<span class="cal-desc">${esc(x.desc)}</span></div>`).join("")
     : '<p class="hint">查無符合的除權息預告。</p>';
-  const ann = (CALENDAR.announcements || []).filter(match).slice(0, 200);
+  const ann = (CALENDAR.announcements || []).filter(match).filter(inPast).slice(0, 200);
   annBox.innerHTML = ann.length ? ann.map(x =>
     `<div class="cal-ann-row"><div class="cal-ann-head">` +
     `<span class="cal-date">${slash(x.date)} ${esc(x.time)}</span>` +
@@ -2238,6 +2315,13 @@ function renderCalendar() {
     : '<p class="hint">查無符合的重大訊息。</p>';
 }
 $("#cal-search").addEventListener("input", renderCalendar);
+$("#cal-range").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-months]");
+  if (!btn) return;
+  calMonths = +btn.dataset.months;
+  $$("#cal-range button").forEach(b => b.classList.toggle("active", b === btn));
+  renderCalendar();
+});
 
 /* ================= 分頁切換 ================= */
 $("#tabs").addEventListener("click", (e) => {
@@ -2264,6 +2348,7 @@ async function loadDetailData() {
   }
 }
 function showView(name) {
+  if (name !== "detail") stopStockIntraday();
   ["overview","digest","mainforce","screener","ranking","watchlist","calendar","admin","detail"]
     .forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
   $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
@@ -2276,24 +2361,177 @@ async function openStock(code) {
     .find(v => !$("#view-" + v).hidden);
   if (cur) prevView = cur;
   detailCode = code;
+  stopStockIntraday(); STOCK_INTRADAY = null;
   showView("detail");
-  const cap = isNum(s.sharesOutstanding) ? fmt(s.sharesOutstanding / 100, 2) + " 億" : "—";
   $("#detail-head").innerHTML = `
-    <div class="detail-title"><span class="detail-name">${esc(s.name)}</span>
+    <div class="detail-title">${stockStarHtml(s.code)}<span class="detail-name">${esc(s.name)}</span>
       <span class="detail-code">${esc(s.code)}</span>
-      <span class="tag">${esc(s.market || "")}</span>
-      ${s.industry ? `<span class="tag">${esc(s.industry)}</span>` : ""}
-      ${s.quarterLabel ? `<span class="tag">最新財報 ${esc(s.quarterLabel)}</span>` : ""}</div>
-    <div class="detail-price ${cls(s.changePct)}">${fmt(s.close)}
-      <span>${isNum(s.changePct) ? signed(s.changePct) + "%" : ""}</span></div>
-    <div class="hint">資料日期 ${esc(META.dataDate || "")}・股本 ${cap}・成交量 ${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "—"}
+      <span class="detail-price ${cls(s.changePct)}">${fmt(s.close)} 元
+        <span>${isNum(s.changePct) ? signed(s.changePct) + "%" : ""}</span></span></div>
+    ${stockHeadMetaHtml(s, META.dataDate || "")}
+    <div class="hint">成交量 ${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "—"}
       ・本益比 ${fmt(s.pe)}・殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</div>`;
   $("#detail-hint").textContent = "載入中…";
+  renderBigSmall(s);
   await loadDetailData();
+  loadStockIntraday(s);
   drawDetailChart();
   renderDetailHoldings(s);
   $("#detail-interp").innerHTML = interpretStock(s);
 }
+
+/* ===== 個股當日即時分時（1分鐘價格線＋均價線＋成交量，前端每30秒更新） ===== */
+let STOCK_INTRADAY = null, STOCK_INTRADAY_STATE = null, stockIntradayTimer = null;
+function stopStockIntraday() {
+  if (stockIntradayTimer) { clearInterval(stockIntradayTimer); stockIntradayTimer = null; }
+}
+function taipeiParts(ts) {
+  const parts = new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Taipei",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false})
+    .formatToParts(new Date(ts * 1000));
+  const g = t => parts.find(x => x.type === t).value;
+  return {date: `${g("year")}-${g("month")}-${g("day")}`, hh: +g("hour"), mm: +g("minute")};
+}
+function prevCloseOf(s, intradayDate) {
+  if (META.dataDate && intradayDate > META.dataDate && isNum(s.close)) return s.close;
+  const dates = (KLINE && KLINE.dates) || [], arr = (KLINE && KLINE.series && KLINE.series[s.code]) || [];
+  for (let i = dates.length - 1; i >= 0; i--) {
+    if (dates[i] < intradayDate && arr[i] && isNum(arr[i][3])) return arr[i][3];
+  }
+  if (isNum(s.close) && isNum(s.changePct) && s.changePct !== -100)
+    return s.close / (1 + s.changePct / 100);
+  return null;
+}
+async function fetchStockIntraday(code) {
+  const to = Math.floor(Date.now() / 1000) + 3600, from = to - 5 * 86400;
+  const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1&symbol=TWS:${encodeURIComponent(code)}:STOCK&from=${from}&to=${to}`);
+  if (!r.ok) return null;
+  const d = (await r.json()).data || {};
+  const rows = (d.t || []).map((ts, i) => ({ts, o: d.o[i], h: d.h[i], l: d.l[i], c: d.c[i], v: d.v ? d.v[i] : null}))
+    .filter(x => isNum(x.c)).sort((a, b) => a.ts - b.ts);
+  const byDate = {};
+  rows.forEach(x => { const f = taipeiParts(x.ts);
+    if (f.hh < 9 || f.hh > 13 || (f.hh === 13 && f.mm > 30)) return;
+    (byDate[f.date] = byDate[f.date] || []).push({...x, ...f,
+      t: `${String(f.hh).padStart(2, "0")}:${String(f.mm).padStart(2, "0")}`}); });
+  const dates = Object.keys(byDate).sort();
+  if (!dates.length) return null;
+  const date = dates.at(-1), pts = byDate[date];
+  if (pts.length < 2) return null;
+  let cumPV = 0, cumV = 0;
+  pts.forEach(p => { const v = isNum(p.v) && p.v > 0 ? p.v : 0;
+    cumPV += p.c * v; cumV += v; p.avg = cumV > 0 ? cumPV / cumV : p.c; p.cumV = cumV; });
+  const lastTs = pts.at(-1).ts;
+  return {code, date, points: pts, totalVolume: cumV,
+    updatedAt: new Intl.DateTimeFormat("sv-SE", {timeZone: "Asia/Taipei", dateStyle: "short", timeStyle: "medium"}).format(new Date(lastTs * 1000)),
+    delayMinutes: Math.max(0, Math.round((Date.now() / 1000 - lastTs) / 60))};
+}
+async function loadStockIntraday(s) {
+  const code = s.code;
+  try {
+    const data = await fetchStockIntraday(code);
+    if (detailCode !== code) return;
+    if (data) { data.prevClose = prevCloseOf(s, data.date); STOCK_INTRADAY = data; renderStockIntraday(); }
+    else if (!STOCK_INTRADAY) {
+      $("#stock-intraday-info").textContent = "當日即時分時資料尚未取得（非交易時間或該股暫無分時資料）。";
+      $("#stock-intraday-hint").textContent = "盤中每 30 秒自動重試更新。";
+    }
+  } catch (e) {
+    if (detailCode === code && !STOCK_INTRADAY)
+      $("#stock-intraday-info").textContent = "當日即時分時資料載入失敗，盤中每 30 秒自動重試。";
+  }
+  if (!stockIntradayTimer && detailCode === code)
+    stockIntradayTimer = setInterval(() => { if (detailCode === code) loadStockIntraday(s); }, 30000);
+}
+function renderStockIntraday() {
+  const cv = $("#stock-intraday-chart"); if (!cv || !STOCK_INTRADAY) return;
+  const pts = STOCK_INTRADAY.points;
+  const prev = isNum(STOCK_INTRADAY.prevClose) ? STOCK_INTRADAY.prevClose : pts[0].c;
+  $("#stock-intraday-date").textContent = STOCK_INTRADAY.date + "（1 分鐘分時）";
+  const W = cv.width, H = cv.height, L = 56, R = W - 76, T = 16, PB = H - 110, VB = H - 34;
+  let hi = Math.max(prev, ...pts.map(p => Math.max(p.c, p.avg, isNum(p.h) ? p.h : p.c)));
+  let lo = Math.min(prev, ...pts.map(p => Math.min(p.c, p.avg, isNum(p.l) ? p.l : p.c)));
+  const pad = (hi - lo) * .08 || 1; hi += pad; lo -= pad;
+  const maxV = Math.max(1, ...pts.map(p => isNum(p.v) ? p.v : 0));
+  const mins = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+  const X = t => L + (mins(t) - 540) / 270 * (R - L);
+  const Y = v => T + (hi - v) / (hi - lo) * (PB - T);
+  const infoHTML = i => { const p = pts[i], chg = p.c - prev;
+    return `<b>${STOCK_INTRADAY.date} ${p.t}</b>　<b class="${cls(chg)}">${fmt(p.c)}</b> ` +
+      `<span class="${cls(chg)}">${signed(chg)}（${signed(prev ? chg / prev * 100 : 0)}%）</span>` +
+      `　均價 ${fmt(p.avg)}　總量 ${fmtInt(p.cumV)} 張　昨收 ${fmt(prev)}`; };
+  function paint(hover) {
+    const P = chartPalette(), ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
+    ctx.font = "12px sans-serif"; ctx.strokeStyle = P.grid; ctx.fillStyle = P.text; ctx.lineWidth = 1;
+    for (let g = 0; g <= 4; g++) { const v = lo + (hi - lo) * g / 4, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+      ctx.fillText(fmt(v), R + 8, y + 4); }
+    ctx.strokeStyle = P.cross; ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(L, Y(prev)); ctx.lineTo(R, Y(prev)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = P.text; ctx.fillText("昨收 " + fmt(prev), L + 4, Y(prev) - 5);
+    // 成交量（下方）
+    const bw = Math.max(1, (R - L) / 270 * .8);
+    pts.forEach((p, i) => { if (!isNum(p.v) || p.v <= 0) return;
+      const up = i === 0 ? p.c >= prev : p.c >= pts[i-1].c;
+      ctx.fillStyle = up ? P.upA : P.downA;
+      const h = p.v / maxV * (VB - PB - 18);
+      ctx.fillRect(X(p.t) - bw / 2, VB - h, bw, h); });
+    ctx.fillStyle = P.text; ctx.fillText("量 " + fmtInt(maxV) + " 張", L + 4, PB + 14);
+    // 價格線＋填色
+    const last = pts.at(-1), col = last.c >= prev ? P.up : P.down;
+    ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(X(p.t), Y(p.c)) : ctx.moveTo(X(p.t), Y(p.c)));
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    ctx.lineTo(X(last.t), Y(prev)); ctx.lineTo(X(pts[0].t), Y(prev)); ctx.closePath();
+    ctx.fillStyle = last.c >= prev ? "rgba(244,63,94,.14)" : "rgba(34,197,94,.14)"; ctx.fill();
+    // 均價線
+    ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(X(p.t), Y(p.avg)) : ctx.moveTo(X(p.t), Y(p.avg)));
+    ctx.strokeStyle = P.text; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = P.text;
+    ["09:00","10:00","11:00","12:00","13:00","13:30"].forEach(t =>
+      ctx.fillText(t, Math.min(R - 34, X(t) - 14), H - 10));
+    if (hover >= 0 && pts[hover]) { const hx = X(pts[hover].t), hy = Y(pts[hover].c);
+      ctx.strokeStyle = P.cross; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, VB); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(L, hy); ctx.lineTo(R, hy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = P.dot; ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = P.dotStroke; ctx.lineWidth = 1.6; ctx.stroke(); }
+  }
+  paint(-1);
+  $("#stock-intraday-info").innerHTML = infoHTML(pts.length - 1);
+  $("#stock-intraday-hint").textContent =
+    `${STOCK_INTRADAY.date} 當日分時，最後更新 ${STOCK_INTRADAY.updatedAt}（盤中每 30 秒自動更新，行情延遲約 ${STOCK_INTRADAY.delayMinutes} 分鐘；滑鼠移到圖上看當時）`;
+  STOCK_INTRADAY_STATE = {
+    points: pts.map((p, i) => ({x: X(p.t), y: Y(p.c),
+      html: `<div class="tip-date">${STOCK_INTRADAY.date} ${p.t}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
+    redraw: i => { paint(i); $("#stock-intraday-info").innerHTML = infoHTML(i >= 0 ? i : pts.length - 1); }
+  };
+  attachChartHover(cv, $("#stock-intraday-tip"), () => STOCK_INTRADAY_STATE);
+}
+/* 大戶散戶盤中買賣超無合規公開即時來源，不編造；以盤後主力/中實戶/法人替代並標日期 */
+function renderBigSmall(s) {
+  const box = $("#detail-bigsmall"); if (!box) return;
+  const mid = midHolderOf(s), d = dealerOf(s);
+  const card = (label, v, sub) => `<div class="bigsmall-card"><div class="label">${label}</div>` +
+    `<div class="value ${cls(v)}">${isNum(v) ? signed(v, 0) + " 張" : "—"}</div>` +
+    `<div class="hint">${sub || ""}</div></div>`;
+  const branchDate = s.branchDate || META.dataDate || "";
+  const instDate = s.instDate || META.instDate || META.dataDate || "";
+  box.innerHTML =
+    `<p class="hint">盤中大戶／散戶即時買賣超目前無合規公開來源，不推估；以下為盤後籌碼（主力＝分點前15名，中實戶＝主力－外資－投信－自營商）。</p>` +
+    `<div class="bigsmall-grid">` +
+    card("主力買賣超（分點前15）", s.brokerMainNet, branchDate ? "分點資料 " + branchDate : "") +
+    card("中實戶買賣超", mid, branchDate ? "分點資料 " + branchDate : "") +
+    card("外資買賣超", s.foreignNet, instDate ? "法人資料 " + instDate : "") +
+    card("投信買賣超", s.trustNet, instDate ? "法人資料 " + instDate : "") +
+    card("自營商買賣超", d, instDate ? "法人資料 " + instDate : "") +
+    card("買賣家數差", s.brokerBuySellDiff, branchDate ? "分點資料 " + branchDate + "（負＝集中）" : "") +
+    `</div>` +
+    (isNum(s.brokerConcentration) ? `<p class="hint">籌碼集中度 ${fmt(s.brokerConcentration, 1)}%（主力買賣超÷成交量）</p>` : "");
+}
+
 function drawDetailChart() {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[detailCode]) || [];
@@ -2332,6 +2570,29 @@ function renderDetailHoldings(s) {
      </tbody>`;
 }
 document.addEventListener("click", e => {
+  const starBtn = e.target.closest("[data-star-head]");
+  if (starBtn) { const code = starBtn.dataset.starHead;
+    watchlist.has(code) ? watchlist.delete(code) : watchlist.add(code);
+    try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
+    $$(`[data-star-head="${code}"]`).forEach(b => {
+      b.textContent = watchlist.has(code) ? "★" : "☆";
+      b.classList.toggle("on", watchlist.has(code));
+    });
+    try { renderWatchlist(); } catch (err) {}
+    return; }
+  const dMaBtn = e.target.closest("[data-digest-ma]");
+  if (dMaBtn) { const n = Number(dMaBtn.dataset.digestMa);
+    DIGEST_MA_HIDDEN.has(n) ? DIGEST_MA_HIDDEN.delete(n) : DIGEST_MA_HIDDEN.add(n);
+    try { localStorage.setItem("tidebot-digest-ma-hidden", JSON.stringify([...DIGEST_MA_HIDDEN])); } catch (err) {}
+    // 只重畫彙整 K 線圖與圖例（不整頁重繪，捲動位置不跳）
+    $$("[data-digest-kline]").forEach(box => {
+      const code = box.dataset.digestKline;
+      const legend = box.querySelector(".digest-ma-legend");
+      if (legend) legend.outerHTML = digestMaLegendHtml(code);
+      const svg = box.querySelector("svg");
+      if (svg) svg.outerHTML = digestKlineSvg(code);
+    });
+    return; }
   const maBtn = e.target.closest("[data-ma]");
   if (maBtn) { const n = Number(maBtn.dataset.ma);
     MA_HIDDEN.has(n) ? MA_HIDDEN.delete(n) : MA_HIDDEN.add(n);
