@@ -2748,10 +2748,21 @@ function drawNoteStar(ctx, x, y, r, color) {
   }
   ctx.closePath(); ctx.stroke(); ctx.restore();
 }
+let noteHandFontState = 0; // 0 未載入 1 載入中 2 已載入（手寫字型）
 function drawDigestNotes() {
   if (!DIGEST || !DIGEST.summary) return;
+  // 筆記圖手寫字型（LXGW WenKai TC，免費開源楷體手寫風）載入後重畫一次，
+  // 確保 canvas 與下載 PNG 都是手寫字，不是系統預設字。
+  if (noteHandFontState === 0 && document.fonts && document.fonts.load) {
+    noteHandFontState = 1;
+    Promise.all([
+      document.fonts.load('700 35px "LXGW WenKai TC"'),
+      document.fonts.load('400 35px "LXGW WenKai TC"'),
+    ]).then(() => { noteHandFontState = 2; drawDigestNotes(); })
+      .catch(() => { noteHandFontState = 2; });
+  }
   const pages = digestNotePages();
-  const HAND = '"jf-openhuninn","DFKai-SB","BiauKai","KaiTi","Noto Serif TC",serif';
+  const HAND = '"LXGW WenKai TC","DFKai-SB","BiauKai","KaiTi","Noto Serif TC",serif';
   pages.forEach((page, pi) => {
     const cv = document.getElementById("digest-note-" + pi);
     if (!cv) return;
@@ -2815,7 +2826,7 @@ function drawDigestNotes() {
     };
     // 標題（左頁上方，螢光色塊＋星星＋驚嘆號）
     ctx.save(); ctx.translate(132, 116); ctx.rotate(-0.007);
-    ctx.font = `700 46px ${HAND}`; ctx.textBaseline = "alphabetic";
+    ctx.font = `700 48px ${HAND}`; ctx.textBaseline = "alphabetic";
     const titleLines = wrap(page.title, ctx.font, mid - 230);
     titleLines.forEach((ln, i) => {
       const y = i * 58, w = ctx.measureText(ln).width;
@@ -2835,7 +2846,7 @@ function drawDigestNotes() {
       const x0 = ci === 0 ? 150 : mid + 104;
       let y = ci === 0 ? 116 + titleLines.length * 58 + 66 : 150;
       lines.forEach((line, li) => {
-        const font = `700 35px ${HAND}`;
+        const font = `700 37px ${HAND}`;
         const wrapped = wrap(line.text, font, mid - 250);
         wrapped.forEach((ln, i) => {
           ctx.save();
