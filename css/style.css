@@ -309,7 +309,25 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .digest-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
 .digest-chart h4{margin:0 0 8px;color:var(--accent2);font-size:14px}
 .digest-chart svg{width:100%;height:auto;display:block}
-.dc-label{fill:var(--muted);font-size:11px}
+.dc-label{fill:var(--muted);font-size:13px}
+.dc-grid{stroke:var(--line);stroke-width:1}
+.dc-prev-line{stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 6;opacity:.75}
+/* 彙整盤勢：左邊當天K線放大，右邊漲跌家數在產業強弱上方 */
+.digest-market-charts{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(300px,.85fr);
+  gap:22px;align-items:start}
+.digest-market-side{display:grid;gap:20px;min-width:0}
+.digest-taiex-chart{min-width:0}
+.digest-taiex-chart h4{font-size:16px}
+.digest-taiex-info{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;
+  margin:2px 0 8px;font-size:15px;line-height:1.6}
+.digest-market-side .flow-row{gap:8px;margin:9px 0;font-size:14px}
+.digest-market-side .flow-row .name{width:92px;flex:0 0 92px;line-height:1.35}
+.digest-market-side .flow-row .amt{width:66px;flex:0 0 66px}
+.digest-flow-chart{margin-top:18px}
+@media (max-width:900px){
+  .digest-market-charts{grid-template-columns:1fr}
+  .digest-market-side{gap:16px}
+}
 .sec-icon{width:20px;height:20px;vertical-align:-3px;color:var(--accent)}
 .dc-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
 .dc-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);

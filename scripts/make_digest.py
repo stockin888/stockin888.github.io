@@ -141,6 +141,17 @@ def summarize_market(market, stocks):
         "leadingByInstBuy": top_stocks("instNet"),
         "stockCount": len(stocks),
     }
+    # 彙整盤勢圖用當天 5 分鐘K：把同日期分時存進彙整，避免隔日被新分時覆蓋。
+    intraday = load_json("taiex_intraday.json", {}) or {}
+    if intraday.get("date") == summary.get("dataDate") \
+            and isinstance(intraday.get("points"), list) \
+            and len(intraday["points"]) >= 2:
+        summary["taiexIntraday"] = {
+            "date": intraday.get("date"),
+            "prevClose": intraday.get("prevClose"),
+            "points": intraday.get("points"),
+            "updatedAt": intraday.get("updatedAt"),
+        }
     summary["tomorrowWatch"] = tomorrow_watch(summary, stocks)
     summary["headline"] = headline(summary)
     return summary
@@ -1128,11 +1139,13 @@ def build_digest(no_news=False):
     if previous.get("date") and previous["date"] != digest["date"] \
             and previous.get("summary"):
         archive = [a for a in archive if a.get("date") != previous["date"]]
+        archived_summary = dict(previous["summary"])
+        archived_summary.pop("taiexIntraday", None)
         archive.insert(0, {"date": previous["date"],
                            "generatedAt": previous.get("generatedAt"),
                            "headline": (previous.get("article") or {}).get(
                                "headline"),
-                           "summary": previous["summary"]})
+                           "summary": archived_summary})
     digest["archive"] = archive[:ARCHIVE_CAP]
     return digest
 

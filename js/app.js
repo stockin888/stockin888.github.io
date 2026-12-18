@@ -913,6 +913,7 @@ function renderIntraday() {
     redraw: i => { paint(i); $("#intraday-info").innerHTML = infoHTML(i >= 0 ? i : ohlc.length-1); }
   };
   attachChartHover(cv, $("#intraday-tip"), () => INTRADAY_STATE);
+  updateDigestTaiexChart();
 }
 
 /* ===== 台指期：即時5分鐘K（日盤/夜盤，前端每30秒刷新）＋歷史日K均線 ===== */
@@ -2179,27 +2180,98 @@ function digestArchiveHtml(d) {
 }
 
 /* 每日彙整圖表（SVG，顏色走 CSS 變數自動配合淡/深主題） */
+function digestTaiexIntradayData(s) {
+  const date = s && s.dataDate;
+  const embedded = s && s.taiexIntraday;
+  const src = embedded && embedded.date === date ? embedded
+    : (INTRADAY && INTRADAY.date === date ? INTRADAY : null);
+  if (!src || !Array.isArray(src.points)) return null;
+  const points = src.points.filter(p => p && p.t && isNum(p.close)).map(p => ({...p}));
+  if (points.length < 2) return null;
+  const series = ((MARKET && MARKET.taiexSeries) || []).filter(p => p && p.date);
+  const official = series.find(p => p.date === date);
+  const prior = series.filter(p => p.date < date).at(-1);
+  // 分時來源首根開盤與收盤競價可能落差；以官方日線開盤/收盤校正首尾，
+  // 中間 5 分鐘K維持分時資料，圖上開高低收才與彙整數字一致。
+  if (official && isNum(official.open)) {
+    points[0].open = official.open;
+    points[0].high = Math.max(points[0].high || official.open, official.open, points[0].close);
+    points[0].low = Math.min(points[0].low || official.open, official.open, points[0].close);
+  }
+  if (official && isNum(official.close)) {
+    const last = points.at(-1);
+    last.close = official.close;
+    last.high = Math.max(last.high || official.close, last.open || official.close, official.close);
+    last.low = Math.min(last.low || official.close, last.open || official.close, official.close);
+  }
+  const index = ((s && s.indices) || []).find(i => String(i.name || "").includes("加權"));
+  const prevClose = isNum(src.prevClose) ? src.prevClose
+    : prior && isNum(prior.close) ? prior.close
+    : index && isNum(index.value) && isNum(index.change) ? index.value - index.change
+    : points[0].open;
+  return {date, points, prevClose, official};
+}
+function digestTaiexChartInner(s) {
+  const data = digestTaiexIntradayData(s);
+  if (!data) return `<p class="hint">當天K線資料載入中，取得 ${esc((s && s.dataDate) || "")} 5 分鐘K後自動顯示。</p>`;
+  const {date, points, prevClose, official} = data;
+  const ohlc = points.map((p, i) => {
+    const o = isNum(p.open) ? p.open : (i ? points[i - 1].close : p.close);
+    return {t: p.t, o, c: p.close,
+      h: isNum(p.high) ? Math.max(p.high, o, p.close) : Math.max(o, p.close),
+      l: isNum(p.low) ? Math.min(p.low, o, p.close) : Math.min(o, p.close)};
+  });
+  const dayOpen = official && isNum(official.open) ? official.open : ohlc[0].o;
+  const dayHigh = official && isNum(official.high) ? official.high : Math.max(...ohlc.map(p => p.h));
+  const dayLow = official && isNum(official.low) ? official.low : Math.min(...ohlc.map(p => p.l));
+  const dayClose = official && isNum(official.close) ? official.close : ohlc.at(-1).c;
+  const change = dayClose - prevClose;
+  const W = 980, H = 470, L = 18, R = W - 82, T = 24, B = H - 42;
+  let hi = Math.max(prevClose, dayHigh, ...ohlc.map(p => p.h));
+  let lo = Math.min(prevClose, dayLow, ...ohlc.map(p => p.l));
+  const pad = (hi - lo) * .07 || 1; hi += pad; lo -= pad;
+  const mins = t => { const [a, b] = String(t).split(":").map(Number); return a * 60 + b; };
+  const X = t => L + (Math.min(810, Math.max(540, mins(t))) - 540 + 2.5) / 270 * (R - L);
+  const Y = v => T + (hi - v) / (hi - lo) * (B - T);
+  const bw = Math.max(5, Math.min(18, (R - L) / Math.max(54, ohlc.length) * .68));
+  const grid = Array.from({length: 6}, (_, g) => {
+    const v = lo + (hi - lo) * g / 5, y = Y(v);
+    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${R}" y2="${y.toFixed(1)}" class="dc-grid"/>
+      <text x="${R + 10}" y="${(y + 4).toFixed(1)}" class="dc-label">${fmt(v, 0)}</text>`;
+  }).join("");
+  const candles = ohlc.map(p => {
+    const col = p.c >= p.o ? "var(--up)" : "var(--down)";
+    const x = X(p.t), y1 = Y(Math.max(p.o, p.c)), y2 = Y(Math.min(p.o, p.c));
+    return `<g><title>${esc(date)} ${esc(p.t)}　開 ${fmt(p.o)}　高 ${fmt(p.h)}　低 ${fmt(p.l)}　收 ${fmt(p.c)}</title>
+      <line x1="${x.toFixed(1)}" y1="${Y(p.h).toFixed(1)}" x2="${x.toFixed(1)}" y2="${Y(p.l).toFixed(1)}" stroke="${col}" stroke-width="1.6"/>
+      <rect x="${(x - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2.5, y2 - y1).toFixed(1)}" fill="${col}"/></g>`;
+  }).join("");
+  const xLabels = ["09:00", "10:00", "11:00", "12:00", "13:00", "13:30"].map(t =>
+    `<text x="${Math.min(R - 38, Math.max(L, X(t) - 18)).toFixed(1)}" y="${H - 12}" class="dc-label">${t}</text>`).join("");
+  return `<div class="digest-taiex-info"><b>${esc(date)}</b>
+      <span>開 ${fmt(dayOpen)}</span><span>高 ${fmt(dayHigh)}</span>
+      <span>低 ${fmt(dayLow)}</span><span>收 <b>${fmt(dayClose)}</b></span>
+      <span class="${cls(change)}">${signed(change)}（${signed(prevClose ? change / prevClose * 100 : 0)}%）</span>
+      <span class="hint">昨收 ${fmt(prevClose)}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="加權指數當天5分鐘K線圖">
+      ${grid}
+      <line x1="${L}" y1="${Y(prevClose).toFixed(1)}" x2="${R}" y2="${Y(prevClose).toFixed(1)}" class="dc-prev-line"/>
+      <text x="${L + 4}" y="${(Y(prevClose) - 7).toFixed(1)}" class="dc-label">昨收 ${fmt(prevClose, 0)}</text>
+      ${candles}
+      <line x1="${L}" y1="${Y(dayClose).toFixed(1)}" x2="${R}" y2="${Y(dayClose).toFixed(1)}" stroke="${change >= 0 ? "var(--up)" : "var(--down)"}" stroke-width="1.2" stroke-dasharray="3 5"/>
+      ${xLabels}
+    </svg>`;
+}
+function updateDigestTaiexChart() {
+  const el = $("#digest-taiex-chart");
+  if (el && DIGEST && DIGEST.summary) el.innerHTML = digestTaiexChartInner(DIGEST.summary);
+}
 function digestChartParts(s) {
   const b = s.breadth || {};
-  // 指數走勢小圖（近60日）
-  const series = ((MARKET && MARKET.taiexSeries) || []).filter(p => isNum(p.close)).slice(-60);
-  let spark = "";
-  if (series.length >= 2) {
-    const vals = series.map(p => p.close);
-    const lo = Math.min(...vals), hi = Math.max(...vals), W = 560, H = 150;
-    const X = i => 8 + i * (W - 16) / (vals.length - 1);
-    const Y = v => 10 + (hi - v) / ((hi - lo) || 1) * (H - 34);
-    const up = vals.at(-1) >= vals[0];
-    const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-    spark = `<div class="digest-chart"><h4>加權指數走勢（近 ${vals.length} 日）</h4>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="加權指數走勢">
-        <polygon points="8,${H-18} ${pts} ${W-8},${H-18}" fill="${up ? "var(--up)" : "var(--down)"}" opacity="0.14"/>
-        <polyline points="${pts}" fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="2.4"/>
-        <circle cx="${X(vals.length-1)}" cy="${Y(vals.at(-1))}" r="4" fill="${up ? "var(--up)" : "var(--down)"}"/>
-        <text x="8" y="${H-4}" class="dc-label">${esc(series[0].date)}</text>
-        <text x="${W-8}" y="${H-4}" text-anchor="end" class="dc-label">${esc(series.at(-1).date)}　${fmt(vals.at(-1),0)}</text>
-      </svg></div>`;
-  }
+  // 加權指數當天 5 分鐘K線（彙整內嵌當日分時，缺檔時用總覽即時資料補上）
+  const taiex = `<div class="digest-chart digest-taiex-chart">
+    <h4>加權指數當天K線圖（5分鐘K）</h4>
+    <div id="digest-taiex-chart">${digestTaiexChartInner(s)}</div></div>`;
   // 三大法人買賣超橫條
   const flows = (s.institutional || []).filter(f => isNum(f.amount));
   let flowHtml = "";
@@ -2238,13 +2310,24 @@ function digestChartParts(s) {
           <span class="amt ${cls(i.changePct)}">${signed(i.changePct)}%</span></div>`;
       }).join("") + `</div>`;
   }
-  return {spark, flow: flowHtml, breadth: breadthHtml, industry: indHtml};
+  return {taiex, spark: taiex, flow: flowHtml, breadth: breadthHtml, industry: indHtml};
+}
+function digestMarketChartsHtml(c) {
+  const side = [c.breadth, c.industry].filter(Boolean).join("");
+  if (!c.taiex && !side) return "";
+  return `<div class="digest-market-charts">
+    ${c.taiex || ""}
+    ${side ? `<div class="digest-market-side">${side}</div>` : ""}
+  </div>`;
 }
 function digestChartsHtml(s) {
   const c = digestChartParts(s);
-  const parts = [c.spark, c.flow, c.breadth, c.industry].filter(Boolean);
-  return parts.length ? `<div class="panel"><h3>盤勢圖表</h3>
-    <div class="digest-charts">${parts.join("")}</div></div>` : "";
+  const market = digestMarketChartsHtml(c);
+  if (!market && !c.flow) return "";
+  return `<div class="panel"><h3>盤勢圖表</h3>
+    ${market}
+    ${c.flow ? `<div class="digest-charts digest-charts-single digest-flow-chart">${c.flow}</div>` : ""}
+  </div>`;
 }
 const SECTION_ICONS = [
   '<svg viewBox="0 0 24 24" class="sec-icon"><polyline points="3,17 8,10 12,13 21,4" fill="none" stroke="currentColor" stroke-width="2.2"/><polyline points="15,4 21,4 21,10" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
@@ -2836,9 +2919,9 @@ function renderDigest() {
   const sectionParts = (sec, si) => {
     const key = sec.key || ["taiex", "futures", "chips", "global"][si];
     if (key === "taiex") {
-      const charts = [chartParts.spark, chartParts.breadth, chartParts.industry].filter(Boolean);
-      return {noteIndex: 0, charts: charts.length ? `<div class="digest-illustration">
-        <h4>盤勢圖表</h4><div class="digest-charts">${charts.join("")}</div></div>` : ""};
+      const charts = digestMarketChartsHtml(chartParts);
+      return {noteIndex: 0, charts: charts ? `<div class="digest-illustration">
+        <h4>盤勢圖表</h4>${charts}</div>` : ""};
     }
     if (key === "chips") {
       return {noteIndex: 1, charts: chartParts.flow ? `<div class="digest-illustration">
@@ -2930,6 +3013,7 @@ function renderDigest() {
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
+  updateDigestTaiexChart();
   drawDigestNotes();
 }
 
@@ -3001,6 +3085,7 @@ function renderDigestLegacy(box) {
     ${digestNoteHtml()}
     ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
+  updateDigestTaiexChart();
   drawDigestNotes();
 }
 
