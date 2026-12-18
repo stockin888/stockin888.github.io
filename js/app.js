@@ -177,7 +177,6 @@ function showGate(which) {
 function enterApp() {
   const l = $("#auth-loading"); if (l) l.hidden = true;
   $("#gate").hidden = true; $("#app").hidden = false;
-  $("#user-email").textContent = demoMode ? "示範模式" : (currentUser ? currentUser.email : "");
   $("#tab-admin").hidden = !isOwner;
   $("#demo-banner").hidden = !demoMode;
   loadData();
@@ -230,7 +229,7 @@ function initAuth() {
     currentUser = user;
     const err0 = $("#gate-error");
     if (!user) { showGate("login"); return; }
-    err0.hidden = false; err0.textContent = "已登入：" + user.email + "，正在確認審核狀態…";
+    err0.hidden = false; err0.textContent = "已登入，正在確認審核狀態…";
     try { await checkApproval(user); }
     catch (e) {
       showGate("login");
@@ -281,7 +280,6 @@ async function loadData() {
     MARKET = null; STOCKS = [];
     $("#meta-line").textContent = "資料載入失敗，請確認 data/market.json 與 data/stocks.json 存在。";
   }
-  $("#data-date").textContent = META.dataDate ? "資料日期 " + META.dataDate : "";
   $("#meta-line").textContent =
     (META.sample ? "目前為範例資料，執行 GitHub Actions 更新後會換成真實盤後資料。" : "") +
     (META.updatedAt ? " 最後更新：" + META.updatedAt : "");
@@ -323,9 +321,20 @@ function attachChartHover(cv, tip, getState) {
     tip.innerHTML = pt.html;
     tip.hidden = false;
     const sx = pt.x / cv.width * rect.width, sy = pt.y / cv.height * rect.height;
+    const wrap = tip.offsetParent || cv.parentElement;
+    const boundsW = wrap ? wrap.clientWidth : rect.width;
+    const boundsH = wrap ? wrap.clientHeight : rect.height;
+    const originX = cv.offsetLeft || 0, originY = cv.offsetTop || 0;
+    tip.style.maxWidth = Math.max(120, boundsW - 8) + "px";
     const tw = tip.offsetWidth, th = tip.offsetHeight;
-    tip.style.left = Math.max(4, Math.min(rect.width - tw - 4, sx + 14)) + "px";
-    tip.style.top = Math.max(4, Math.min(rect.height - th - 4, sy - th - 12)) + "px";
+    let left = originX + sx + 14;
+    if (left + tw > boundsW - 4) left = originX + sx - tw - 14;
+    left = Math.max(4, Math.min(Math.max(4, boundsW - tw - 4), left));
+    let top = originY + sy - th - 12;
+    if (top < 4) top = originY + sy + 14;
+    top = Math.max(4, Math.min(Math.max(4, boundsH - th - 4), top));
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
   };
   cv.addEventListener("pointermove", move);
   cv.addEventListener("mousemove", move);
@@ -1104,30 +1113,44 @@ function renderOverview() {
 /* 點產業熱力圖 → 該產業公司列表（股價/漲跌/成交值，可點進個股頁） */
 let selectedIndustry = null;
 let industrySort = "turnoverValue";
+let industrySortDir = -1; // -1 由大到小、1 由小到大
 function renderIndustryStocks() {
   const box = $("#industry-stocks");
   if (!box) return;
   if (!selectedIndustry) { box.innerHTML = ""; return; }
   const rows = STOCKS.filter(s => s.industry === selectedIndustry)
-    .slice().sort((a, b2) => (b2[industrySort] ?? -Infinity)
-                            - (a[industrySort] ?? -Infinity));
+    .slice().sort((a, b2) => {
+      const va = a[industrySort], vb = b2[industrySort];
+      if (typeof va === "string" || typeof vb === "string")
+        return industrySortDir * String(va ?? "").localeCompare(String(vb ?? ""), "zh-Hant");
+      if (!isNum(va) && !isNum(vb)) return 0;
+      if (!isNum(va)) return 1;
+      if (!isNum(vb)) return -1;
+      return industrySortDir * (va - vb);
+    });
+  const indTh = (key, label) =>
+    `<th class="industry-sort-th" data-industry-sort="${key}" title="點欄位標題排序">${label}` +
+    (industrySort === key ? (industrySortDir < 0 ? " ▼" : " ▲") : "") + "</th>";
   const up = rows.filter(s => isNum(s.changePct) && s.changePct > 0).length;
   const down = rows.filter(s => isNum(s.changePct) && s.changePct < 0).length;
   box.innerHTML = `
     <div class="industry-stocks-head">
       <h4>${esc(selectedIndustry)}公司列表
         <span class="hint">${rows.length} 檔・上漲 ${up}・下跌 ${down}（點公司名稱看K線與大戶持股）</span></h4>
-      <label class="hint">排序
+      <label class="hint">排序（也可點欄位標題）
         <select id="industry-sort">
           <option value="turnoverValue"${industrySort === "turnoverValue" ? " selected" : ""}>成交值</option>
           <option value="changePct"${industrySort === "changePct" ? " selected" : ""}>漲跌幅</option>
+          <option value="close"${industrySort === "close" ? " selected" : ""}>股價</option>
           <option value="volume"${industrySort === "volume" ? " selected" : ""}>成交量</option>
+          <option value="code"${industrySort === "code" ? " selected" : ""}>代號</option>
+          <option value="name"${industrySort === "name" ? " selected" : ""}>公司名稱</option>
         </select></label>
       <button type="button" id="industry-close">收起</button>
     </div>
     ${rows.length ? `<div class="table-wrap"><table class="industry-table">
-      <thead><tr><th>代號</th><th>公司名稱</th><th>股價</th><th>漲跌幅%</th>
-      <th>成交值（億）</th><th>成交量（張）</th></tr></thead>
+      <thead><tr>${indTh("code", "代號")}${indTh("name", "公司名稱")}${indTh("close", "股價")}${indTh("changePct", "漲跌幅%")}
+      ${indTh("turnoverValue", "成交值（億）")}${indTh("volume", "成交量（張）")}</tr></thead>
       <tbody>${rows.map(s => `<tr>
         <td><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.code)}</button></td>
         <td><button class="stock-link" data-stock="${esc(s.code)}" title="看K線與大戶持股">${esc(s.name)}</button></td>
@@ -1138,8 +1161,18 @@ function renderIndustryStocks() {
       : '<p class="hint">此產業目前沒有對應公司資料。</p>'}`;
   $("#industry-sort").addEventListener("change", e => {
     industrySort = e.target.value;
+    industrySortDir = (industrySort === "code" || industrySort === "name") ? 1 : -1;
     renderIndustryStocks();
   });
+  $$("#industry-stocks .industry-sort-th").forEach(th =>
+    th.addEventListener("click", () => {
+      if (industrySort === th.dataset.industrySort) industrySortDir = -industrySortDir;
+      else {
+        industrySort = th.dataset.industrySort;
+        industrySortDir = (industrySort === "code" || industrySort === "name") ? 1 : -1;
+      }
+      renderIndustryStocks();
+    }));
   $("#industry-close").addEventListener("click", () => {
     selectedIndustry = null;
     renderOverview();
@@ -3683,11 +3716,38 @@ initAuth();
 /* ================= 字體大小（小/中/大/特大，記在 localStorage） ================= */
 (function(){
   function applyFs(v){
-    document.querySelectorAll("main, .gate-card").forEach(el=>{ el.style.zoom = v; });
+    document.querySelectorAll("main, .gate-card").forEach(el=>{ el.style.zoom = v;
+      /* zoom 放大時補償寬度，避免手機版右側溢出切掉 */
+      el.style.width = (v>1 ? (100/v)+"%" : ""); });
     document.querySelectorAll(".fs-btn").forEach(b=>b.classList.toggle("active", b.dataset.fs===String(v)));
     try{ localStorage.setItem("tidebot-fontsize", String(v)); }catch(e){}
   }
   let saved="1"; try{ saved=localStorage.getItem("tidebot-fontsize")||"1"; }catch(e){}
   applyFs(saved);
   document.querySelectorAll(".fs-btn").forEach(b=>b.addEventListener("click",()=>applyFs(b.dataset.fs)));
+})();
+
+/* 手機版表格卡片化：替每個儲存格標上欄位名稱，窄螢幕跳行顯示不橫捲 */
+(function(){
+  function labelTables(){
+    document.querySelectorAll(".table-wrap table,.chip-table-wrap table").forEach(table=>{
+      const headRows=[...(table.tHead?table.tHead.rows:[])];
+      if(!headRows.length) return;
+      const headRow=headRows.reduce((a,b)=>b.cells.length>a.cells.length?b:a,headRows[0]);
+      const labels=[...headRow.cells].map(th=>th.textContent.trim()
+        .replace(/[▲▼↑↓]/g,"").replace(/\s+/g," ").trim());
+      if(!labels[0]) labels[0]="股票名稱／代號";
+      table.querySelectorAll("tbody tr").forEach(tr=>{
+        [...tr.cells].forEach((td,i)=>{
+          const label=(td.colSpan>1||labels[i]==="☆")?"":(labels[i]||"");
+          if(td.dataset.label!==label) td.dataset.label=label;
+        });
+      });
+    });
+  }
+  let queued=false;
+  const queue=()=>{ if(queued) return; queued=true;
+    requestAnimationFrame(()=>{ queued=false; labelTables(); }); };
+  new MutationObserver(queue).observe(document.body,{childList:true,subtree:true});
+  labelTables();
 })();
