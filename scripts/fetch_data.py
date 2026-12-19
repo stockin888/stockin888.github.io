@@ -1559,7 +1559,7 @@ def fetch_revenue_history(stocks, data_date):
                 _time.sleep(1)
         if merged:
             cache[key] = merged
-    cache = {k: cache[k] for k in sorted(cache)[-14:]}
+    cache = {k: cache[k] for k in sorted(cache)[-62:]}
     save_json_compact("revenue_history.json", cache)
     applied = 0
     for code, s in stocks.items():
@@ -2365,6 +2365,392 @@ def audit_chip_data(stocks, data_date):
     return {"checked": len(stocks), "anomalyCount": len(anomalies),
             "anomalies": anomalies[:50], "lag": lag, "dataDate": data_date}
 
+# --- 個股財務圖表資料：data/fin_charts.json（EPS/三率/ROE/ROA/存貨/合約負債/
+#     月營收/法人每日買賣超/每年填息天數），個股頁 lazy 載入 ---
+def _mops_bs_summary(year_roc, season, typek):
+    """MOPS 資產負債彙總表（t163sb05）→ {code:{assets,equity}}（仟元）。"""
+    url = ("https://mopsov.twse.com.tw/mops/web/ajax_t163sb05"
+           f"?encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK={typek}"
+           f"&year={year_roc}&season={season:02d}")
+    text = _fetch_retry(url, timeout=40,
+                        headers={"Referer": "https://mopsov.twse.com.tw/mops/web/t163sb05"})
+    out, header = {}, None
+    for cells in _html_rows(text):
+        cells = [c.replace(" ", "").replace("　", "") for c in cells]
+        if cells and cells[0] == "公司代號" and any("資產總" in c for c in cells):
+            header = {name: i for i, name in enumerate(cells)}
+            continue
+        if header and len(cells) > 4 and len(cells[0]) == 4 and cells[0].isdigit():
+            def g(*names):
+                for n in names:
+                    if n in header and header[n] < len(cells):
+                        return num(cells[header[n]])
+                return None
+            assets = g("資產總計", "資產總額")
+            equity = g("權益總計", "權益總額")
+            if assets or equity:
+                out[cells[0]] = {"assets": assets, "equity": equity}
+    if len(out) < 100:
+        raise ValueError(f"MOPS 資產負債彙總 {typek} {year_roc}Q{season} 僅 {len(out)} 檔")
+    return out
+
+
+def _mops_bs_stock(code, year_ad, season):
+    """逐檔資產負債表存貨（130X）與合約負債（流動＋非流動，仟元）。
+    big5 解碼後以科目名稱比對；無此科目回 None（誠實留空，不編造）。"""
+    for report in ("C", "A"):
+        url = ("https://mopsov.twse.com.tw/server-java/t164sb01"
+               f"?step=1&CO_ID={code}&SYEAR={year_ad}&SSEASON={season}&REPORT_ID={report}")
+        text = None
+        for i in range(3):
+            try:
+                req = urllib.request.Request(url, headers=UA)
+                with urllib.request.urlopen(req, timeout=40) as r:
+                    text = r.read().decode("big5", "replace")
+                break
+            except Exception:
+                _time.sleep(3 * (i + 1))
+        if not text or "130X" not in text:
+            continue
+        inv, cl, cl_found = None, 0.0, False
+        for cells in _html_rows(text):
+            if len(cells) < 3:
+                continue
+            label = cells[1].replace("　", "").replace(" ", "") if len(cells) > 1 else ""
+            if cells[0].strip() == "130X" and inv is None:
+                inv = num(cells[2])
+            if label.startswith("合約負債") and "增加" not in label:
+                v = num(cells[2])
+                if v is not None:
+                    cl += v
+                    cl_found = True
+        if inv is not None or cl_found:
+            return {"inv": inv, "cl": cl if cl_found else None}
+    return None
+
+
+def _inst_day(day):
+    """單日法人買賣超（張）：上市 T86＋上櫃 dailyTrade → {code:[外資,投信,自營]}。
+    自營＝自行＋避險。非交易日/未發布回空 dict。"""
+    out = {}
+    try:
+        data = fetch_json("https://www.twse.com.tw/rwd/zh/fund/T86"
+                          f"?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json",
+                          timeout=40)
+        fields = data.get("fields") or []
+        idx = {n: i for i, n in enumerate(fields)}
+        def col(row, *names):
+            for n in names:
+                if n in idx:
+                    return num(row[idx[n]])
+            return None
+        for row in data.get("data") or []:
+            code = str(row[0]).strip()
+            f = col(row, "外陸資買賣超股數(不含外資自營商)", "外資買賣超股數")
+            t = col(row, "投信買賣超股數")
+            d1 = col(row, "自營商買賣超股數(自行買賣)", "自營商買賣超股數")
+            d2 = col(row, "自營商買賣超股數(避險)") or 0
+            if f is None and t is None and d1 is None:
+                continue
+            lots = lambda v: int(round((v or 0) / 1000))
+            out[code] = [lots(f), lots(t), lots((d1 or 0) + d2)]
+    except Exception as e:
+        print(f"[warn] 法人歷史 {day} 上市失敗：{e}", file=sys.stderr)
+    try:
+        data = fetch_json("https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade"
+                          f"?type=Daily&sect=EW&date={day:%Y/%m/%d}&response=json",
+                          timeout=40)
+        tables = data.get("tables") or []
+        for row in (tables[0].get("data") if tables else []) or []:
+            if len(row) < 24:
+                continue
+            code = str(row[0]).strip()
+            lots = lambda i: int(round((num(row[i]) or 0) / 1000))
+            out[code] = [lots(10), lots(13), lots(16) + lots(19)]
+    except Exception as e:
+        print(f"[warn] 法人歷史 {day} 上櫃失敗：{e}", file=sys.stderr)
+    return out
+
+
+def _exdiv_events(data_date):
+    """除權息事件累積 data/exdiv_history.json：上市 TWT49U 逐年回補（近 6 年，
+    每輪只補缺年與當年），上櫃由除權息預告累積（calendar 來源）。
+    回傳 {code: [[exDate, preClose, cashDiv], ...]}（只留含息事件）。"""
+    store = load_json("exdiv_history.json", {})
+    events = store.get("events") or {}
+    years_done = set(store.get("yearsDone") or [])
+    today = parse_iso_date(data_date) or datetime.now(TPE).date()
+    for year in range(today.year - 5, today.year + 1):
+        if year in years_done and year < today.year:
+            continue
+        try:
+            data = fetch_json(
+                "https://www.twse.com.tw/rwd/zh/exRight/TWT49U"
+                f"?startDate={year}0101&endDate={year}1231&response=json", timeout=60)
+            got = 0
+            for row in data.get("data") or []:
+                if len(row) < 7 or "息" not in str(row[6]):
+                    continue
+                m = re.match(r"(\d+)年(\d+)月(\d+)日", str(row[0]))
+                if not m:
+                    continue
+                ex = f"{int(m.group(1)) + 1911}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+                code = str(row[1]).strip()
+                pre, val = num(row[3]), num(row[5])
+                if not pre:
+                    continue
+                lst = events.setdefault(code, [])
+                if not any(e[0] == ex for e in lst):
+                    lst.append([ex, pre, val])
+                    got += 1
+            if year < today.year:
+                years_done.add(year)
+            print(f"[ok] 除權息事件 {year} 新增 {got} 筆")
+        except Exception as e:
+            print(f"[warn] 除權息事件 {year} 失敗：{e}", file=sys.stderr)
+        _time.sleep(1)
+    # 上櫃：除權息預告（已除息者累積；preClose 以歷史收盤前一日補，見填息計算）
+    try:
+        rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost",
+                          timeout=40)
+        for r in rows:
+            if "息" not in str(r.get("ExRrightsExDividend") or ""):
+                continue
+            ex = roc_date_to_iso(r.get("ExRrightsExDividendDate"))
+            code = str(r.get("SecuritiesCompanyCode") or "").strip()
+            cash = num(r.get("CashDividend"))
+            if not ex or not code or not cash:
+                continue
+            lst = events.setdefault(code, [])
+            if not any(e[0] == ex for e in lst):
+                lst.append([ex, None, cash])
+    except Exception as e:
+        print(f"[warn] 上櫃除權息預告累積失敗：{e}", file=sys.stderr)
+    for code in events:
+        events[code] = sorted(events[code])[-40:]
+    save_json_compact("exdiv_history.json",
+                      {"events": events, "yearsDone": sorted(years_done)})
+    return events
+
+
+def fetch_fin_charts(stocks, history, data_date):
+    """彙整個股財務圖表資料 data/fin_charts.json（個股頁圖表用）。
+    EPS/三率由季報累計差分；ROE/ROA＝單季淨利年化÷權益（資產）；
+    存貨/合約負債逐檔輪替回補近 8 季；月營收近 12 月；
+    法人每日買賣超回補近 60 交易日（data/inst_history.json 累積）；
+    填息天數＝除息日起收盤價回到除息前收盤的交易日數，未填標 null。"""
+    from concurrent.futures import ThreadPoolExecutor
+    qcache = load_json("quarterly_history.json", {})
+    quarters = _quarter_list(data_date, count=13)  # 新→舊，含差分用前一季
+    qkeys = [f"{ry + 1911}Q{ss}" for ry, ss in quarters]
+    show_q = list(reversed(qkeys[:12]))  # 舊→新顯示 12 季
+    # 資產負債彙總（assets/equity）補進季報快取
+    for (ry, ss), key in zip(quarters[:12], qkeys[:12]):
+        entries = qcache.setdefault(key, {})
+        have = sum(1 for v in entries.values() if v.get("equity") is not None)
+        if have >= 500:
+            continue
+        for typek in ("sii", "otc"):
+            try:
+                for code, bs in _mops_bs_summary(ry, ss, typek).items():
+                    entries.setdefault(code, {}).update(bs)
+                print(f"[ok] 資產負債彙總 {key} {typek}")
+            except Exception as e:
+                print(f"[warn] 資產負債彙總 {key} {typek} 失敗：{e}", file=sys.stderr)
+            _time.sleep(1)
+    save_json_compact("quarterly_history.json", qcache)
+    # 存貨/合約負債逐檔輪替（近 8 季，成交值優先，每輪上限）
+    todo = []
+    for (ry, ss), key in zip(quarters[:8], qkeys[:8]):
+        entries = qcache.setdefault(key, {})
+        for code, s in stocks.items():
+            if is_etf_code(code):
+                continue
+            e = entries.get(code) or {}
+            if e.get("inv") is None or "cl" not in e:
+                todo.append((key, code, ry + 1911, ss))
+    todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
+    cap = int(os.environ.get("FIN_BS_CAP", "900"))
+    todo = todo[:cap]
+    if todo:
+        from concurrent.futures import as_completed as _ac
+        got = 0
+        deadline = _time.time() + int(os.environ.get("FIN_BS_SECONDS", "420"))
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            futs = {ex.submit(_mops_bs_stock, code, yy, ss): (key, code)
+                    for key, code, yy, ss in todo}
+            for fut in _ac(futs):
+                key, code = futs[fut]
+                try:
+                    r = fut.result()
+                except Exception:
+                    r = None
+                ent = qcache[key].setdefault(code, {})
+                if r:
+                    if r.get("inv") is not None:
+                        ent["inv"] = r["inv"]
+                    ent["cl"] = r.get("cl")
+                    got += 1
+                else:
+                    ent.setdefault("cl", None)
+                if got % 200 == 0:
+                    save_json_compact("quarterly_history.json", qcache)
+                if _time.time() > deadline:
+                    for f in futs:
+                        f.cancel()
+                    break
+        print(f"[ok] 存貨/合約負債逐檔補抓 {got}/{len(todo)}")
+    qcache = {k: qcache[k] for k in sorted(qcache)[-14:]}
+    save_json_compact("quarterly_history.json", qcache)
+
+    def single(code, key):
+        """單季數值（累計差分）；key 如 2026Q3。"""
+        cur = (qcache.get(key) or {}).get(code)
+        if not cur:
+            return None
+        y, ss = int(key[:4]), int(key[-1])
+        if ss == 1:
+            return cur
+        prev = (qcache.get(f"{y}Q{ss - 1}") or {}).get(code)
+        if not prev:
+            return None
+        return {k: (cur[k] - prev[k] if None not in (cur.get(k), prev.get(k)) else None)
+                for k in ("rev", "gross", "op", "net", "eps")}
+
+    # 月營收近 60 月（歷年單月營收疊圖用）；缺月輪替回補
+    rcache = load_json("revenue_history.json", {})
+    if rcache:
+        ly, lm = map(int, sorted(rcache)[-1].split("-"))
+        want_m, yy, mm = [], ly, lm
+        for _ in range(60):
+            want_m.append((yy, mm))
+            mm -= 1
+            if mm == 0:
+                yy, mm = yy - 1, 12
+        miss = [(yy, mm) for yy, mm in want_m
+                if len(rcache.get(f"{yy}-{mm:02d}") or {}) < 500]
+        miss = miss[:int(os.environ.get("REV_HIST_CAP", "6"))]
+        for yy, mm in miss:
+            merged = dict(rcache.get(f"{yy}-{mm:02d}") or {})
+            for typek in ("sii", "otc"):
+                for suffix in (0, 1):
+                    try:
+                        merged.update(_mops_revenue_month(yy - 1911, mm, typek, suffix))
+                    except Exception as e:
+                        print(f"[warn] 月營收回補 {yy}-{mm:02d} {typek}_{suffix} 失敗：{e}",
+                              file=sys.stderr)
+                    _time.sleep(1)
+            if merged:
+                rcache[f"{yy}-{mm:02d}"] = merged
+                print(f"[ok] 月營收回補 {yy}-{mm:02d} {len(merged)} 檔")
+        rcache = {k: rcache[k] for k in sorted(rcache)[-62:]}
+        save_json_compact("revenue_history.json", rcache)
+    months = sorted(rcache)[-60:]
+    # 法人每日買賣超近 60 交易日
+    istore = load_json("inst_history.json", {})
+    idates = istore.get("dates") or []
+    iseries = istore.get("series") or {}
+    today = parse_iso_date(data_date) or datetime.now(TPE).date()
+    want, d = [], today
+    while len(want) < 70 and (today - d).days < 130:
+        if d.weekday() < 5:
+            want.append(d)
+        d -= timedelta(days=1)
+    missing = [day for day in want if day.isoformat() not in idates]
+    missing = missing[:int(os.environ.get("INST_HIST_CAP", "25"))]
+    if missing:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for day, rows in zip(missing, ex.map(_inst_day, missing)):
+                if len(rows) < 300:
+                    continue  # 非交易日/未發布不記，避免假日期
+                iso = day.isoformat()
+                idates.append(iso)
+                for code, v in rows.items():
+                    iseries.setdefault(code, {})[iso] = v
+                print(f"[ok] 法人買賣超歷史 {iso} {len(rows)} 檔", flush=True)
+                save_json_compact("inst_history.json",
+                                  {"dates": sorted(set(idates))[-60:],
+                                   "series": iseries})
+    idates = sorted(set(idates))[-60:]
+    keep = set(idates)
+    iseries = {c: {k: v for k, v in m.items() if k in keep}
+               for c, m in iseries.items()}
+    save_json_compact("inst_history.json", {"dates": idates, "series": iseries})
+    # 填息天數
+    events = _exdiv_events(data_date)
+    def fill_days(code):
+        rows = history.get(code) or []
+        closes = [(r["date"], r["close"]) for r in rows if r.get("close")]
+        out = []
+        for ex, pre, cash in events.get(code) or []:
+            if ex > today.isoformat():
+                continue
+            if pre is None:  # 上櫃：除息前一交易日收盤
+                prev = [c for dt, c in closes if dt < ex]
+                pre = prev[-1] if prev else None
+            if not pre:
+                continue
+            # 價格歷史須涵蓋除息日前後，否則不計算（避免舊年誤判 1 天填息）
+            if not any(abs((parse_iso_date(dt) - parse_iso_date(ex)).days) <= 10
+                       for dt, _c in closes):
+                continue
+            days, filled = None, False
+            n = 0
+            for dt, c in closes:
+                if dt < ex:
+                    continue
+                n += 1
+                if c >= pre:
+                    days, filled = n, True
+                    break
+                if n >= 250:
+                    break
+            out.append([int(ex[:4]), ex, cash, days if filled else None])
+        # 每年取最後一次除息（季配取年內最後一筆代表，另保留全部於 exdiv 檔）
+        by_year = {}
+        for r in out:
+            by_year[r[0]] = r
+        return [by_year[y] for y in sorted(by_year)][-10:]
+
+    out_stocks = {}
+    for code, s in stocks.items():
+        eps, gm, om, nm, roe, roa, inv, cl = [], [], [], [], [], [], [], []
+        for key in show_q:
+            q = single(code, key)
+            ent = (qcache.get(key) or {}).get(code) or {}
+            def margin(k):
+                return round(q[k] / q["rev"] * 100, 2) if q and q.get(k) is not None and q.get("rev") else None
+            eps.append(round(q["eps"], 2) if q and q.get("eps") is not None else None)
+            gm.append(margin("gross")); om.append(margin("op")); nm.append(margin("net"))
+            net_q = q.get("net") if q else None
+            roe.append(round(net_q * 4 / ent["equity"] * 100, 2)
+                       if net_q is not None and ent.get("equity") else None)
+            roa.append(round(net_q * 4 / ent["assets"] * 100, 2)
+                       if net_q is not None and ent.get("assets") else None)
+            inv.append(round(ent["inv"] / 100000, 2) if ent.get("inv") is not None else None)
+            cl.append(round(ent["cl"] / 100000, 2) if ent.get("cl") is not None else None)
+        rev = []
+        for mk in months:
+            e = (rcache.get(mk) or {}).get(code) or {}
+            rev.append([round(e["rev"] / 100000, 2) if e.get("rev") is not None else None,
+                        e.get("yoy"), e.get("mom"), e.get("cumYoy")])
+        imap = iseries.get(code) or {}
+        inst = [imap.get(dt) for dt in idates]
+        entry = {"eps": eps, "gm": gm, "om": om, "nm": nm, "roe": roe,
+                 "roa": roa, "inv": inv, "cl": cl, "rev": rev,
+                 "inst": inst, "fill": fill_days(code)}
+        if any(v is not None for v in eps + gm) or any(r[0] is not None for r in rev) \
+                or any(inst) or entry["fill"]:
+            out_stocks[code] = entry
+    save_json_compact("fin_charts.json", {
+        "updated": today.isoformat(), "quarters": show_q, "months": months,
+        "instDates": idates, "stocks": out_stocks})
+    cov = {k: sum(1 for e in out_stocks.values()
+                  if any(v is not None for v in e[k])) for k in
+           ("eps", "gm", "roe", "inv", "cl")}
+    print(f"[ok] 財務圖表資料 {len(out_stocks)} 檔，覆蓋 {cov}，"
+          f"法人 {len(idates)} 日")
+
 def main():
     stocks = {}
     errors = []
@@ -2435,6 +2821,11 @@ def main():
     compute_indicators(stocks, history, data_date)
     save_json_compact("history.json", history)
     export_kline(history)
+    try:
+        fetch_fin_charts(stocks, history, data_date)
+    except Exception as e:
+        errors.append(f"財務圖表資料: {e}")
+        print(f"[warn] 財務圖表資料失敗：{e}", file=sys.stderr)
     export_holdings_monthly(holdings_history, data_date, stocks)
     try:
         fetch_broker_candidates(stocks, data_date, cap=int(os.environ.get("BRANCH_CAP","2200")), history=history)

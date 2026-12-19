@@ -4528,7 +4528,7 @@ $("#tabs").addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, detailCode = null, detailDays = 260, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, detailCode = null, detailDays = 260, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
@@ -4537,6 +4537,10 @@ async function loadDetailData() {
   if (!HOLDINGS_M) {
     try { HOLDINGS_M = await (await fetch("data/holdings_monthly.json", {cache: "no-cache"})).json(); }
     catch (e) { HOLDINGS_M = {foreign: {}, holders: {}}; }
+  }
+  if (!FIN) {
+    try { FIN = await (await fetch("data/fin_charts.json", {cache: "no-cache"})).json(); }
+    catch (e) { FIN = {stocks: {}}; }
   }
   if (!DIV_HIST) {
     try { DIV_HIST = await (await fetch("data/dividend_history.json", {cache: "no-cache"})).json(); }
@@ -4573,6 +4577,7 @@ async function openStock(code) {
   loadStockIntraday(s);
   drawDetailChart();
   renderDetailHoldings(s);
+  renderDetailFin(s);
   renderDetailDividend(s);
   $("#detail-interp").innerHTML = interpretStock(s);
   renderDetailNews(s);
@@ -4770,6 +4775,225 @@ function renderDetailHoldings(s) {
       ? `<caption class="hint" style="caption-side:bottom;text-align:left">當月董監持股尚未申報公布（次月中申報），顯示「—」。</caption>`
       : "");
 }
+/* ===== 個股財務圖表（EPS/月營收/三率/ROE/ROA/存貨/合約負債/法人/填息） =====
+   通用 SVG 圖：長條/折線/雙軸，滑鼠移到或點選顯示 tooltip 數值。 */
+const FIN_TIPS = {};
+let finTipSeq = 0;
+function finChart(o) {
+  // o: {title, labels, series:[{name,color,type,values,axis,fmt}], note, height}
+  const has = o.series.some(s => s.values.some(v => isNum(v)));
+  if (!has) return `<div class="fin-box"><h4>${o.title}</h4>` +
+    `<p class="hint">資料回補中，每日自動更新；查不到不編造。</p></div>`;
+  const W = 720, H = o.height || 260, L = 52, R = W - (o.series.some(s => s.axis === 1) ? 52 : 14),
+        T = 36, B = H - 32, n = o.labels.length;
+  const scales = [0, 1].map(ax => {
+    const vals = o.series.filter(s => (s.axis || 0) === ax)
+      .flatMap(s => s.values.filter(isNum));
+    if (!vals.length) return null;
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    if (hi === lo) hi = lo + 1;
+    const pad = (hi - lo) * 0.08; hi += pad; if (lo < 0) lo -= pad;
+    return {lo, hi, Y: v => B - (v - lo) / (hi - lo) * (B - T)};
+  });
+  const slot = (R - L) / Math.max(n, 1);
+  const X = i => L + slot * i + slot / 2;
+  const id = "fin" + (++finTipSeq);
+  FIN_TIPS[id] = {labels: o.labels, series: o.series, geom: {W, L, R, slot}};
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="div-chart fin-chart" data-fin-tip="${id}" role="img" aria-label="${esc(o.title)}">`;
+  // 圖例
+  let lx = L;
+  o.series.forEach(s => {
+    svg += `<circle cx="${lx + 6}" cy="14" r="6" fill="${s.color}"/>` +
+      `<text x="${lx + 18}" y="19" class="div-legend">${esc(s.name)}</text>`;
+    lx += 30 + s.name.length * 15;
+  });
+  for (let g = 0; g <= 4; g++) {
+    const sc = scales[0], v = sc.lo + (sc.hi - sc.lo) * g / 4, y = sc.Y(v);
+    svg += `<line x1="${L}" y1="${y}" x2="${R}" y2="${y}" class="div-grid"/>` +
+      `<text x="${L - 6}" y="${y + 4}" text-anchor="end" class="div-axis">${fmt(v, Math.abs(v) < 10 ? 1 : 0)}</text>`;
+    if (scales[1]) {
+      const v1 = scales[1].lo + (scales[1].hi - scales[1].lo) * g / 4;
+      svg += `<text x="${R + 6}" y="${y + 4}" class="div-axis">${fmt(v1, Math.abs(v1) < 10 ? 1 : 0)}</text>`;
+    }
+  }
+  const zeroY = scales[0].Y(0);
+  svg += `<line x1="${L}" y1="${zeroY}" x2="${R}" y2="${zeroY}" class="fin-zero"/>`;
+  const barSeries = o.series.filter(s => s.type === "bar");
+  o.series.forEach(s => {
+    const sc = scales[s.axis || 0];
+    if (s.type === "bar") {
+      const bi = barSeries.indexOf(s), bw = Math.max(2, Math.min(20, slot * 0.7 / barSeries.length));
+      s.values.forEach((v, i) => {
+        if (!isNum(v)) return;
+        const x = X(i) - bw * barSeries.length / 2 + bi * bw;
+        const y = sc.Y(v), y0 = sc.Y(0);
+        const color = s.colorBySign ? (v >= 0 ? "#e11d48" : "#16a34a") : s.color;
+        svg += `<rect x="${x}" y="${Math.min(y, y0)}" width="${Math.max(bw - 1, 1)}" ` +
+          `height="${Math.max(Math.abs(y0 - y), 1)}" rx="1.5" fill="${color}"/>`;
+      });
+    } else {
+      let d = "", pen = false;
+      s.values.forEach((v, i) => {
+        if (!isNum(v)) { pen = false; return; }
+        d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${sc.Y(v).toFixed(1)} `;
+        pen = true;
+      });
+      svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round"/>`;
+      if (n <= 16) s.values.forEach((v, i) => {
+        if (isNum(v)) svg += `<circle cx="${X(i)}" cy="${sc.Y(v)}" r="3" fill="${s.color}"/>`;
+      });
+    }
+  });
+  const step = Math.max(1, Math.ceil(n / 12));
+  o.labels.forEach((lb, i) => {
+    if (i % step && i !== n - 1) return;
+    svg += `<text x="${X(i)}" y="${B + 20}" text-anchor="middle" class="div-axis">${esc(lb)}</text>`;
+  });
+  svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
+  return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}` +
+    `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` +
+    (o.note ? `<p class="hint">${o.note}</p>` : "") + `</div>`;
+}
+function finTipHandler(e) {
+  const svg = e.target.closest && e.target.closest("[data-fin-tip]");
+  if (!svg) return;
+  const reg = FIN_TIPS[svg.dataset.finTip];
+  if (!reg) return;
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width) return;
+  const {W, L, slot} = reg.geom;
+  const x = (e.clientX - rect.left) / rect.width * W;
+  const i = Math.max(0, Math.min(reg.labels.length - 1, Math.floor((x - L) / slot)));
+  const cross = svg.querySelector(".fin-cross");
+  if (cross) {
+    cross.style.display = "";
+    const cx = L + slot * i + slot / 2;
+    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx);
+  }
+  const tip = svg.parentElement.querySelector(".fin-tip");
+  if (!tip) return;
+  tip.hidden = false;
+  tip.innerHTML = `<div class="tip-date">${esc(reg.labels[i])}</div>` +
+    reg.series.map(s => {
+      const v = s.values[i];
+      const txt = isNum(v) ? (s.fmt ? s.fmt(v) : fmt(v)) : "—";
+      return `<div><span style="color:${s.color}">●</span> ${esc(s.name)}：<b>${txt}</b></div>`;
+    }).join("");
+  const wrap = svg.parentElement.getBoundingClientRect();
+  const px = e.clientX - wrap.left, py = e.clientY - wrap.top;
+  tip.style.left = Math.min(Math.max(px + 14, 4), Math.max(wrap.width - tip.offsetWidth - 4, 4)) + "px";
+  tip.style.top = Math.max(py - tip.offsetHeight - 10, 4) + "px";
+}
+document.addEventListener("pointermove", finTipHandler);
+document.addEventListener("pointerdown", finTipHandler);
+document.addEventListener("pointerout", e => {
+  const svg = e.target.closest && e.target.closest("[data-fin-tip]");
+  if (!svg || (e.relatedTarget && svg.contains(e.relatedTarget))) return;
+  const cross = svg.querySelector(".fin-cross");
+  if (cross) cross.style.display = "none";
+  const tip = svg.parentElement.querySelector(".fin-tip");
+  if (tip) tip.hidden = true;
+});
+
+function renderDetailFin(s) {
+  const box = $("#detail-fin"); if (!box) return;
+  const e = FIN && FIN.stocks && FIN.stocks[s.code];
+  if (!e) {
+    box.innerHTML = `<p class="hint">財務圖表資料回補中，每日自動更新。</p>`;
+    return;
+  }
+  const q = FIN.quarters || [], months = FIN.months || [];
+  const pct = v => fmt(v) + "%", yi = v => fmt(v) + " 億";
+  let html = "";
+  html += finChart({title: "每股盈餘 EPS（單季，元）", labels: q,
+    series: [{name: "EPS", color: "#f59e0b", type: "bar", values: e.eps,
+              colorBySign: true, fmt: v => fmt(v) + " 元"}]});
+  // 月營收三圖（近 5 年）
+  const revByMonth = {};
+  months.forEach((m, i) => { revByMonth[m] = e.rev[i] || [null, null, null, null]; });
+  const years = [...new Set(months.map(m => m.slice(0, 4)))].slice(-5);
+  const yearColors = ["#94a3b8", "#38bdf8", "#a78bfa", "#34d399", "#f59e0b"];
+  html += finChart({title: "歷年單月營收（億元）",
+    labels: Array.from({length: 12}, (_, i) => String(i + 1).padStart(2, "0") + "月"),
+    series: years.map((y, yi2) => ({name: y + "年", color: yearColors[yi2 % 5],
+      type: "line", fmt: yi,
+      values: Array.from({length: 12}, (_, i) => {
+        const r = revByMonth[`${y}-${String(i + 1).padStart(2, "0")}`];
+        return r ? r[0] : null;
+      })}))});
+  const revVals = e.rev.map(r => r[0]);
+  const avg = (arr, i, k) => {
+    const seg = arr.slice(i - k + 1, i + 1);
+    return seg.length === k && seg.every(isNum)
+      ? seg.reduce((a, b) => a + b, 0) / k : null;
+  };
+  html += finChart({title: "長短期營收（億元）", labels: months.map(m => m.slice(2)),
+    series: [
+      {name: "近3月平均", color: "#38bdf8", type: "line", fmt: yi,
+       values: revVals.map((_, i) => avg(revVals, i, 3))},
+      {name: "近12月平均", color: "#f59e0b", type: "line", fmt: yi,
+       values: revVals.map((_, i) => avg(revVals, i, 12))}]});
+  const lastRev = [...e.rev].reverse().find(r => isNum(r[0])) || [];
+  if (!isNum(lastRev[2])) {  // 月增率以營收序列計算（舊快取缺欄位時）
+    const i = e.rev.lastIndexOf(lastRev);
+    if (i > 0 && isNum(e.rev[i - 1][0]) && e.rev[i - 1][0])
+      lastRev[2] = Math.round((lastRev[0] / e.rev[i - 1][0] - 1) * 10000) / 100;
+  }
+  const lastMonth = months[e.rev.lastIndexOf(lastRev)] || "";
+  const head = `<p class="fin-head">${esc(lastMonth)}　年增率 <b class="${cls(lastRev[1])}">${isNum(lastRev[1]) ? fmt(lastRev[1]) + "%" : "—"}</b>` +
+    `　月增率 <b class="${cls(lastRev[2])}">${isNum(lastRev[2]) ? fmt(lastRev[2]) + "%" : "—"}</b>` +
+    `　累計年增率 <b class="${cls(lastRev[3])}">${isNum(lastRev[3]) ? fmt(lastRev[3]) + "%" : "—"}</b></p>`;
+  const showM = months.slice(-24);
+  html += finChart({title: "月營收 VS 年增率", head,
+    labels: showM.map(m => m.slice(2)),
+    series: [
+      {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yi,
+       values: e.rev.slice(-24).map(r => r[0])},
+      {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pct,
+       values: e.rev.slice(-24).map(r => r[1])}]});
+  html += finChart({title: "三率（單季，%）", labels: q,
+    series: [
+      {name: "毛利率", color: "#38bdf8", type: "line", values: e.gm, fmt: pct},
+      {name: "營業利益率", color: "#f59e0b", type: "line", values: e.om, fmt: pct},
+      {name: "淨利率", color: "#34d399", type: "line", values: e.nm, fmt: pct}]});
+  html += finChart({title: "ROE / ROA（單季年化，%）", labels: q,
+    series: [
+      {name: "ROE", color: "#a78bfa", type: "line", values: e.roe, fmt: pct},
+      {name: "ROA", color: "#38bdf8", type: "line", values: e.roa, fmt: pct}],
+    note: "單季淨利×4 年化 ÷ 期末權益（資產）計算。"});
+  html += finChart({title: "存貨（億元）", labels: q,
+    series: [{name: "存貨", color: "#38bdf8", type: "bar", values: e.inv, fmt: yi}],
+    note: "逐季回補中，缺季顯示空白。"});
+  html += finChart({title: "合約負債（億元）", labels: q,
+    series: [{name: "合約負債", color: "#34d399", type: "bar", values: e.cl, fmt: yi}],
+    note: "流動＋非流動合約負債；無此科目或回補中顯示空白。"});
+  const instDates = FIN.instDates || [];
+  html += finChart({title: "法人每日買賣超（近60日，張）", height: 280,
+    labels: instDates.map(d => d.slice(5)),
+    series: [
+      {name: "外資", color: "#e11d48", type: "bar",
+       fmt: v => fmtInt(v) + " 張",
+       values: e.inst.map(r => r ? r[0] : null)},
+      {name: "投信", color: "#f59e0b", type: "bar",
+       fmt: v => fmtInt(v) + " 張",
+       values: e.inst.map(r => r ? r[1] : null)},
+      {name: "自營商", color: "#38bdf8", type: "bar",
+       fmt: v => fmtInt(v) + " 張",
+       values: e.inst.map(r => r ? r[2] : null)}],
+    note: "柱在零軸上方＝買超、下方＝賣超；自營商含自行＋避險。"});
+  const fill = e.fill || [];
+  html += finChart({title: "每年填息天數（交易日）",
+    labels: fill.map(r => String(r[0])),
+    series: [{name: "填息天數", color: "#34d399", type: "bar",
+              values: fill.map(r => r[3]),
+              fmt: v => fmtInt(v) + " 個交易日"}],
+    note: fill.length
+      ? "依價格歷史涵蓋期間計算；" + fill.map(r => `${r[0]}年除息 ${r[1]}（現金 ${isNum(r[2]) ? fmt(r[2]) : "—"} 元）：` +
+          (isNum(r[3]) ? `${r[3]} 個交易日填息` : "尚未填息")).join("；")
+      : "除息事件回補中。"});
+  box.innerHTML = html;
+}
+
 /* 股息政策：歷年現金股利（橘）／股票股利（綠）長條圖＋年度表格，
    照 Chia 參考圖；ETF 顯示歷年配息（現金）。不顯示資料來源文字。 */
 function renderDetailDividend(s) {
@@ -4782,10 +5006,17 @@ function renderDetailDividend(s) {
     return;
   }
   const maxV = Math.max(0.1, ...rows.flatMap(r => [r[1] || 0, r[2] || 0]));
+  const tipId = "fin" + (++finTipSeq);
+  FIN_TIPS[tipId] = {labels: rows.map(r => r[0] + "年"),
+    series: [{name: isEtf ? "現金配息" : "現金股利", color: "#f59e0b",
+              values: rows.map(r => r[1] || 0), fmt: v => fmt(v) + " 元"},
+             ...(isEtf ? [] : [{name: "股票股利", color: "#22c55e",
+              values: rows.map(r => r[2] || 0), fmt: v => fmt(v) + " 元"}])],
+    geom: {W: 720, L: 44, R: 708, slot: (708 - 44) / rows.length}};
   const W = 720, H = 300, L = 44, R = W - 12, T = 34, B = H - 34;
   const slot = (R - L) / rows.length, bw = Math.min(22, slot * 0.34);
   const Y = v => B - (v / maxV) * (B - T);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" class="div-chart" role="img" aria-label="${esc(s.name)}歷年股息">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="div-chart" data-fin-tip="${tipId}" role="img" aria-label="${esc(s.name)}歷年股息">`;
   svg += `<circle cx="${L + 6}" cy="14" r="6" fill="#f59e0b"/><text x="${L + 18}" y="19" class="div-legend">${isEtf ? "現金配息" : "現金股利"}</text>`;
   if (!isEtf) svg += `<circle cx="${L + 130}" cy="14" r="6" fill="#22c55e"/><text x="${L + 142}" y="19" class="div-legend">股票股利</text>`;
   for (let g = 0; g <= 4; g++) {
@@ -4800,7 +5031,7 @@ function renderDetailDividend(s) {
     if (!isEtf && stock > 0) svg += `<rect x="${cx + 1}" y="${Y(stock)}" width="${bw}" height="${B - Y(stock)}" rx="2" fill="#22c55e"><title>${r[0]} 股票股利 ${fmt(stock)} 元</title></rect>`;
     svg += `<text x="${cx}" y="${B + 20}" text-anchor="middle" class="div-axis">${r[0]}</text>`;
   });
-  svg += `</svg>`;
+  svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
   const cell = v => isNum(v) ? fmt(v) : "0";
   const table = `<div class="table-wrap div-table-wrap"><table class="div-table">
     <thead><tr><th></th>${rows.map(r => `<th>${r[0]}</th>`).join("")}</tr></thead>
@@ -4808,7 +5039,7 @@ function renderDetailDividend(s) {
     <tr><td>${isEtf ? "配息(元)" : "現金股利(元)"}</td>${rows.map(r => `<td>${cell(r[1])}</td>`).join("")}</tr>
     ${isEtf ? "" : `<tr><td>股票股利(元)</td>${rows.map(r => `<td>${cell(r[2])}</td>`).join("")}</tr>`}
     </tbody></table></div>`;
-  box.innerHTML = svg + table;
+  box.innerHTML = `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` + table;
 }
 
 document.addEventListener("click", e => {
