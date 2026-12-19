@@ -892,14 +892,23 @@ table.chip-table thead .chip-col-row th{top:0}
 .fin-zero{stroke:var(--muted);stroke-width:1}
 .fin-head{margin:2px 0 6px;font-size:14px}
 @media (max-width:900px){
-  .div-table-wrap{overflow-x:auto}
+  .div-table-wrap{overflow-x:auto!important;max-height:none!important;
+    -webkit-overflow-scrolling:touch}
+  .div-table-wrap table.div-table{display:table!important;width:max-content;
+    min-width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+  .div-table-wrap thead{display:table-header-group!important}
+  .div-table-wrap thead tr{display:table-row!important}
+  .div-table-wrap thead th{display:table-cell!important;position:static!important;
+    padding:5px 7px;border:1px solid var(--line);text-align:right;white-space:nowrap}
   .div-table-wrap tbody{display:table-row-group!important}
   .div-table-wrap tbody tr{display:table-row!important;padding:0;border:0;background:transparent}
   .div-table-wrap tbody td{display:table-cell!important;padding:5px 7px;border:1px solid var(--line);
-    border-radius:0;background:transparent!important;text-align:right!important;white-space:nowrap}
-  .div-table-wrap tbody td:first-child{position:sticky;left:0;background:var(--panel)!important;text-align:left!important}
-  .div-table-wrap tbody td::before{display:none!important}
-  .div-table-wrap thead{display:table-header-group!important}
+    border-radius:0;background:transparent!important;text-align:right!important;white-space:nowrap;
+    font-size:13px;line-height:1.45}
+  .div-table-wrap tbody td:first-child{position:sticky;left:0;z-index:2;
+    background:var(--panel)!important;text-align:left!important;
+    white-space:normal;min-width:104px;max-width:120px;font-size:12.5px}
+  .div-table-wrap tbody td::before{content:none!important;display:none!important}
 }
 .fin-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:14px}
 .fin-toggle button{border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:999px;padding:5px 14px;cursor:pointer;font-size:14px}

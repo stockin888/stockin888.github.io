@@ -5186,7 +5186,7 @@ function renderDetailFin(s) {
   const fillTable = fill.length
     ? `<div class="table-wrap div-table-wrap"><table class="div-table fill-table">
       <thead><tr><th></th>${fillYears.map(y => `<th>${y}</th>`).join("")}</tr></thead>
-      <tbody><tr><td>填權息天數(一年內)(交易天數)</td>${fillYears.map(y => {
+      <tbody><tr><td>填權息天數<br>(一年內)(交易天數)</td>${fillYears.map(y => {
         const r = fillByYear[y];
         return `<td>${r && isNum(r[3]) && r[3] <= 250 ? fmtInt(r[3]) : ""}</td>`;
       }).join("")}</tr></tbody></table></div>`
