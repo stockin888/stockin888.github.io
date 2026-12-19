@@ -4,11 +4,14 @@
 台北時間 22:00 由 GitHub Actions 執行（.github/workflows/daily-video.yml）。
 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json manifest。
 休市/彙整日期非當日（台北）則跳過產片，manifest 標示原因。
+容量清理：每次執行刪除超過 7 天的舊影片（自動版 <YYYYMMDD>-digest.mp4
+與管理員自製版 custom-<YYYYMMDD>.mp4），只保留最近 7 天（含當日），
+避免 videos/ 在 repo 與 GitHub Pages 無限累積。
 旁白：edge-tts zh-TW（workflow 內 pip 安裝）；數字 1 唸「壹」、宏碁唸「宏機」。
 畫面：PIL 深紫霓虹、安全邊界（內容在 y=210~1600）、紅漲綠跌、非投資建議聲明。
 """
 import argparse, json, os, re, subprocess, sys, tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -29,6 +32,48 @@ def taipei_now():
 def write_manifest(manifest, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+KEEP_VIDEO_DAYS = 7
+_VIDEO_NAME_RE = re.compile(r"^(?:custom-)?(\d{8})(?:-digest)?\.mp4$")
+
+
+def cleanup_old_videos(out_dir, today, keep_days=KEEP_VIDEO_DAYS):
+    """刪除超過 keep_days 天的舊影片，只保留最近 keep_days 天（含當日）。
+
+    只處理自動版 <YYYYMMDD>-digest.mp4 與自製版 custom-<YYYYMMDD>.mp4，
+    其他檔案（README、.gitkeep、手放的非日期檔名）一律不碰。
+    回傳 (刪除檔名清單, 釋放 MB)。
+    """
+    out_dir = Path(out_dir)
+    if not out_dir.is_dir():
+        return [], 0.0
+    today_d = datetime.strptime(today, "%Y-%m-%d").date()
+    cutoff = today_d - timedelta(days=keep_days - 1)  # 此日（含）之後保留
+    deleted, freed = [], 0
+    for f in sorted(out_dir.iterdir()):
+        if not f.is_file():
+            continue
+        m = _VIDEO_NAME_RE.match(f.name)
+        if not m:
+            continue
+        # 檔名須是這兩種格式之一，避免誤刪 20261218.mp4 這類手放檔案
+        if not (f.name.startswith("custom-") or f.name.endswith("-digest.mp4")):
+            continue
+        try:
+            file_date = datetime.strptime(m.group(1), "%Y%m%d").date()
+        except ValueError:
+            continue
+        if file_date < cutoff:
+            freed += f.stat().st_size
+            f.unlink()
+            deleted.append(f.name)
+    if deleted:
+        print(f"清理舊影片（保留最近 {keep_days} 天）：刪除 {len(deleted)} 支"
+              f" {', '.join(deleted)}，釋放 {freed / 1024 / 1024:.1f}MB")
+    else:
+        print(f"清理舊影片（保留最近 {keep_days} 天）：無超過 {keep_days} 天的影片")
+    return deleted, freed / 1024 / 1024
 
 
 def tts_text(text):
@@ -313,10 +358,15 @@ def main():
     ap.add_argument("--manifest", default=str(ROOT / "data" / "video.json"))
     ap.add_argument("--allow-stale", action="store_true", help="測試用：彙整日期非當日也產片")
     ap.add_argument("--max-scenes", type=int, default=0, help="測試用：只產前 N 場")
+    ap.add_argument("--cleanup-only", action="store_true",
+                    help="只清理超過 7 天的舊影片，不產片、不改 manifest")
     args = ap.parse_args()
 
     now = taipei_now()
     today = now.strftime("%Y-%m-%d")
+    if args.cleanup_only:
+        cleanup_old_videos(args.out_dir, today)
+        return 0
     manifest_path = Path(args.manifest)
     digest_path = Path(args.digest)
     stamp = now.strftime("%Y-%m-%d %H:%M (Asia/Taipei)")
@@ -325,6 +375,7 @@ def main():
                         "reason": "找不到 data/digest.json，當日彙整尚未產生",
                         "generatedAt": stamp}, manifest_path)
         print("跳過：無 digest.json")
+        cleanup_old_videos(args.out_dir, today)
         return 0
     digest = json.loads(digest_path.read_text(encoding="utf-8"))
     data_date = (digest.get("summary", {}) or {}).get("dataDate") or digest.get("date") or ""
@@ -333,6 +384,7 @@ def main():
                         "reason": f"彙整資料日期 {data_date or '不明'} 非當日（{today}），休市或彙整尚未更新，不產片",
                         "generatedAt": stamp}, manifest_path)
         print(f"跳過：彙整日期 {data_date} != {today}")
+        cleanup_old_videos(args.out_dir, today)
         return 0
 
     scenes, title = build_scenes(digest)
@@ -387,6 +439,7 @@ def main():
                     "narration": "edge-tts zh-TW" if tts_ok else "無（TTS 失敗，靜音備援）"},
                    manifest_path)
     print(f"完成 {rel} 時長 {duration}s 旁白={'edge-tts' if tts_ok else '靜音備援'}")
+    cleanup_old_videos(out_dir, today)
     return 0
 
 

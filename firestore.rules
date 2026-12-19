@@ -1,10 +1,9 @@
 rules_version = '2';
 
 // ============================================================
-// Firestore 安全規則 — 審核制登入
-// 使用前：把下面 OWNER_EMAIL 換成站長 Chia 自己的 Google 信箱
-// （需與 js/firebase-config.js 的 OWNER_EMAIL 一致），
-// 再到 Firebase 主控台 → Firestore Database → 規則，貼上並發布。
+// Firestore 安全規則 — 審核制登入＋管理員＋備註＋到期日
+// 到 Firebase 主控台 → Firestore Database → 規則，貼上全文並發布。
+// OWNER_EMAIL 需與 js/firebase-config.js 的 OWNER_EMAIL 一致。
 // ============================================================
 
 service cloud.firestore {
@@ -15,27 +14,55 @@ service cloud.firestore {
     }
     function isOwner() {
       return isSignedIn()
-        && request.auth.token.email == 'keepone605@gmail.com'; // ← 改成站長信箱
+        && request.auth.token.email == 'keepone605@gmail.com'; // ← 站長信箱
+    }
+    function myDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    // 管理員：已核准、role=admin、未到期（expiresAt 空白=不限期）
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && myDoc().status == 'approved'
+        && myDoc().get('role', 'user') == 'admin'
+        && (myDoc().get('expiresAt', null) == null
+            || myDoc().expiresAt > request.time);
     }
 
     // 使用者申請/審核紀錄：users/{uid}
+    // 欄位：email、displayName、status、createdAt、role(user/admin)、note、expiresAt
     match /users/{uid} {
-      // 本人可讀自己的狀態；站長可讀全部（審核管理頁）
-      allow read: if isOwner() || (isSignedIn() && request.auth.uid == uid);
+      // 本人可讀自己的狀態；站長與管理員可讀全部（審核管理頁）
+      allow read: if isOwner() || isAdmin()
+        || (isSignedIn() && request.auth.uid == uid);
 
-      // 首次登入只能建立自己的申請，且 status 必須是 pending
-      // （不能自己把自己設成 approved）
+      // 首次登入只能建立自己的申請，且 status 必須是 pending，
+      // 不可自己設定 role/note/expiresAt（不能自己把自己設成管理員/核准）
       allow create: if isSignedIn()
         && request.auth.uid == uid
         && request.resource.data.status == 'pending'
-        && request.resource.data.email == request.auth.token.email;
+        && request.resource.data.email == request.auth.token.email
+        && !('role' in request.resource.data)
+        && !('note' in request.resource.data)
+        && !('expiresAt' in request.resource.data);
 
-      // 只有站長能核准/拒絕（修改 status）；本人不能改自己的狀態
-      allow update, delete: if isOwner();
+      // 站長：全權（核准/拒絕/指定取消管理員/備註/到期日）
+      // 管理員：可核准/拒絕、改備註與到期日，但不可改任何人的 role、
+      //          不可改自己的帳號（不能自行延長到期日）
+      // 本人（一般使用者）：不可改自己的任何欄位
+      allow update: if isOwner()
+        || (isAdmin()
+            && request.auth.uid != uid
+            && request.resource.data.get('role', 'user')
+               == resource.data.get('role', 'user')
+            && request.resource.data.email == resource.data.email);
+
+      // 刪除僅限站長（管理員不可刪除，避免互相拔權）
+      allow delete: if isOwner();
     }
 
     // 個人跨裝置同步（自選股＋現有庫存持股）：userData/{uid}
-    // 只有本人能讀寫自己的文件，站長也看不到別人的持股
+    // 只有本人能讀寫自己的文件，站長與管理員也看不到別人的持股
     match /userData/{uid} {
       allow read, write: if isSignedIn() && request.auth.uid == uid;
     }

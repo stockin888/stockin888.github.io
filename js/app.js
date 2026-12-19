@@ -44,7 +44,21 @@ function concOf(s) {
 }
 
 let MARKET = null, STOCKS = [], META = {}, DIGEST = null, VIDEO_MANIFEST = null, CUSTOM_VIDEO = null;
-let currentUser = null, isOwner = false, demoMode = false;
+let currentUser = null, isOwner = false, isAdmin = false, demoMode = false;
+function canAdmin() { return isOwner || isAdmin; }
+function taipeiDateStr(d) {
+  return new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit"}).format(d || new Date());
+}
+function expiresDateStr(v) {
+  if (!v) return "";
+  if (typeof v === "string") return v.slice(0, 10);
+  if (v.toDate) return taipeiDateStr(v.toDate());
+  return "";
+}
+function isExpiredUser(u) {
+  const d = expiresDateStr(u && u.expiresAt);
+  return !!d && d < taipeiDateStr();
+}
 let watchlist = new Set(JSON.parse(localStorage.getItem("tidebot-watchlist") || "[]"));
 let rankKey = "changePct", sortState = {};
 /* ================= 主題（淡色系／深色系，記在 localStorage） ================= */
@@ -180,6 +194,7 @@ function showGate(which) {
   $("#gate-login").hidden = which !== "login";
   $("#gate-pending").hidden = which !== "pending";
   $("#gate-rejected").hidden = which !== "rejected";
+  const ge = $("#gate-expired"); if (ge) ge.hidden = which !== "expired";
 }
 
 /* ===== 跨裝置同步：自選股＋持股存 Firestore userData/{uid}（本人帳號下）=====
@@ -321,15 +336,16 @@ window.addEventListener("online", () => {
 function enterApp() {
   const l = $("#auth-loading"); if (l) l.hidden = true;
   $("#gate").hidden = true; $("#app").hidden = false;
-  $("#tab-admin").hidden = !isOwner;
+  $("#tab-admin").hidden = !canAdmin();
   $("#demo-banner").hidden = !demoMode;
   initCloudSync();
   loadData();
 }
 
 async function checkApproval(user) {
-  isOwner = user.email && window.OWNER_EMAIL &&
-    user.email.toLowerCase() === String(window.OWNER_EMAIL).toLowerCase();
+  isOwner = !!(user.email && window.OWNER_EMAIL &&
+    user.email.toLowerCase() === String(window.OWNER_EMAIL).toLowerCase());
+  isAdmin = isOwner;
   if (isOwner) { enterApp(); return; }
   const ref = db.collection("users").doc(user.uid);
   const snap = await ref.get();
@@ -344,12 +360,26 @@ async function checkApproval(user) {
     showGate("pending");
     return;
   }
-  const status = snap.data().status;
-  if (status === "approved") { enterApp(); return; }
-  ref.onSnapshot(d => {
-    if (d.exists && d.data().status === "approved" && currentUser) enterApp();
-  });
-  if (status === "rejected") {
+  const applyDoc = (data) => {
+    isAdmin = data.role === "admin" && data.status === "approved" && !isExpiredUser(data);
+    const tab = $("#tab-admin"); if (tab) tab.hidden = !canAdmin();
+    if (data.status === "approved" && !isExpiredUser(data)) {
+      if ($("#app").hidden) enterApp();
+      else if (canAdmin()) renderAdmin();
+      return true;
+    }
+    if (data.status === "approved" && isExpiredUser(data)) {
+      $("#expired-email").textContent = user.email;
+      $("#expired-date").textContent = expiresDateStr(data.expiresAt);
+      showGate("expired");
+      return true;
+    }
+    return false;
+  };
+  ref.onSnapshot(d => { if (d.exists && currentUser) applyDoc(d.data()); });
+  const data = snap.data();
+  if (applyDoc(data)) return;
+  if (data.status === "rejected") {
     $("#rejected-email").textContent = user.email;
     showGate("rejected");
   } else {
@@ -414,6 +444,8 @@ if (syncStatusEl) syncStatusEl.addEventListener("click", () => initCloudSync(tru
 $("#btn-logout").addEventListener("click", doLogout);
 $("#btn-logout-pending").addEventListener("click", doLogout);
 $("#btn-logout-rejected").addEventListener("click", doLogout);
+const btnLogoutExpired = $("#btn-logout-expired");
+if (btnLogoutExpired) btnLogoutExpired.addEventListener("click", doLogout);
 
 /* ================= 資料載入 ================= */
 async function loadData() {
@@ -431,7 +463,7 @@ async function loadData() {
     (META.sample ? "目前為範例資料，執行 GitHub Actions 更新後會換成真實盤後資料。" : "") +
     (META.updatedAt ? " 最後更新：" + META.updatedAt : "");
   renderOverview(); loadIntraday(); loadTxf(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
-  if (isOwner) renderAdmin();
+  if (canAdmin()) renderAdmin();
   loadDigest(); loadCalendar();
 }
 
@@ -3402,6 +3434,7 @@ function customVideoAdminHtml(date) {
       <p><input type="file" accept="video/mp4,video/*" onchange="previewCustomVideo(this)"></p>
       <div id="custom-video-preview"></div>
       <p class="hint">說明：站內直接上傳需要 Firebase Storage，本站免費方案尚未啟用（啟用需升級付費方案），所以用 GitHub 上傳替代；影片檔放在公開 repo，知道連結的人可直連觀看。</p>
+      <p class="hint">容量管理：影片只保留最近 7 天（含當日），自動版與自製版超過 7 天會在每日 22:00 產片時自動刪除，避免佔用網站容量；想留存的影片請在 7 天內下載保存。</p>
     </details>`;
 }
 function digestVideoHtml() {
@@ -3417,11 +3450,11 @@ function digestVideoHtml() {
     body += `
       <div class="digest-video-player">
         <video controls playsinline preload="metadata"
-          ${isOwner ? "" : 'controlsList="nodownload"'}
+          ${canAdmin() ? "" : 'controlsList="nodownload"'}
           src="${esc(custom.file)}"></video>
       </div>
       <p class="hint">${esc(custom.date)} 影片・管理員上傳版</p>
-      ${isOwner
+      ${canAdmin()
         ? `<p><a class="btn digest-video-dl" href="${esc(custom.file)}" download>⬇ 下載管理員上傳版</a></p>`
         : `<p class="hint">可線上播放，下載僅限管理員。</p>`}`;
   } else if (m && m.status === "ready" && m.file && m.date <= date && canPlay) {
@@ -3429,11 +3462,11 @@ function digestVideoHtml() {
     body += `
       <div class="digest-video-player">
         <video controls playsinline preload="metadata"
-          ${isOwner ? "" : 'controlsList="nodownload"'}
+          ${canAdmin() ? "" : 'controlsList="nodownload"'}
           src="${esc(m.file)}"></video>
       </div>
       <p class="hint">${esc(m.title || "")}・${esc(m.date || "")} 影片・產生時間 ${esc(m.generatedAt || "")}${m.duration ? `・約 ${Math.round(m.duration)} 秒` : ""}</p>
-      ${isOwner
+      ${canAdmin()
         ? `<p><a class="btn digest-video-dl" href="${esc(m.file)}" download>⬇ 下載${isToday ? "今日" : ""}重點短片</a></p>`
         : `<p class="hint">可線上播放，下載僅限管理員。</p>`}`;
     if (!isToday && hour >= 22)
@@ -3680,35 +3713,92 @@ function renderDigestLegacy(box) {
   drawDigestNotes();
 }
 
-/* ================= 站長審核管理 ================= */
+/* ================= 審核管理（站長／管理員） ================= */
 async function renderAdmin() {
   const box = $("#admin-list");
+  if (!box) return;
   if (!db) { box.innerHTML = '<p class="hint">示範模式無審核資料。</p>'; return; }
   box.innerHTML = '<p class="hint">載入中…</p>';
   try {
     const snap = await db.collection("users").orderBy("createdAt", "desc").get();
     if (snap.empty) { box.innerHTML = '<p class="hint">尚無任何登入申請。</p>'; return; }
     const label = {pending: "待審核", approved: "已核准", rejected: "已拒絕"};
-    box.innerHTML = snap.docs.map(doc => {
-      const u = doc.data();
+    const today = taipeiDateStr();
+    const soon = taipeiDateStr(new Date(Date.now() + 30 * 864e5));
+    const users = snap.docs.map(doc => ({id: doc.id, ...doc.data()}));
+    const stats = {
+      total: users.length,
+      approved: users.filter(u => u.status === "approved").length,
+      pending: users.filter(u => u.status === "pending").length,
+      rejected: users.filter(u => u.status === "rejected").length,
+      admins: users.filter(u => u.role === "admin").length,
+      expiring: users.filter(u => { const d = expiresDateStr(u.expiresAt); return d && d >= today && d <= soon; }).length,
+      expired: users.filter(u => isExpiredUser(u)).length
+    };
+    const statsHtml = `<div class="admin-stats">
+      <div class="admin-stat"><span>總使用者</span><b>${stats.total}</b></div>
+      <div class="admin-stat"><span>已核准</span><b>${stats.approved}</b></div>
+      <div class="admin-stat"><span>待審核</span><b>${stats.pending}</b></div>
+      <div class="admin-stat"><span>已拒絕</span><b>${stats.rejected}</b></div>
+      <div class="admin-stat"><span>管理員</span><b>${stats.admins}</b></div>
+      <div class="admin-stat"><span>30天內到期</span><b>${stats.expiring}</b></div>
+      <div class="admin-stat"><span>已到期</span><b>${stats.expired}</b></div>
+    </div>
+    <p class="hint">${isOwner ? "站長可指定/取消管理員與刪除帳號。" : "管理員可核准/拒絕、編輯備註與到期日；指定管理員與刪除僅限站長。"}到期日空白＝不限期，到期當天仍可使用，隔天起無法進入。</p>`;
+    box.innerHTML = statsHtml + users.map(u => {
       const when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleString("zh-TW") : "";
-      return `<div class="admin-row">
+      const exp = expiresDateStr(u.expiresAt);
+      const expired = isExpiredUser(u);
+      const isSelfRow = currentUser && u.id === currentUser.uid;
+      const isOwnerRow = (u.email || "").toLowerCase() === String(window.OWNER_EMAIL || "").toLowerCase();
+      return `<div class="admin-row" data-row="${u.id}">
         <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
-        <div class="meta">申請時間：${when}</div></div>
-        <span class="status ${u.status}">${label[u.status] || u.status}</span>
-        ${u.status !== "approved" ? `<button class="btn-approve" data-approve="${doc.id}">核准</button>` : ""}
-        ${u.status !== "rejected" ? `<button class="btn-reject" data-reject="${doc.id}">拒絕</button>` : ""}
-        ${(u.email || "").toLowerCase() !== String(window.OWNER_EMAIL || "").toLowerCase()
-          ? `<button class="btn-delete" data-delete="${doc.id}" data-email="${esc(u.email || "")}">刪除</button>` : ""}
+        <div class="meta">申請時間：${when}${u.role === "admin" ? '・<b class="admin-badge">管理員</b>' : ""}${exp ? `・到期日：${exp}${expired ? "（已到期）" : ""}` : "・不限期"}</div></div>
+        <span class="status ${expired ? "rejected" : u.status}">${expired ? "已到期" : (label[u.status] || u.status)}</span>
+        <div class="admin-fields">
+          <label>角色
+            <select data-field="role" ${isOwner && !isOwnerRow ? "" : "disabled"}>
+              <option value="user" ${u.role !== "admin" ? "selected" : ""}>一般</option>
+              <option value="admin" ${u.role === "admin" ? "selected" : ""}>管理員</option>
+            </select>
+          </label>
+          <label class="admin-note">備註
+            <input type="text" data-field="note" value="${esc(u.note || "")}" placeholder="帳號備註" ${!isOwner && isSelfRow ? "disabled" : ""}>
+          </label>
+          <label>可使用到期日
+            <input type="date" data-field="expiresAt" value="${exp}" ${!isOwner && isSelfRow ? "disabled" : ""}>
+          </label>
+          ${isOwner || !isSelfRow ? `<button class="btn" data-save="${u.id}">儲存</button>` : '<span class="hint">自己的帳號不可自行修改</span>'}
+        </div>
+        <div class="admin-actions">
+          ${u.status !== "approved" && (isOwner || !isSelfRow) ? `<button class="btn-approve" data-approve="${u.id}">核准</button>` : ""}
+          ${u.status !== "rejected" && (isOwner || !isSelfRow) ? `<button class="btn-reject" data-reject="${u.id}">拒絕</button>` : ""}
+          ${isOwner && !isOwnerRow ? `<button class="btn-delete" data-delete="${u.id}" data-email="${esc(u.email || "")}">刪除</button>` : ""}
+        </div>
       </div>`;
     }).join("");
-    box.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", async () => {
-      await db.collection("users").doc(b.dataset.approve).update({status: "approved"});
-      renderAdmin();
-    }));
-    box.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", async () => {
-      await db.collection("users").doc(b.dataset.reject).update({status: "rejected"});
-      renderAdmin();
+    const upd = async (id, data, btn) => {
+      if (btn) btn.disabled = true;
+      try { await db.collection("users").doc(id).update(data); renderAdmin(); }
+      catch (e) {
+        if (btn) btn.disabled = false;
+        alert("更新失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（管理員權限/備註/到期日）。");
+      }
+    };
+    box.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", () => upd(b.dataset.approve, {status: "approved"}, b)));
+    box.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", () => upd(b.dataset.reject, {status: "rejected"}, b)));
+    box.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", () => {
+      const row = b.closest("[data-row]");
+      const note = row.querySelector('[data-field="note"]').value.trim();
+      const expVal = row.querySelector('[data-field="expiresAt"]').value;
+      const data = {
+        note,
+        expiresAt: expVal
+          ? firebase.firestore.Timestamp.fromDate(new Date(expVal + "T23:59:59+08:00"))
+          : null
+      };
+      if (isOwner) data.role = row.querySelector('[data-field="role"]').value;
+      upd(b.dataset.save, data, b);
     }));
     box.querySelectorAll("[data-delete]").forEach(b => b.addEventListener("click", async () => {
       if (!confirm(`確定刪除 ${b.dataset.email || "此帳號"} 的申請/審核紀錄？\n刪除後該帳號需重新申請，重新登入會回到待審核。`)) return;
@@ -3718,11 +3808,11 @@ async function renderAdmin() {
         renderAdmin();
       } catch (e) {
         b.disabled = false;
-        alert("刪除失敗：" + e.message + "\n請確認 Firestore 規則已發布且允許站長刪除。");
+        alert("刪除失敗：" + e.message + "\n刪除僅限站長，請確認 Firestore 規則已發布。");
       }
     }));
   } catch (e) {
-    box.innerHTML = '<p class="hint">讀取失敗：' + e.message + "</p>";
+    box.innerHTML = '<p class="hint">讀取失敗：' + esc(e.message) + "（管理員需先發布新版 Firestore 規則）</p>";
   }
 }
 

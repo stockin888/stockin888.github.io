@@ -11,7 +11,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261219cx">
+<link rel="stylesheet" href="css/style.css?v=20261219da">
 </head>
 <body>
 
@@ -44,6 +44,14 @@ try{document.documentElement.dataset.theme=
       <p>帳號審核通過後即可使用本站。審核通過後重新整理此頁即可進入。</p>
       <button id="btn-recheck" class="btn-primary">重新檢查審核狀態</button>
       <button id="btn-logout-pending" class="btn-ghost">登出</button>
+    </div>
+
+    <div id="gate-expired" hidden>
+      <p class="pending-icon">⌛</p>
+      <h2>帳號已到期</h2>
+      <p>你登入的帳號 <strong id="expired-email"></strong> 可使用期限已於 <strong id="expired-date"></strong> 到期，無法進入本站。</p>
+      <p>如需延長使用期限，請聯絡站長。</p>
+      <button id="btn-logout-expired" class="btn-ghost">登出，換一個帳號</button>
     </div>
 
     <div id="gate-rejected" hidden>
@@ -262,8 +270,8 @@ try{document.documentElement.dataset.theme=
 
     <section id="view-admin" class="view" hidden>
       <div class="panel">
-        <h3>帳號審核管理（站長專用）</h3>
-        <p class="hint">核准後該 Google 帳號重新整理頁面即可進入本站。</p>
+        <h3>帳號審核管理（站長／管理員）</h3>
+        <p class="hint">核准後該 Google 帳號重新整理頁面即可進入本站。可設定管理員、備註與可使用到期日（空白＝不限期）。</p>
         <div id="admin-list"></div>
       </div>
     </section>
@@ -313,7 +321,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261219cx"></script>
-<script src="js/app.js?v=20261219cx"></script>
+<script src="js/firebase-config.js?v=20261219da"></script>
+<script src="js/app.js?v=20261219da"></script>
 </body>
 </html>

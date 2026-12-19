@@ -3,6 +3,8 @@ name: 每日彙整重點短片（22:00）
 # 台灣時間週一至五 22:00（UTC 14:00）依當日 data/digest.json 產生重點短片，
 # 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json；也可手動觸發。
 # 休市/彙整日期非當日時腳本跳過產片，只寫 manifest 標示原因。
+# 產片後自動清理超過 7 天的舊影片（自動版與 custom 自製版，只保留最近 7 天），
+# 避免 videos/ 佔用 repo 與 GitHub Pages 容量無限累積。
 on:
   schedule:
     - cron: "0 14 * * 1-5"
@@ -38,11 +40,14 @@ jobs:
       - name: 產生重點短片（讀 data/digest.json）
         run: python3 scripts/make_digest_video.py
 
+      - name: 清理超過 7 天的舊影片（保留最近 7 天）
+        run: python3 scripts/make_digest_video.py --cleanup-only
+
       - name: 若影片/manifest 有變動則 commit 回 repo
         run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add videos/ data/video.json
+          git add -A videos/ data/video.json
           if git diff --cached --quiet; then
             echo "影片無變動，略過 commit"
           else
