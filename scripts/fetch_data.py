@@ -302,13 +302,22 @@ def fetch_valuation(stocks):
 
 
 def fetch_dividends(stocks):
-    """股利分派（上市 t187ap45_L）＋除權息預告日（TWT48U_ALL）。
+    """股利分派（上市 t187ap45_L JSON＋上櫃 mopsfin t187ap45_O CSV）
+    ＋ETF收益分配（證交所 ETF e添富配息清單）＋除權息預告（上市/上櫃）。
 
     配息頻率依「股利所屬年(季)度」判讀：第1~4季＝季配、上/下半年＝半年配、
     年度＝年配。dividendCash 為最近一次配發金額；dividendCashAnnual 為最近
     一年（以最新董事會分派日往前 365 天）現金股利合計，供殖利率與持股
-    預估股息試算（季配股如台積電不能只用單季金額算年殖利率）。"""
+    預估股息試算（季配股如台積電不能只用單季金額算年殖利率）。
+    ETF 無股利分派表，改用證交所配息清單（除息日/發放日/每單位金額），
+    近一年合計以除息日在最近 365 天內者加總；槓桿/反向等不配息 ETF
+    清單無紀錄，誠實留空。"""
     rows = fetch_json("https://openapi.twse.com.tw/v1/opendata/t187ap45_L")
+    try:
+        text = fetch_text("https://mopsfin.twse.com.tw/opendata/t187ap45_O.csv")
+        rows = rows + list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
+    except Exception as e:
+        print(f"[warn] 上櫃股利分派抓取失敗: {e}")
     by_code = {}
     for r in rows:
         code = str(r.get("公司代號", "")).strip()
@@ -340,6 +349,8 @@ def fetch_dividends(stocks):
         s["dividendFreq"] = freq
         s["dividendPeriod"] = str(latest.get("股利所屬年(季)度", "")).strip() or None
         s["dividendYear"] = str(latest.get("股利年度", "")).strip() or None
+        # 有分派決議但現金/股票股利皆 0＝該年度不配息，前端誠實標示
+        s["dividendNone"] = not cash and not stock
         bd = board(latest)
         if bd:
             s["dividendBoardDate"] = f"{int(bd[:3])+1911}-{bd[3:5]}-{bd[5:]}"
@@ -360,6 +371,52 @@ def fetch_dividends(stocks):
         annual = s.get("dividendCashAnnual") or cash
         if annual and s.get("close"):
             s["dividendYieldCalc"] = round(annual / s["close"] * 100, 2)
+    # ETF 收益分配（證交所配息清單，含上市/上櫃 ETF；近兩年）
+    try:
+        today = datetime.now(TPE).date()
+        url = ("https://www.twse.com.tw/zh/ETFortune/dividendList"
+               f"?startDate={today.year-1}&endDate={today.year+1}")
+        html = fetch_text(url, timeout=90)
+        etf = {}
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+            cells = [re.sub(r"<[^>]+>", "", c).strip()
+                     for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+            if len(cells) < 6 or cells[0] not in stocks:
+                continue
+            def roc(t):
+                m = re.match(r"(\d+)年(\d+)月(\d+)日", t or "")
+                return date(int(m.group(1)) + 1911, int(m.group(2)),
+                            int(m.group(3))) if m else None
+            ex, pay, amt = roc(cells[2]), roc(cells[4]), num(cells[5])
+            if ex:
+                etf.setdefault(cells[0], []).append((ex, pay, amt))
+        for code, ds in etf.items():
+            ds.sort()
+            s = stocks[code]
+            past = [d for d in ds if d[0] <= today and d[2]]
+            upcoming = [d for d in ds if d[0] > today]
+            latest = past[-1] if past else None
+            annual = sum(d[2] for d in past if (today - d[0]).days < 365)
+            if latest:
+                s["dividendCash"] = round(latest[2], 4)
+                s["dividendPayDate"] = latest[1].isoformat() if latest[1] else None
+            if annual:
+                s["dividendCashAnnual"] = round(annual, 4)
+                n = sum(1 for d in past if (today - d[0]).days < 365)
+                s["dividendFreq"] = ("月配" if n >= 10 else "季配" if n >= 4
+                                     else "半年配" if n == 2 else "年配")
+                if s.get("close"):
+                    s["dividendYieldCalc"] = round(annual / s["close"] * 100, 2)
+            if upcoming:
+                s["exDividendDate"] = upcoming[0][0].isoformat()
+                if upcoming[0][1]:
+                    s["dividendPayDate"] = upcoming[0][1].isoformat()
+                if upcoming[0][2]:
+                    s["dividendCash"] = round(upcoming[0][2], 4)
+            elif latest:
+                s["exDividendDate"] = latest[0].isoformat()
+    except Exception as e:
+        print(f"[warn] ETF配息清單抓取失敗: {e}")
     try:
         ex = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL")
         for r in ex:
@@ -372,7 +429,21 @@ def fetch_dividends(stocks):
                     stocks[code]["dividendCash"] = num(r.get("CashDividend"))
     except Exception:
         pass
-
+    try:
+        ex = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost")
+        for r in ex:
+            code = str(r.get("SecuritiesCompanyCode", "")).strip()
+            if code in stocks:
+                d = str(r.get("ExRrightsExDividendDate", "")).strip()
+                if len(d) == 7 and d.isdigit():
+                    stocks[code]["exDividendDate"] = f"{int(d[:3])+1911}-{d[3:5]}-{d[5:]}"
+                if num(r.get("CashDividend")):
+                    stocks[code]["dividendCash"] = num(r.get("CashDividend"))
+                if num(r.get("StockDividendRatio")):
+                    stocks[code]["dividendStock"] = round(
+                        num(r.get("StockDividendRatio")) * 10, 4)
+    except Exception:
+        pass
 
 def fetch_institutional(stocks, data_date=None):
     """三大法人買賣超（上市，T86）。以資料日期為準往前找最近已發布交易日，

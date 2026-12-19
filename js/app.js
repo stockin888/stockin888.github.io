@@ -4161,9 +4161,10 @@ function inventoryDividend(s, shares) {
     freq: s.dividendFreq || null,
     period: s.dividendPeriod || null,
     exDate: exFuture,
-    payDate: pay ? pay.payDate : null,
+    payDate: pay ? pay.payDate : (s.dividendPayDate && s.dividendPayDate >= today ? s.dividendPayDate : null),
     payCash: pay && isNum(pay.cash) ? pay.cash : null,
     boardDate: s.dividendBoardDate || null,
+    none: !!s.dividendNone,
   };
 }
 async function renderInventory() {
@@ -4207,7 +4208,7 @@ async function renderInventory() {
   const divCell = r => {
     const d = r.div;
     if (!isNum(d.estAnnual) && !isNum(d.latestCash))
-      return `<span class="cell-sub">尚無股利資料</span>`;
+      return `<span class="cell-sub">${d.none ? "最近年度未配息" : "尚無股利資料"}</span>`;
     const lines = [];
     if (isNum(d.estAnnual))
       lines.push(`<b>${money(d.estAnnual)} 元</b><span class="cell-sub">近一年每股 ${fmt(d.annualCash)} 元${d.freq ? "・" + esc(d.freq) : ""}${d.period && d.freq !== "年配" ? "・最近" + esc(d.period) : ""}</span>`);
