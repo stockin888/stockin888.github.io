@@ -43,7 +43,7 @@ function concOf(s) {
   return isNum(inst) && s.volume ? Math.round(inst / s.volume * 1000) / 10 : null;
 }
 
-let MARKET = null, STOCKS = [], META = {}, DIGEST = null, VIDEO_MANIFEST = null, CUSTOM_VIDEO = null;
+let MARKET = null, STOCKS = [], META = {}, DIGEST = null, VIDEO_MANIFEST = null, CUSTOM_VIDEO = null, VIDEO_LIST = [], SELECTED_VIDEO = null;
 let currentUser = null, isOwner = false, isAdmin = false, demoMode = false;
 function canAdmin() { return isOwner || isAdmin; }
 function taipeiDateStr(d) {
@@ -3423,17 +3423,44 @@ function taipeiNowParts() {
 const CUSTOM_VIDEO_REPO = "https://github.com/stockin888/stockin888.github.io";
 function customVideoName(date) { return `custom-${String(date).replace(/-/g, "")}.mp4`; }
 async function probeCustomVideo() {
-  CUSTOM_VIDEO = null;
+  CUSTOM_VIDEO = null; VIDEO_LIST = []; SELECTED_VIDEO = null;
   const {date} = taipeiNowParts();
-  const dates = [...new Set([DIGEST && DIGEST.date, date, VIDEO_MANIFEST && VIDEO_MANIFEST.date].filter(Boolean))];
-  for (const d of dates) {
-    const file = `videos/${customVideoName(d)}`;
-    try {
-      const r = await fetch(file, {method: "HEAD", cache: "no-cache"});
-      if (r.ok) { CUSTOM_VIDEO = {date: d, file}; return; }
-    } catch (e) {}
+  const anchor = [date, DIGEST && DIGEST.date, VIDEO_MANIFEST && VIDEO_MANIFEST.date]
+    .filter(Boolean).sort().pop();
+  const base = new Date(anchor + "T12:00:00+08:00");
+  const dates = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base.getTime() - i * 86400000);
+    dates.push(new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Taipei",
+      year: "numeric", month: "2-digit", day: "2-digit"}).format(d));
   }
+  const found = await Promise.all(dates.map(async d => {
+    const compact = d.replace(/-/g, "");
+    for (const file of [`videos/custom-${compact}.mp4`, `videos/${compact}-digest.mp4`]) {
+      try {
+        const r = await fetch(file, {method: "HEAD", cache: "no-cache"});
+        if (r.ok) return {date: d, file};
+      } catch (e) {}
+    }
+    return null;
+  }));
+  VIDEO_LIST = found.filter(Boolean);
+  const digestDate = (DIGEST && DIGEST.date) || anchor;
+  CUSTOM_VIDEO = VIDEO_LIST.find(v => v.date === digestDate && v.file.includes("/custom-")) || null;
+  SELECTED_VIDEO = VIDEO_LIST[0] || null;
 }
+window.switchDigestVideo = function(btn) {
+  const file = btn.dataset.file || "";
+  const v = VIDEO_LIST.find(x => x.file === file);
+  if (!v) return;
+  SELECTED_VIDEO = v;
+  const player = document.getElementById("digest-video-player-el");
+  if (player) { player.src = file; player.load(); }
+  const dl = document.getElementById("digest-video-download");
+  if (dl) dl.href = file;
+  document.querySelectorAll(".digest-video-link").forEach(el =>
+    el.classList.toggle("active", el.dataset.file === file));
+};
 window.copyCustomVideoName = async function(btn) {
   const name = btn.dataset.name || "";
   try { await navigator.clipboard.writeText(name); btn.textContent = "已複製檔名 ✓"; }
@@ -3457,7 +3484,7 @@ function customVideoAdminHtml(date) {
   return `
     <details class="custom-video-admin">
       <summary>🛠 管理員：上傳自己的版本取代自動版</summary>
-      ${cur ? `<p class="hint">目前播放的是管理員上傳版（${esc(cur.date)}，${esc(cur.file)}）。
+      ${cur ? `<p class="hint">目前播放的是你上傳的版本（${esc(cur.date)}）。
         要回復自動版：到 <a href="${CUSTOM_VIDEO_REPO}/blob/main/${esc(cur.file)}" target="_blank" rel="noopener">GitHub 該檔案頁</a>
         點右上「…」→ Delete file → Commit changes，約 1–2 分鐘後重新整理即回復自動版。</p>` : ""}
       <ol class="hint custom-video-steps">
@@ -3481,32 +3508,24 @@ function digestVideoHtml() {
   let body = "";
   if (hour < 22)
     body += `<p class="hint">預計 22:00 發布新影片（${esc(date)} 台北時間）</p>`;
-  const custom = (CUSTOM_VIDEO && canPlay &&
-    (!m || !m.date || CUSTOM_VIDEO.date >= m.date)) ? CUSTOM_VIDEO : null;
-  if (custom) {
+  const sel = (canPlay && SELECTED_VIDEO) ? SELECTED_VIDEO : null;
+  if (sel) {
+    const links = VIDEO_LIST.map(v => {
+      const mmdd = v.date.slice(5).replace("-", "");
+      return `<button type="button" class="digest-video-link${v.file === sel.file ? " active" : ""}"
+        data-file="${esc(v.file)}" onclick="switchDigestVideo(this)">▶ ${esc(v.date)}《${mmdd}籌碼放大鏡》</button>`;
+    }).join("");
     body += `
       <div class="digest-video-player">
-        <video controls playsinline preload="metadata"
+        <video id="digest-video-player-el" controls playsinline preload="metadata"
           ${canAdmin() ? "" : 'controlsList="nodownload"'}
-          src="${esc(custom.file)}"></video>
+          src="${esc(sel.file)}"></video>
       </div>
-      <p class="hint">${esc(custom.date)} 影片・管理員上傳版</p>
+      <div class="digest-video-links">${links}</div>
       ${canAdmin()
-        ? `<p><a class="btn digest-video-dl" href="${esc(custom.file)}" download>⬇ 下載管理員上傳版</a></p>`
+        ? `<p><a id="digest-video-download" class="btn digest-video-dl" href="${esc(sel.file)}" download>⬇ 下載影片</a></p>`
         : `<p class="hint">可線上播放，下載僅限管理員。</p>`}`;
-  } else if (m && m.status === "ready" && m.file && m.date <= date && canPlay) {
-    const isToday = m.date === date;
-    body += `
-      <div class="digest-video-player">
-        <video controls playsinline preload="metadata"
-          ${canAdmin() ? "" : 'controlsList="nodownload"'}
-          src="${esc(m.file)}"></video>
-      </div>
-      <p class="hint">${esc(m.title || "")}・${esc(m.date || "")} 影片・產生時間 ${esc(m.generatedAt || "")}${m.duration ? `・約 ${Math.round(m.duration)} 秒` : ""}</p>
-      ${canAdmin()
-        ? `<p><a class="btn digest-video-dl" href="${esc(m.file)}" download>⬇ 下載${isToday ? "今日" : ""}重點短片</a></p>`
-        : `<p class="hint">可線上播放，下載僅限管理員。</p>`}`;
-    if (!isToday && hour >= 22)
+    if (sel.date !== date && hour >= 22)
       body += `<p class="hint">今日新影片產生中，請稍後重新整理。</p>`;
   } else if (m && m.date === date && m.status === "skipped") {
     body += `<p class="hint">今日無新影片：${esc(m.reason || "休市或彙整尚未更新")}</p>`;
@@ -3849,7 +3868,10 @@ async function renderAdmin() {
       }
     }));
   } catch (e) {
-    box.innerHTML = '<p class="hint">讀取失敗：' + esc(e.message) + "（管理員需先發布新版 Firestore 規則）</p>";
+    box.innerHTML = '<p class="hint">讀取失敗：' + esc(e.message) + "。請到 Firebase 主控台 → Firestore Database → 規則，貼上修正版規則全文並按「發布」，發布後點重新讀取（站長讀取不依賴管理員權限，發布修正版即可）。</p>"
+      + '<button class="btn" id="admin-retry">重新讀取</button>';
+    const rb = box.querySelector("#admin-retry");
+    if (rb) rb.addEventListener("click", renderAdmin);
   }
 }
 

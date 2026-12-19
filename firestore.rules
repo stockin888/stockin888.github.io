@@ -1,9 +1,14 @@
 rules_version = '2';
 
 // ============================================================
-// Firestore 安全規則 — 審核制登入＋管理員＋備註＋到期日
+// Firestore 安全規則 — 審核制登入＋管理員＋備註＋到期日（修正版）
 // 到 Firebase 主控台 → Firestore Database → 規則，貼上全文並發布。
 // OWNER_EMAIL 需與 js/firebase-config.js 的 OWNER_EMAIL 一致。
+//
+// 修正重點：站長與管理員拆成「分開的 allow 敘述」。
+// 站長那條只看登入信箱、不做任何 get() 查詢，永遠不會出錯；
+// 就算管理員判斷（isAdmin 要讀自己的 users 文件）出錯，
+// 也不會拖垮站長讀取審核名單的權限。
 // ============================================================
 
 service cloud.firestore {
@@ -12,53 +17,54 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null;
     }
+    // 站長：只看 token 信箱，不查文件、不會出錯
     function isOwner() {
       return isSignedIn()
-        && request.auth.token.email == 'keepone605@gmail.com'; // ← 站長信箱
-    }
-    function myDoc() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        && request.auth.token.get('email', '') == 'keepone605@gmail.com'; // ← 站長信箱
     }
     // 管理員：已核准、role=admin、未到期（expiresAt 空白=不限期）
+    // 先 exists() 確認自己的文件存在才 get()，文件不存在直接回 false；
+    // 欄位一律用 .get(欄位, 預設值)，缺欄位也不會出錯。
     function isAdmin() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && myDoc().status == 'approved'
-        && myDoc().get('role', 'user') == 'admin'
-        && (myDoc().get('expiresAt', null) == null
-            || myDoc().expiresAt > request.time);
+      return (isSignedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid)))
+        ? (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', '') == 'approved'
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin'
+          && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('expiresAt', null) == null
+              || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.expiresAt > request.time))
+        : false;
     }
 
     // 使用者申請/審核紀錄：users/{uid}
     // 欄位：email、displayName、status、createdAt、role(user/admin)、note、expiresAt
     match /users/{uid} {
-      // 本人可讀自己的狀態；站長與管理員可讀全部（審核管理頁）
-      allow read: if isOwner() || isAdmin()
-        || (isSignedIn() && request.auth.uid == uid);
+      // 站長可讀全部（審核管理頁）——獨立一條，不依賴管理員判斷
+      allow get, list: if isOwner();
+      // 管理員可讀全部（審核管理頁）
+      allow get, list: if isAdmin();
+      // 本人可讀自己的狀態
+      allow get: if isSignedIn() && request.auth.uid == uid;
 
       // 首次登入只能建立自己的申請，且 status 必須是 pending，
       // 不可自己設定 role/note/expiresAt（不能自己把自己設成管理員/核准）
       allow create: if isSignedIn()
         && request.auth.uid == uid
         && request.resource.data.status == 'pending'
-        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.email == request.auth.token.get('email', '')
         && !('role' in request.resource.data)
         && !('note' in request.resource.data)
         && !('expiresAt' in request.resource.data);
 
-      // 站長：全權（核准/拒絕/指定取消管理員/備註/到期日）
+      // 站長：全權（核准/拒絕/指定取消管理員/備註/到期日/刪除）
+      // ——獨立一條，不依賴管理員判斷
+      allow update, delete: if isOwner();
       // 管理員：可核准/拒絕、改備註與到期日，但不可改任何人的 role、
-      //          不可改自己的帳號（不能自行延長到期日）
-      // 本人（一般使用者）：不可改自己的任何欄位
-      allow update: if isOwner()
-        || (isAdmin()
-            && request.auth.uid != uid
-            && request.resource.data.get('role', 'user')
-               == resource.data.get('role', 'user')
-            && request.resource.data.email == resource.data.email);
-
-      // 刪除僅限站長（管理員不可刪除，避免互相拔權）
-      allow delete: if isOwner();
+      //          不可改自己的帳號（不能自行延長到期日）、不可刪除
+      allow update: if isAdmin()
+        && request.auth.uid != uid
+        && request.resource.data.get('role', 'user')
+           == resource.data.get('role', 'user')
+        && request.resource.data.get('email', '') == resource.data.get('email', '');
     }
 
     // 個人跨裝置同步（自選股＋現有庫存持股）：userData/{uid}
