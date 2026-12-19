@@ -5271,14 +5271,28 @@ function dividendMetricsHtml(s) {
 }
 function renderDetailDividend(s) {
   const box = $("#detail-dividend"); if (!box) return;
-  const rows = ((DIV_HIST && DIV_HIST.history && DIV_HIST.history[s.code]) || [])
-    .filter(r => Array.isArray(r) && isNum(r[0])).slice(-12);
+  const rawRows = ((DIV_HIST && DIV_HIST.history && DIV_HIST.history[s.code]) || [])
+    .filter(r => Array.isArray(r) && isNum(r[0]));
   const isEtf = /^00\d{2,3}[A-Z]?$/.test(s.code);
-  if (!rows.length) {
+  const fetched = !!(DIV_HIST && DIV_HIST.fetched && DIV_HIST.fetched[s.code]);
+  if (!rawRows.length && !fetched) {
     box.innerHTML = dividendMetricsHtml(s) +
       `<p class="hint">${s.dividendNone ? "最近年度未配息；" : ""}歷年股利資料回補中，每日自動更新。</p>`;
     return;
   }
+  // 連續年度軸（近12年）：當年度沒有配發股息，圖的年度一樣要有、
+  // 表格該年寫 0，不跳年。已查過但歷年都沒配息者整段顯示 0。
+  const byYear = {};
+  rawRows.forEach(r => { byYear[r[0]] = r; });
+  const endYear = rawRows.length
+    ? Math.max(...rawRows.map(r => r[0]))
+    : ((parseInt(String((DIV_HIST && DIV_HIST.updated) || "").slice(0, 4), 10) ||
+        new Date().getFullYear()) - 1);
+  const rows = Array.from({length: 12}, (_, i) => {
+    const y = endYear - 11 + i;
+    const r = byYear[y];
+    return [y, r && isNum(r[1]) ? r[1] : 0, r && isNum(r[2]) ? r[2] : 0];
+  });
   const maxV = Math.max(0.1, ...rows.flatMap(r => [r[1] || 0, r[2] || 0]));
   const tipId = "fin" + (++finTipSeq);
   FIN_TIPS[tipId] = {labels: rows.map(r => r[0] + "年"),
@@ -5306,7 +5320,7 @@ function renderDetailDividend(s) {
     svg += `<text x="${cx}" y="${B + 20}" text-anchor="middle" class="div-axis">${r[0]}</text>`;
   });
   svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
-  const cell = v => isNum(v) ? fmt(v) : "0";
+  const cell = v => isNum(v) && v !== 0 ? fmt(v) : "0";
   const table = `<div class="table-wrap div-table-wrap"><table class="div-table">
     <thead><tr><th></th>${rows.map(r => `<th>${r[0]}</th>`).join("")}</tr></thead>
     <tbody>
