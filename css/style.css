@@ -905,3 +905,11 @@ table.chip-table thead .chip-col-row th{top:0}
 .fin-toggle button{border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:999px;padding:5px 14px;cursor:pointer;font-size:14px}
 .fin-toggle button.on{background:var(--accent,#0d9488);border-color:var(--accent,#0d9488);color:var(--on-accent);font-weight:700}
 .fin-tip .tip-extra{font-size:12px;opacity:.92;margin:1px 0 3px}
+.fill-table th{text-align:right}
+.fill-table th:first-child{text-align:left}
+.fill-table td:nth-child(2){text-align:right}
+
+.div-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:6px 0 10px}
+.div-metric{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.div-metric span{opacity:.75}.div-metric b{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:560px){.div-metrics{grid-template-columns:1fr}}

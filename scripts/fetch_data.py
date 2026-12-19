@@ -289,7 +289,7 @@ def fetch_tpex_stocks(stocks):
 
 
 def fetch_valuation(stocks):
-    """本益比、殖利率、淨值比（上市）。"""
+    """本益比、殖利率、淨值比（上市 BWIBBU_ALL＋上櫃 peratio_analysis）。"""
     rows = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL")
     for r in rows:
         code = str(r.get("Code", "")).strip()
@@ -299,6 +299,19 @@ def fetch_valuation(stocks):
                 "dividendYield": num(r.get("DividendYield")),
                 "pb": num(r.get("PBratio")),
             })
+    try:
+        rows = fetch_json(
+            "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis")
+        for r in rows:
+            code = str(r.get("SecuritiesCompanyCode", "")).strip()
+            if code in stocks:
+                stocks[code].update({
+                    "pe": num(r.get("PriceEarningRatio")),
+                    "dividendYield": num(r.get("YieldRatio")),
+                    "pb": num(r.get("PriceBookRatio")),
+                })
+    except Exception as e:
+        print(f"[warn] 上櫃本益比/淨值比失敗：{e}", file=sys.stderr)
 
 
 def fetch_dividends(stocks):
@@ -534,8 +547,8 @@ def fetch_dividend_history(stocks, data_date):
     except Exception as e:
         print(f"[warn] ETF歷年配息抓取失敗: {e}")
     # 個股輪替回補
-    cap = int(os.environ.get("DIV_HIST_CAP", "160"))
-    deadline = _t.time() + int(os.environ.get("DIV_HIST_SECONDS", "300"))
+    cap = int(os.environ.get("DIV_HIST_CAP", "400"))
+    deadline = _t.time() + int(os.environ.get("DIV_HIST_SECONDS", "600"))
     cands = [s for s in stocks.values() if not is_etf_code(s["code"])]
     def stale_days(s):
         d = parse_iso_date(fetched.get(s["code"]))
@@ -546,7 +559,7 @@ def fetch_dividend_history(stocks, data_date):
     todo = todo[:cap]
     done = 0
     if todo:
-        with ThreadPoolExecutor(max_workers=4) as ex:
+        with ThreadPoolExecutor(max_workers=int(os.environ.get("DIV_HIST_WORKERS", "6"))) as ex:
             futs = {ex.submit(_fetch_one_dividend_history, s["code"],
                               roc_from, roc_to): s["code"] for s in todo}
             for fut in as_completed(futs):
@@ -1302,7 +1315,10 @@ def _mops_quarter(year_roc, season, typek):
     header = None
     for cells in _html_rows(text):
         cells = [c.replace(" ", "").replace("　", "") for c in cells]
-        if cells and cells[0] == "公司代號" and "營業收入" in cells:
+        # 綜合損益彙總含多張產業別表（一般業/銀行/證券/保險/投控…），
+        # 欄位不同，逐表重設 header；只認第一張會漏金融股 EPS/淨利。
+        if cells and cells[0] == "公司代號" and any(
+                "每股盈餘" in c for c in cells):
             header = {name: i for i, name in enumerate(cells)}
             continue
         if header and len(cells) > 2 and len(cells[0]) == 4 and cells[0].isdigit():
@@ -1311,15 +1327,15 @@ def _mops_quarter(year_roc, season, typek):
                     if n in header and header[n] < len(cells):
                         return num(cells[header[n]])
                 return None
-            rev = g("營業收入")
+            rev = g("營業收入", "淨收益", "收益", "收入")
             if rev is None:
                 continue
             out[cells[0]] = {
                 "rev": rev,
                 "gross": g("營業毛利（毛損）淨額", "營業毛利（毛損）"),
-                "op": g("營業利益（損失）"),
-                "net": g("本期淨利（淨損）"),
-                "eps": g("基本每股盈餘（元）"),
+                "op": g("營業利益（損失）", "營業利益"),
+                "net": g("本期淨利（淨損）", "本期稅後淨利（淨損）"),
+                "eps": g("基本每股盈餘（元）", "基本每股盈餘"),
             }
     if len(out) < 100:
         raise ValueError(f"MOPS 季報 {typek} {year_roc}Q{season} 僅 {len(out)} 檔")
@@ -1370,12 +1386,15 @@ def fetch_quarterly(stocks, data_date):
     quarters = _quarter_list(data_date, count=26)  # 近6年年顯示需24季+差分
     for (ry, ss) in quarters:
         key = f"{ry + 1911}Q{ss}"
-        if len(cache.get(key) or {}) >= 500:
+        cached_q = cache.get(key) or {}
+        eps_missing = sum(1 for v in cached_q.values() if v.get("eps") is None)
+        if len(cached_q) >= 500 and eps_missing <= 15:
             continue
-        merged = dict(cache.get(key) or {})
+        merged = {c: dict(v) for c, v in cached_q.items()}
         for typek in ("sii", "otc"):
             try:
-                merged.update(_mops_quarter(ry, ss, typek))
+                for c, v in _mops_quarter(ry, ss, typek).items():
+                    merged.setdefault(c, {}).update(v)
                 print(f"[ok] 季報 {key} {typek}")
             except Exception as e:
                 print(f"[warn] 季報 {key} {typek} 失敗：{e}", file=sys.stderr)
@@ -1390,7 +1409,7 @@ def fetch_quarterly(stocks, data_date):
         key = f"{ry + 1911}Q{ss}"
         entries = cache.setdefault(key, {})
         for code in stocks:
-            if (entries.get(code) or {}).get("inv") is None:
+            if "inv" not in (entries.get(code) or {}):
                 todo.append((key, code, ry + 1911, ss))
     todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
     todo = todo[:int(os.environ.get("INVENTORY_CAP","1600"))]
@@ -1401,8 +1420,10 @@ def fetch_quarterly(stocks, data_date):
         got = 0
         with _TPE2(max_workers=12) as ex:
             for key, code, inv in ex.map(_inv_job, todo):
+                # 查過無存貨科目（金融業等）也標記，避免每輪重抓；
+                # 新一季會重新查，誠實留空不編造。
+                cache[key].setdefault(code, {})["inv"] = inv
                 if inv is not None:
-                    cache[key].setdefault(code, {})["inv"] = inv
                     got += 1
         print(f"[ok] 存貨逐檔補抓 {got}/{len(todo)}")
     # 只留最近 26 季（財報年顯示近6年需24季）
@@ -2410,7 +2431,8 @@ def _mops_bs_stock(code, year_ad, season):
                 break
             except Exception:
                 _time.sleep(3 * (i + 1))
-        if not text or "130X" not in text:
+        if not text or ("130X" not in text and "合約負債" not in text
+                        and "資產總" not in text):
             continue
         inv, cl, cl_found = None, 0.0, False
         for cells in _html_rows(text):
@@ -2424,7 +2446,7 @@ def _mops_bs_stock(code, year_ad, season):
                 if v is not None:
                     cl += v
                     cl_found = True
-        if inv is not None or cl_found:
+        if inv is not None or cl_found or "資產總" in text:
             return {"inv": inv, "cl": cl if cl_found else None}
     return None
 
@@ -2614,22 +2636,28 @@ def fetch_fin_charts(stocks, history, data_date):
     todo = []
     bs_quarters = [(ry, ss, key) for (ry, ss), key in zip(quarters[:24], qkeys[:24])
                    if ss == 4 or key in qkeys[:8]]  # 近8季＋歷年年末（年顯示用）
-    for (ry, ss, key) in bs_quarters:
+    today_bs = parse_iso_date(data_date) or datetime.now(TPE).date()
+    for qi, (ry, ss, key) in enumerate(bs_quarters):
         entries = qcache.setdefault(key, {})
         for code, s in stocks.items():
             if is_etf_code(code):
                 continue
             e = entries.get(code) or {}
-            if e.get("inv") is None or "cl" not in e:
-                todo.append((key, code, ry + 1911, ss))
-    todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
-    cap = int(os.environ.get("FIN_BS_CAP", "900"))
+            stale_empty = (e.get("inv") is None and e.get("cl") is None
+                           and e.get("bsAt")
+                           and (today_bs - parse_iso_date(e["bsAt"])).days > 30)
+            if "inv" not in e or "cl" not in e or stale_empty:
+                todo.append((key, code, ry + 1911, ss, qi))
+    # 近季優先（季顯示先補齊），同季成交值大優先
+    todo.sort(key=lambda t: (t[4], -(stocks[t[1]].get("turnoverValue") or 0)))
+    todo = [t[:4] for t in todo]
+    cap = int(os.environ.get("FIN_BS_CAP", "2500"))
     todo = todo[:cap]
     if todo:
         from concurrent.futures import as_completed as _ac
         got = 0
-        deadline = _time.time() + int(os.environ.get("FIN_BS_SECONDS", "420"))
-        with ThreadPoolExecutor(max_workers=10) as ex:
+        deadline = _time.time() + int(os.environ.get("FIN_BS_SECONDS", "900"))
+        with ThreadPoolExecutor(max_workers=int(os.environ.get("FIN_BS_WORKERS", "12"))) as ex:
             futs = {ex.submit(_mops_bs_stock, code, yy, ss): (key, code)
                     for key, code, yy, ss in todo}
             for fut in _ac(futs):
@@ -2640,12 +2668,15 @@ def fetch_fin_charts(stocks, history, data_date):
                     r = None
                 ent = qcache[key].setdefault(code, {})
                 if r:
-                    if r.get("inv") is not None:
-                        ent["inv"] = r["inv"]
+                    ent["inv"] = r.get("inv")
                     ent["cl"] = r.get("cl")
+                    ent.pop("bsAt", None)
                     got += 1
                 else:
+                    # 查不到/無此科目標記日期，30 天後才重試，不每輪重抓
+                    ent.setdefault("inv", None)
                     ent.setdefault("cl", None)
+                    ent["bsAt"] = today_bs.isoformat()
                 if got % 200 == 0:
                     save_json_compact("quarterly_history.json", qcache)
                 if _time.time() > deadline:
@@ -2747,7 +2778,7 @@ def fetch_fin_charts(stocks, history, data_date):
         return (today - parse_iso_date(got)).days > 45
     todo_fill = [c for c in events if c in stocks and _fill_stale(c)]
     todo_fill.sort(key=lambda c: -(stocks[c].get("turnoverValue") or 0))
-    todo_fill = todo_fill[:int(os.environ.get("FILL_CAP", "300"))]
+    todo_fill = todo_fill[:int(os.environ.get("FILL_CAP", "600"))]
     if todo_fill:
         def _one_fill(code):
             closes = _yahoo_closes_10y(code, stocks[code].get("market"))

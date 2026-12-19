@@ -4783,7 +4783,8 @@ function finChart(o) {
   // o: {title, labels, series:[{name,color,type,values,axis,fmt}], note, height}
   const has = o.series.some(s => s.values.some(v => isNum(v)));
   if (!has) return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}` +
-    `<p class="hint">${o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "年份已全部隱藏，點上方年份顯示。"}</p></div>`;
+    `<p class="hint">${o.foot ? (o.note || "") : o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "年份已全部隱藏，點上方年份顯示。"}</p>` +
+    (o.foot || "") + `</div>`;
   const W = 720, H = o.height || 260, L = 52, R = W - (o.series.some(s => s.axis === 1) ? 52 : 14),
         T = 36, B = H - 32, n = o.labels.length;
   const scales = [0, 1].map(ax => {
@@ -4852,7 +4853,7 @@ function finChart(o) {
   svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
   return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}` +
     `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` +
-    (o.note ? `<p class="hint">${o.note}</p>` : "") + `</div>`;
+    (o.note ? `<p class="hint">${o.note}</p>` : "") + (o.foot || "") + `</div>`;
 }
 function finTipHandler(e) {
   const svg = e.target.closest && e.target.closest("[data-fin-tip]");
@@ -5043,7 +5044,11 @@ function renderDetailFin(s) {
       {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pct,
        values: e.rev.slice(-24).map(r => r[1])}]});
   const gm = pick(e.gm, "avg"), om = pick(e.om, "avg"), nm = pick(e.nm, "avg");
-  html += finChart({title: `三率（${per}，%）`, labels: gm.labels,
+  const ratesHead = `<div class="fin-toggle"><span>三率顯示</span>` +
+    `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
+    `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button></div>`;
+  html += finChart({title: `三率（${yearly ? "年，近6年平均" : "季，近8季單季"}，%）`,
+    head: ratesHead, labels: gm.labels,
     series: [
       {name: "毛利率", color: "#38bdf8", type: "line", values: gm.values, fmt: pct},
       {name: "營業利益率", color: "#f59e0b", type: "line", values: om.values, fmt: pct},
@@ -5095,28 +5100,101 @@ function renderDetailFin(s) {
   const fillAvg = fillDone.length
     ? Math.round(fillDone.reduce((a, r) => a + r[3], 0) / fillDone.length * 10) / 10
     : null;
+  // 橫向年度欄位（近10年），列「填權息天數(一年內)(交易天數)」，
+  // 未填/無除息留空；不顯示資料來源。
+  const fillByYear = {};
+  fill.forEach(r => { fillByYear[r[0]] = r; });
+  const fillMaxY = fill.length ? Math.max(...fill.map(r => r[0])) : null;
+  const fillYears = fillMaxY
+    ? Array.from({length: 10}, (_, i) => fillMaxY - 9 + i) : [];
+  const fillTable = fill.length
+    ? `<div class="table-wrap div-table-wrap"><table class="div-table fill-table">
+      <thead><tr><th></th>${fillYears.map(y => `<th>${y}</th>`).join("")}</tr></thead>
+      <tbody><tr><td>填權息天數(一年內)(交易天數)</td>${fillYears.map(y => {
+        const r = fillByYear[y];
+        return `<td>${r && isNum(r[3]) && r[3] <= 250 ? fmtInt(r[3]) : ""}</td>`;
+      }).join("")}</tr></tbody></table></div>`
+    : "";
   html += finChart({title: "每年填息天數（近10年，交易日）",
     labels: fill.map(r => String(r[0])),
     series: [{name: "填息天數", color: "#34d399", type: "bar",
               values: fill.map(r => r[3]),
               fmt: v => fmtInt(v) + " 個交易日"}],
     note: fill.length
-      ? `近10年每年最後一次除息統計${fillAvg != null ? `，已填息平均 ${fillAvg} 個交易日` : ""}；` +
-        fill.map(r => `${r[0]}年除息 ${r[1]}（現金 ${isNum(r[2]) ? fmt(r[2]) : "—"} 元）：` +
-          (isNum(r[3]) ? `${r[3]} 個交易日填息` : "尚未填息")).join("；")
-      : "除息事件回補中。"});
+      ? `近10年每年最後一次除息統計${fillAvg != null ? `，已填息平均 ${fillAvg} 個交易日` : ""}。`
+      : "除息事件回補中。",
+    foot: fillTable});
   box.innerHTML = html;
 }
 
 /* 股息政策：歷年現金股利（橘）／股票股利（綠）長條圖＋年度表格，
    照 Chia 參考圖；ETF 顯示歷年配息（現金）。不顯示資料來源文字。 */
+function dividendMetricsHtml(s) {
+  const peers = STOCKS.filter(x => x.code !== s.code && !x.isEtf &&
+    s.industry && x.industry === s.industry);
+  const median = vals => {
+    const v = vals.filter(x => isNum(x) && x > 0).sort((a, b) => a - b);
+    return v.length >= 3 ? v[Math.floor(v.length / 2)] : null;
+  };
+  const indPb = median(peers.map(x => x.pb));
+  const indPe = median(peers.map(x => x.pe));
+  // 填權息機率（五年）：近5年除息後一年內（250交易日）填息比例；
+  // 最近一年尚未滿一年且未填者不列入分母。
+  const fill = ((FIN && FIN.stocks && FIN.stocks[s.code] || {}).fill || []).slice(-5);
+  const now = Date.now();
+  const fillEligible = fill.filter(r => isNum(r[3]) ||
+    (r[1] && now - Date.parse(r[1]) > 365 * 864e5));
+  const fillProb = fillEligible.length
+    ? fillEligible.filter(r => isNum(r[3]) && r[3] <= 250).length /
+      fillEligible.length * 100 : null;
+  // beta：近250交易日個股日報酬對加權指數日報酬迴歸斜率
+  let beta = null;
+  try {
+    const dates = (KLINE && KLINE.dates) || [];
+    const arr = (KLINE && KLINE.series && KLINE.series[s.code]) || [];
+    const idx = {};
+    ((MARKET && MARKET.taiexSeries) || []).forEach(p => {
+      if (p && p.date && isNum(p.close)) idx[p.date] = p.close;
+    });
+    const pairs = [];
+    for (let i = 1; i < dates.length; i++) {
+      const c0 = arr[i - 1] && arr[i - 1][3], c1 = arr[i] && arr[i][3];
+      const m0 = idx[dates[i - 1]], m1 = idx[dates[i]];
+      if (isNum(c0) && isNum(c1) && c0 > 0 && isNum(m0) && isNum(m1) && m0 > 0)
+        pairs.push([m1 / m0 - 1, c1 / c0 - 1]);
+    }
+    const seg = pairs.slice(-250);
+    if (seg.length >= 60) {
+      const mx = seg.reduce((a, p) => a + p[0], 0) / seg.length;
+      const my = seg.reduce((a, p) => a + p[1], 0) / seg.length;
+      const cov = seg.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0);
+      const varx = seg.reduce((a, p) => a + (p[0] - mx) ** 2, 0);
+      if (varx > 0) beta = cov / varx;
+    }
+  } catch (e) { beta = null; }
+  const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+  const items = [
+    ["最新股價", isNum(s.close) ? fmt(s.close) + " 元" : "—"],
+    ["現金殖利率", isNum(yld) ? fmt(yld) + "%" : "—"],
+    ["最新淨值比", isNum(s.pb) ? fmt(s.pb) + " 倍" : "—"],
+    ["同產業淨值比", isNum(indPb) ? fmt(indPb) + " 倍" : "—"],
+    ["填權息機率(五年)", isNum(fillProb) ? fmt(fillProb, 0) + "%" : "—"],
+    ["最新本益比", isNum(s.pe) ? fmt(s.pe) + " 倍" : "—"],
+    ["同產業本益比", isNum(indPe) ? fmt(indPe) + " 倍" : "—"],
+    ["個股beta", isNum(beta) ? fmt(beta) : "—"],
+  ];
+  return `<div class="div-metrics">` + items.map(([k, v]) =>
+    `<div class="div-metric"><span>${k}</span><b>${v}</b></div>`).join("") +
+    `</div><p class="hint">同產業為同產業中位數；填權息機率為近五年一年內填息比例；beta 為近250交易日對加權指數計算。</p>`;
+}
 function renderDetailDividend(s) {
   const box = $("#detail-dividend"); if (!box) return;
   const rows = ((DIV_HIST && DIV_HIST.history && DIV_HIST.history[s.code]) || [])
     .filter(r => Array.isArray(r) && isNum(r[0])).slice(-12);
   const isEtf = /^00\d{2,3}[A-Z]?$/.test(s.code);
   if (!rows.length) {
-    box.innerHTML = `<p class="hint">${s.dividendNone ? "最近年度未配息；" : ""}歷年股利資料回補中，每日自動更新。</p>`;
+    box.innerHTML = dividendMetricsHtml(s) +
+      `<p class="hint">${s.dividendNone ? "最近年度未配息；" : ""}歷年股利資料回補中，每日自動更新。</p>`;
     return;
   }
   const maxV = Math.max(0.1, ...rows.flatMap(r => [r[1] || 0, r[2] || 0]));
@@ -5153,7 +5231,8 @@ function renderDetailDividend(s) {
     <tr><td>${isEtf ? "配息(元)" : "現金股利(元)"}</td>${rows.map(r => `<td>${cell(r[1])}</td>`).join("")}</tr>
     ${isEtf ? "" : `<tr><td>股票股利(元)</td>${rows.map(r => `<td>${cell(r[2])}</td>`).join("")}</tr>`}
     </tbody></table></div>`;
-  box.innerHTML = `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` + table;
+  box.innerHTML = dividendMetricsHtml(s) +
+    `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` + table;
 }
 
 document.addEventListener("click", e => {
