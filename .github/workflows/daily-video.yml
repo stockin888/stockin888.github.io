@@ -1,13 +1,13 @@
 name: 每日彙整重點短片（22:00）
 
-# 台灣時間週一至五 22:00（UTC 14:00）依當日 data/digest.json 產生重點短片，
+# 台灣時間每天 22:00（UTC 14:00，含週末假日）依 data/digest.json 產生重點短片，
 # 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json；也可手動觸發。
-# 休市/彙整日期非當日時腳本跳過產片，只寫 manifest 標示原因。
+# 休市日用最近交易日彙整產「週末回顧版」，每天都有新影片。
 # 產片後自動清理超過 7 天的舊影片（自動版與 custom 自製版，只保留最近 7 天），
 # 避免 videos/ 佔用 repo 與 GitHub Pages 容量無限累積。
 on:
   schedule:
-    - cron: "0 14 * * 1-5"
+    - cron: "0 14 * * *"
   workflow_dispatch:
 
 permissions:

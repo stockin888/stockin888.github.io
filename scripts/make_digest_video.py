@@ -3,7 +3,7 @@
 
 台北時間 22:00 由 GitHub Actions 執行（.github/workflows/daily-video.yml）。
 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json manifest。
-休市/彙整日期非當日（台北）則跳過產片，manifest 標示原因。
+休市日（彙整日期為最近交易日）產週末回顧版，每天 22:00 都有新影片。
 容量清理：每次執行刪除超過 7 天的舊影片（自動版 <YYYYMMDD>-digest.mp4
 與管理員自製版 custom-<YYYYMMDD>.mp4），只保留最近 7 天（含當日），
 避免 videos/ 在 repo 與 GitHub Pages 無限累積。
@@ -247,11 +247,13 @@ def scene_frame(tag, pill, title_lines, cards, dialogue, progress=1.0, expr=0, e
            font=F(30), fill=MUTED, anchor="mm")
     return img
 
-def build_scenes(digest):
+def build_scenes(digest, edition_date=None, weekend=False):
     s, a = digest.get("summary", {}), digest.get("article", {}) or {}
     date = s.get("dataDate") or digest.get("date") or ""
     mmdd = date[5:].replace("-", "") if len(date) >= 10 else ""
-    title = f"{mmdd}籌碼放大鏡"
+    ed = edition_date or date
+    ed_mmdd = ed[5:].replace("-", "") if len(ed) >= 10 else mmdd
+    title = f"{ed_mmdd}籌碼放大鏡" + ("週末回顧" if weekend else "")
     idx = next((i for i in s.get("indices", []) if "加權" in str(i.get("name", ""))), {})
     inst = {f.get("name"): f.get("amount") for f in s.get("institutional", [])}
     b = s.get("breadth", {}) or {}
@@ -268,13 +270,13 @@ def build_scenes(digest):
     chg, chg_c = signed(idx.get("change"), " 點")
     scenes.append({
         "tag": "① 開場", "pill": title,
-        "title": [(title, WHITE), (a.get("headline") or "今日盤勢重點", YELLOW), ("阿嘉整理給你看", PINK)],
+        "title": [(title, WHITE), (a.get("headline") or "今日盤勢重點", YELLOW), (f"週末回顧・{mmdd}盤勢" if weekend else "阿嘉整理給你看", PINK)],
         "cards": [("加權指數", num(idx.get("value")), chg, chg_c),
                   ("成交金額", num(s.get("turnover"), "{:,.1f} 億"), "", YELLOW),
                   ("漲跌家數", f"{b.get('up', '—')}／{b.get('down', '—')}",
                    f"漲停 {b.get('limitUp', '—')}", CYAN)],
         "dialogue": a.get("headline") or s.get("headline") or "今日盤勢重點整理",
-        "narration": f"先講結論，{a.get('headline') or s.get('headline') or '今日盤勢重點整理'}。{title}，阿嘉整理給你看。",
+        "narration": (f"週末休市，阿嘉帶你回顧最近交易日{mmdd}的盤勢。" if weekend else "") + f"先講結論，{a.get('headline') or s.get('headline') or '今日盤勢重點整理'}。{title}，阿嘉整理給你看。",
     })
     if a.get("intro"):
         scenes.append({
@@ -339,7 +341,18 @@ def synth_tts(text, out_mp3, voice="zh-TW-HsiaoChenNeural"):
         return out_mp3.exists() and out_mp3.stat().st_size > 0
     except Exception as e:
         print(f"edge-tts 失敗：{e}", file=sys.stderr)
-        return False
+    # 本機備援（GitHub Actions 無此工具，仍用 edge-tts）
+    hatch = "/opt/hatch/bin/tts"
+    if os.path.exists(hatch):
+        try:
+            r = subprocess.run([hatch, "speak", "--language", "zh_TW", "--speed", "112",
+                                "--output", str(out_mp3), "--text-stdin"],
+                               input=tts_text(text), text=True, timeout=120,
+                               capture_output=True)
+            return r.returncode == 0 and out_mp3.exists() and out_mp3.stat().st_size > 0
+        except Exception as e:
+            print(f"本機 TTS 失敗：{e}", file=sys.stderr)
+    return False
 
 
 def probe_duration(path):
@@ -356,14 +369,15 @@ def main():
     ap.add_argument("--digest", default=str(ROOT / "data" / "digest.json"))
     ap.add_argument("--out-dir", default=str(ROOT / "videos"))
     ap.add_argument("--manifest", default=str(ROOT / "data" / "video.json"))
-    ap.add_argument("--allow-stale", action="store_true", help="測試用：彙整日期非當日也產片")
+    ap.add_argument("--allow-stale", action="store_true", help="彙整日期非當日也產片（週末回顧）")
+    ap.add_argument("--date", default="", help="指定產片日期 YYYY-MM-DD（補產用）")
     ap.add_argument("--max-scenes", type=int, default=0, help="測試用：只產前 N 場")
     ap.add_argument("--cleanup-only", action="store_true",
                     help="只清理超過 7 天的舊影片，不產片、不改 manifest")
     args = ap.parse_args()
 
     now = taipei_now()
-    today = now.strftime("%Y-%m-%d")
+    today = args.date or now.strftime("%Y-%m-%d")
     if args.cleanup_only:
         cleanup_old_videos(args.out_dir, today)
         return 0
@@ -379,15 +393,23 @@ def main():
         return 0
     digest = json.loads(digest_path.read_text(encoding="utf-8"))
     data_date = (digest.get("summary", {}) or {}).get("dataDate") or digest.get("date") or ""
-    if data_date != today and not args.allow_stale:
-        write_manifest({"date": today, "status": "skipped", "file": None,
-                        "reason": f"彙整資料日期 {data_date or '不明'} 非當日（{today}），休市或彙整尚未更新，不產片",
-                        "generatedAt": stamp}, manifest_path)
-        print(f"跳過：彙整日期 {data_date} != {today}")
-        cleanup_old_videos(args.out_dir, today)
-        return 0
+    weekend = data_date != today
+    if weekend:
+        try:
+            gap = (datetime.strptime(today, "%Y-%m-%d")
+                   - datetime.strptime(data_date, "%Y-%m-%d")).days
+        except ValueError:
+            gap = 99
+        if not (1 <= gap <= 4) and not args.allow_stale:
+            write_manifest({"date": today, "status": "skipped", "file": None,
+                            "reason": f"彙整資料日期 {data_date or '不明'} 與當日（{today}）差距過大，不產片",
+                            "generatedAt": stamp}, manifest_path)
+            print(f"跳過：彙整日期 {data_date} 與 {today} 差距 {gap} 天")
+            cleanup_old_videos(args.out_dir, today)
+            return 0
+        print(f"休市日：以最近交易日 {data_date} 彙整產 {today} 週末回顧版")
 
-    scenes, title = build_scenes(digest)
+    scenes, title = build_scenes(digest, edition_date=today, weekend=weekend)
     if args.max_scenes:
         scenes = scenes[:args.max_scenes]
     out_dir = Path(args.out_dir)
@@ -435,6 +457,7 @@ def main():
     duration = round(probe_duration(out_mp4), 1)
     rel = f"videos/{out_mp4.name}"
     write_manifest({"date": today, "status": "ready", "file": rel, "title": title,
+                    "edition": "weekend" if weekend else "daily", "dataDate": data_date,
                     "generatedAt": stamp, "duration": duration,
                     "narration": "edge-tts zh-TW" if tts_ok else "無（TTS 失敗，靜音備援）"},
                    manifest_path)

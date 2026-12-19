@@ -1,9 +1,11 @@
 {
- "date": "2026-12-18",
+ "date": "2026-12-19",
  "status": "ready",
- "file": "videos/20261218-digest.mp4",
- "title": "1218籌碼放大鏡",
- "generatedAt": "2026-12-18 23:39 (Asia/Taipei)",
- "duration": 291.1,
+ "file": "videos/20261219-digest.mp4",
+ "title": "1219籌碼放大鏡週末回顧",
+ "edition": "weekend",
+ "dataDate": "2026-12-18",
+ "generatedAt": "2026-12-20 01:04 (Asia/Taipei)",
+ "duration": 287.7,
  "narration": "edge-tts zh-TW"
 }
