@@ -901,3 +901,7 @@ table.chip-table thead .chip-col-row th{top:0}
   .div-table-wrap tbody td::before{display:none!important}
   .div-table-wrap thead{display:table-header-group!important}
 }
+.fin-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:14px}
+.fin-toggle button{border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:999px;padding:5px 14px;cursor:pointer;font-size:14px}
+.fin-toggle button.on{background:var(--accent,#0d9488);border-color:var(--accent,#0d9488);color:var(--on-accent);font-weight:700}
+.fin-tip .tip-extra{font-size:12px;opacity:.92;margin:1px 0 3px}

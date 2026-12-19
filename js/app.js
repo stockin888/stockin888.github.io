@@ -4877,38 +4877,118 @@ function finTipHandler(e) {
     reg.series.map(s => {
       const v = s.values[i];
       const txt = isNum(v) ? (s.fmt ? s.fmt(v) : fmt(v)) : "—";
-      return `<div><span style="color:${s.color}">●</span> ${esc(s.name)}：<b>${txt}</b></div>`;
+      const ex = s.extra && s.extra[i] ? `<div class="tip-extra">${s.extra[i]}</div>` : "";
+      return `<div><span style="color:${s.color}">●</span> ${esc(s.name)}：<b>${txt}</b></div>` + ex;
     }).join("");
   const wrap = svg.parentElement.getBoundingClientRect();
   const px = e.clientX - wrap.left, py = e.clientY - wrap.top;
   tip.style.left = Math.min(Math.max(px + 14, 4), Math.max(wrap.width - tip.offsetWidth - 4, 4)) + "px";
   tip.style.top = Math.max(py - tip.offsetHeight - 10, 4) + "px";
 }
-document.addEventListener("pointermove", finTipHandler);
-document.addEventListener("pointerdown", finTipHandler);
-document.addEventListener("pointerout", e => {
-  const svg = e.target.closest && e.target.closest("[data-fin-tip]");
-  if (!svg || (e.relatedTarget && svg.contains(e.relatedTarget))) return;
+/* 數值框釘住：滑鼠移開不消失；點圖表釘住，再點同一處或點其他位置才關閉 */
+function finHideTip(svg) {
   const cross = svg.querySelector(".fin-cross");
   if (cross) cross.style.display = "none";
-  const tip = svg.parentElement.querySelector(".fin-tip");
+  const tip = svg.parentElement && svg.parentElement.querySelector(".fin-tip");
   if (tip) tip.hidden = true;
+  delete svg.dataset.pinned; delete svg.dataset.pinnedIdx;
+}
+document.addEventListener("pointermove", e => {
+  const svg = e.target.closest && e.target.closest("[data-fin-tip]");
+  if (!svg || svg.dataset.pinned) return;
+  finTipHandler(e);
+});
+document.addEventListener("pointerdown", e => {
+  const svg = e.target.closest && e.target.closest("[data-fin-tip]");
+  if (!svg) {  // 點其他位置：關閉所有釘住的數值框
+    document.querySelectorAll("[data-fin-tip]").forEach(finHideTip);
+    return;
+  }
+  const reg = FIN_TIPS[svg.dataset.finTip];
+  if (!reg) return;
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width) return;
+  const {W, L, slot} = reg.geom;
+  const x = (e.clientX - rect.left) / rect.width * W;
+  const i = Math.max(0, Math.min(reg.labels.length - 1, Math.floor((x - L) / slot)));
+  if (svg.dataset.pinned && Number(svg.dataset.pinnedIdx) === i) {
+    finHideTip(svg);  // 再點同一處關閉
+    return;
+  }
+  document.querySelectorAll("[data-fin-tip]").forEach(o => { if (o !== svg) finHideTip(o); });
+  finTipHandler(e);
+  svg.dataset.pinned = "1"; svg.dataset.pinnedIdx = i;
 });
 
+/* 財報圖表顯示狀態：季（預設近兩年共8季）/年；法人買賣超天數 */
+const FIN_VIEW = {mode: "q", instDays: 20, stock: null};
+document.addEventListener("click", e => {
+  const mb = e.target.closest && e.target.closest("[data-fin-mode]");
+  const ib = e.target.closest && e.target.closest("[data-fin-inst]");
+  if (!mb && !ib) return;
+  if (mb) FIN_VIEW.mode = mb.dataset.finMode;
+  if (ib) FIN_VIEW.instDays = Number(ib.dataset.finInst);
+  if (FIN_VIEW.stock) renderDetailFin(FIN_VIEW.stock);
+});
+/* 季資料彙總成年：sum=全年加總（EPS）、avg=季平均（三率/ROE/ROA）、last=年末值（存貨/合約負債） */
+function finAggYear(quarters, values, how) {
+  const groups = [];
+  quarters.forEach((qq, i) => {
+    const y = qq.slice(0, 4);
+    if (!groups.length || groups.at(-1).y !== y) groups.push({y, vals: [], count: 0});
+    const g = groups.at(-1); g.count++;
+    if (isNum(values[i])) g.vals.push(values[i]);
+  });
+  const kept = groups.filter((g, gi) => !(gi === 0 && g.count < 4 && groups.length > 1));
+  return {
+    labels: kept.map(g => g.count < 4 ? `${g.y}年（前${g.count}季）` : g.y + "年"),
+    values: kept.map(g => {
+      if (!g.vals.length) return null;
+      if (how === "sum") return Math.round(g.vals.reduce((a, b) => a + b, 0) * 100) / 100;
+      if (how === "avg") return Math.round(g.vals.reduce((a, b) => a + b, 0) / g.vals.length * 100) / 100;
+      return g.vals.at(-1);
+    })};
+}
+/* 本期較上期增減率文字（存貨/合約負債 tooltip 用） */
+function finChangeExtra(values, periodLabel) {
+  return values.map((v, i) => {
+    if (i === 0 || !isNum(v) || !isNum(values[i - 1]) || !values[i - 1]) return "";
+    const d = (v / values[i - 1] - 1) * 100;
+    return `較${periodLabel} <b class="${cls(d)}">${d >= 0 ? "+" : ""}${fmt(d)}%</b>` +
+      `（${fmt(values[i - 1])} → ${fmt(v)} 億）`;
+  });
+}
 function renderDetailFin(s) {
   const box = $("#detail-fin"); if (!box) return;
+  FIN_VIEW.stock = s;
   const e = FIN && FIN.stocks && FIN.stocks[s.code];
   if (!e) {
     box.innerHTML = `<p class="hint">財務圖表資料回補中，每日自動更新。</p>`;
     return;
   }
-  const q = FIN.quarters || [], months = FIN.months || [];
+  const qAll = FIN.quarters || [], months = FIN.months || [];
   const pct = v => fmt(v) + "%", yi = v => fmt(v) + " 億";
-  let html = "";
-  html += finChart({title: "每股盈餘 EPS（單季，元）", labels: q,
-    series: [{name: "EPS", color: "#f59e0b", type: "bar", values: e.eps,
-              colorBySign: true, fmt: v => fmt(v) + " 元"}]});
-  // 月營收三圖（近 5 年）
+  const yearly = FIN_VIEW.mode === "y";
+  // 季：預設近兩年共 8 季；年：彙總成年
+  const pick = (values, how) => yearly
+    ? finAggYear(qAll, values, how)
+    : {labels: qAll.slice(-8), values: values.slice(-8)};
+  const pickExtra = (values, how) => {
+    if (!yearly) return finChangeExtra(values, "上季").slice(-8);
+    return finChangeExtra(finAggYear(qAll, values, how).values, "上年");
+  };
+  const per = yearly ? "年" : "單季";
+  let html = `<div class="fin-toggle"><span>財報顯示</span>` +
+    `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
+    `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年</button>` +
+    `<span class="hint">點圖表數值框會釘住，再點一次或點其他處關閉</span></div>`;
+  const eps = pick(e.eps, "sum");
+  html += finChart({title: yearly ? "每股盈餘 EPS（年，元）" : "每股盈餘 EPS（單季，元）",
+    labels: eps.labels,
+    series: [{name: "EPS", color: "#f59e0b", type: "bar", values: eps.values,
+              colorBySign: true, fmt: v => fmt(v) + " 元"}],
+    note: yearly ? "年 EPS 為該年各季加總；未滿四季的年度標示前幾季。" : ""});
+  // 月營收三圖（近 5 年，不受年/季切換影響）
   const revByMonth = {};
   months.forEach((m, i) => { revByMonth[m] = e.rev[i] || [null, null, null, null]; });
   const years = [...new Set(months.map(m => m.slice(0, 4)))].slice(-5);
@@ -4951,35 +5031,49 @@ function renderDetailFin(s) {
        values: e.rev.slice(-24).map(r => r[0])},
       {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pct,
        values: e.rev.slice(-24).map(r => r[1])}]});
-  html += finChart({title: "三率（單季，%）", labels: q,
+  const gm = pick(e.gm, "avg"), om = pick(e.om, "avg"), nm = pick(e.nm, "avg");
+  html += finChart({title: `三率（${per}，%）`, labels: gm.labels,
     series: [
-      {name: "毛利率", color: "#38bdf8", type: "line", values: e.gm, fmt: pct},
-      {name: "營業利益率", color: "#f59e0b", type: "line", values: e.om, fmt: pct},
-      {name: "淨利率", color: "#34d399", type: "line", values: e.nm, fmt: pct}]});
-  html += finChart({title: "ROE / ROA（單季年化，%）", labels: q,
+      {name: "毛利率", color: "#38bdf8", type: "line", values: gm.values, fmt: pct},
+      {name: "營業利益率", color: "#f59e0b", type: "line", values: om.values, fmt: pct},
+      {name: "淨利率", color: "#34d399", type: "line", values: nm.values, fmt: pct}],
+    note: yearly ? "年三率為該年各季平均。" : ""});
+  const roe = pick(e.roe, "avg"), roa = pick(e.roa, "avg");
+  html += finChart({title: `ROE / ROA（${yearly ? "年平均" : "單季年化"}，%）`, labels: roe.labels,
     series: [
-      {name: "ROE", color: "#a78bfa", type: "line", values: e.roe, fmt: pct},
-      {name: "ROA", color: "#38bdf8", type: "line", values: e.roa, fmt: pct}],
-    note: "單季淨利×4 年化 ÷ 期末權益（資產）計算。"});
-  html += finChart({title: "存貨（億元）", labels: q,
-    series: [{name: "存貨", color: "#38bdf8", type: "bar", values: e.inv, fmt: yi}],
-    note: "逐季回補中，缺季顯示空白。"});
-  html += finChart({title: "合約負債（億元）", labels: q,
-    series: [{name: "合約負債", color: "#34d399", type: "bar", values: e.cl, fmt: yi}],
-    note: "流動＋非流動合約負債；無此科目或回補中顯示空白。"});
+      {name: "ROE", color: "#a78bfa", type: "line", values: roe.values, fmt: pct},
+      {name: "ROA", color: "#38bdf8", type: "line", values: roa.values, fmt: pct}],
+    note: "單季淨利×4 年化 ÷ 期末權益（資產）計算" + (yearly ? "；年為各季平均。" : "。")});
+  const inv = pick(e.inv, "last");
+  html += finChart({title: `存貨（${yearly ? "年末" : "季末"}，億元）`, labels: inv.labels,
+    series: [{name: "存貨", color: "#38bdf8", type: "bar", values: inv.values, fmt: yi,
+              extra: pickExtra(e.inv, "last")}],
+    note: `點選看本${yearly ? "年" : "季"}較上${yearly ? "年" : "季"}增減率；逐季回補中，缺季顯示空白。`});
+  const cl = pick(e.cl, "last");
+  html += finChart({title: `合約負債（${yearly ? "年末" : "季末"}，億元）`, labels: cl.labels,
+    series: [{name: "合約負債", color: "#34d399", type: "bar", values: cl.values, fmt: yi,
+              extra: pickExtra(e.cl, "last")}],
+    note: `點選看本${yearly ? "年" : "季"}較上${yearly ? "年" : "季"}增減率；流動＋非流動合約負債，無此科目或回補中顯示空白。`});
+  // 法人買賣超：5/10/20/40 天可選，顯示累計買賣超
   const instDates = FIN.instDates || [];
-  html += finChart({title: "法人每日買賣超（近60日，張）", height: 280,
-    labels: instDates.map(d => d.slice(5)),
-    series: [
-      {name: "外資", color: "#e11d48", type: "bar",
-       fmt: v => fmtInt(v) + " 張",
-       values: e.inst.map(r => r ? r[0] : null)},
-      {name: "投信", color: "#f59e0b", type: "bar",
-       fmt: v => fmtInt(v) + " 張",
-       values: e.inst.map(r => r ? r[1] : null)},
-      {name: "自營商", color: "#38bdf8", type: "bar",
-       fmt: v => fmtInt(v) + " 張",
-       values: e.inst.map(r => r ? r[2] : null)}],
+  const days = Math.min(FIN_VIEW.instDays, instDates.length || FIN_VIEW.instDays);
+  const instSlice = e.inst.slice(-days);
+  const cum = [0, 1, 2].map(k =>
+    instSlice.reduce((a, r) => a + (r && isNum(r[k]) ? r[k] : 0), 0));
+  const instNames = ["外資", "投信", "自營商"];
+  const instHead = `<div class="fin-toggle">` +
+    [5, 10, 20, 40].map(d =>
+      `<button type="button" data-fin-inst="${d}" class="${FIN_VIEW.instDays === d ? "on" : ""}">${d}天</button>`).join("") +
+    `</div><p class="fin-head">近${days}日累計買賣超　` +
+    instNames.map((nm2, k) =>
+      `${nm2} <b class="${cls(cum[k])}">${cum[k] >= 0 ? "+" : ""}${fmtInt(cum[k])} 張</b>`).join("　") +
+    `</p>`;
+  html += finChart({title: `法人每日買賣超（近${days}日，張）`, height: 280, head: instHead,
+    labels: instDates.slice(-days).map(d => d.slice(5)),
+    series: instNames.map((nm2, k) => ({
+      name: nm2, color: ["#e11d48", "#f59e0b", "#38bdf8"][k], type: "bar",
+      fmt: v => fmtInt(v) + " 張",
+      values: instSlice.map(r => r ? r[k] : null)})),
     note: "柱在零軸上方＝買超、下方＝賣超；自營商含自行＋避險。"});
   const fill = e.fill || [];
   html += finChart({title: "每年填息天數（交易日）",
