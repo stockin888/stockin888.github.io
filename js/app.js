@@ -4855,69 +4855,145 @@ function finChart(o) {
     `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` +
     (o.note ? `<p class="hint">${o.note}</p>` : "") + (o.foot || "") + `</div>`;
 }
-function finTipHandler(e) {
-  const svg = e.target.closest && e.target.closest("[data-fin-tip]");
-  if (!svg) return;
+function finIdxAt(svg, e) {
   const reg = FIN_TIPS[svg.dataset.finTip];
-  if (!reg) return;
+  if (!reg) return null;
   const rect = svg.getBoundingClientRect();
-  if (!rect.width) return;
+  if (!rect.width) return null;
   const {W, L, slot} = reg.geom;
   const x = (e.clientX - rect.left) / rect.width * W;
-  const i = Math.max(0, Math.min(reg.labels.length - 1, Math.floor((x - L) / slot)));
-  const cross = svg.querySelector(".fin-cross");
-  if (cross) {
-    cross.style.display = "";
-    const cx = L + slot * i + slot / 2;
-    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx);
+  return Math.max(0, Math.min(reg.labels.length - 1, Math.floor((x - L) / slot)));
+}
+/* 兩點期間判讀：季差4=年增減、季差1=季增減；月差12=年增減、月差1=月增減；年差1=年增減 */
+function finPeriodInfo(la, lb) {
+  const q = l => { const m = String(l).match(/(\d{4})Q([1-4])/); return m ? +m[1] * 4 + +m[2] : null; };
+  const qa = q(la), qb = q(lb);
+  if (qa != null && qb != null) {
+    const d = qb - qa;
+    return {unit: "季", change: d === 4 ? "年增減" : d === 1 ? "季增減" : "期間增減"};
   }
+  const mo = l => { const m = String(l).match(/(\d{2,4})-(\d{1,2})/); return m ? (+m[1] < 100 ? 2000 + +m[1] : +m[1]) * 12 + +m[2] : null; };
+  const ma = mo(la), mb = mo(lb);
+  if (ma != null && mb != null) {
+    const d = mb - ma;
+    return {unit: "個月", change: d === 12 ? "年增減" : d === 1 ? "月增減" : "期間增減"};
+  }
+  if (/^\d{1,2}月$/.test(la) && /^\d{1,2}月$/.test(lb))
+    return {unit: "個月", change: "期間增減"};
+  const ya = String(la).match(/(\d{4})/), yb = String(lb).match(/(\d{4})/);
+  if (ya && yb) return {unit: "年", change: +yb[1] - +ya[1] === 1 ? "年增減" : "期間增減"};
+  return {unit: "期", change: "期間增減"};
+}
+function finShowTip(svg, e, i, j) {
+  const reg = FIN_TIPS[svg.dataset.finTip];
+  if (!reg) return;
+  const {L, slot} = reg.geom;
+  const cross = svg.querySelector(".fin-cross");
+  let cross2 = svg.querySelector(".fin-cross2");
+  if (j != null && cross && !cross2) {
+    cross2 = cross.cloneNode();
+    cross2.setAttribute("class", "fin-cross fin-cross2");
+    svg.appendChild(cross2);
+  }
+  const setCross = (el, idx) => {
+    if (!el) return;
+    if (idx == null) { el.style.display = "none"; return; }
+    el.style.display = "";
+    const cx = L + slot * idx + slot / 2;
+    el.setAttribute("x1", cx); el.setAttribute("x2", cx);
+  };
   const tip = svg.parentElement.querySelector(".fin-tip");
   if (!tip) return;
+  const fmtV = (ser, v) => isNum(v) ? (ser.fmt ? ser.fmt(v) : fmt(v)) : "—";
   tip.hidden = false;
-  tip.innerHTML = `<div class="tip-date">${esc(reg.labels[i])}</div>` +
-    reg.series.map(s => {
-      const v = s.values[i];
-      const txt = isNum(v) ? (s.fmt ? s.fmt(v) : fmt(v)) : "—";
-      const ex = s.extra && s.extra[i] ? `<div class="tip-extra">${s.extra[i]}</div>` : "";
-      return `<div><span style="color:${s.color}">●</span> ${esc(s.name)}：<b>${txt}</b></div>` + ex;
-    }).join("");
+  if (j == null || j === i) {
+    setCross(cross, i); setCross(cross2, null);
+    tip.innerHTML = `<div class="tip-date">${esc(reg.labels[i])}</div>` +
+      reg.series.map(ser => {
+        const ex = ser.extra && ser.extra[i] ? `<div class="tip-extra">${ser.extra[i]}</div>` : "";
+        return `<div><span style="color:${ser.color}">●</span> ${esc(ser.name)}：<b>${fmtV(ser, ser.values[i])}</b></div>` + ex;
+      }).join("");
+  } else {
+    const a = Math.min(i, j), b = Math.max(i, j);
+    setCross(cross, a); setCross(cross2, b);
+    const info = finPeriodInfo(reg.labels[a], reg.labels[b]);
+    const count = b - a + 1;
+    tip.innerHTML = `<div class="tip-date">${esc(reg.labels[a])} → ${esc(reg.labels[b])}</div>` +
+      reg.series.map(ser => {
+        const va = ser.values[a], vb = ser.values[b];
+        const isPct = ser.fmt && String(ser.fmt(1)).includes("%");
+        let chg = "—", chgCls = "";
+        if (isNum(va) && isNum(vb) && va !== 0) {
+          const d = (vb - va) / Math.abs(va) * 100;
+          chg = `${d >= 0 ? "+" : ""}${fmt(d)}%`;
+          chgCls = cls(d);
+        }
+        const seg = ser.values.slice(a, b + 1).filter(isNum);
+        const sum = seg.length ? seg.reduce((x, y) => x + y, 0) : null;
+        const agg = isPct
+          ? `平均 <b>${fmtV(ser, sum != null ? sum / seg.length : null)}</b>（${count}${info.unit}）`
+          : `合計 <b>${fmtV(ser, sum)}</b>（${count}${info.unit}累加）`;
+        return `<div><span style="color:${ser.color}">●</span> ${esc(ser.name)}：` +
+          `<b>${fmtV(ser, va)}</b> → <b>${fmtV(ser, vb)}</b></div>` +
+          `<div class="tip-extra">${info.change} <b class="${chgCls}">${chg}</b>；${agg}</div>`;
+      }).join("");
+  }
   const wrap = svg.parentElement.getBoundingClientRect();
   const px = e.clientX - wrap.left, py = e.clientY - wrap.top;
   tip.style.left = Math.min(Math.max(px + 14, 4), Math.max(wrap.width - tip.offsetWidth - 4, 4)) + "px";
   tip.style.top = Math.max(py - tip.offsetHeight - 10, 4) + "px";
 }
-/* 數值框釘住：滑鼠移開不消失；點圖表釘住，再點同一處或點其他位置才關閉 */
+function finTipHandler(e) {
+  const svg = e.target.closest && e.target.closest("[data-fin-tip]");
+  if (!svg) return;
+  const i = finIdxAt(svg, e);
+  if (i != null) finShowTip(svg, e, i, null);
+}
+/* 兩點計算：點第一點釘住，移向/點第二點顯示增減%與區間合計；
+   單點時再點同一處關閉，兩點後點已選點關閉、點新點重新選，點圖外關閉 */
 function finHideTip(svg) {
-  const cross = svg.querySelector(".fin-cross");
-  if (cross) cross.style.display = "none";
+  svg.querySelectorAll(".fin-cross").forEach(c => c.style.display = "none");
   const tip = svg.parentElement && svg.parentElement.querySelector(".fin-tip");
   if (tip) tip.hidden = true;
+  const reg = FIN_TIPS[svg.dataset.finTip];
+  if (reg) reg.sel = [];
   delete svg.dataset.pinned; delete svg.dataset.pinnedIdx;
 }
 document.addEventListener("pointermove", e => {
   const svg = e.target.closest && e.target.closest("[data-fin-tip]");
-  if (!svg || svg.dataset.pinned) return;
-  finTipHandler(e);
+  if (!svg) return;
+  const reg = FIN_TIPS[svg.dataset.finTip];
+  const sel = (reg && reg.sel) || [];
+  if (sel.length >= 2) return;
+  const i = finIdxAt(svg, e);
+  if (i == null) return;
+  if (sel.length === 1) finShowTip(svg, e, sel[0], i);
+  else finShowTip(svg, e, i, null);
 });
 document.addEventListener("pointerdown", e => {
   const svg = e.target.closest && e.target.closest("[data-fin-tip]");
-  if (!svg) {  // 點其他位置：關閉所有釘住的數值框
+  if (!svg) {  // 點其他位置：關閉所有數值框
     document.querySelectorAll("[data-fin-tip]").forEach(finHideTip);
     return;
   }
   const reg = FIN_TIPS[svg.dataset.finTip];
   if (!reg) return;
-  const rect = svg.getBoundingClientRect();
-  if (!rect.width) return;
-  const {W, L, slot} = reg.geom;
-  const x = (e.clientX - rect.left) / rect.width * W;
-  const i = Math.max(0, Math.min(reg.labels.length - 1, Math.floor((x - L) / slot)));
-  if (svg.dataset.pinned && Number(svg.dataset.pinnedIdx) === i) {
-    finHideTip(svg);  // 再點同一處關閉
-    return;
-  }
+  const i = finIdxAt(svg, e);
+  if (i == null) return;
   document.querySelectorAll("[data-fin-tip]").forEach(o => { if (o !== svg) finHideTip(o); });
-  finTipHandler(e);
+  const sel = reg.sel || (reg.sel = []);
+  if (sel.length === 1 && sel[0] === i) { finHideTip(svg); return; }
+  if (sel.length >= 2) {
+    if (sel.includes(i)) { finHideTip(svg); return; }
+    reg.sel = [i];
+    finShowTip(svg, e, i, null);
+  } else if (sel.length === 1) {
+    reg.sel = [sel[0], i];
+    finShowTip(svg, e, sel[0], i);
+  } else {
+    reg.sel = [i];
+    finShowTip(svg, e, i, null);
+  }
   svg.dataset.pinned = "1"; svg.dataset.pinnedIdx = i;
 });
 
@@ -4988,7 +5064,7 @@ function renderDetailFin(s) {
   let html = `<div class="fin-toggle"><span>財報顯示</span>` +
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button>` +
-    `<span class="hint">點圖表數值框會釘住，再點一次或點其他處關閉</span></div>`;
+    `</div>`;
   const eps = pick(e.eps, "sum");
   html += finChart({title: yearly ? "每股盈餘 EPS（年，元）" : "每股盈餘 EPS（單季，元）",
     labels: eps.labels,

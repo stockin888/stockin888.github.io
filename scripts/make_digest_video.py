@@ -3,7 +3,8 @@
 
 台北時間 22:00 由 GitHub Actions 執行（.github/workflows/daily-video.yml）。
 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json manifest。
-休市日產週末回顧版：內容是本週 vs 上週變化＋週五收盤後國際重大新聞，
+休市日產週末回顧版：本週 vs 上週變化＋週五最新三大策略名單回顧＋
+週五收盤後國際重點與重大新聞（講重點＋「A+ 的想法」判讀，不照念），
 不重述週五盤勢細節。每天 22:00 都有新影片。
 容量清理：每次執行刪除超過 7 天的舊影片（自動版 <YYYYMMDD>-digest.mp4
 與管理員自製版 custom-<YYYYMMDD>.mp4），只保留最近 7 天（含當日），
@@ -226,12 +227,12 @@ def scene_frame(tag, pill, title_lines, cards, dialogue, progress=1.0, expr=0, e
             alpha = int(235 * reveal)
             d.rounded_rectangle([110 + slide, cy, 970 + slide, cy + ch], 22,
                                 fill=(10, 10, 40, alpha), outline=color + (alpha,), width=4)
-            d.text((W // 2 + slide, cy + ch * 0.24), label, font=F(36),
+            d.text((W // 2 + slide, cy + 34), label, font=F(36),
                    fill=WHITE + (alpha,), anchor="mm")
             bfs = 62 if len(str(big)) <= 15 else 46 if len(str(big)) <= 30 else 38
             big_lines = wrap(d, big, F(bfs), 800)[:2]
             for j, bl in enumerate(big_lines):
-                d.text((W // 2 + slide, cy + ch * 0.50 + j * (bfs + 8)), bl, font=F(bfs),
+                d.text((W // 2 + slide, cy + ch * 0.46 + j * (bfs + 8)), bl, font=F(bfs),
                        fill=color + (alpha,), anchor="mm")
             if sub:
                 d.text((W // 2 + slide, cy + ch - 36), wrap(d, sub, F(32), 800)[0],
@@ -572,6 +573,105 @@ def fetch_weekend_news(friday, edition_date):
     return picked
 
 
+def _global_read(glob):
+    """國際市場重點＋A+ 判讀：不逐項照念數字，講方向與對台股的意涵。"""
+    by = {g["name"]: g.get("changePct") for g in glob}
+    def v(n):
+        x = by.get(n)
+        return x if _num(x) else None
+    dow, nas, sox = v("道瓊"), v("那斯達克"), v("費半")
+    us = [x for x in (dow, nas, sox) if x is not None]
+    us_up = sum(1 for x in us if x > 0)
+    if us and us_up == len(us):
+        point = "美股三大指數全面收紅，風險偏好明顯回升"
+    elif us and us_up == 0:
+        point = "美股三大指數全面收黑，避險情緒升溫"
+    else:
+        point = "美股漲跌互見，資金在類股之間輪動"
+    if sox is not None and nas is not None:
+        gap = sox - nas
+        if gap <= -0.8:
+            point += "；但費半明顯落後那斯達克，半導體是相對弱勢的一邊"
+        elif gap >= 0.8:
+            point += "；費半領漲那斯達克，半導體是這波反彈的主引擎"
+        else:
+            point += "；費半與那斯達克步調接近，科技股買盤不算獨強"
+    y10, dxy, twd = v("美10年債殖利率"), v("美元指數"), v("美元兌台幣")
+    rate_bits = []
+    if y10 is not None:
+        rate_bits.append("美債殖利率" + ("走高，資金成本壓力還在" if y10 > 0.3
+                                        else "回落，評價壓力減輕" if y10 < -0.3 else "大致持平"))
+    if dxy is not None:
+        rate_bits.append("美元指數" + ("走強" if dxy > 0.2 else "走弱" if dxy < -0.2 else "持穩"))
+    if twd is not None:
+        rate_bits.append("台幣" + ("貶值，外資匯出壓力要留意" if twd > 0.15
+                                    else "升值，外資回流訊號" if twd < -0.15 else "大致持穩"))
+    oil, gold = v("WTI原油"), v("黃金")
+    comm = []
+    if oil is not None and abs(oil) >= 1:
+        comm.append("油價" + ("大漲，通膨疑慮升溫" if oil > 0 else "大跌，需求疑慮浮現"))
+    if gold is not None and abs(gold) >= 1:
+        comm.append("黃金" + ("大漲，避險買盤進場" if gold > 0 else "回落，避險需求降溫"))
+    # A+ 判讀：依方向組合給結論，不預測點位
+    if us and us_up == len(us) and sox is not None and nas is not None and sox - nas <= -0.8:
+        opinion = ("美股氣氛是好的，但費半沒跟上，代表這波買盤先買大型科技、還沒輪到半導體。"
+                   "下週台股開盤，權值半導體可能先震盪，資金反而有機會往其他族群擴散，"
+                   "不要只盯著半導體一邊。")
+    elif us and us_up == len(us):
+        opinion = ("外部環境對台股是順風，週五的反彈有機會延續；但漲多之後追價要看量，"
+                   "量能跟不上，開高就容易被獲利了結壓回來。")
+    elif us and us_up == 0:
+        opinion = ("外部環境轉弱，下週開盤先防守，觀察外資賣壓是否擴大；"
+                   "這種時候逆勢強勢股的籌碼穩定度，比跌深反彈更值得看。")
+    else:
+        opinion = ("國際面沒有一致方向，下週台股大概率是個股表現大於大盤，"
+                   "選股重於猜指數，籌碼集中的名單優先追蹤。")
+    if twd is not None and twd > 0.15 and us_up:
+        opinion += "另外台幣貶值與美股上漲背離，外資動向要多看一天確認。"
+    return point, "；".join(rate_bits + comm), opinion
+
+
+NEWS_THEMES = [
+    ("出口管制", ("出口管制", "黑名單", "管制名單", "制裁", "智邦"),
+     "出口管制名單牽動台廠",
+     "這類消息先衝擊的是情緒與供應鏈想像，實際影響要看公司澄清與曝險程度；"
+     "下週先看相關個股開盤量價，恐慌性賣壓若沒有法人跟進，通常是短線震盪而不是趨勢改變。"),
+    ("輝達與AI", ("輝達", "NVIDIA", "AI", "晶片"),
+     "AI 與輝達動向仍是市場焦點",
+     "AI 題材的消息面還在主導資金方向，台廠供應鏈的訂單能見度是關鍵；"
+     "消息利多但股價不漲的，要小心利多出盡，反而是法人默默布局的才值得追蹤。"),
+    ("聯準會與利率", ("聯準會", "Fed", "升息", "降息", "利率", "通膨", "CPI", "非農"),
+     "利率路徑仍是資金面主軸",
+     "利率預期一變，成長股評價就跟著重估；下週看美債殖利率與美元是否延續，"
+     "兩者同向走強時，高本益比個股的壓力會先出現。"),
+    ("美股走勢", ("美股", "道瓊", "那斯達克", "費半"),
+     "美股走勢牽動下週開盤氣氛",
+     "美股方向決定台股開盤的情緒溫度，但台股自己的籌碼結構決定能走多遠；"
+     "開盤跳空之後，量能與外資買賣才是真正的答案。"),
+    ("關稅貿易", ("關稅", "貿易", "川普"),
+     "關稅與貿易政策出現新變數",
+     "政策消息的影響通常先反映在供應鏈移轉受惠股，實際訂單要等財報驗證；"
+     "短線跟著消息跑可以，但部位要留給基本面跟得上的公司。"),
+]
+
+
+def _news_read(news):
+    """重大新聞重點＋A+ 判讀：歸納主題講重點，不逐則照念標題。"""
+    hits = []
+    for theme, keys, point, opinion in NEWS_THEMES:
+        matched = [n for n in news if any(k in n["title"] for k in keys)]
+        if matched:
+            hits.append((theme, point, opinion, matched))
+    if not hits:
+        return ("週五收盤後沒有單一主導市場的大消息", "",
+                "消息面平靜時，行情回到籌碼與基本面，下週照原本的策略名單追蹤就好。")
+    points = "；".join(h[1] for h in hits[:3])
+    opinion = hits[0][2]
+    if len(hits) > 1:
+        opinion += "整體來看，消息面多空交雜，下週開盤先看市場選哪一邊反應，不要預設立場。"
+    return points, hits, opinion
+
+
 def build_weekend_scenes(digest, edition_date):
     """週末回顧場景：整週變化＋週五收盤後國際新聞，不重述週五盤勢。"""
     ws = weekly_stats(digest)
@@ -669,35 +769,58 @@ def build_weekend_scenes(digest, edition_date):
     snap_path = ROOT / "data" / "weekend_snapshot.json"
     snap = _load("weekend_snapshot.json", {})
     prev_snap = snap.get("strategy") if snap.get("weekEnd") not in (None, this["end"]) else None
+    fri_mmdd = this["end"][5:].replace("-", "")
     strat_cards, strat_lines = [], []
+    name_sets = {}
     for name in ("熱門籌碼", "轉折策略", "營收成長+法人佈局"):
-        cur_total = (groups.get(name) or {}).get("total")
-        cur_names = [x.get("name") for x in (groups.get(name) or {}).get("stocks") or []]
+        g = groups.get(name) or {}
+        cur_total = g.get("total")
+        stocks = g.get("stocks") or []
+        cur_names = [x.get("name") for x in stocks]
+        name_sets[name] = set(cur_names)
+        top3 = "、".join(cur_names[:3])
+        limit_up = sum(1 for x in stocks if (x.get("changePct") or 0) >= 9.5)
+        inst_sum = sum(x.get("instNet") or 0 for x in stocks)
+        conc = [x["brokerConcentration"] for x in stocks
+                if _num(x.get("brokerConcentration"))]
+        conc_avg = sum(conc) / len(conc) if conc else None
+        # 與上週的變化（快照優先，其次上週五回算）
+        change = ""
         if prev_snap and name in prev_snap:
             old_total = prev_snap[name].get("total")
             new_names = [n for n in cur_names if n not in prev_snap[name].get("names", [])]
-            strat_cards.append((name, f"{old_total} → {cur_total} 檔",
-                                "新進：" + "、".join(new_names[:3]) if new_names else "", CYAN))
-            strat_lines.append(f"{name}上週{old_total}檔、本週{cur_total}檔"
-                               + (f"，新進{'、'.join(new_names[:3])}" if new_names else ""))
+            change = f"上週{old_total}檔、本週{cur_total}檔" + \
+                (f"，新進{'、'.join(new_names[:3])}" if new_names else "，名單變化不大")
         elif name in ws["prevStrategy"]:
             old = ws["prevStrategy"][name]
             new_names = [n for n in cur_names if n not in old]
-            strat_cards.append((name, f"{len(old)} → {cur_total} 檔",
-                                "新進：" + "、".join(new_names[:3]) if new_names else "", CYAN))
-            strat_lines.append(f"{name}上週五回算{len(old)}檔、本週{cur_total}檔"
-                               + (f"，新進{'、'.join(new_names[:3])}" if new_names else ""))
-        else:
-            strat_cards.append((name, f"本週 {cur_total} 檔",
-                                "、".join(cur_names[:3]), CYAN))
-            strat_lines.append(f"{name}本週{cur_total}檔，代表股{'、'.join(cur_names[:3])}"
-                               "；上週分點集中度未保存，本週起建立週快照，下週起逐週比較增減")
+            change = f"上週五回算{len(old)}檔、本週{cur_total}檔" + \
+                (f"，新進{'、'.join(new_names[:3])}" if new_names else "")
+        trait = {"熱門籌碼": f"前十檔有{limit_up}檔漲停、主力集中度平均{conc_avg:.0f}%"
+                              if conc_avg is not None else f"前十檔有{limit_up}檔漲停",
+                 "轉折策略": f"平均主力集中度{conc_avg:.0f}%，剛突破月線的轉折股"
+                              if conc_avg is not None else "剛突破月線的轉折股",
+                 "營收成長+法人佈局": f"前十檔法人合計買超{inst_sum:,}張"}[name]
+        strat_cards.append((f"{name} {cur_total} 檔", top3,
+                            change.split("，")[0] if change else trait, CYAN))
+        strat_lines.append(f"{name}共{cur_total}檔，代表股{top3}，{trait}"
+                           + (f"；{change}" if change else ""))
+    overlap = sorted(set.intersection(*name_sets.values())) if len(name_sets) == 3 else []
+    if not overlap and len(name_sets) == 3:
+        from collections import Counter as _Counter
+        cnt = _Counter(n for s in name_sets.values() for n in s)
+        overlap = [n for n, c in cnt.items() if c >= 2]
     scenes.append({
-        "tag": "⑤ 策略股變化", "pill": title,
-        "title": [(title, WHITE), ("策略名單增減", YELLOW), ("跟上週比", PINK)],
+        "tag": f"⑤ {fri_mmdd}籌碼放大鏡名單回顧", "pill": title,
+        "title": [(title, WHITE), (f"{fri_mmdd}三大策略名單", YELLOW),
+                  ("週五最新選股回顧", PINK)],
         "cards": strat_cards[:3],
-        "dialogue": "策略名單跟上週比增減",
-        "narration": "策略股變化，" + "；".join(strat_lines) + "。完整名單在網站選股器。",
+        "dialogue": f"回顧{fri_mmdd}籌碼放大鏡名單",
+        "narration": (f"再回顧週五最新選股，也就是{fri_mmdd}籌碼放大鏡的三大策略名單。"
+                      + "。".join(strat_lines) + "。"
+                      + (f"其中{'、'.join(overlap[:3])}同時出現在多個策略名單，"
+                         "籌碼與基本面共振，是下週優先追蹤的對象。"
+                         if overlap else "完整名單在網站選股器，下週開盤看誰先表態。")),
     })
     # 建立本週快照，供下週逐週比較（workflow 會 commit 回 repo）
     try:
@@ -715,53 +838,46 @@ def build_weekend_scenes(digest, edition_date):
         by = {g["name"]: g for g in glob}
         def gtext(n):
             g = by.get(n)
-            return f"{g['value']}（{pct(g['changePct'])}）" if g else "—"
+            return f"{pct(g['changePct'])}" if g else "—"
+        point, rate_point, opinion = _global_read(glob)
         scenes.append({
             "tag": "⑥ 週五收盤後國際市場", "pill": title,
-            "title": [(title, WHITE), ("美股週五收盤", YELLOW), ("利率匯率原物料", PINK)],
-            "cards": [("道瓊／那斯達克", f"{gtext('道瓊')}／{gtext('那斯達克')}", "", CYAN),
-                      ("費半", gtext("費半"), "台股半導體風向球",
-                       color((by.get("費半") or {}).get("changePct"))),
-                      ("美10年債／美元指數", f"{gtext('美10年債殖利率')}／{gtext('美元指數')}",
-                       f"原油 {gtext('WTI原油')}・黃金 {gtext('黃金')}", YELLOW)],
-            "dialogue": "週五收盤後，美股這樣收",
-            "narration": ("再看週五台股收盤之後的國際市場。美股週五收盤，"
-                          + "，".join(f"{g['name']}{g['value']}，{pct(g['changePct'])}"
-                                      for g in glob if g["name"] in ("道瓊", "那斯達克", "費半"))
-                          + "。利率與匯率方面，"
-                          + "，".join(f"{g['name']}{g['value']}，{pct(g['changePct'])}"
-                                      for g in glob if g["name"] in
-                                      ("美10年債殖利率", "美元指數", "美元兌台幣"))
-                          + "。原物料，"
-                          + "，".join(f"{g['name']}{g['value']}，{pct(g['changePct'])}"
-                                      for g in glob if g["name"] in ("WTI原油", "黃金"))
-                          + "。這是下週一台股開盤前，已經發生的事。"),
+            "title": [(title, WHITE), ("國際市場重點", YELLOW), ("A+ 的想法", PINK)],
+            "cards": [("美股週五", f"道瓊{gtext('道瓊')} 那指{gtext('那斯達克')}",
+                       f"費半 {gtext('費半')}", CYAN),
+                      ("利率匯率", f"美10年債 {gtext('美10年債殖利率')}",
+                       f"美元指數 {gtext('美元指數')}・台幣 {gtext('美元兌台幣')}", YELLOW),
+                      ("A+ 的想法", opinion.split("，")[0][:16], "判讀在旁白", PINK)],
+            "dialogue": "國際重點講完，講 A+ 的想法",
+            "narration": (f"國際市場先講重點，不逐項念數字。{point}。"
+                          + (f"{rate_point}。" if rate_point else "")
+                          + f"A+ 的想法是，{opinion}"),
         })
     news = fetch_weekend_news(this["end"], edition_date)
     if news:
+        points, hits, opinion = _news_read(news)
         scenes.append({
             "tag": "⑦ 週五收盤後重大新聞", "pill": title,
-            "title": [(title, WHITE), ("週末重大新聞", YELLOW), ("標明來源與時間", PINK)],
+            "title": [(title, WHITE), ("重大新聞重點", YELLOW), ("A+ 的想法", PINK)],
             "cards": [(f"{n['publishedAt']}・{n['source']}", n["title"][:30], "", CYAN)
-                      for n in news[:3]],
-            "dialogue": "週五收盤後的新消息",
-            "narration": ("週五收盤之後的重大新聞，阿嘉只引用標題原文。"
-                          + "；".join(f"{n['publishedAt']}，{n['source']}，{n['title']}"
-                                      for n in news)
-                          + "。這些消息都發生在台股收盤之後，下週開盤才會反應。"),
+                      for n in sorted(news, key=lambda x: -x["score"])[:2]]
+                     + [("A+ 的想法", opinion.split("，")[0][:16], "判讀在旁白", PINK)],
+            "dialogue": "新聞講重點，再講 A+ 的想法",
+            "narration": (f"週五收盤後的重大新聞，重點是：{points}。"
+                          f"消息來源與時間都在畫面上。A+ 的想法是，{opinion}"),
         })
     scenes.append({
         "tag": "⑧ 下週觀察", "pill": title,
         "title": [(title, WHITE), ("下週先看三件事", YELLOW), ("阿嘉的想法", PINK)],
         "cards": [("法人方向", "、".join(flip) or "外資整週買賣超延續性", "", CYAN),
-                  ("國際消息反應", (news[0]["title"][:24] if news else "美股與費半走勢"), "", YELLOW),
+                  ("國際消息反應", (_news_read(news)[0][:24] if news else "美股與費半走勢"), "", YELLOW),
                   ("量能", f"日均 {this['turnoverAvg']:,.0f} 億能否維持", "", PINK)],
         "dialogue": "阿嘉的想法是，下週看三件事",
         "narration": ("阿嘉的想法是，下週先看三件事。第一，"
                       + ("、".join(flip) + "之後，法人買盤能不能延續" if flip
                          else "法人整週方向能不能延續")
                       + "。第二，週五收盤後的國際消息，台股開盤怎麼反應"
-                      + (f"，特別是{news[0]['title']}" if news else "")
+                      + ("，特別是消息面主題的開盤反應" if news else "")
                       + f"。第三，本週日均成交值{this['turnoverAvg']:,.0f}億元的量能，"
                         "下週還在不在。量在，行情才走得遠。"),
     })
