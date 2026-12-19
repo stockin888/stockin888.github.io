@@ -4037,6 +4037,8 @@ async function renderDetailNews(s) {
 
 /* ================= 重訊行事曆：除權息預告＋重大訊息 ================= */
 let CALENDAR = null, calendarLoadedAt = 0, calMonths = 3; // 預設3個月內，0=全部
+const calOpen = new Set(); // 已展開全文的重訊（自動重抓時保持展開）
+const calKey = x => [x.date, x.time, x.code, x.title].join("|");
 async function loadCalendar(force = false) {
   if (!force && CALENDAR && Date.now() - calendarLoadedAt < 2 * 60 * 1000) {
     renderCalendar(); return;
@@ -4082,16 +4084,29 @@ function renderCalendar() {
     `<span class="cal-desc">${esc(x.desc)}</span></div>`).join("")
     : `<p class="hint">${q?esc(q)+' 近期沒有除權息預告':'查無符合的除權息預告'}（資料更新 ${esc(CALENDAR.updatedAt||'')}）。</p>`;
   const ann = (CALENDAR.announcements || []).filter(match).filter(inPast).slice(0, 200);
-  annBox.innerHTML = ann.length ? ann.map(x =>
-    `<div class="cal-ann-row"><div class="cal-ann-head">` +
+  annBox.innerHTML = ann.length ? ann.map(x => {
+    const k = calKey(x), open = calOpen.has(k);
+    return `<div class="cal-ann-row"><div class="cal-ann-head">` +
     `<span class="cal-date">${slash(x.date)} ${esc(x.time)}</span>` +
     `${calNameHtml(x.code, x.name)}<span class="cal-code">${esc(x.code)}</span>` +
     `<span class="cal-market">${esc(x.market)}</span></div>` +
-    `<div class="cal-ann-title">${esc(x.title)}</div></div>`).join("")
+    `<button type="button" class="cal-ann-title cal-ann-toggle" data-cal-key="${esc(k)}" aria-expanded="${open}">` +
+    `<span>${esc(x.title)}</span><span class="cal-ann-more">${open ? "收合 ▴" : "看全文 ▾"}</span></button>` +
+    (open ? `<div class="cal-ann-body">${x.body ? esc(x.body)
+      : "全文尚未抓取完成，稍後自動補齊（全文保留近14天，較早公告僅保留標題）。"}</div>` : "") +
+    `</div>`;
+  }).join("")
     : `<p class="hint">${q?esc(q)+' 近3個月沒有重大訊息紀錄':'查無符合的重大訊息'}（資料更新 ${esc(CALENDAR.updatedAt||'')}，每日自動累積）。</p>`;
   renderCalendarNews();
 }
 $("#cal-search").addEventListener("input", renderCalendar);
+$("#cal-ann").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-cal-key]");
+  if (!btn) return;
+  const k = btn.dataset.calKey;
+  calOpen.has(k) ? calOpen.delete(k) : calOpen.add(k);
+  renderCalendar();
+});
 // 重訊頁停留時每5分鐘自動重抓最新重訊
 setInterval(() => {
   const v = document.querySelector("#view-calendar");

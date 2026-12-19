@@ -154,12 +154,36 @@ def parse_dividend_pay(rows, code_key, name_key):
     return out
 
 
-def fetch_realtime_announcements():
+def clean_body(raw):
+    """重訊說明全文清理：保留換行、去標籤、限長避免檔案膨脹。"""
+    t = re.sub(r"<br\s*/?>", "\n", str(raw or ""), flags=re.I)
+    t = html.unescape(re.sub(r"<[^>]+>", "", t))
+    lines = [" ".join(x.split()) for x in t.splitlines()]
+    t = "\n".join(x for x in lines if x).strip()
+    return t[:4000]
+
+
+def fetch_detail_body(typek, params):
+    """MOPS 即時重訊詳細資料（step=1）：取「說明」全文。"""
+    form = {"TYPEK": typek, "step": "1", "firstin": "true",
+            "hhc_co_name": "", "COMPANY_NAME": ""}
+    form.update(params)
+    page = fetch_text_post(
+        "https://mopsov.twse.com.tw/mops/web/ajax_t05sr01_1", form)
+    # 標籤在 <th>、內容在後續 <td>：找「說明」標籤後的第一個 td
+    m = re.search(r"<th[^>]*>\s*說明\s*</th>\s*<td[^>]*>(.*?)</td>",
+                  page, re.S | re.I)
+    return clean_body(m.group(1)) if m else ""
+
+
+def fetch_realtime_announcements(old_bodies=None):
     """MOPS 即時重大訊息：上市(sii)/上櫃(otc)當日全量，含假日與盤後。
 
     OpenAPI t187ap04 批次檔出表日為今日、發言日只到前一日，
     當日重訊（如假日澄清公告）必須靠這個即時來源，否則整天漏訊。"""
     out = []
+    old_bodies = old_bodies or {}
+    budget = [160]  # 每輪最多新抓160筆全文，其餘下輪(15分鐘)續補；隔日批次檔也會補
     for market, typek in (("上市", "sii"), ("上櫃", "otc")):
         try:
             page = fetch_text_post(
@@ -173,6 +197,7 @@ def fetch_realtime_announcements():
             cells = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)
             if len(cells) < 5:
                 continue
+            raw_cells = cells
             cells = [" ".join(html.unescape(re.sub(r"<[^>]+>", "", c)).split())
                      for c in cells]
             code, name, date_s, time_s, title = cells[:5]
@@ -180,18 +205,35 @@ def fetch_realtime_announcements():
             tm = re.match(r"(\d{1,2}):(\d{2})", time_s)
             if not date or not code or not title or not tm:
                 continue
-            out.append({
+            item = {
                 "date": date, "time": f"{int(tm.group(1)):02d}:{tm.group(2)}",
                 "code": code, "name": name,
                 "market": market, "title": title,
-            })
+            }
+            key = (date, item["time"], code, "".join(title.split()))
+            if old_bodies.get(key):
+                item["body"] = old_bodies[key]
+            elif budget[0] > 0:
+                m = dict(re.findall(
+                    r"\.(SEQ_NO|SPOKE_TIME|SPOKE_DATE|COMPANY_ID|skey)\.value='([^']*)'",
+                    " ".join(raw_cells)))
+                if m.get("COMPANY_ID"):
+                    budget[0] -= 1
+                    try:
+                        body = fetch_detail_body(typek, m)
+                        if body:
+                            item["body"] = body
+                    except Exception as e:
+                        print(f"重訊全文{code}抓取失敗：{e}")
+                    time.sleep(0.15)
+            out.append(item)
             rows += 1
         print(f"即時重大訊息{market} {rows} 筆")
     return out
 
 
-def fetch_announcements():
-    out = fetch_realtime_announcements()
+def fetch_announcements(old_bodies=None):
+    out = fetch_realtime_announcements(old_bodies)
     dividend_pay = []
     sources = [
         ("上市", "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
@@ -212,11 +254,15 @@ def fetch_announcements():
             title = " ".join(str(r.get("主旨") or r.get("主旨 ") or "").split())
             if not date or not code or not title:
                 continue
-            out.append({
+            item = {
                 "date": date, "time": fmt_time(r.get("發言時間")),
                 "code": code, "name": str(r.get(name_key) or "").strip(),
                 "market": market, "title": title,
-            })
+            }
+            body = clean_body(r.get("說明") or "")
+            if body:
+                item["body"] = body
+            out.append(item)
     out.sort(key=lambda x: (x["date"], x["time"]), reverse=True)
     return out[:3000], dividend_pay
 
@@ -235,7 +281,13 @@ def main():
     except Exception as e:
         print(f"除權息預告抓取失敗，保留既有：{e}")
         exdiv = old.get("exdiv") or []
-    announcements, dividend_pay = fetch_announcements()
+    old_bodies = {}
+    for x in old.get("announcements") or []:
+        if x.get("body"):
+            k = (x.get("date"), x.get("time"), x.get("code"),
+                 "".join(str(x.get("title") or "").split()))
+            old_bodies[k] = x["body"]
+    announcements, dividend_pay = fetch_announcements(old_bodies)
     # 現金股利發放日累積保存（重訊只給當日，發放日常在除息前約一個月公告）；
     # 保留發放日在近180天內與未來的紀錄，同一檔同除息日只留最新公告
     pay_cutoff = (datetime.now(TPE) - timedelta(days=180)).strftime("%Y-%m-%d")
@@ -249,11 +301,19 @@ def main():
     dividend_pay = merged
     # 累積近90天重大訊息，搜尋個股才找得到過去紀錄（來源只給最新）
     cutoff=(datetime.now(TPE)-timedelta(days=90)).strftime("%Y-%m-%d")
-    seen=set(); merged=[]
+    body_cutoff=(datetime.now(TPE)-timedelta(days=14)).strftime("%Y-%m-%d")
+    seen={}; merged=[]
     for x in announcements+(old.get("announcements") or []):
         k=(x.get("date"),x.get("time"),x.get("code"),"".join(str(x.get("title") or "").split()))
-        if k in seen or (x.get("date") or "")<cutoff: continue
-        seen.add(k); merged.append(x)
+        if (x.get("date") or "")<cutoff: continue
+        if k in seen:
+            if x.get("body") and not seen[k].get("body"):
+                seen[k]["body"]=x["body"]
+            continue
+        x=dict(x)
+        if (x.get("date") or "")<body_cutoff:
+            x.pop("body",None)  # 全文保留近14天控制檔案大小，標題保留90天
+        seen[k]=x; merged.append(x)
     merged.sort(key=lambda x:(x.get("date",""),x.get("time","")),reverse=True)
     announcements=merged[:10000]
     # 除權息同樣累積（保留近90天已除息+未來預告）
