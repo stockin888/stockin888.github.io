@@ -32,23 +32,30 @@ def clean_title(t):
 
 def fetch_one(stock):
     code, name = stock["code"], stock.get("name") or stock["code"]
-    q = urllib.parse.quote(f"{name} {code}")
-    url = f"https://news.google.com/rss/search?q={q}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
-    try:
-        req = urllib.request.Request(url, headers=UA)
-        with urllib.request.urlopen(req, timeout=20) as r:
-            root = ET.fromstring(r.read())
-    except Exception as e:
-        return code, None, str(e)
+    short = re.sub(r"[-*].*$", "", name).strip() or name
+    roots, last_err = [], None
+    # 兩組查詢：一般新聞＋法說/訂單/擴產/營收等產業情報關鍵字
+    for query in (f"{short} {code}",
+                  f"{short} (法說 OR 訂單 OR 擴產 OR 營收 OR 展望 OR 新產品)"):
+        q = urllib.parse.quote(query)
+        url = f"https://news.google.com/rss/search?q={q}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=20) as r:
+                roots.append(ET.fromstring(r.read()))
+        except Exception as e:
+            last_err = str(e)
+    if not roots:
+        return code, None, last_err
     cutoff = datetime.now(TPE) - timedelta(days=90)
     items, seen = [], set()
-    for it in root.iter("item"):
+    for it in [i for root in roots for i in root.iter("item")]:
         title = clean_title(it.findtext("title"))
         link = (it.findtext("link") or "").strip()
         if not title or not link.startswith("http"):
             continue
         # 必須真的提到該股（名稱或代號），避免同名誤抓
-        if name not in title and code not in title:
+        if short not in title and name not in title and code not in title:
             continue
         try:
             pub = parsedate_to_datetime(it.findtext("pubDate")).astimezone(TPE)
@@ -86,12 +93,16 @@ def pick_stocks(stocks, limit):
     for key in ("turnoverValue", "changePct", "instNet", "volume"):
         for s in sorted(stocks, key=lambda s: -(s.get(key) or -1e18))[:40]:
             add(s["code"])
-    # 依日期輪替切片，逐步涵蓋全市場
-    ordered = sorted(by)
-    day = datetime.now(TPE).timetuple().tm_yday
-    start = (day * 120) % max(1, len(ordered))
-    for code in (ordered[start:] + ordered[:start])[:160]:
-        add(code)
+    # 未涵蓋/新聞最舊優先，再依成交值，逐步涵蓋全市場（每輪都推進）
+    old_news = (load("stock_news.json", {}).get("news") or {})
+    def staleness(s):
+        items = old_news.get(s["code"]) or []
+        latest = max((x.get("publishedAt") or "" for x in items), default="")
+        return (latest, -(s.get("turnoverValue") or 0))
+    for s in sorted(stocks, key=staleness):
+        add(s["code"])
+        if len(picked) >= limit:
+            break
     return [by[c] for c in picked[:limit]]
 
 def main():
@@ -128,6 +139,21 @@ def main():
             merged.sort(key=lambda x: x.get("publishedAt", ""), reverse=True)
             if merged:
                 news[code] = merged[:40]
+    # 重訊併入個股新聞（標題分類同樣適用，來源標示重訊）
+    cal = load("calendar.json", {})
+    cutoff90 = (datetime.now(TPE) - timedelta(days=90)).strftime("%Y-%m-%d")
+    for x in (cal.get("announcements") or []):
+        code, title = x.get("code"), (x.get("title") or "").strip()
+        date = (x.get("date") or "")[:10]
+        if not code or not title or date < cutoff90:
+            continue
+        item = {"title": "【重訊】" + title, "link": x.get("link") or "",
+                "publishedAt": date}
+        lst = news.setdefault(code, [])
+        if not any(y.get("title") == item["title"] for y in lst):
+            lst.append(item)
+            lst.sort(key=lambda y: y.get("publishedAt", ""), reverse=True)
+            news[code] = lst[:40]
     obj = {"updatedAt": datetime.now(TPE).strftime("%Y-%m-%d %H:%M"),
            "covered": len(news), "news": news}
     with open(os.path.join(DATA, "stock_news.json"), "w", encoding="utf-8") as f:

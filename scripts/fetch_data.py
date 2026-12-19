@@ -1913,7 +1913,7 @@ import threading
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-def _post_form(url, fields, headers=None, timeout=60):
+def _post_form(url, fields, headers=None, timeout=25):
     data = urllib.parse.urlencode(fields).encode()
     last = None
     for i in range(3):
@@ -1973,7 +1973,7 @@ class _TdccSession:
         return m.group(1) if m else ""
     def _read(self, req):
         try:
-            with self.opener.open(req, timeout=90) as r:
+            with self.opener.open(req, timeout=35) as r:
                 return r.read().decode("utf-8", "replace")
         except http.client.IncompleteRead as e:
             return e.partial.decode("utf-8", "replace")
@@ -2006,8 +2006,52 @@ def _target_months(data_date, count=10):
         out.append((y, m))
     return out
 
+DIRECTOR_TITLES = {"董事長本人", "副董事長本人", "常務董事本人", "董事本人",
+                   "獨立董事本人", "監察人本人"}
+
+def fetch_directors_bulk(stocks, history):
+    """MOPS董監持股餘額明細全市場檔（t187ap11_L/_O，最新申報月）：
+    董監本人持股去重合計÷發行股數，填入該月尚缺的公司。
+    歷史月份無批次檔，仍由逐檔回補。"""
+    directors = history.setdefault("directors", {})
+    filled = 0
+    for suffix in ("L", "O"):
+        try:
+            text = fetch_text(
+                f"https://mopsfin.twse.com.tw/opendata/t187ap11_{suffix}.csv",
+                timeout=90).lstrip("﻿")
+            rows = list(csv.DictReader(io.StringIO(text)))
+        except Exception as e:
+            print(f"[warn] 董監批次檔 {suffix} 失敗：{e}", file=sys.stderr)
+            continue
+        totals, seen, ym = {}, set(), None
+        for r in rows:
+            ym_raw = (r.get("資料年月") or "").strip().strip('"')
+            if len(ym_raw) == 5 and ym_raw.isdigit():
+                ym = f"{int(ym_raw[:3]) + 1911}-{ym_raw[3:]}"
+            if (r.get("職稱") or "").strip() not in DIRECTOR_TITLES:
+                continue
+            code = (r.get("公司代號") or "").strip().strip('"')
+            key = (code, (r.get("姓名") or "").strip())
+            if not code or key in seen:
+                continue
+            seen.add(key)
+            totals[code] = totals.get(code, 0) + (num(r.get("目前持股")) or 0)
+        if not ym:
+            continue
+        snap = directors.setdefault(ym, {})
+        for code, total in totals.items():
+            s = stocks.get(code)
+            if code in snap or not s or not s.get("sharesOutstanding"):
+                continue
+            snap[code] = round(total / (s["sharesOutstanding"] * 1000) * 100, 2)
+            filled += 1
+    if filled:
+        print(f"[ok] 董監批次填入 {filled} 筆")
+    return filled
+
 def backfill_holdings_monthly(stocks, history, data_date):
-    """增量回補董監/400張近10個月。HOLDINGS_BACKFILL_STOCKS 控制每輪檔數（預設160）。"""
+    """增量回補董監/400張近10個月。HOLDINGS_BACKFILL_STOCKS 控制每輪檔數（預設300）。"""
     months = _target_months(data_date)
     directors = history.setdefault("directors", {})
     holders = history.setdefault("holders", {})
@@ -2018,15 +2062,21 @@ def backfill_holdings_monthly(stocks, history, data_date):
         cand = [d for d in probe.dates if d.startswith(f"{y}{m:02d}")]
         if cand:
             tdcc_date[(y, m)] = cand[-1]
+    cur = parse_iso_date(data_date)
+    # 董監持股次月中才申報：當月永遠查無，不列入完成條件，
+    # 否則每輪都重補同一批、永遠輪不到後面的股票。
+    director_months = [(y, m) for y, m in months
+                       if cur and (cur.year - y) * 12 + cur.month - m >= 1]
     def complete(code):
-        if any(code not in directors.get(f"{y}-{m:02d}", {}) for y, m in months):
+        if any(code not in directors.get(f"{y}-{m:02d}", {})
+               for y, m in director_months):
             return False
         for ym, ymd in tdcc_date.items():
             snap = holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", {})
             if code not in snap:
                 return False
         return True
-    budget = int(os.environ.get("HOLDINGS_BACKFILL_STOCKS", "160"))
+    budget = int(os.environ.get("HOLDINGS_BACKFILL_STOCKS", "300"))
     ranked = sorted(stocks.values(),
                     key=lambda x: -(x.get("turnoverValue") or x.get("volume") or 0))
     priority = [c.strip() for c in os.environ.get("HOLDINGS_BACKFILL_CODES", "").split(",") if c.strip()]
@@ -2040,16 +2090,15 @@ def backfill_holdings_monthly(stocks, history, data_date):
         code = s["code"]; got_d = got_h = 0
         for y, m in months:
             key = f"{y}-{m:02d}"
-            if code not in directors.setdefault(key, {}):
+            age = (cur.year - y) * 12 + cur.month - m if cur else 99
+            if age >= 1 and code not in directors.setdefault(key, {}):
                 try:
                     ratio = fetch_director_ratio(
                         code, s.get("market"), y, m, s.get("sharesOutstanding"))
                 except Exception:
                     pass  # 失敗不寫入，下輪重試
                 else:
-                    # 當月/上月可能尚未申報：查無不寫入，避免之後永遠不補
-                    cur = parse_iso_date(data_date)
-                    age = (cur.year - y) * 12 + cur.month - m if cur else 99
+                    # 上月可能尚未申報：查無不寫入，避免之後永遠不補
                     if ratio is not None or age >= 2:
                         directors[key][code] = ratio
                     got_d += ratio is not None
@@ -2068,11 +2117,18 @@ def backfill_holdings_monthly(stocks, history, data_date):
                     else:
                         got_h += holders[dkey][code] is not None
         return got_d, got_h
+    # 每輪時間上限，避免回補拖住盤後資料更新排程；未補完下輪續補
+    cap = int(os.environ.get("HOLDINGS_BACKFILL_SECONDS", "480"))
+    started = _time.time(); done = 0
     results = []
-    with ThreadPoolExecutor(max_workers=10) as ex:
-        for i in range(0, len(todo), 10):  # 分批存檔，中斷不全失
-            results += list(ex.map(work, todo[i:i + 10]))
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        for i in range(0, len(todo), 16):  # 分批存檔，中斷不全失
+            if i and _time.time() - started > cap:
+                break
+            results += list(ex.map(work, todo[i:i + 16]))
+            done = min(i + 16, len(todo))
             save_json_compact("holdings_history.json", history)
+    todo = todo[:done]
     prune_holdings_history(history)
     print(f"[ok] 董監/400張回補 {len(todo)} 檔（熱門優先，排程續補全市場）："
           f"董監 {sum(r[0] for r in results)} 筆、400張 {sum(r[1] for r in results)} 筆")
@@ -2104,6 +2160,10 @@ def export_holdings_monthly(holdings_history, data_date, stocks=None):
                     break
     save_json_compact("holdings_history.json", holdings_history)
     if stocks:
+        try:
+            fetch_directors_bulk(stocks, holdings_history)
+        except Exception as e:
+            print(f"[warn] 董監批次填入失敗：{e}", file=sys.stderr)
         try:
             backfill_holdings_monthly(stocks, holdings_history, data_date)
         except Exception as e:

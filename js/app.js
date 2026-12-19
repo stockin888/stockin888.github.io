@@ -1842,8 +1842,20 @@ try { HOLDINGS = JSON.parse(localStorage.getItem("tidebot-holdings") || "{}") ||
 function saveHoldings() {
   try { localStorage.setItem("tidebot-holdings", JSON.stringify(HOLDINGS)); } catch (e) {}
 }
+/* 自選股持股試算與現有庫存解耦：試算輸入存 tidebot-trial，
+   按「加入庫存」才寫入 HOLDINGS；刪自選股不刪庫存、刪庫存不動自選股。 */
+let TRIAL = {};
+try { TRIAL = JSON.parse(localStorage.getItem("tidebot-trial") || "{}") || {}; } catch (e) {}
+function saveTrial() {
+  try { localStorage.setItem("tidebot-trial", JSON.stringify(TRIAL)); } catch (e) {}
+}
+function trialOf(code) { return TRIAL[code] || HOLDINGS[code] || {}; }
+function inInventory(code) {
+  const h = HOLDINGS[code] || {};
+  return ((Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0)) > 0 && (Number(h.cost) || 0) > 0;
+}
 function holdingResultHtml(s) {
-  const h = HOLDINGS[s.code] || {};
+  const h = trialOf(s.code);
   const shares = (Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0);
   const cost = Number(h.cost) || 0;
   if (!shares || !cost || !isNum(s.close))
@@ -1863,7 +1875,7 @@ function holdingResultHtml(s) {
       : `<br>預估配發股息：尚無股利資料`);
 }
 function holdingHtml(s) {
-  const h = HOLDINGS[s.code] || {};
+  const h = trialOf(s.code);
   const inp = (field, label, step) =>
     `<label class="holding-field">${label}<input type="number" min="0" step="${step}" inputmode="decimal"
       data-holding="${field}" data-code="${esc(s.code)}" value="${h[field] ?? ""}" placeholder="0"></label>`;
@@ -1871,6 +1883,11 @@ function holdingHtml(s) {
     <div class="watch-group-title">我的持股試算</div>
     <div class="holding-inputs">${inp("lots", "張數", "1")}${inp("shares", "股數（零股）", "1")}${inp("cost", "成本價（元）", "0.01")}</div>
     <div class="holding-result" data-holding-result="${esc(s.code)}">${holdingResultHtml(s)}</div>
+    <div class="holding-actions">
+      <button type="button" class="btn-primary small" data-add-inventory="${esc(s.code)}"
+        ${inInventory(s.code) ? "disabled" : ""}>${inInventory(s.code) ? "✓ 已在庫存" : "加入庫存"}</button>
+      <span class="hint">填張數/股數與成本價後加入現有庫存；自選股與庫存分開管理，刪除互不影響。</span>
+    </div>
   </div>`;
 }
 
@@ -1949,13 +1966,27 @@ function renderWatchCards(box, rows) {
   }));
   box.querySelectorAll("[data-holding]").forEach(inp => inp.addEventListener("input", () => {
     const code = inp.dataset.code;
-    HOLDINGS[code] = HOLDINGS[code] || {};
-    HOLDINGS[code][inp.dataset.holding] = inp.value === "" ? "" : Number(inp.value);
-    saveHoldings();
+    TRIAL[code] = {...trialOf(code)};
+    TRIAL[code][inp.dataset.holding] = inp.value === "" ? "" : Number(inp.value);
+    saveTrial();
     const s = STOCKS.find(x => x.code === code);
     const out = box.querySelector(`[data-holding-result="${code}"]`);
     if (s && out) out.innerHTML = holdingResultHtml(s);
   }));
+  box.querySelectorAll("[data-add-inventory]").forEach(btn =>
+    btn.addEventListener("click", () => {
+      const code = btn.dataset.addInventory;
+      const h = trialOf(code);
+      const lots = Number(h.lots) || 0, shares = Number(h.shares) || 0;
+      const cost = Number(h.cost) || 0;
+      if (lots * 1000 + shares <= 0 || cost <= 0) {
+        alert("請先填張數/股數與成本價，再加入庫存。");
+        return;
+      }
+      HOLDINGS[code] = {lots: lots || "", shares: shares || "", cost};
+      saveHoldings();
+      renderWatchlist(); renderInventory();
+    }));
 }
 
 function renderWatchlist() {
@@ -2684,10 +2715,16 @@ function monthlyHoldings(code, baseDate) {
     months.push(`${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}`);
   }
   const pick = (snaps, conv) => months.map(mo => {
-    const key = Object.keys(snaps || {}).filter(d => d.replace("-", "/").startsWith(mo)).sort().at(-1);
-    const v = key && snaps[key] ? snaps[key][code] : null;
-    const out = conv ? conv(v) : v;
-    return isNum(out) ? out : null;
+    // 同月多個快照（週資料/回補中）由新到舊找第一個有該股值的，
+    // 避免最新快照尚缺該股時整月變「—」。
+    const keys = Object.keys(snaps || {})
+      .filter(d => d.replace("-", "/").startsWith(mo)).sort().reverse();
+    for (const key of keys) {
+      const v = snaps[key] ? snaps[key][code] : null;
+      const out = conv ? conv(v) : v;
+      if (isNum(out)) return out;
+    }
+    return null;
   });
   return {
     months,
@@ -3876,18 +3913,68 @@ async function renderCalendarNews() {
     : `<p class="hint">${q ? esc(q) + " 近" + months + "個月尚無累積新聞（排程輪替抓取中，熱門與策略股優先）" : "尚無新聞資料"}（更新 ${esc(STOCK_NEWS.updatedAt || "")}）。</p>`;
 }
 const INTEL_CATS = [
-  ["近況發展", ["法說", "營收", "財報", "獲利", "EPS", "訂單", "擴產", "投產", "新廠", "漲停", "目標價"]],
-  ["產業趨勢", ["產業", "需求", "市場", "成長", "趨勢", "商機", "題材", "電力", "AI", "半導體", "電網"]],
-  ["產品線分析", ["產品", "變壓器", "伺服器", "晶片", "模組", "設備", "系統", "零組件", "充電"]],
-  ["長短期展望", ["展望", "明年", "後年", "2027", "2028", "2030", "能見度", "成長", "爆發"]],
-  ["供需分析", ["供需", "缺貨", "產能", "滿載", "交期", "排隊", "供應", "庫存"]],
-  ["接單狀況", ["訂單", "接單", "滿手", "能見度", "客戶", "下單"]],
-  ["資本支出", ["資本支出", "擴產", "新廠", "投資", "設廠", "產能增"]],
-  ["新產品", ["新產品", "新品", "推出", "發表", "上市"]],
-  ["時間表", ["2027", "2028", "2029", "2030", "明年", "後年", "Q1", "Q2", "Q3", "Q4", "投產"]],
-  ["利多因素", ["成長", "創高", "訂單", "擴產", "買進", "調升", "看好", "爆發", "滿載"]],
-  ["利空因素", ["下修", "調降", "砍", "衰退", "下滑", "風險", "瓶頸", "放緩", "虧損"]],
+  ["近況發展", ["法說", "營收", "財報", "獲利", "EPS", "訂單", "擴產", "投產", "新廠", "漲停", "目標價", "重訊", "公告", "股利", "除息"]],
+  ["產業趨勢", ["產業", "需求", "市場", "成長", "趨勢", "商機", "題材", "電力", "AI", "半導體", "電網", "景氣", "循環"]],
+  ["產品線分析", ["產品", "變壓器", "伺服器", "晶片", "模組", "設備", "系統", "零組件", "充電", "材料", "零組", "機台", "解決方案"]],
+  ["長短期展望", ["展望", "明年", "後年", "2027", "2028", "2030", "能見度", "成長", "爆發", "預估", "目標"]],
+  ["供需分析", ["供需", "缺貨", "產能", "滿載", "交期", "排隊", "供應", "庫存", "缺料", "漲價"]],
+  ["接單狀況", ["訂單", "接單", "滿手", "能見度", "客戶", "下單", "合約", "得標", "出貨"]],
+  ["資本支出", ["資本支出", "擴產", "新廠", "投資", "設廠", "產能增", "購置", "廠房", "設備投資"]],
+  ["新產品", ["新產品", "新品", "推出", "發表", "上市", "量產", "認證", "通過"]],
+  ["時間表", ["2027", "2028", "2029", "2030", "明年", "後年", "Q1", "Q2", "Q3", "Q4", "投產", "上半年", "下半年"]],
+  ["利多因素", ["成長", "創高", "訂單", "擴產", "買進", "調升", "看好", "爆發", "滿載", "獲利", "配息"]],
+  ["利空因素", ["下修", "調降", "砍", "衰退", "下滑", "風險", "瓶頸", "放緩", "虧損", "減損", "訴訟"]],
 ];
+/* 無新聞命中時，用公司財務/產業數據生成有依據的內容（標明依據，不編造） */
+function intelFallback(s, cat, peers) {
+  const pct = v => isNum(v) ? signed(v, 1) + "%" : null;
+  const rev = pct(s.revenueMonthYoY), revCum = pct(s.revenueCumYoY);
+  const gm = isNum(s.grossMargin) ? fmt(s.grossMargin, 1) + "%" : null;
+  const eps = isNum(s.epsQuarter) ? fmt(s.epsQuarter) + " 元" : null;
+  const peerChg = peers.length
+    ? peers.reduce((a, p) => a + (isNum(p.changePct) ? p.changePct : 0), 0) / peers.length : null;
+  const basis = t => `<p>${t}</p><p class="hint">依據：公開財報/月營收/產業分類數據整理，近3個月新聞未直接提及。</p>`;
+  switch (cat) {
+    case "近況發展":
+      return (rev || eps) ? basis(`${esc(s.revenueMonthLabel || "最新月")}營收年增 ${rev || "—"}、累計年增 ${revCum || "—"}；${esc(s.quarterLabel || "最新季")} EPS ${eps || "—"}、毛利率 ${gm || "—"}。`) : null;
+    case "產業趨勢":
+      return s.industry ? basis(`屬${esc(s.industry)}產業，同業主要公司今日平均漲跌 ${isNum(peerChg) ? signed(peerChg, 2) + "%" : "—"}，可對照同業清單看資金是否往此產業集中。`) : null;
+    case "產品線分析":
+      return s.industry ? basis(`公司歸類為${esc(s.industry)}，產品細節以公司年報/法說為準；毛利率 ${gm || "—"}${s.grossMarginUp2Q ? "且連續兩季上升，產品組合有改善跡象" : ""}。`) : null;
+    case "長短期展望":
+      return (rev || s.threeRatesUp != null) ? basis(`營收累計年增 ${revCum || "—"}${s.threeRatesUp ? "、三率三升" : ""}${s.grossMarginUp2Q ? "、毛利率連兩季上升" : ""}，趨勢延續與否看下月營收與季報。`) : null;
+    case "供需分析":
+      return isNum(s.inventoryQoQ) ? basis(`存貨季增減 ${signed(s.inventoryQoQ, 1)}%${s.inventoryQoQ > 0 ? "，備貨增加，可能因應訂單或需求放緩，需對照營收判讀" : "，庫存去化中"}；毛利率 ${gm || "—"}。`) : null;
+    case "接單狀況":
+      return rev ? basis(`無公開訂單金額時以營收為出貨指標：月營收年增 ${rev}、月增 ${pct(s.revenueMonthMoM) || "—"}，3個月平均營收${isNum(s.rev3mAvg) && isNum(s.rev12mAvg) ? (s.rev3mAvg > s.rev12mAvg ? "高於" : "低於") + "12個月平均" : "—"}。`) : null;
+    case "資本支出":
+      return isNum(s.inventoryQoQ) || gm ? basis(`公開資料未揭露資本支出計畫時，先看存貨季增減 ${isNum(s.inventoryQoQ) ? signed(s.inventoryQoQ, 1) + "%" : "—"} 與毛利率 ${gm || "—"}，擴產消息以重訊/法說公告為準。`) : null;
+    case "新產品":
+      return gm ? basis(`新產品資訊以公司公告為準；目前毛利率 ${gm}${s.grossMarginUp2Q ? "連續兩季上升" : ""}，可留意法說會對新產品貢獻的說明。`) : null;
+    case "時間表":
+      return basis(`已知時程：${esc(s.revenueMonthLabel || "月營收")}已公布、${esc(s.quarterLabel || "季報")}已公布${s.exDividendDate ? "、除息日 " + esc(s.exDividendDate) : ""}；未來投產/新品時程以公司公告為準。`);
+    case "利多因素": {
+      const pros = [];
+      if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0) pros.push(`營收年增 ${rev}`);
+      if (s.grossMarginUp2Q) pros.push("毛利率連兩季上升");
+      if (s.threeRatesUp) pros.push("三率三升");
+      if (isNum(s.instNet) && s.instNet > 0) pros.push("三大法人買超");
+      if (isNum(s.dividendYield) && s.dividendYield >= 4) pros.push(`殖利率 ${fmt(s.dividendYield, 1)}%`);
+      return pros.length ? basis(pros.join("、") + "。") : null;
+    }
+    case "利空因素": {
+      const cons = [];
+      if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY < 0) cons.push(`營收年減 ${rev}`);
+      if (isNum(s.epsYoY) && s.epsYoY < 0) cons.push(`EPS 年增 ${pct(s.epsYoY)}`);
+      if (isNum(s.instNet) && s.instNet < 0) cons.push("三大法人賣超");
+      if (isNum(s.rsi) && s.rsi > 90) cons.push(`RSI ${fmt(s.rsi, 1)} 過熱`);
+      if (isNum(s.pe) && s.pe > 40) cons.push(`本益比 ${fmt(s.pe, 1)} 偏高`);
+      return cons.length ? basis(cons.join("、") + "。")
+        : basis("目前財務數據未見明顯利空訊號（營收/EPS/法人/RSI/本益比檢查），仍需留意產業景氣變化。");
+    }
+  }
+  return null;
+}
 function renderIntel(s, items) {
   const box = $("#detail-intel"); if (!box) return;
   const peers = STOCKS.filter(x => x.industry && x.industry === s.industry && x.code !== s.code)
@@ -3904,9 +3991,10 @@ function renderIntel(s, items) {
     `<div><span class="hint">季 EPS</span> <b>${isNum(s.epsQuarter) ? fmt(s.epsQuarter) + " 元" : "資料不足"}</b></div></div>`);
   for (const [cat, kws] of INTEL_CATS) {
     const hits = items.filter(n => kws.some(k => n.title.includes(k))).slice(0, 3);
+    const fb = hits.length ? null : intelFallback(s, cat, peers);
     cards.push(`<div class="intel-card"><h4>${cat}</h4>` + (hits.length
-      ? hits.map(n => `<p><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="hint">${esc((n.publishedAt || "").slice(0, 10))}</span></p>`).join("")
-      : `<p class="hint">近3個月新聞未提及，資料不足，不推測。</p>`) + `</div>`);
+      ? hits.map(n => `<p>${n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)} <span class="hint">${esc((n.publishedAt || "").slice(0, 10))}</span></p>`).join("")
+      : fb || `<p class="hint">近3個月新聞與公開數據皆未提及，資料不足，不推測。</p>`) + `</div>`);
   }
   cards.push(`<div class="intel-card"><h4>觀察重點</h4><p>月營收年增、季毛利率與 EPS 是否延續；法人買賣超與籌碼集中度；RSI 是否過熱（目前 ${isNum(s.rsi) ? fmt(s.rsi, 1) : "資料不足"}${isNum(s.rsi) && s.rsi > 90 ? "，超過90風險高" : ""}）。</p></div>`);
   cards.push(`<div class="intel-card"><h4>相關公司／同業競爭</h4>` + (peers.length
@@ -4020,7 +4108,7 @@ function inventoryFormHtml() {
   const sel = invForm.code ? STOCKS.find(x => x.code === invForm.code) : null;
   const h = invForm.editing ? (HOLDINGS[invForm.editing] || {}) : {};
   return `<div class="panel"><h3>${invForm.editing ? "編輯持股" : "新增持股"}
-    <span class="hint">與自選股「我的持股試算」同步，${syncHint()}</span></h3>
+    <span class="hint">與自選股分開管理，刪除互不影響，${syncHint()}</span></h3>
     <div class="inv-form">
       <div class="inv-search-wrap">
         <label class="holding-field">代號／名稱
@@ -4101,15 +4189,11 @@ function bindInventoryForm() {
     if (cost <= 0) { msg.textContent = "請輸入成本價。"; $("#inv-cost").focus(); return; }
     HOLDINGS[s.code] = {lots: lots || "", shares: shares || "", cost};
     saveHoldings();
-    if (!watchlist.has(s.code)) {
-      watchlist.add(s.code);
-      try { localStorage.setItem("tidebot-watchlist", JSON.stringify([...watchlist])); } catch (err) {}
-    }
     invForm = {code: "", editing: ""};
     renderWatchlist();
     renderInventory().then(() => {
       const m2 = $("#inv-msg");
-      if (m2) m2.textContent = `已加入庫存：${s.code} ${s.name}（自選股持股試算同步更新）。`;
+      if (m2) m2.textContent = `已加入庫存：${s.code} ${s.name}（自選股不受影響）。`;
     });
   });
 }
@@ -4127,7 +4211,7 @@ function bindInventoryRows(box) {
     btn.addEventListener("click", () => {
       const code = btn.dataset.invDel;
       const s = STOCKS.find(x => x.code === code);
-      if (!confirm(`刪除庫存持股 ${code}${s ? " " + s.name : ""}？自選股持股試算也會同步清除。`)) return;
+      if (!confirm(`刪除庫存持股 ${code}${s ? " " + s.name : ""}？自選股不受影響。`)) return;
       delete HOLDINGS[code];
       saveHoldings();
       if (invForm.editing === code) invForm = {code: "", editing: ""};
@@ -4174,7 +4258,7 @@ async function renderInventory() {
   if (!rows.length) {
     box.innerHTML = inventoryFormHtml() + `<div class="panel"><h3>現有庫存</h3>
       <p class="hint">尚無持股資料。用上方表單手動新增持股，或到「我的自選股」
-      在股票卡片的「我的持股試算」輸入張數/股數與成本價，這裡會自動彙總成本、
+      在股票卡片填張數/股數與成本價後按「加入庫存」，這裡會彙總成本、
       市值、損益、報酬率、可領股息與每日漲跌圖（資料${syncHint()}）。</p></div>`;
     bindInventoryForm();
     return;
@@ -4634,7 +4718,10 @@ function renderDetailHoldings(s) {
      <tbody>
      ${order.map(i => `<tr><td>${months[i]}</td><td>${cell(foreign[i])}</td>` +
        `<td>${cell(directors[i])}</td><td>${cell(big[i])}</td></tr>`).join("")}
-     </tbody>`;
+     </tbody>` +
+    (directors.at(-1) == null
+      ? `<caption class="hint" style="caption-side:bottom;text-align:left">當月董監持股尚未申報公布（次月中申報），顯示「—」。</caption>`
+      : "");
 }
 document.addEventListener("click", e => {
   const starBtn = e.target.closest("[data-star-head]");
