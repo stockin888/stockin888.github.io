@@ -2,7 +2,8 @@ name: 每日彙整重點短片（22:00）
 
 # 台灣時間每天 22:00（UTC 14:00，含週末假日）依 data/digest.json 產生重點短片，
 # 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json；也可手動觸發。
-# 休市日用最近交易日彙整產「週末回顧版」，每天都有新影片。
+# 週六/日（及休市日）產週末回顧版：本週 vs 上週變化＋週五收盤後國際重大新聞，
+# 不重述週五盤勢；策略週快照 data/weekend_snapshot.json 一併 commit 供下週比較。
 # 產片後自動清理超過 7 天的舊影片（自動版與 custom 自製版，只保留最近 7 天），
 # 避免 videos/ 佔用 repo 與 GitHub Pages 容量無限累積。
 on:
@@ -47,7 +48,7 @@ jobs:
         run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add -A videos/ data/video.json
+          git add -A videos/ data/video.json data/weekend_snapshot.json
           if git diff --cached --quiet; then
             echo "影片無變動，略過 commit"
           else
