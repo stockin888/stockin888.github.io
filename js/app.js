@@ -5050,7 +5050,11 @@ function renderDetailFin(s) {
       {name: "淨利率", color: "#34d399", type: "line", values: nm.values, fmt: pct}],
     note: yearly ? "年三率為該年各季平均。" : ""});
   const roe = pick(e.roe, "avg"), roa = pick(e.roa, "avg");
-  html += finChart({title: `ROE / ROA（${yearly ? "年平均" : "單季年化"}，%）`, labels: roe.labels,
+  const roeHead = `<div class="fin-toggle"><span>ROE/ROA 顯示</span>` +
+    `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
+    `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button></div>`;
+  html += finChart({title: `ROE / ROA（${yearly ? "年，近6年平均" : "季，近8季單季年化"}，%）`,
+    head: roeHead, labels: roe.labels,
     series: [
       {name: "ROE", color: "#a78bfa", type: "line", values: roe.values, fmt: pct},
       {name: "ROA", color: "#38bdf8", type: "line", values: roa.values, fmt: pct}],
@@ -5086,14 +5090,19 @@ function renderDetailFin(s) {
       fmt: v => fmtInt(v) + " 張",
       values: instSlice.map(r => r ? r[k] : null)})),
     note: "柱在零軸上方＝買超、下方＝賣超；自營商含自行＋避險。"});
-  const fill = e.fill || [];
-  html += finChart({title: "每年填息天數（交易日）",
+  const fill = (e.fill || []).slice(-10);
+  const fillDone = fill.filter(r => isNum(r[3]));
+  const fillAvg = fillDone.length
+    ? Math.round(fillDone.reduce((a, r) => a + r[3], 0) / fillDone.length * 10) / 10
+    : null;
+  html += finChart({title: "每年填息天數（近10年，交易日）",
     labels: fill.map(r => String(r[0])),
     series: [{name: "填息天數", color: "#34d399", type: "bar",
               values: fill.map(r => r[3]),
               fmt: v => fmtInt(v) + " 個交易日"}],
     note: fill.length
-      ? "依價格歷史涵蓋期間計算；" + fill.map(r => `${r[0]}年除息 ${r[1]}（現金 ${isNum(r[2]) ? fmt(r[2]) : "—"} 元）：` +
+      ? `近10年每年最後一次除息統計${fillAvg != null ? `，已填息平均 ${fillAvg} 個交易日` : ""}；` +
+        fill.map(r => `${r[0]}年除息 ${r[1]}（現金 ${isNum(r[2]) ? fmt(r[2]) : "—"} 元）：` +
           (isNum(r[3]) ? `${r[3]} 個交易日填息` : "尚未填息")).join("；")
       : "除息事件回補中。"});
   box.innerHTML = html;

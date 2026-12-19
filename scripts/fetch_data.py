@@ -2473,14 +2473,14 @@ def _inst_day(day):
 
 
 def _exdiv_events(data_date):
-    """除權息事件累積 data/exdiv_history.json：上市 TWT49U 逐年回補（近 6 年，
+    """除權息事件累積 data/exdiv_history.json：上市 TWT49U 逐年回補（近 10 年，
     每輪只補缺年與當年），上櫃由除權息預告累積（calendar 來源）。
     回傳 {code: [[exDate, preClose, cashDiv], ...]}（只留含息事件）。"""
     store = load_json("exdiv_history.json", {})
     events = store.get("events") or {}
     years_done = set(store.get("yearsDone") or [])
     today = parse_iso_date(data_date) or datetime.now(TPE).date()
-    for year in range(today.year - 5, today.year + 1):
+    for year in range(today.year - 9, today.year + 1):
         if year in years_done and year < today.year:
             continue
         try:
@@ -2527,10 +2527,61 @@ def _exdiv_events(data_date):
     except Exception as e:
         print(f"[warn] 上櫃除權息預告累積失敗：{e}", file=sys.stderr)
     for code in events:
-        events[code] = sorted(events[code])[-40:]
-    save_json_compact("exdiv_history.json",
-                      {"events": events, "yearsDone": sorted(years_done)})
+        events[code] = sorted(events[code])[-60:]
+    store.update({"events": events, "yearsDone": sorted(years_done)})
+    save_json_compact("exdiv_history.json", store)
     return events
+
+
+def _yahoo_closes_10y(code, market):
+    """逐檔近 10 年日收盤 [(iso, close), ...]（填息天數計算用）。"""
+    suffix = ".TWO" if market in ("otc", "上櫃") else ".TW"
+    data = fetch_json(
+        f"https://query1.finance.yahoo.com/v8/finance/chart/{code}{suffix}"
+        "?range=10y&interval=1d", timeout=40)
+    res = ((data.get("chart") or {}).get("result") or [None])[0]
+    if not res:
+        return []
+    ts = res.get("timestamp") or []
+    closes = (((res.get("indicators") or {}).get("quote") or [{}])[0]
+              .get("close") or [])
+    out = []
+    for t, c in zip(ts, closes):
+        if c:
+            out.append((datetime.fromtimestamp(t, TPE).date().isoformat(),
+                        float(c)))
+    return out
+
+
+def _fill_from_closes(events_code, closes, today):
+    """每年最後一次除息的填息天數：[[year, exDate, cash, days|null], ...] 近10年。"""
+    out = []
+    for ex, pre, cash in events_code or []:
+        if ex > today.isoformat():
+            continue
+        if pre is None:
+            prev = [c for dt, c in closes if dt < ex]
+            pre = prev[-1] if prev else None
+        if not pre:
+            continue
+        if not any(abs((parse_iso_date(dt) - parse_iso_date(ex)).days) <= 10
+                   for dt, _c in closes):
+            continue
+        days, n = None, 0
+        for dt, c in closes:
+            if dt < ex:
+                continue
+            n += 1
+            if c >= pre:
+                days = n
+                break
+            if n >= 250:
+                break
+        out.append([int(ex[:4]), ex, cash, days])
+    by_year = {}
+    for r in out:
+        by_year[r[0]] = r
+    return [by_year[y] for y in sorted(by_year)][-10:]
 
 
 def fetch_fin_charts(stocks, history, data_date):
@@ -2678,41 +2729,53 @@ def fetch_fin_charts(stocks, history, data_date):
     iseries = {c: {k: v for k, v in m.items() if k in keep}
                for c, m in iseries.items()}
     save_json_compact("inst_history.json", {"dates": idates, "series": iseries})
-    # 填息天數
+    # 填息天數（近 10 年）：逐檔 10 年收盤計算，快取於 exdiv_history.json
+    # fill/fillFetched，每輪輪替補缺/過期（>45 天或有新除息事件）者。
     events = _exdiv_events(data_date)
+    store = load_json("exdiv_history.json", {})
+    fill_cache = store.get("fill") or {}
+    fill_fetched = store.get("fillFetched") or {}
+    def _fill_stale(code):
+        ev = [e for e in events.get(code) or [] if e[0] <= today.isoformat()]
+        if not ev:
+            return False
+        got = fill_fetched.get(code)
+        if not got or code not in fill_cache:
+            return True
+        if ev[-1][0] > got:  # 新除息事件在上次計算之後
+            return True
+        return (today - parse_iso_date(got)).days > 45
+    todo_fill = [c for c in events if c in stocks and _fill_stale(c)]
+    todo_fill.sort(key=lambda c: -(stocks[c].get("turnoverValue") or 0))
+    todo_fill = todo_fill[:int(os.environ.get("FILL_CAP", "300"))]
+    if todo_fill:
+        def _one_fill(code):
+            closes = _yahoo_closes_10y(code, stocks[code].get("market"))
+            if len(closes) < 50:  # 上市/上櫃標記有誤時換後綴再試
+                alt = "twse" if stocks[code].get("market") in ("otc", "上櫃") else "otc"
+                closes = _yahoo_closes_10y(code, alt)
+            return code, _fill_from_closes(events.get(code), closes, today)
+        got_fill = 0
+        from concurrent.futures import as_completed as _ac
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for fut in _ac([ex.submit(_one_fill, c) for c in todo_fill]):
+                try:
+                    code, rows = fut.result()
+                except Exception:
+                    continue
+                fill_cache[code] = rows
+                fill_fetched[code] = today.isoformat()
+                got_fill += 1
+        store.update({"fill": fill_cache, "fillFetched": fill_fetched})
+        save_json_compact("exdiv_history.json", store)
+        print(f"[ok] 填息天數10年補算 {got_fill}/{len(todo_fill)} 檔，"
+              f"快取共 {len(fill_cache)} 檔")
     def fill_days(code):
+        if code in fill_cache:
+            return fill_cache[code][-10:]
         rows = history.get(code) or []
         closes = [(r["date"], r["close"]) for r in rows if r.get("close")]
-        out = []
-        for ex, pre, cash in events.get(code) or []:
-            if ex > today.isoformat():
-                continue
-            if pre is None:  # 上櫃：除息前一交易日收盤
-                prev = [c for dt, c in closes if dt < ex]
-                pre = prev[-1] if prev else None
-            if not pre:
-                continue
-            # 價格歷史須涵蓋除息日前後，否則不計算（避免舊年誤判 1 天填息）
-            if not any(abs((parse_iso_date(dt) - parse_iso_date(ex)).days) <= 10
-                       for dt, _c in closes):
-                continue
-            days, filled = None, False
-            n = 0
-            for dt, c in closes:
-                if dt < ex:
-                    continue
-                n += 1
-                if c >= pre:
-                    days, filled = n, True
-                    break
-                if n >= 250:
-                    break
-            out.append([int(ex[:4]), ex, cash, days if filled else None])
-        # 每年取最後一次除息（季配取年內最後一筆代表，另保留全部於 exdiv 檔）
-        by_year = {}
-        for r in out:
-            by_year[r[0]] = r
-        return [by_year[y] for y in sorted(by_year)][-10:]
+        return _fill_from_closes(events.get(code), closes, today)
 
     out_stocks = {}
     for code, s in stocks.items():
