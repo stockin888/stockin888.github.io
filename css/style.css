@@ -872,3 +872,13 @@ table.chip-table thead .chip-col-row th{top:0}
 .digest-video-link{border:1px solid var(--line);background:var(--panel);color:var(--text);
   border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit}
 .digest-video-link.active{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
+
+/* 股息政策圖表（個股頁）：深淺色皆清楚，手機表格可橫滑 */
+.div-chart{width:100%;height:auto;display:block}
+.div-chart .div-legend{fill:var(--text);font-size:14px}
+.div-chart .div-axis{fill:var(--muted);font-size:12px}
+.div-chart .div-grid{stroke:var(--line);stroke-width:1}
+.div-table-wrap{overflow-x:auto;margin:6px 0 14px}
+.div-table{border-collapse:collapse;font-size:13px;min-width:100%}
+.div-table th,.div-table td{border:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.div-table td:first-child{text-align:left;font-weight:700;position:sticky;left:0;background:var(--panel)}

@@ -4528,7 +4528,7 @@ $("#tabs").addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, detailCode = null, detailDays = 260, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, detailCode = null, detailDays = 260, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
@@ -4537,6 +4537,10 @@ async function loadDetailData() {
   if (!HOLDINGS_M) {
     try { HOLDINGS_M = await (await fetch("data/holdings_monthly.json", {cache: "no-cache"})).json(); }
     catch (e) { HOLDINGS_M = {foreign: {}, holders: {}}; }
+  }
+  if (!DIV_HIST) {
+    try { DIV_HIST = await (await fetch("data/dividend_history.json", {cache: "no-cache"})).json(); }
+    catch (e) { DIV_HIST = {history: {}}; }
   }
 }
 function showView(name) {
@@ -4569,6 +4573,7 @@ async function openStock(code) {
   loadStockIntraday(s);
   drawDetailChart();
   renderDetailHoldings(s);
+  renderDetailDividend(s);
   $("#detail-interp").innerHTML = interpretStock(s);
   renderDetailNews(s);
 }
@@ -4765,6 +4770,47 @@ function renderDetailHoldings(s) {
       ? `<caption class="hint" style="caption-side:bottom;text-align:left">當月董監持股尚未申報公布（次月中申報），顯示「—」。</caption>`
       : "");
 }
+/* 股息政策：歷年現金股利（橘）／股票股利（綠）長條圖＋年度表格，
+   照 Chia 參考圖；ETF 顯示歷年配息（現金）。不顯示資料來源文字。 */
+function renderDetailDividend(s) {
+  const box = $("#detail-dividend"); if (!box) return;
+  const rows = ((DIV_HIST && DIV_HIST.history && DIV_HIST.history[s.code]) || [])
+    .filter(r => Array.isArray(r) && isNum(r[0])).slice(-12);
+  const isEtf = /^00\d{2,3}[A-Z]?$/.test(s.code);
+  if (!rows.length) {
+    box.innerHTML = `<p class="hint">${s.dividendNone ? "最近年度未配息；" : ""}歷年股利資料回補中，每日自動更新。</p>`;
+    return;
+  }
+  const maxV = Math.max(0.1, ...rows.flatMap(r => [r[1] || 0, r[2] || 0]));
+  const W = 720, H = 300, L = 44, R = W - 12, T = 34, B = H - 34;
+  const slot = (R - L) / rows.length, bw = Math.min(22, slot * 0.34);
+  const Y = v => B - (v / maxV) * (B - T);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="div-chart" role="img" aria-label="${esc(s.name)}歷年股息">`;
+  svg += `<circle cx="${L + 6}" cy="14" r="6" fill="#f59e0b"/><text x="${L + 18}" y="19" class="div-legend">${isEtf ? "現金配息" : "現金股利"}</text>`;
+  if (!isEtf) svg += `<circle cx="${L + 130}" cy="14" r="6" fill="#22c55e"/><text x="${L + 142}" y="19" class="div-legend">股票股利</text>`;
+  for (let g = 0; g <= 4; g++) {
+    const v = maxV * g / 4, y = Y(v);
+    svg += `<line x1="${L}" y1="${y}" x2="${R}" y2="${y}" class="div-grid"/>` +
+      `<text x="${L - 6}" y="${y + 4}" text-anchor="end" class="div-axis">${fmt(v, v < 1 ? 2 : 1)}</text>`;
+  }
+  rows.forEach((r, i) => {
+    const cx = L + slot * i + slot / 2;
+    const cash = r[1] || 0, stock = r[2] || 0;
+    if (cash > 0) svg += `<rect x="${cx - bw - 1}" y="${Y(cash)}" width="${bw}" height="${B - Y(cash)}" rx="2" fill="#f59e0b"><title>${r[0]} 現金股利 ${fmt(cash)} 元</title></rect>`;
+    if (!isEtf && stock > 0) svg += `<rect x="${cx + 1}" y="${Y(stock)}" width="${bw}" height="${B - Y(stock)}" rx="2" fill="#22c55e"><title>${r[0]} 股票股利 ${fmt(stock)} 元</title></rect>`;
+    svg += `<text x="${cx}" y="${B + 20}" text-anchor="middle" class="div-axis">${r[0]}</text>`;
+  });
+  svg += `</svg>`;
+  const cell = v => isNum(v) ? fmt(v) : "0";
+  const table = `<div class="table-wrap div-table-wrap"><table class="div-table">
+    <thead><tr><th></th>${rows.map(r => `<th>${r[0]}</th>`).join("")}</tr></thead>
+    <tbody>
+    <tr><td>${isEtf ? "配息(元)" : "現金股利(元)"}</td>${rows.map(r => `<td>${cell(r[1])}</td>`).join("")}</tr>
+    ${isEtf ? "" : `<tr><td>股票股利(元)</td>${rows.map(r => `<td>${cell(r[2])}</td>`).join("")}</tr>`}
+    </tbody></table></div>`;
+  box.innerHTML = svg + table;
+}
+
 document.addEventListener("click", e => {
   const starBtn = e.target.closest("[data-star-head]");
   if (starBtn) { const code = starBtn.dataset.starHead;

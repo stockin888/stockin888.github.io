@@ -445,6 +445,129 @@ def fetch_dividends(stocks):
     except Exception:
         pass
 
+def _parse_dividend_history_html(html):
+    """MOPS 公司股利分派情形（ajax_t05st09_2）→ {西元年: [現金, 股票]}。
+    依股利所屬年(季)度的年份彙總（季配/半年配同年加總）；同年同期間
+    重複列（董事會擬議→股東會確認）只取進度最確定的一列，避免重複加總。"""
+    best = {}
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
+        cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).replace("&nbsp;", " ").strip()
+                 for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)]
+        if len(cells) < 17:
+            continue
+        m = re.match(r"(\d{2,3})年\s*(.*)", cells[1])
+        if not m:
+            continue
+        year = int(m.group(1)) + 1911
+        period = m.group(2).strip()
+        cash = sum(num(cells[i]) or 0 for i in (10, 11, 12))
+        stock = sum(num(cells[i]) or 0 for i in (14, 15, 16))
+        rank = 3 if "股東會確認" in cells[0] else 2 if "董事會決議" in cells[0] else 1
+        key = (year, period, cells[3])
+        if key not in best or rank >= best[key][0]:
+            best[key] = (rank, cash, stock)
+    by_year = {}
+    for (year, _p, _q), (_r, cash, stock) in best.items():
+        cur = by_year.setdefault(year, [0.0, 0.0])
+        cur[0] += cash
+        cur[1] += stock
+    return {y: [round(c, 4), round(s, 4)] for y, (c, s) in by_year.items()}
+
+
+def _fetch_one_dividend_history(code, roc_from, roc_to):
+    import time as _t
+    import urllib.parse
+    form = {"step": "1", "firstin": "ture", "off": "1", "queryName": "co_id",
+            "inpuType": "co_id", "TYPEK": "all", "isnew": "false",
+            "co_id": code, "date1": str(roc_from), "date2": str(roc_to),
+            "qryType": "1"}
+    last = None
+    for i in range(3):
+        try:
+            req = urllib.request.Request(
+                "https://mopsov.twse.com.tw/mops/web/ajax_t05st09_2",
+                data=urllib.parse.urlencode(form).encode(),
+                headers={**UA, "Referer": "https://mopsov.twse.com.tw/mops/web/t05st09_2"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                html = r.read().decode("utf-8", "replace")
+            if "公司股利分派情形" not in html:
+                raise ValueError("回應非股利分派頁")
+            return _parse_dividend_history_html(html)
+        except Exception as e:
+            last = e
+            _t.sleep(2 * (i + 1))
+    raise last
+
+
+def fetch_dividend_history(stocks, data_date):
+    """歷年股息政策（個股頁長條圖）：data/dividend_history.json 累積保存。
+    個股逐檔查 MOPS 股利分派情形（近 13 年，圖表顯示近 12 年），每輪
+    輪替回補未涵蓋（成交值大優先）與逾 45 天未更新者，時間上限內
+    盡量多抓；ETF 用證交所配息清單近 12 年依除息年加總。"""
+    import time as _t
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    store = load_json("dividend_history.json", {})
+    history = store.get("history") or {}
+    fetched = store.get("fetched") or {}
+    today = parse_iso_date(data_date) or datetime.now(TPE).date()
+    roc_to = today.year - 1911
+    roc_from = roc_to - 12
+    # ETF 歷年配息（一次抓近 12 年清單，依除息年加總）
+    try:
+        url = ("https://www.twse.com.tw/zh/ETFortune/dividendList"
+               f"?startDate={today.year - 11}&endDate={today.year + 1}")
+        html = fetch_text(url, timeout=120)
+        etf = {}
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+            cells = [re.sub(r"<[^>]+>", "", c).strip()
+                     for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+            if len(cells) < 6 or cells[0] not in stocks:
+                continue
+            m = re.match(r"(\d+)年(\d+)月(\d+)日", cells[2] or "")
+            amt = num(cells[5])
+            if m and amt:
+                y = int(m.group(1)) + 1911
+                etf.setdefault(cells[0], {})[y] = etf.setdefault(cells[0], {}).get(y, 0) + amt
+        for code, by_year in etf.items():
+            history[code] = [[y, round(by_year[y], 4), 0] for y in sorted(by_year)]
+            fetched[code] = today.isoformat()
+    except Exception as e:
+        print(f"[warn] ETF歷年配息抓取失敗: {e}")
+    # 個股輪替回補
+    cap = int(os.environ.get("DIV_HIST_CAP", "160"))
+    deadline = _t.time() + int(os.environ.get("DIV_HIST_SECONDS", "300"))
+    cands = [s for s in stocks.values() if not is_etf_code(s["code"])]
+    def stale_days(s):
+        d = parse_iso_date(fetched.get(s["code"]))
+        return (today - d).days if d else 9999
+    todo = [s for s in cands if stale_days(s) > 45]
+    todo.sort(key=lambda s: (0 if s["code"] not in fetched else 1,
+                             -(s.get("turnoverValue") or 0)))
+    todo = todo[:cap]
+    done = 0
+    if todo:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            futs = {ex.submit(_fetch_one_dividend_history, s["code"],
+                              roc_from, roc_to): s["code"] for s in todo}
+            for fut in as_completed(futs):
+                code = futs[fut]
+                try:
+                    by_year = fut.result()
+                    history[code] = [[y, v[0], v[1]] for y, v in sorted(by_year.items())]
+                    fetched[code] = today.isoformat()
+                    done += 1
+                except Exception as e:
+                    print(f"[warn] {code} 歷年股利抓取失敗: {e}")
+                if _t.time() > deadline:
+                    for f in futs:
+                        f.cancel()
+                    break
+    store = {"updated": today.isoformat(), "history": history, "fetched": fetched}
+    save_json_compact("dividend_history.json", store)
+    covered = sum(1 for s in cands if s["code"] in fetched)
+    print(f"[ok] 歷年股利 本輪回補 {done} 檔，個股涵蓋 {covered}/{len(cands)}")
+
+
 def fetch_institutional(stocks, data_date=None):
     """三大法人買賣超（上市，T86）。以資料日期為準往前找最近已發布交易日，
     避免盤前/假日用「今天」抓到空資料；實際日期寫入 instDate。"""
@@ -2292,6 +2415,7 @@ def main():
         ("融資融券（上櫃）", lambda: fetch_tpex_margin(stocks, data_date)),
         ("季財報", lambda: fetch_quarterly(stocks, data_date)),
         ("月營收歷史", lambda: fetch_revenue_history(stocks, data_date)),
+        ("歷年股利", lambda: fetch_dividend_history(stocks, data_date)),
     ]:
         try:
             fn()
