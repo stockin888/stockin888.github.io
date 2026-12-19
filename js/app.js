@@ -4038,7 +4038,7 @@ async function renderDetailNews(s) {
 /* ================= 重訊行事曆：除權息預告＋重大訊息 ================= */
 let CALENDAR = null, calendarLoadedAt = 0, calMonths = 3; // 預設3個月內，0=全部
 async function loadCalendar(force = false) {
-  if (!force && CALENDAR && Date.now() - calendarLoadedAt < 10 * 60 * 1000) {
+  if (!force && CALENDAR && Date.now() - calendarLoadedAt < 2 * 60 * 1000) {
     renderCalendar(); return;
   }
   try {
@@ -4061,7 +4061,7 @@ function renderCalendar() {
     exBox.innerHTML = annBox.innerHTML = '<p class="hint">資料載入中或尚未產生，稍後自動更新。</p>';
     return;
   }
-  $("#cal-updated").textContent = CALENDAR.updatedAt ? "更新 " + CALENDAR.updatedAt : "";
+  $("#cal-updated").textContent = CALENDAR.updatedAt ? "最後更新 " + CALENDAR.updatedAt + "（每15分鐘自動更新）" : "";
   const q = ($("#cal-search").value || "").trim().toLowerCase();
   const match = x => !q || x.code.toLowerCase().includes(q) || (x.name || "").toLowerCase().includes(q);
   const slash = d => (d || "").replaceAll("-", "/");
@@ -4092,6 +4092,11 @@ function renderCalendar() {
   renderCalendarNews();
 }
 $("#cal-search").addEventListener("input", renderCalendar);
+// 重訊頁停留時每5分鐘自動重抓最新重訊
+setInterval(() => {
+  const v = document.querySelector("#view-calendar");
+  if (v && !v.hidden && document.visibilityState === "visible") loadCalendar(true);
+}, 5 * 60 * 1000);
 $("#cal-range").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-months]");
   if (!btn) return;

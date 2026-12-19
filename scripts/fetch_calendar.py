@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """抓取重訊行事曆資料：除權息預告（上市）＋重大訊息（上市櫃）。
 
+重大訊息雙來源合併、累積保存：
+1. MOPS 即時重大訊息（ajax_t05sr01_1，上市 sii／上櫃 otc 分別抓）：
+   當日盤中、盤後、假日公告即時進站（OpenAPI 批次檔只有前一日）。
+2. TWSE/TPEx OpenAPI t187ap04_L/O 批次檔：隔日補齊前一日全量，
+   兼供現金股利發放日解析，排程漏跑也能回補、不漏訊。
 只用 Python 標準函式庫。每個來源獨立 try/except，單一來源失敗時
 保留 data/calendar.json 既有內容，不中斷、不編造。
 """
+import html
 import json
 import re
 import os
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
@@ -28,6 +35,24 @@ def fetch_json(url, timeout=30):
         except Exception as e:
             last = e
             time.sleep(2 * (i + 1))
+    raise last
+
+
+def fetch_text_post(url, form, timeout=30):
+    """POST 表單抓 HTML（MOPS 即時重大訊息），失敗重試（含 307 限流）。"""
+    last = None
+    for i in range(4):
+        try:
+            headers = dict(UA)
+            headers["Referer"] = "https://mopsov.twse.com.tw/mops/web/t05sr01_1"
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            req = urllib.request.Request(
+                url, data=urllib.parse.urlencode(form).encode(), headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except Exception as e:
+            last = e
+            time.sleep(3 * (i + 1))
     raise last
 
 
@@ -129,8 +154,44 @@ def parse_dividend_pay(rows, code_key, name_key):
     return out
 
 
-def fetch_announcements():
+def fetch_realtime_announcements():
+    """MOPS 即時重大訊息：上市(sii)/上櫃(otc)當日全量，含假日與盤後。
+
+    OpenAPI t187ap04 批次檔出表日為今日、發言日只到前一日，
+    當日重訊（如假日澄清公告）必須靠這個即時來源，否則整天漏訊。"""
     out = []
+    for market, typek in (("上市", "sii"), ("上櫃", "otc")):
+        try:
+            page = fetch_text_post(
+                "https://mopsov.twse.com.tw/mops/web/ajax_t05sr01_1",
+                {"TYPEK": typek, "step": "0"})
+        except Exception as e:
+            print(f"即時重大訊息{market}抓取失敗：{e}")
+            continue
+        rows = 0
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S | re.I):
+            cells = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)
+            if len(cells) < 5:
+                continue
+            cells = [" ".join(html.unescape(re.sub(r"<[^>]+>", "", c)).split())
+                     for c in cells]
+            code, name, date_s, time_s, title = cells[:5]
+            date = roc_slash_to_iso(date_s)
+            tm = re.match(r"(\d{1,2}):(\d{2})", time_s)
+            if not date or not code or not title or not tm:
+                continue
+            out.append({
+                "date": date, "time": f"{int(tm.group(1)):02d}:{tm.group(2)}",
+                "code": code, "name": name,
+                "market": market, "title": title,
+            })
+            rows += 1
+        print(f"即時重大訊息{market} {rows} 筆")
+    return out
+
+
+def fetch_announcements():
+    out = fetch_realtime_announcements()
     dividend_pay = []
     sources = [
         ("上市", "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
@@ -157,7 +218,7 @@ def fetch_announcements():
                 "market": market, "title": title,
             })
     out.sort(key=lambda x: (x["date"], x["time"]), reverse=True)
-    return out[:300], dividend_pay
+    return out[:3000], dividend_pay
 
 
 def main():
@@ -190,11 +251,11 @@ def main():
     cutoff=(datetime.now(TPE)-timedelta(days=90)).strftime("%Y-%m-%d")
     seen=set(); merged=[]
     for x in announcements+(old.get("announcements") or []):
-        k=(x.get("date"),x.get("time"),x.get("code"),x.get("title"))
+        k=(x.get("date"),x.get("time"),x.get("code"),"".join(str(x.get("title") or "").split()))
         if k in seen or (x.get("date") or "")<cutoff: continue
         seen.add(k); merged.append(x)
     merged.sort(key=lambda x:(x.get("date",""),x.get("time","")),reverse=True)
-    announcements=merged[:3000]
+    announcements=merged[:10000]
     # 除權息同樣累積（保留近90天已除息+未來預告）
     seen=set(); merged=[]
     for x in exdiv+(old.get("exdiv") or []):
