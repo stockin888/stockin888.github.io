@@ -4870,18 +4870,18 @@ function finPeriodInfo(la, lb) {
   const qa = q(la), qb = q(lb);
   if (qa != null && qb != null) {
     const d = qb - qa;
-    return {unit: "季", change: d === 4 ? "年增減" : d === 1 ? "季增減" : "期間增減"};
+    return {unit: "季", years: d / 4, change: d === 4 ? "年增減" : d === 1 ? "季增減" : "期間增減"};
   }
   const mo = l => { const m = String(l).match(/(\d{2,4})-(\d{1,2})/); return m ? (+m[1] < 100 ? 2000 + +m[1] : +m[1]) * 12 + +m[2] : null; };
   const ma = mo(la), mb = mo(lb);
   if (ma != null && mb != null) {
     const d = mb - ma;
-    return {unit: "個月", change: d === 12 ? "年增減" : d === 1 ? "月增減" : "期間增減"};
+    return {unit: "個月", years: d / 12, change: d === 12 ? "年增減" : d === 1 ? "月增減" : "期間增減"};
   }
   if (/^\d{1,2}月$/.test(la) && /^\d{1,2}月$/.test(lb))
     return {unit: "個月", change: "期間增減"};
   const ya = String(la).match(/(\d{4})/), yb = String(lb).match(/(\d{4})/);
-  if (ya && yb) return {unit: "年", change: +yb[1] - +ya[1] === 1 ? "年增減" : "期間增減"};
+  if (ya && yb) return {unit: "年", years: +yb[1] - +ya[1], change: +yb[1] - +ya[1] === 1 ? "年增減" : "期間增減"};
   return {unit: "期", change: "期間增減"};
 }
 function finShowTip(svg, e, i, j) {
@@ -4928,6 +4928,12 @@ function finShowTip(svg, e, i, j) {
           chg = `${d >= 0 ? "+" : ""}${fmt(d)}%`;
           chgCls = cls(d);
         }
+        // 年跟年之間（跨年區間）顯示複合年成長率 CAGR
+        let cagr = "";
+        if (!isPct && info.years >= 1 && isNum(va) && isNum(vb) && va > 0 && vb > 0) {
+          const c = (Math.pow(vb / va, 1 / info.years) - 1) * 100;
+          cagr = `；年成長率 CAGR <b class="${cls(c)}">${c >= 0 ? "+" : ""}${fmt(c)}%</b>（${fmt(info.years, info.years % 1 ? 2 : 0)} 年）`;
+        }
         const seg = ser.values.slice(a, b + 1).filter(isNum);
         const sum = seg.length ? seg.reduce((x, y) => x + y, 0) : null;
         const agg = isPct
@@ -4935,7 +4941,7 @@ function finShowTip(svg, e, i, j) {
           : `合計 <b>${fmtV(ser, sum)}</b>（${count}${info.unit}累加）`;
         return `<div><span style="color:${ser.color}">●</span> ${esc(ser.name)}：` +
           `<b>${fmtV(ser, va)}</b> → <b>${fmtV(ser, vb)}</b></div>` +
-          `<div class="tip-extra">${info.change} <b class="${chgCls}">${chg}</b>；${agg}</div>`;
+          `<div class="tip-extra">${info.change} <b class="${chgCls}">${chg}</b>${cagr}；${agg}</div>`;
       }).join("");
   }
   const wrap = svg.parentElement.getBoundingClientRect();

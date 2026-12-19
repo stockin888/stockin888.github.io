@@ -7,7 +7,7 @@
   - 證交所網站 JSON: T86（三大法人買賣超，含自營商）、BFI82U（三大法人金額）、
     MI_MARGN（融資融券增減/餘額/券資比）、MI_QFIIS（外資及陸資持股比率）
   - 櫃買中心 OpenAPI: tpex_mainboard_quotes（上櫃個股）、tpex_3insti_daily_trading（上櫃法人）、
-    tpex_qfii_trading（上櫃外資持股比率，介面若變動會留空並記錄警告）
+    tpex_3insti_qfii（上櫃僑外資及陸資持股比例排行表）
   - 集保結算所 OpenData: getOD.ashx?id=1-5（股權分散表，每週更新）→
     400 張以上（持股分級 12~15）與 1,000 張以上（分級 15）大戶持股比
   - 持股比例與上個月比較：每日把外資持股比、每週把集保大戶持股比存成
@@ -843,27 +843,70 @@ def fetch_foreign_holding_twse(stocks):
                 stocks[code]["foreignHoldingDate"] = date
 
 
+def _roc_date_to_iso(raw):
+    raw=str(raw or "").strip().replace("/","").replace("-","")
+    if len(raw)==7 and raw.isdigit():
+        return f"{int(raw[:3])+1911}-{raw[3:5]}-{raw[5:7]}"
+    if len(raw)==8 and raw.isdigit():
+        return f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
+    return None
+
+
 def fetch_foreign_holding_tpex(stocks):
-    """上櫃外資持股比（櫃買 OpenAPI）。介面若不存在/變動會拋錯，由 main 記錄警告，
-    該欄位留空，可改以 data/fundamentals.json 手動維護。"""
-    rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_qfii_trading")
+    """上櫃外資持股比（櫃買 OpenAPI tpex_3insti_qfii 排行表）。
+
+    注意：舊端點 tpex_qfii_trading 不存在（回首頁 HTML），導致上櫃全缺；
+    正確端點為 tpex_3insti_qfii，持股比率欄位 PercentageOfSharesOC/FMIHeld。
+    排行表只列有外資持股者，未列入之上櫃個股（多為債券 ETF）留空不推估。
+    """
+    rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_3insti_qfii")
     if not isinstance(rows, list) or not rows:
         raise ValueError("上櫃外資持股資料為空或格式不符")
-    sample = rows[0]
-    code_key = _pick_key(sample, "securitiescompanycode") or _pick_key(sample, "code")
-    ratio_key = (_pick_key(sample, "holding", "ratio") or _pick_key(sample, "持股比率")
-                 or _pick_key(sample, "foreign", "ratio"))
-    if not code_key or not ratio_key:
-        raise ValueError(f"上櫃外資持股欄位對不上：{list(sample)[:8]}")
     applied = 0
     for r in rows:
-        code = str(r.get(code_key, "")).strip()
-        ratio = num(r.get(ratio_key))
+        code = str(r.get("SecuritiesCompanyCode", "")).strip()
+        ratio = num(str(r.get("PercentageOfSharesOC/FMIHeld", "")).replace("%", ""))
         if code in stocks and ratio is not None:
             stocks[code]["foreignHoldingRatio"] = round(ratio, 2)
+            date = _roc_date_to_iso(r.get("Date"))
+            if date:
+                stocks[code]["foreignHoldingDate"] = date
             applied += 1
     if not applied:
         raise ValueError("上櫃外資持股無可用資料列")
+    print(f"[ok] 上櫃外資持股比 {applied} 檔")
+
+
+def fetch_tpex_qfii_history(target):
+    """上櫃外資持股比歷史（櫃買網站 insti/qfii，可指定日期）。
+
+    回傳 (實際資料日期 ISO, {code: ratio})；無資料拋錯。
+    欄位：排行/代號/名稱/發行股數/尚可投資股數/持有股數/尚可比率/持股比率/上限/備註
+    """
+    url = ("https://www.tpex.org.tw/www/zh-tw/insti/qfii"
+           f"?date={target:%Y/%m/%d}&response=json")
+    # 歷史回補逐月多次呼叫，用短逾時避免單次卡住拖慢整輪排程
+    import subprocess
+    out = subprocess.run(
+        ["curl", "-s", "--http1.1", "--retry", "2", "--max-time", "30",
+         "-A", UA["User-Agent"], url],
+        capture_output=True, text=True, timeout=90)
+    data = json.loads(out.stdout)
+    tables = data.get("tables") or []
+    if not tables or not tables[0].get("data"):
+        raise ValueError("上櫃外資持股歷史無資料")
+    table = tables[0]
+    fields = table.get("fields") or []
+    ratio_idx = next((i for i, f in enumerate(fields) if "持股比率" in str(f)), 7)
+    out = {}
+    for row in table["data"]:
+        code = str(row[1]).strip() if len(row) > 1 else ""
+        ratio = num(str(row[ratio_idx]).replace("%", "")) if ratio_idx < len(row) else None
+        if code and ratio is not None:
+            out[code] = round(ratio, 2)
+    if len(out) < SNAPSHOT_MIN_CODES:
+        raise ValueError("上櫃外資持股歷史檔數不足")
+    return _roc_date_to_iso(table.get("date")) or target.isoformat(), out
 
 
 # 集保股權分散持股分級：12=400,001~600,000股、13=600,001~800,000、
@@ -1107,13 +1150,22 @@ def backfill_foreign_prev_month(history, data_date):
     """外資持股比上月回補（上市）：MI_QFIIS 可帶 date 查歷史，往回試約一個月前的日期。
 
     已有可用快照時不抓；抓到就存進歷史快照，之後每日排程自然累積、不必再回補。
-    上櫃無對應歷史介面，其上月比較靠每日快照累積約一個月後才有。
+    上櫃以櫃買 insti/qfii 指定日期回補，併入同一快照。
     """
     cur = parse_iso_date(data_date)
     if not cur:
         return
-    prev_date, _ = _prev_snapshot(history.get("foreign") or {}, data_date)
+    prev_date, prev_snap = _prev_snapshot(history.get("foreign") or {}, data_date)
     if prev_date:
+        # 已有快照但可能只有上市（舊版上櫃全缺）：補上櫃後才算齊
+        if len(prev_snap) >= 1800:
+            return
+        try:
+            _d, otc = fetch_tpex_qfii_history(parse_iso_date(prev_date))
+            prev_snap.update(otc)
+            print(f"[ok] 外資持股比上月快照補上櫃（{prev_date}，共 {len(prev_snap)} 檔）")
+        except Exception as e:
+            print(f"[warn] 上櫃外資上月回補失敗：{e}", file=sys.stderr)
         return
     for back in range(28, 36):  # 約一個月前，逐日往回找交易日
         target = cur - timedelta(days=back)
@@ -1125,6 +1177,11 @@ def backfill_foreign_prev_month(history, data_date):
             continue
         snap = {code: ratio for code, (ratio, _d) in parsed.items()}
         snap_date = next((d for _r, d in parsed.values() if d), target.isoformat())
+        try:
+            _d, otc = fetch_tpex_qfii_history(target)
+            snap.update(otc)
+        except Exception:
+            pass
         if len(snap) >= SNAPSHOT_MIN_CODES:
             history.setdefault("foreign", {})[snap_date] = snap
             prune_holdings_history(history)
@@ -2283,6 +2340,28 @@ def export_holdings_monthly(holdings_history, data_date, stocks=None):
     foreign = holdings_history.setdefault("foreign", {})
     cur = parse_iso_date(data_date)
     if cur:
+        # 上櫃外資持股逐月回補：既有快照只有上市者併入上櫃（大戶持股表同步）
+        for back in range(0, 11):
+            y, m = cur.year, cur.month - back
+            while m <= 0:
+                m += 12; y -= 1
+            existing = [d for d in foreign if d.startswith(f"{y}-{m:02d}")]
+            if existing and max(len(foreign[d]) for d in existing) >= 1800:
+                continue
+            for day in (28, 25, 20, 15, 10):
+                try:
+                    from datetime import date as _date
+                    snap_date, otc = fetch_tpex_qfii_history(_date(y, m, day))
+                except Exception:
+                    continue
+                if snap_date in foreign:
+                    foreign[snap_date].update(otc)
+                elif existing:
+                    foreign[existing[0]].update(otc)
+                else:
+                    foreign[snap_date] = otc
+                print(f"[ok] 上櫃外資持股月回補 {snap_date}（{len(otc)} 檔）")
+                break
         for back in range(1, 11):
             y, m = cur.year, cur.month - back
             while m <= 0:
@@ -2298,6 +2377,12 @@ def export_holdings_monthly(holdings_history, data_date, stocks=None):
                     continue
                 snap = {c: r for c, (r, _d) in parsed.items()}
                 snap_date = next((d for _r, d in parsed.values() if d), None)
+                try:
+                    from datetime import date as _date
+                    _d, otc = fetch_tpex_qfii_history(_date(y, m, day))
+                    snap.update(otc)
+                except Exception:
+                    pass
                 if len(snap) >= SNAPSHOT_MIN_CODES and snap_date:
                     foreign[snap_date] = snap
                     print(f"[ok] 外資持股月回補 {snap_date}")
