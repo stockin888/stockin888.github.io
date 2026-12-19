@@ -4782,8 +4782,8 @@ let finTipSeq = 0;
 function finChart(o) {
   // o: {title, labels, series:[{name,color,type,values,axis,fmt}], note, height}
   const has = o.series.some(s => s.values.some(v => isNum(v)));
-  if (!has) return `<div class="fin-box"><h4>${o.title}</h4>` +
-    `<p class="hint">資料回補中，每日自動更新；查不到不編造。</p></div>`;
+  if (!has) return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}` +
+    `<p class="hint">${o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "年份已全部隱藏，點上方年份顯示。"}</p></div>`;
   const W = 720, H = o.height || 260, L = 52, R = W - (o.series.some(s => s.axis === 1) ? 52 : 14),
         T = 36, B = H - 32, n = o.labels.length;
   const scales = [0, 1].map(ax => {
@@ -4921,13 +4921,19 @@ document.addEventListener("pointerdown", e => {
 });
 
 /* 財報圖表顯示狀態：季（預設近兩年共8季）/年；法人買賣超天數 */
-const FIN_VIEW = {mode: "q", instDays: 20, stock: null};
+const FIN_VIEW = {mode: "q", instDays: 20, stock: null, revHiddenYears: new Set()};
 document.addEventListener("click", e => {
   const mb = e.target.closest && e.target.closest("[data-fin-mode]");
   const ib = e.target.closest && e.target.closest("[data-fin-inst]");
-  if (!mb && !ib) return;
+  const yb = e.target.closest && e.target.closest("[data-rev-year]");
+  if (!mb && !ib && !yb) return;
   if (mb) FIN_VIEW.mode = mb.dataset.finMode;
   if (ib) FIN_VIEW.instDays = Number(ib.dataset.finInst);
+  if (yb) {
+    const y = yb.dataset.revYear;
+    if (FIN_VIEW.revHiddenYears.has(y)) FIN_VIEW.revHiddenYears.delete(y);
+    else FIN_VIEW.revHiddenYears.add(y);
+  }
   if (FIN_VIEW.stock) renderDetailFin(FIN_VIEW.stock);
 });
 /* 季資料彙總成年：sum=全年加總（EPS）、avg=季平均（三率/ROE/ROA）、last=年末值（存貨/合約負債） */
@@ -4939,7 +4945,7 @@ function finAggYear(quarters, values, how) {
     const g = groups.at(-1); g.count++;
     if (isNum(values[i])) g.vals.push(values[i]);
   });
-  const kept = groups.filter((g, gi) => !(gi === 0 && g.count < 4 && groups.length > 1));
+  const kept = groups.filter((g, gi) => !(gi === 0 && g.count < 4 && groups.length > 1)).slice(-6);
   return {
     labels: kept.map(g => g.count < 4 ? `${g.y}年（前${g.count}季）` : g.y + "年"),
     values: kept.map(g => {
@@ -4980,7 +4986,7 @@ function renderDetailFin(s) {
   const per = yearly ? "年" : "單季";
   let html = `<div class="fin-toggle"><span>財報顯示</span>` +
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
-    `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年</button>` +
+    `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button>` +
     `<span class="hint">點圖表數值框會釘住，再點一次或點其他處關閉</span></div>`;
   const eps = pick(e.eps, "sum");
   html += finChart({title: yearly ? "每股盈餘 EPS（年，元）" : "每股盈餘 EPS（單季，元）",
@@ -4993,14 +4999,19 @@ function renderDetailFin(s) {
   months.forEach((m, i) => { revByMonth[m] = e.rev[i] || [null, null, null, null]; });
   const years = [...new Set(months.map(m => m.slice(0, 4)))].slice(-5);
   const yearColors = ["#94a3b8", "#38bdf8", "#a78bfa", "#34d399", "#f59e0b"];
-  html += finChart({title: "歷年單月營收（億元）",
+  const revYearHead = `<div class="fin-toggle"><span>顯示年份（點選留下/隱藏）</span>` +
+    years.map((y, yi2) => `<button type="button" data-rev-year="${y}" ` +
+      `class="${FIN_VIEW.revHiddenYears.has(y) ? "" : "on"}" ` +
+      `style="border-color:${yearColors[yi2 % 5]}">${y}年</button>`).join("") + `</div>`;
+  html += finChart({title: "歷年單月營收（億元）", head: revYearHead,
     labels: Array.from({length: 12}, (_, i) => String(i + 1).padStart(2, "0") + "月"),
     series: years.map((y, yi2) => ({name: y + "年", color: yearColors[yi2 % 5],
       type: "line", fmt: yi,
       values: Array.from({length: 12}, (_, i) => {
         const r = revByMonth[`${y}-${String(i + 1).padStart(2, "0")}`];
         return r ? r[0] : null;
-      })}))});
+      })}))
+      .filter((_, yi2) => !FIN_VIEW.revHiddenYears.has(years[yi2]))});
   const revVals = e.rev.map(r => r[0]);
   const avg = (arr, i, k) => {
     const seg = arr.slice(i - k + 1, i + 1);

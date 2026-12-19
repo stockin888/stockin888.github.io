@@ -1367,7 +1367,7 @@ def fetch_quarterly(stocks, data_date):
     """季財報自動抓取＋快取，算單季 EPS YoY、三率三升、毛利 YoY/QoQ、
     毛利率、毛利率連兩季升、近三季營收。累計數相減得單季（Q1 即累計）。"""
     cache = load_json("quarterly_history.json", {})
-    quarters = _quarter_list(data_date)
+    quarters = _quarter_list(data_date, count=26)  # 近6年年顯示需24季+差分
     for (ry, ss) in quarters:
         key = f"{ry + 1911}Q{ss}"
         if len(cache.get(key) or {}) >= 500:
@@ -1405,8 +1405,8 @@ def fetch_quarterly(stocks, data_date):
                     cache[key].setdefault(code, {})["inv"] = inv
                     got += 1
         print(f"[ok] 存貨逐檔補抓 {got}/{len(todo)}")
-    # 只留最近 14 季（毛利率連續增減季數需較長歷史）
-    cache = {k: cache[k] for k in sorted(cache)[-14:]}
+    # 只留最近 26 季（財報年顯示近6年需24季）
+    cache = {k: cache[k] for k in sorted(cache)[-26:]}
     save_json_compact("quarterly_history.json", cache)
 
     def single(code, idx):
@@ -2541,11 +2541,11 @@ def fetch_fin_charts(stocks, history, data_date):
     填息天數＝除息日起收盤價回到除息前收盤的交易日數，未填標 null。"""
     from concurrent.futures import ThreadPoolExecutor
     qcache = load_json("quarterly_history.json", {})
-    quarters = _quarter_list(data_date, count=13)  # 新→舊，含差分用前一季
+    quarters = _quarter_list(data_date, count=25)  # 新→舊，含差分用前一季
     qkeys = [f"{ry + 1911}Q{ss}" for ry, ss in quarters]
-    show_q = list(reversed(qkeys[:12]))  # 舊→新顯示 12 季
+    show_q = list(reversed(qkeys[:24]))  # 舊→新 24 季（年顯示近6年、季顯示近8季）
     # 資產負債彙總（assets/equity）補進季報快取
-    for (ry, ss), key in zip(quarters[:12], qkeys[:12]):
+    for (ry, ss), key in zip(quarters[:24], qkeys[:24]):
         entries = qcache.setdefault(key, {})
         have = sum(1 for v in entries.values() if v.get("equity") is not None)
         if have >= 500:
@@ -2561,7 +2561,9 @@ def fetch_fin_charts(stocks, history, data_date):
     save_json_compact("quarterly_history.json", qcache)
     # 存貨/合約負債逐檔輪替（近 8 季，成交值優先，每輪上限）
     todo = []
-    for (ry, ss), key in zip(quarters[:8], qkeys[:8]):
+    bs_quarters = [(ry, ss, key) for (ry, ss), key in zip(quarters[:24], qkeys[:24])
+                   if ss == 4 or key in qkeys[:8]]  # 近8季＋歷年年末（年顯示用）
+    for (ry, ss, key) in bs_quarters:
         entries = qcache.setdefault(key, {})
         for code, s in stocks.items():
             if is_etf_code(code):
@@ -2600,7 +2602,7 @@ def fetch_fin_charts(stocks, history, data_date):
                         f.cancel()
                     break
         print(f"[ok] 存貨/合約負債逐檔補抓 {got}/{len(todo)}")
-    qcache = {k: qcache[k] for k in sorted(qcache)[-14:]}
+    qcache = {k: qcache[k] for k in sorted(qcache)[-26:]}
     save_json_compact("quarterly_history.json", qcache)
 
     def single(code, key):
