@@ -1981,15 +1981,15 @@ function holdingResultHtml(s) {
   const profit = value - costAmt, ret = (s.close - cost) / cost * 100;
   const annualCash = isNum(s.dividendCashAnnual) ? s.dividendCashAnnual : s.dividendCash;
   const estCash = isNum(annualCash) ? shares * annualCash : null;
-  const estStockShares = isNum(s.dividendStock) ? shares * s.dividendStock / 10 : null;
+  const estStockShares = !isEtfStock(s) && isNum(s.dividendStock) ? shares * s.dividendStock / 10 : null;
   const money = v => Math.round(v).toLocaleString("zh-TW");
   return `持股 <b>${money(shares)} 股</b>・成本金額 <b>${money(costAmt)} 元</b>・市值 <b>${money(value)} 元</b>` +
     `<br>損益 <span class="${cls(profit)}"><b>${profit >= 0 ? "+" : ""}${money(profit)} 元</b></span>` +
     `・報酬率 <span class="${cls(ret)}"><b>${signed(ret, 2)}%</b></span>` +
     (estCash != null
-      ? `<br>預估配發股息 <b>${money(estCash)} 元</b>（每股 ${fmt(annualCash)} 元${s.dividendFreq ? "・" + esc(s.dividendFreq) : ""}，近一年合計）` +
+      ? `<br>${isEtfStock(s) ? "預估配息" : "預估配發股息"} <b>${money(estCash)} 元</b>（每股 ${fmt(annualCash)} 元${s.dividendFreq ? "・" + esc(s.dividendFreq) : ""}，近一年合計）` +
         (estStockShares ? `・預估股票股利約 <b>${money(estStockShares)} 股</b>` : "")
-      : `<br>預估配發股息：尚無股利資料`);
+      : `<br>${isEtfStock(s) ? "預估配息：尚無配息資料" : "預估配發股息：尚無股利資料"}`);
 }
 function holdingHtml(s) {
   const h = trialOf(s.code);
@@ -2015,12 +2015,34 @@ function watchSortVal(s, key) {
     : key === "instNet" ? instOf(s)
     : key === "chipConcentration" ? concOf(s) : s[key];
 }
+/* ETF 自選卡欄位：無月營收/EPS/毛利率/存貨/股票股利，改規模/淨值/折溢價/配息 */
+function etfWatchFields(s) {
+  const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
+  const prem = isNum(s.etfPremium) ? s.etfPremium
+    : (isNum(s.close) && isNum(s.etfNav) && s.etfNav ? (s.close / s.etfNav - 1) * 100 : null);
+  const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+  return [
+    {label: "規模約(億元)", f: () => mcap ? fmtInt(mcap) : "—"},
+    {label: "預估淨值(元)", f: () => isNum(s.etfNav) ? fmt(s.etfNav) : "—"},
+    {label: "折溢價%", f: () => isNum(prem) ? `<span class="${cls(prem)}">${signed(prem)}</span>` : "—"},
+    {label: "殖利率%", f: () => isNum(yld) ? fmt(yld) : "—"},
+    {label: "近一年配息(元)", f: () => isNum(s.dividendCashAnnual) ? fmt(s.dividendCashAnnual) : "—"},
+    {label: "最近配息(元)", f: () => isNum(s.dividendCash) ? fmt(s.dividendCash) : "—"},
+    {label: "配息頻率", f: () => esc(s.dividendFreq || "—")},
+    {label: "除息日", f: () => esc(s.exDividendDate || "—")},
+  ];
+}
 function renderWatchCards(box, rows) {
   if (!box) return;
   const fieldKeys = [...FUND_KEYS].concat(COLUMNS.map(c => c.key)
     .filter(k => !["star", "code", "name", "close", "changePct", ...FUND_KEYS].includes(k)));
   const fields = fieldKeys.map(k => COLUMNS.find(c => c.key === k));
-  const sortCols = COLUMNS.filter(c => c.key !== "star");
+  const allEtf = rows.length > 0 && rows.every(x => isEtfStock(x));
+  const sortCols = COLUMNS.filter(c => c.key !== "star" &&
+    !(allEtf && ["grossMarginStreak", "revenueMonthYoY", "revenueCumYoY",
+      "epsQuarter", "epsCumulative", "epsYoY", "epsCumVsLastYearPct",
+      "grossMargin", "operatingMargin", "netMargin", "inventoryQoQ",
+      "dividendStock"].includes(c.key)));
   let sorted = rows.slice();
   if (watchSort.key) {
     const {key, dir} = watchSort;
@@ -2052,8 +2074,11 @@ function renderWatchCards(box, rows) {
         <button class="watch-remove" data-remove="${esc(s.code)}"
           title="從自選股移除 ${esc(s.code)} ${esc(s.name)}">移除</button>
       </div>${stockHeadMetaHtml(s, META.dataDate || "")}` +
-      ([["基本面", fields.filter(c => FUND_KEYS.includes(c.key))],
-       ["籌碼與技術", fields.filter(c => !FUND_KEYS.includes(c.key))]]
+      ((isEtfStock(s)
+        ? [["ETF欄位", etfWatchFields(s)],
+           ["籌碼與技術", fields.filter(c => !FUND_KEYS.includes(c.key))]]
+        : [["基本面", fields.filter(c => FUND_KEYS.includes(c.key))],
+           ["籌碼與技術", fields.filter(c => !FUND_KEYS.includes(c.key))]])
       .filter(([, fs]) => fs.length)
       .map(([title, fs]) => `<div class="watch-group">
         <div class="watch-group-title">${title}</div>
@@ -2116,11 +2141,21 @@ function renderWatchlist() {
 
 /* 自選股每檔四面白話分析：只用站上已有公開資料，缺值誠實標示、不推估 */
 function watchAnalysis(s) {
-  const peers = s.industry ? STOCKS.filter(x => x.industry === s.industry && isNum(x.changePct)) : [];
+  const isEtf = isEtfStock(s);
+  const peers = !isEtf && s.industry ? STOCKS.filter(x => x.industry === s.industry && isNum(x.changePct)) : [];
   const peerAvg = peers.length ? peers.reduce((a, x) => a + x.changePct, 0) / peers.length : null;
   const peerRank = peers.length && isNum(s.changePct)
     ? peers.slice().sort((a, b) => b.changePct - a.changePct).findIndex(x => x.code === s.code) + 1 : null;
-  const industry = s.industry && peers.length
+  const etfMcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
+  const etfPrem = isNum(s.etfPremium) ? s.etfPremium
+    : (isNum(s.close) && isNum(s.etfNav) && s.etfNav ? (s.close / s.etfNav - 1) * 100 : null);
+  const industry = isEtf
+    ? `${esc(s.name)}是${etfKind(s)[0]}，${etfKind(s)[1]}。` +
+      (s.etfIndex ? `追蹤標的：${esc(s.etfIndex)}。` : "") +
+      `槓桿倍數：${etfLeverage(s)}。` +
+      (etfMcap ? `目前規模約 ${fmtInt(etfMcap)} 億元。` : "") +
+      (isNum(s.changePct) ? `今天${s.changePct >= 0 ? "上漲" : "下跌"} ${fmt(Math.abs(s.changePct), 2)}%。` : "")
+    : s.industry && peers.length
     ? `今天${esc(s.industry)}共 ${peers.length} 檔，平均${peerAvg >= 0 ? "上漲" : "下跌"} ${fmt(Math.abs(peerAvg), 2)}%。` +
       `${esc(s.name)}今天${s.changePct >= 0 ? "上漲" : "下跌"} ${fmt(Math.abs(s.changePct), 2)}%，在同產業排第 ${peerRank} 名。` +
       (s.changePct > peerAvg
@@ -2128,27 +2163,47 @@ function watchAnalysis(s) {
         : `它今天沒有比同業突出，要先看整個產業的資金有沒有回來。`)
     : "產業分類資料不足，無法做同業比較。";
   const fund = [];
-  if (isNum(s.revenueMonthYoY))
+  if (isEtf) {
+    if (isNum(s.etfNav)) fund.push(`預估淨值 ${fmt(s.etfNav)} 元、市價 ${isNum(s.close) ? fmt(s.close) : "—"} 元` +
+      (isNum(etfPrem) ? `，折溢價 ${etfPrem >= 0 ? "+" : ""}${fmt(etfPrem)}%` : ""));
+    else if (isNum(etfPrem)) fund.push(`折溢價 ${etfPrem >= 0 ? "+" : ""}${fmt(etfPrem)}%`);
+    if (etfMcap) fund.push(`規模約 ${fmtInt(etfMcap)} 億元`);
+    const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+    if (isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0)
+      fund.push(`近一年配息合計 ${fmt(s.dividendCashAnnual)} 元` +
+        (s.dividendFreq ? `（${esc(s.dividendFreq)}）` : "") +
+        (isNum(yld) ? `，現金殖利率約 ${fmt(yld)}%` : ""));
+    else if (isNum(yld)) fund.push(`現金殖利率約 ${fmt(yld)}%`);
+    const tops = Array.isArray(s.etfTopHoldings) ? s.etfTopHoldings : [];
+    if (tops.length) fund.push(`前十大成分股以 ${tops.slice(0, 3).map(h => esc(h.name || h.code)).join("、")} 為主`);
+  }
+  if (!isEtf && isNum(s.revenueMonthYoY))
     fund.push(`最新一個月營收比去年同月${s.revenueMonthYoY >= 0 ? "成長" : "衰退"} ${fmt(Math.abs(s.revenueMonthYoY), 1)}%` +
       (isNum(s.revenueCumYoY) ? `，今年累計營收比去年同期${s.revenueCumYoY >= 0 ? "成長" : "衰退"} ${fmt(Math.abs(s.revenueCumYoY), 1)}%` : ""));
-  if (isNum(s.epsQuarter))
+  if (!isEtf && isNum(s.epsQuarter))
     fund.push(`最新一季每股賺 ${fmt(s.epsQuarter)} 元` +
       (isNum(s.epsYoY) ? `，比去年同季${s.epsYoY >= 0 ? "多賺" : "少賺"} ${fmt(Math.abs(s.epsYoY), 1)}%` : "") +
       (isNum(s.epsCumulative) ? `；今年累計每股賺 ${fmt(s.epsCumulative)} 元` +
         (isNum(s.epsCumVsLastYearPct) ? `，已經達到去年全年的 ${fmt(s.epsCumVsLastYearPct, 0)}%` : "") : ""));
-  if (isNum(s.grossMargin))
+  if (!isEtf && isNum(s.grossMargin))
     fund.push(`毛利率 ${fmt(s.grossMargin, 1)}%（賣 100 元的東西，扣掉成本先賺 ${fmt(s.grossMargin, 1)} 元）` +
       (isNum(s.grossMarginStreak) && s.grossMarginStreak !== 0
         ? `，已經連續 ${Math.abs(s.grossMarginStreak)} 季${s.grossMarginStreak > 0 ? "變好" : "變差"}` : "") +
       (isNum(s.operatingMargin) ? `，營益率 ${fmt(s.operatingMargin, 1)}%、淨利率 ${fmt(s.netMargin, 1)}%` : ""));
-  if (isNum(s.pe))
+  if (!isEtf && isNum(s.pe))
     fund.push(`本益比 ${fmt(s.pe, 1)} 倍，意思是照現在的獲利速度，股價大約要 ${fmt(s.pe, 0)} 年才回本，數字越低通常越便宜`);
-  const fundJudge = isNum(s.revenueMonthYoY) && isNum(s.epsYoY) && s.revenueMonthYoY > 0 && s.epsYoY > 0
+  const fundJudge = isEtf
+    ? (isNum(etfPrem) && etfPrem > 1 ? "溢價偏高，買進等於買貴，先等折溢價收斂再考慮。"
+      : /L$|R$/.test(s.code) ? "槓桿/反向每日再平衡有複利耗損，適合短線、不適合長期抱。"
+      : "看 ETF 先看追蹤標的、折溢價與規模，配息不保證每次一樣多。")
+    : isNum(s.revenueMonthYoY) && isNum(s.epsYoY) && s.revenueMonthYoY > 0 && s.epsYoY > 0
     ? "營收和獲利一起成長，公司是真的有在賺錢，不是只有股價在漲。"
     : isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0
       ? "營收有成長，但獲利還沒完全跟上，要看毛利率能不能改善。"
       : "營收動能還不明顯，先等下個月營收和下一季財報出來再判斷。";
-  const fundamental = fund.length ? fund.join("。") + "。" + fundJudge : "基本面資料累積中，暫未提供。";
+  const fundamental = fund.length ? fund.join("。") + "。" + fundJudge
+    : isEtf ? "淨值、折溢價與配息資料每日盤後自動更新，更新後顯示。" + fundJudge
+    : "基本面資料累積中，暫未提供。";
   const closes = ((typeof KLINE !== "undefined" && KLINE && KLINE.series && KLINE.series[s.code]) || [])
     .map(a => a && a[3]).filter(isNum);
   const maOf = (n, fallback) => closes.length >= n
@@ -2202,11 +2257,13 @@ function watchAnalysis(s) {
       : "主力跟外資方向不一致，還看不出誰在主導，先觀察幾天。";
   const chipText = chip.length ? chip.join("。") + "。" + chipJudge : "籌碼資料未提供，不推估。";
   const good = [], risk = [];
-  if (isNum(s.changePct) && isNum(peerAvg) && s.changePct > peerAvg) good.push("今天比同產業大多數股票還強");
-  else if (isNum(s.changePct) && isNum(peerAvg)) risk.push("今天沒有比同產業突出");
-  if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0 && isNum(s.epsYoY) && s.epsYoY > 0)
+  if (!isEtf && isNum(s.changePct) && isNum(peerAvg) && s.changePct > peerAvg) good.push("今天比同產業大多數股票還強");
+  else if (!isEtf && isNum(s.changePct) && isNum(peerAvg)) risk.push("今天沒有比同產業突出");
+  if (!isEtf && isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0 && isNum(s.epsYoY) && s.epsYoY > 0)
     good.push("營收和獲利都在成長，公司有真本事");
-  else if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY <= 0) risk.push("營收成長慢下來了");
+  else if (!isEtf && isNum(s.revenueMonthYoY) && s.revenueMonthYoY <= 0) risk.push("營收成長慢下來了");
+  if (isEtf && isNum(etfPrem) && etfPrem > 1) risk.push(`折溢價 +${fmt(etfPrem)}%，溢價偏高`);
+  if (isEtf && etfMcap && etfMcap < 20) risk.push("規模偏小，留意流動性與折溢價");
   if (maList.length && above.length >= Math.ceil(maList.length * 0.6))
     good.push(`股價站在 ${maList.length} 條平均線中的 ${above.length} 條上面，趨勢方向一致`);
   else if (maList.length)
@@ -2223,12 +2280,14 @@ function watchAnalysis(s) {
   const composite = `${esc(s.name)}${verdict}。` +
     (good.length ? `好的地方：${good.join("；")}。` : "目前還看不到明顯的好消息。") +
     (risk.length ? `要注意的地方：${risk.join("；")}。` : "目前沒有明顯的壞消息。") +
-    `接下來看三件事就好：一、營收和獲利能不能繼續成長；二、股價能不能守住月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : ""}，守住代表短線買盤還在；三、主力跟外資是不是連續幾天站在同一邊。訊號變強再積極一點，變弱就先保守。`;
+    (isEtf
+      ? `接下來看三件事就好：一、折溢價有沒有收斂，溢價太高不要追；二、市價能不能守住月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : ""}，守住代表短線買盤還在；三、主力跟外資是不是連續幾天站在同一邊。訊號變強再積極一點，變弱就先保守。`
+      : `接下來看三件事就好：一、營收和獲利能不能繼續成長；二、股價能不能守住月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : ""}，守住代表短線買盤還在；三、主力跟外資是不是連續幾天站在同一邊。訊號變強再積極一點，變弱就先保守。`);
   const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
   return `<div class="watch-analysis-in-card">
-    <div class="watch-group-title">分析（產業面／基本面／技術面／籌碼面）</div>
+    <div class="watch-group-title">${isEtf ? "分析（ETF面／規模與配息／技術面／籌碼面）" : "分析（產業面／基本面／技術面／籌碼面）"}</div>
     <div class="watch-analysis-grid">
-      ${sec("產業面", industry)}${sec("基本面", fundamental)}
+      ${sec(isEtf ? "ETF面" : "產業面", industry)}${sec(isEtf ? "規模與配息" : "基本面", fundamental)}
       ${sec("技術面", technical)}${sec("籌碼面", chipText)}
     </div>
     <div class="watch-composite"><h4>綜合整理</h4><p>${composite}</p></div>
@@ -3075,14 +3134,15 @@ function digestKlineSvg(code) {
    月份新到舊逐列；缺值顯示「—」，不推估補值） */
 function digestHoldingsTableHtml(code) {
   const h = monthlyHoldings(code);
+  const etf = isEtfStock(STOCKS.find(x => x.code === code) || {code});
   const cell = v => isNum(v) ? fmt(v) + "%" : "—";
   const order = h.months.map((m, i) => i).reverse();
   return `<div class="table-wrap strategy-holdings-wrap">
     <table class="detail-holdings strategy-holdings">
-      <thead><tr><th>年度/月份</th><th>外資持股比率</th><th>董監持股比率</th><th>400張以上持股比率</th></tr></thead>
+      <thead><tr><th>年度/月份</th><th>外資持股比率</th>${etf ? "" : "<th>董監持股比率</th>"}<th>400張以上持股比率</th></tr></thead>
       <tbody>
       ${order.map(i => `<tr><td>${h.months[i]}</td><td>${cell(h.foreign[i])}</td>` +
-        `<td>${cell(h.directors[i])}</td><td>${cell(h.big400[i])}</td></tr>`).join("")}
+        (etf ? "" : `<td>${cell(h.directors[i])}</td>`) + `<td>${cell(h.big400[i])}</td></tr>`).join("")}
       </tbody>
     </table>
   </div>`;
@@ -3099,6 +3159,20 @@ function stockHeadMetaHtml(s, dateStr) {
   const parts = [];
   if (dateStr) parts.push(esc(dateStr) + " 收盤");
   if (s.market) parts.push(esc(s.market));
+  if (isEtfStock(s)) {
+    /* ETF 無股本/財報/月營收/法說，改規模/淨值/折溢價/配息 */
+    const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
+    if (mcap) parts.push("規模約 " + fmtInt(mcap) + " 億");
+    if (s.industry) parts.push(esc(s.industry));
+    if (isNum(s.etfNav)) parts.push("預估淨值 " + fmt(s.etfNav) + " 元");
+    const prem = isNum(s.etfPremium) ? s.etfPremium
+      : (isNum(s.close) && isNum(s.etfNav) && s.etfNav ? (s.close / s.etfNav - 1) * 100 : null);
+    if (isNum(prem)) parts.push("折溢價 " + (prem >= 0 ? "+" : "") + fmt(prem) + "%");
+    const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+    if (isNum(yld)) parts.push("殖利率 " + fmt(yld) + "%");
+    if (s.dividendFreq) parts.push(esc(s.dividendFreq));
+    return parts.length ? `<div class="s-meta hint">${parts.join("｜")}</div>` : "";
+  }
   const cap = stockCapitalText(s); if (cap) parts.push(cap);
   if (s.industry) parts.push(esc(s.industry));
   if (s.quarterLabel) parts.push("最新財報 " + esc(s.quarterLabel) +
@@ -4329,6 +4403,7 @@ const INTEL_CATS = [
 ];
 /* 無新聞命中時，用公司財務/產業數據生成有依據的內容（標明依據，不編造） */
 function intelFallback(s, cat, peers) {
+  if (isEtfStock(s)) return null; /* ETF 無營收/EPS/法說/同業 */
   const pct = v => isNum(v) ? signed(v, 1) + "%" : null;
   const rev = pct(s.revenueMonthYoY), revCum = pct(s.revenueCumYoY);
   const gm = isNum(s.grossMargin) ? fmt(s.grossMargin, 1) + "%" : null;
@@ -4749,21 +4824,21 @@ async function renderInventory() {
     ? rows.reduce((t, r) => t + (r.div.estAnnual || 0), 0) : null;
   const nextPay = rows.map(r => r.div.payDate).filter(Boolean).sort()[0] || null;
   const divCell = r => {
-    const d = r.div;
+    const d = r.div, etf = isEtfStock(r.s);
     if (!isNum(d.estAnnual) && !isNum(d.latestCash))
-      return `<span class="cell-sub">${d.none ? "最近年度未配息" : "尚無股利資料"}</span>`;
+      return `<span class="cell-sub">${d.none ? "最近年度未配息" : etf ? "尚無配息資料" : "尚無股利資料"}</span>`;
     const lines = [];
     if (isNum(d.estAnnual))
       lines.push(`<b>${money(d.estAnnual)} 元</b><span class="cell-sub">近一年每股 ${fmt(d.annualCash)} 元${d.freq ? "・" + esc(d.freq) : ""}${d.period && d.freq !== "年配" ? "・最近" + esc(d.period) : ""}</span>`);
     if (isNum(d.latestCash) && d.latestCash !== d.annualCash)
       lines.push(`<span class="cell-sub">最近一次每股 ${fmt(d.latestCash)} 元・可領 ${money(d.estLatest)} 元</span>`);
-    if (d.estStockShares)
+    if (!etf && d.estStockShares)
       lines.push(`<span class="cell-sub">股票股利每股 ${fmt(d.stockPerShare)} 元・約 ${money(d.estStockShares)} 股</span>`);
     if (isNum(d.yieldPct))
       lines.push(`<span class="cell-sub">殖利率 ${fmt(d.yieldPct)}%</span>`);
     lines.push(`<span class="cell-sub">除息日 ${d.exDate || "尚未公告"}</span>`);
-    lines.push(`<span class="cell-sub">現金股利發放日 ${d.payDate || "尚未公告"}</span>`);
-    if (!d.exDate && !d.payDate && d.boardDate)
+    lines.push(`<span class="cell-sub">${etf ? "配息發放日" : "現金股利發放日"} ${d.payDate || "尚未公告"}</span>`);
+    if (!etf && !d.exDate && !d.payDate && d.boardDate)
       lines.push(`<span class="cell-sub">董事會分派日 ${esc(d.boardDate)}</span>`);
     return lines.join("");
   };
@@ -7154,6 +7229,13 @@ async function openStock(code) {
     .find(v => { const el = $("#view-" + v); return el && !el.hidden; });
   if (cur) prevView = cur;
   detailCode = code;
+  const etf = isEtfStock(s);
+  const setTitle = (id, etfText, text) => { const el = $(id); if (el) el.textContent = etf ? etfText : text; };
+  setTitle("#detail-fin-title", "ETF 完整分析", "財務圖表");
+  setTitle("#detail-dividend-title", "配息紀錄", "股息政策");
+  setTitle("#detail-intel-title", "ETF 營運重點", "公司營運重點");
+  const intelBox = $("#detail-intel");
+  if (intelBox) intelBox.innerHTML = `<p class="hint">${etf ? "依公開資料與新聞自動整理，缺資料誠實標示。" : "依公開資料、新聞與財報自動整理，缺資料誠實標示。"}</p>`;
   stopStockIntraday(); STOCK_INTRADAY = null;
   currentZone = "aplus";
   showView("detail");
@@ -7358,17 +7440,18 @@ function drawDetailChart() {
     (seg.length < detailDays + 239 ? "；長均線完整顯示需顯示天數＋239 日連續歷史，自動回補中" : "");
 }
 function renderDetailHoldings(s) {
+  const etf = isEtfStock(s);
   const {months, foreign, directors, big400: big} = monthlyHoldings(s.code, META.dataDate);
   const cell = v => isNum(v) ? fmt(v) + "%" : "—";
   // 直立式：月份新到舊逐列（最新在最上），外資/董監/400張以上為欄
   const order = months.map((m, i) => i).reverse();
   $("#detail-holdings").innerHTML =
-    `<thead><tr><th>年度/月份</th><th>外資持股比率</th><th>董監持股比率</th><th>400張以上持股比率</th></tr></thead>
+    `<thead><tr><th>年度/月份</th><th>外資持股比率</th>${etf ? "" : "<th>董監持股比率</th>"}<th>400張以上持股比率</th></tr></thead>
      <tbody>
      ${order.map(i => `<tr><td>${months[i]}</td><td>${cell(foreign[i])}</td>` +
-       `<td>${cell(directors[i])}</td><td>${cell(big[i])}</td></tr>`).join("")}
+       (etf ? "" : `<td>${cell(directors[i])}</td>`) + `<td>${cell(big[i])}</td></tr>`).join("")}
      </tbody>` +
-    (directors.at(-1) == null
+    (!etf && directors.at(-1) == null
       ? `<caption class="hint" style="caption-side:bottom;text-align:left">當月董監持股尚未申報公布（次月中申報），顯示「—」。</caption>`
       : "");
 }
@@ -8359,11 +8442,11 @@ function renderDetailDividend(s) {
   const box = $("#detail-dividend"); if (!box) return;
   const rawRows = ((DIV_HIST && DIV_HIST.history && DIV_HIST.history[s.code]) || [])
     .filter(r => Array.isArray(r) && isNum(r[0]));
-  const isEtf = /^00\d{2,3}[A-Z]?$/.test(s.code);
+  const isEtf = isEtfStock(s);
   const fetched = !!(DIV_HIST && DIV_HIST.fetched && DIV_HIST.fetched[s.code]);
   if (!rawRows.length && !fetched) {
     box.innerHTML = dividendMetricsHtml(s) +
-      `<p class="hint">${s.dividendNone ? "最近年度未配息；" : ""}歷年股利資料回補中，每日自動更新。</p>`;
+      `<p class="hint">${s.dividendNone ? "最近年度未配息；" : ""}${isEtf ? "歷年配息資料回補中" : "歷年股利資料回補中"}，每日自動更新。</p>`;
     return;
   }
   // 連續年度軸（近12年）：當年度沒有配發股息，圖的年度一樣要有、
@@ -8401,7 +8484,7 @@ function renderDetailDividend(s) {
   rows.forEach((r, i) => {
     const cx = L + slot * i + slot / 2;
     const cash = r[1] || 0, stock = r[2] || 0;
-    if (cash > 0) svg += `<rect x="${cx - bw - 1}" y="${Y(cash)}" width="${bw}" height="${B - Y(cash)}" rx="2" fill="#f59e0b"><title>${r[0]} 現金股利 ${fmt(cash)} 元</title></rect>`;
+    if (cash > 0) svg += `<rect x="${cx - bw - 1}" y="${Y(cash)}" width="${bw}" height="${B - Y(cash)}" rx="2" fill="#f59e0b"><title>${r[0]} ${isEtf ? "現金配息" : "現金股利"} ${fmt(cash)} 元</title></rect>`;
     if (!isEtf && stock > 0) svg += `<rect x="${cx + 1}" y="${Y(stock)}" width="${bw}" height="${B - Y(stock)}" rx="2" fill="#22c55e"><title>${r[0]} 股票股利 ${fmt(stock)} 元</title></rect>`;
     svg += `<text x="${cx}" y="${B + 20}" text-anchor="middle" class="div-axis">${r[0]}</text>`;
   });
