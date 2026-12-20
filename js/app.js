@@ -6268,9 +6268,17 @@ function showAstroMembers(title, members, meta, category) {
     if (totalToday && prevTotal) pp = turn/totalToday*100 - prevTurn/prevTotal*100;
   }
   const cat = category || (ASTRO_CONCEPTS.find(c => c[1] === title) || [])[0] || "";
-  const subs = cat ? ASTRO_CONCEPTS.filter(c => c[0] === cat)
+  let subs = cat ? ASTRO_CONCEPTS.filter(c => c[0] === cat)
     .map(c => ({name: c[1], members: astroConceptMembers(c)}))
     .filter(c => c.members.length) : [];
+  if (!subs.length) {
+    // 大產業泡泡：細分概念＝成分股所屬的概念分類
+    const codes = new Set(allRows.map(x => x.code));
+    subs = ASTRO_CONCEPTS
+      .map(c => ({name: c[1], members: astroConceptMembers(c).filter(x => codes.has(x.code))}))
+      .filter(c => c.members.length >= 2)
+      .sort((a,b) => b.members.length - a.members.length).slice(0, 8);
+  }
   const bodyHtml = () => [...rows].sort((a,b) => {
     const va = a[sortKey], vb = b[sortKey];
     if (typeof va === "string" || typeof vb === "string")

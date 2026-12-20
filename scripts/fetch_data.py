@@ -716,7 +716,7 @@ def update_margin_history(stocks, data_date):
         fetched = 0
         for day in want:
             if day.isoformat() in by: continue
-            if fetched >= 10: break
+            if fetched >= 30: break
             fetched += 1
             tot = _margin_totals_day(day)
             if tot:
