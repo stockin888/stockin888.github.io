@@ -934,7 +934,8 @@ table.chip-table thead .chip-col-row th{top:0}
 .zone-switch button{background:transparent;border:none;color:var(--muted);border-radius:999px;padding:7px 16px;font-size:15px;font-weight:700;white-space:nowrap}
 .zone-switch button.active{background:var(--accent);color:var(--on-accent)}
 .home-hero h2{margin:4px 0 6px;font-size:26px}
-.zone-cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.zone-cards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:16px}
+.zone-card .zone-links{display:none}
 @media(max-width:760px){.zone-cards{grid-template-columns:1fr}.zone-switch{order:3;width:100%;justify-content:center}}
 .zone-card{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--panel2)}
 .zone-card h3{font-size:24px;margin:8px 0}
