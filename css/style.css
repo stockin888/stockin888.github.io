@@ -1392,3 +1392,20 @@ body.in-astro .card{border-radius:3px}
 body.in-astro .chip-tabs button{border-radius:3px}
 body.in-astro #tabs{border-radius:8px}
 body.in-astro #tabs button{border-radius:5px}
+
+/* 盤後報告照參考站顏色 */
+.report-modal{background:#fff;color:#241b4d;border:1px solid #c9bdf2;border-radius:3px}
+.report-modal h3{color:#241b4d}
+.report-modal .chip-tabs button{background:#fff;border:1px solid #b7a8e8;color:#241b4d;border-radius:3px}
+.report-modal .chip-tabs button.active{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.report-cell{background:#ece7fb;border:1px solid #d9d0f5;border-radius:3px}
+.report-cell span{color:#5b4b8a}
+.report-cell b{color:#241b4d}
+.report-cell small{color:#8a7bb8}
+.report-bar{background:#fff;height:7px;border-radius:0}
+.report-bar i{background:linear-gradient(90deg,#4c1d95,#7c3aed);border-radius:0}
+.report-modal h4{color:#7c3aed}
+.report-list{color:#241b4d}
+.report-note{border:1px dashed #b7a8e8;border-radius:3px;color:#5b4b8a}
+.report-modal .hint{color:#8a7bb8}
+.report-modal .astro-btn{background:#fff;border:1px solid #b7a8e8;color:#241b4d;border-radius:3px}

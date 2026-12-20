@@ -4996,37 +4996,26 @@ function showStockReport(code, tab) {
         <button type="button" class="${tab === "wave" ? "active" : ""}" data-report-tab="wave">波段報告（20 日）</button>
       </div>
       <div class="report-grid">
-        ${tab === "short" ? `
-        <div class="report-cell"><span>星托星網區間</span><b>${fmt(starLo)} – ${fmt(starHi)}</b>
-          <small>位置 ${fmt(starHi > starLo ? (last.c - starLo) / (starHi - starLo) * 100 : null, 1)}%</small>
-          ${bar(starHi > starLo ? (last.c - starLo) / (starHi - starLo) * 100 : 50)}</div>
-        ${cell("趨勢", bull >= 55 ? "強" : bull <= 45 ? "弱" : "盤整", `漲跌 ${signed(chgPct)}%`)}
-        ${cell("突破 / 防守價", `${fmt(last && last.h)} / ${fmt(last && last.l)}`)}
-        ${cell("均線 MA5 / MA10 / MA20", `${fmt(ma(5))} / ${fmt(ma(10))} / ${fmt(ma(20))}`)}
-        ${cell("量能", `量比 ${fmt(volRatio)}`, `今量 ${fmtInt(last && last.v)} 張・5日均量 ${fmtInt(vol5)} 張`)}
-        ${cell("平均績效", `${signed(histPerf(10).avg)}%`, `${histPerf(10).n} 次，上漲機率 ${fmt(histPerf(10).win, 1)}%`)}
-        ` : `
-        <div class="report-cell"><span>20 日區間（箱底 – 箱頂）</span><b>${fmt(lo(20))} – ${fmt(hi(20))}</b>
-          <small>位置 ${fmt(hi(20) > lo(20) ? (last.c - lo(20)) / (hi(20) - lo(20)) * 100 : null, 1)}%</small>
-          ${bar(hi(20) > lo(20) ? (last.c - lo(20)) / (hi(20) - lo(20)) * 100 : 50)}</div>
-        ${cell("中期趨勢", bull >= 55 ? "強" : bull <= 45 ? "弱" : "盤整",
-          `20 日漲跌 ${signed(rows.length > 20 ? (last.c / rows.at(-21).c - 1) * 100 : null)}%`)}
-        ${cell("等幅目標 / 波段防守（MA20）",
-          `${fmt(hi(20) + (hi(20) - lo(20)))} / ${fmt(ma(20))}`)}
-        ${cell("週線星托星網", `${fmt(lo(5))} – ${fmt(hi(5))}`,
-          aboveStar ? "星網之上" : "盤整")}
-        ${cell("均線 MA5 / MA20 / MA60", `${fmt(ma(5))} / ${fmt(ma(20))} / ${fmt(ma(60))}`)}
-        ${cell("波段平均績效", `${signed(histPerf(20).avg)}%`,
-          `${histPerf(20).n} 次，上漲機率 ${fmt(histPerf(20).win, 1)}%`)}
-        `}
+        ${cell("支撐壓力（S1 - R1）", `${fmt(last && last.l)} - ${fmt(last && last.h)}`,
+          `樞紐 ${fmt(last && last.c)}　續強點 ${fmt(last && last.h)}`)}
+        ${cell("星托星網（今日）", `${fmt(starLo)} - ${fmt(starHi)}`,
+          aboveStar ? '<span class="up">▲ 星網</span>' : "星網")}
+        ${cell("前日星托星網", `${fmt(pStarLo)} - ${fmt(pStarHi)}`, "星網")}
+        ${cell(`股票箱（${days} 日）`, isNum(boxLo) ? `${fmt(boxLo)} - ${fmt(boxLo + (boxHi - boxLo) * .25)} - ${fmt(boxLo + (boxHi - boxLo) * .75)} - ${fmt(boxHi)}` : "—")}
+        <div class="report-cell"><span>多方強度</span><b>${fmt(bull)}%</b>${bar(bull)}</div>
+        <div class="report-cell"><span>資金動能</span><b>${fmt(money)}%</b>${bar(money)}</div>
+        ${cell("均線 MA5 / MA12 / MA30", `${fmt(ma5)} / ${fmt(ma12)} / ${fmt(ma30)}`)}
+        ${cell("KD（9 日）", `K ${fmt(K)} / D ${fmt(D)}`)}
       </div>
-      <h4>[${tab === "wave" ? "波段觀察" : "短線觀察"}]</h4>
+      <h4>[反轉分析]</h4>
       <ul class="report-list">
-        <li>收盤 ${fmt(last && last.c)} ${aboveStar ? `站上星網 ${fmt(starHi)}，屬星網格局` : `未站上星網 ${fmt(starHi)}，仍在星托星網區間內`}，區間位置 ${fmt(boxPos, 0)}%。</li>
-        <li>趨勢${bull >= 55 ? "偏強" : bull <= 45 ? "偏弱" : "盤整"}，多方強度 ${fmt(bull, 0)}%，資金動能 ${fmt(money, 0)}%。</li>
-        <li>突破 ${fmt(last && last.h)} 可望延續強勢；跌破防守 ${fmt(last && last.l)} 短線轉弱。</li>
-        <li>量比 ${fmt(volRatio)}，${volRatio >= 1.2 ? "量能放大" : volRatio <= 0.8 ? "量能萎縮" : "量能平穩"}；KD K ${fmt(K)} / D ${fmt(D)}。</li>
-        <li>歷史同類訊號 ${histPerf(days).n} 次，平均績效 ${signed(histPerf(days).avg)}%，上漲機率 ${fmt(histPerf(days).win, 1)}%。</li>
+        <li>收盤 ${fmt(last && last.c)} ${aboveStar ? `站上星網 ${fmt(starHi)}，屬星網格局` : `未站上星網 ${fmt(starHi)}，仍在星托星網區間內`}。</li>
+        <li>未來兩個交易日若有一日收盤站上續強點 ${fmt(last && last.h)}，強勢可望延續；若未站上，可能先回到盤整。</li>
+      </ul>
+      <h4>[${tab === "wave" ? "波段" : "短線"}技術觀察]</h4>
+      <ul class="report-list">
+        <li>股價位於股票箱${boxPos >= 66 ? "上半部" : boxPos >= 33 ? "中段" : "下半部"}（箱內位置 ${fmt(boxPos, 0)}%），須有效突破箱頂 ${fmt(boxHi)} 並守穩三日，才有機會挑戰上延 ${fmt(isNum(boxHi) && isNum(boxLo) ? boxHi + (boxHi - boxLo) * .25 : null)}。</li>
+        <li>隔日收盤若跌破支撐 ${fmt(last && last.l)}，短線轉弱；站上壓力 ${fmt(last && last.h)}，延續強勢。</li>
       </ul>
       <details class="report-note"><summary>▶ 報告說明</summary>
         <p>支撐壓力＝當日低點／高點，樞紐＝收盤價；星托星網＝近 5 日低點與前 4 日高點區間；
