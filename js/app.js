@@ -7849,7 +7849,11 @@ document.addEventListener("click", e => {
     try { if (detailCode) drawDetailChart(); } catch (err) {}
     return; }
   const link = e.target.closest("[data-stock]");
-  if (link) { openStock(link.dataset.stock); return; }
+  if (link) {
+    if (currentZone === "astro") showStockReport(link.dataset.stock);
+    else openStock(link.dataset.stock);
+    return;
+  }
   if (e.target.id === "btn-detail-back") showView(prevView);
   const xper = e.target.closest("#txf-periods button");
   if (xper) { txfDays = Number(xper.dataset.days);
