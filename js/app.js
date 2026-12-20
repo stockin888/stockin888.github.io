@@ -432,6 +432,7 @@ window.addEventListener("online", () => {
 });
 
 function enterApp() {
+  startPresence();
   const l = $("#auth-loading"); if (l) l.hidden = true;
   $("#gate").hidden = true; $("#app").hidden = false;
   $("#demo-banner").hidden = !demoMode;
@@ -575,6 +576,24 @@ async function applyPreData(user) {
     await db.collection("users").doc(user.uid).update(data);
     localStorage.removeItem("pre-apply");
   } catch (e) {}
+}
+
+
+/* 線上人數：presence 心跳，2 分鐘內有心跳算線上 */
+let presenceTimer = null;
+function startPresence() {
+  if (!db || !currentUser || presenceTimer) return;
+  const beat = () => db.collection("presence").doc(currentUser.uid)
+    .set({email: currentUser.email || "", ts: Date.now()}).catch(() => {});
+  beat();
+  presenceTimer = setInterval(beat, 60000);
+  db.collection("presence").onSnapshot(snap => {
+    const cutoff = Date.now() - 120000;
+    let n = 0;
+    snap.forEach(d => { if ((d.data().ts || 0) > cutoff) n++; });
+    const el = $("#online-count");
+    if (el) el.textContent = "線上人數：" + n;
+  }, () => {});
 }
 
 async function checkApproval(user) {
