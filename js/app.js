@@ -3683,7 +3683,7 @@ function digestSignalHtml(st) {
   const volUp = digestVolUp(st);
   const item = (ok, label) => `<span class="sig-tag ${ok ? "on" : "off"}">${ok ? "✓" : "✗"} ${label}</span>`;
   return `<div class="sig-row">` +
-    item(st.breakMa20 === true, "剛突破20日均價") +
+    item(isNum(st.close) && isNum(st.ma20) && st.close > st.ma20, "在20日均價以上") +
     item(isNum(st.rsi1) && st.rsi1 > 65, `RSI ${isNum(st.rsi1) ? fmt(st.rsi1,1) : "—"}（>65）`) +
     item(volUp === true, "量能比前一日高") + `</div>`;
 }
@@ -3797,7 +3797,7 @@ function renderDigest() {
       ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
       ${(() => { const f = (g.stocks || []).filter(snap => {
           const st = STOCKS.find(x => x.code === snap.code) || snap;
-          return st.breakMa20 === true && isNum(st.rsi1) && st.rsi1 > 65 && digestVolUp(st) === true;
+          return isNum(st.close) && isNum(st.ma20) && st.close > st.ma20 && isNum(st.rsi1) && st.rsi1 > 65 && digestVolUp(st) === true;
         }); return f.length ? f.map(snap => {
         const live = STOCKS.find(x => x.code === snap.code);
         const st = live || snap;
@@ -3807,7 +3807,7 @@ function renderDigest() {
             <span class="s-price">${fmt(st.close)} 元
               ${isNum(st.changePct) ? pctHtml(st.changePct) : ""}</span>
           </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestSignalHtml(st)}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
-      }).join("") : `<p class="hint">今日無同時符合突破20日均價、RSI>65、量能比前一日高的股票。</p>`; })()}
+      }).join("") : `<p class="hint">今日無同時符合在20日均價以上、RSI>65、量能比前一日高的股票。</p>`; })()}
       ${g.total > (g.stocks || []).length
         ? `<p class="hint">共 ${g.total} 檔符合，僅列前 ${(g.stocks || []).length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
     </div>`).join("");
