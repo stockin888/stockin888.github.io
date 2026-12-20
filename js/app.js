@@ -3,8 +3,8 @@ document.addEventListener("click", e => {
   const t = e.target.closest && e.target.closest(".sub-shot-thumb");
   if (!t) return;
   const ov = document.createElement("div");
-  ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out";
-  ov.innerHTML = `<img src="${t.src}" style="max-width:96vw;max-height:96vh;border-radius:8px">`;
+  ov.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.92);z-index:99999;display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:12px;box-sizing:border-box";
+  ov.innerHTML = `<img src="${t.src}" style="width:100%;max-width:96vw;max-height:92vh;object-fit:contain;border-radius:8px;background:#fff">`;
   ov.addEventListener("click", () => ov.remove());
   document.body.appendChild(ov);
 });
