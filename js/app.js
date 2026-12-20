@@ -7651,14 +7651,18 @@ function renderFullReport(s, e) {
     .map(x => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td>${isNum(x.close) ? fmt(x.close) : "—"}</td>` +
       `<td>${isNum(x.pe) ? fmt(x.pe, 1) : "—"}</td><td>${isNum(x.grossMargin) ? fmt(x.grossMargin) + "%" : "—"}</td>` +
       `<td>${isNum(x.revenueMonthYoY) ? fmt(x.revenueMonthYoY) + "%" : "—"}</td>` +
+      `<td>${isNum(x.revenueMonthMoM) ? fmt(x.revenueMonthMoM) + "%" : "—"}</td>` +
+      `<td>${isNum(x.revenueCumYoY) ? fmt(x.revenueCumYoY) + "%" : "—"}</td>` +
       `<td>${isNum(x.dividendYield) ? fmt(x.dividendYield) + "%" : "—"}</td>` +
       `<td class="${cls(instTotal(x))}">${isNum(instTotal(x)) ? signed(instTotal(x),0) : "—"}</td></tr>`).join("");
   const peerTable = peerRows
     ? `<div class="fin-box"><h4>同業比較（${esc(s.industry || "")}，依成交值）</h4>` +
-      `<table class="peer-table"><thead><tr><th>公司</th><th>股價</th><th>本益比</th><th>毛利率</th><th>月營收年增</th><th>殖利率</th><th>法人買賣超近五日（張）</th></tr></thead>` +
+      `<table class="peer-table"><thead><tr><th>公司</th><th>股價</th><th>本益比</th><th>毛利率</th><th>月營收年增</th><th>營收月增</th><th>營收累計年增</th><th>殖利率</th><th>法人買賣超近五日（張）</th></tr></thead>` +
       `<tbody><tr class="peer-self"><td>${esc(s.code)} ${esc(s.name)}</td><td>${isNum(s.close) ? fmt(s.close) : "—"}</td>` +
       `<td>${isNum(s.pe) ? fmt(s.pe, 1) : "—"}</td><td>${isNum(last(e.gm)) ? fmt(last(e.gm)) + "%" : "—"}</td>` +
       `<td>${isNum(s.revenueMonthYoY) ? fmt(s.revenueMonthYoY) + "%" : "—"}</td>` +
+      `<td>${isNum(s.revenueMonthMoM) ? fmt(s.revenueMonthMoM) + "%" : "—"}</td>` +
+      `<td>${isNum(s.revenueCumYoY) ? fmt(s.revenueCumYoY) + "%" : "—"}</td>` +
       `<td>${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</td>` +
       `<td class="${cls(instTotal(s))}">${isNum(instTotal(s)) ? signed(instTotal(s),0) : "—"}</td></tr>${peerRows}</tbody></table></div>`
     : "";
