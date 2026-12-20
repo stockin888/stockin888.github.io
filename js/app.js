@@ -7819,7 +7819,7 @@ function renderDetailFin(s) {
     const sum = ttm.reduce((a, b) => a + b, 0);
     return sum > 0 ? Math.round(close / sum * 10) / 10 : null;
   });
-  html += finChart({title: "本益比走勢（月收盤 ÷ 近四季 EPS）", xAll: true,
+  html += finChart({title: "本益比走勢（月收盤 ÷ 近四季 EPS）",
     labels: months.map(m => m.slice(2)), toggleKey: "pe",
     series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals,
               fmt: v => fmt(v, 1) + " 倍"}],
