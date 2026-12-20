@@ -253,6 +253,51 @@ def scene_frame(tag, pill, title_lines, cards, dialogue, progress=1.0, expr=0, e
            font=F(30), fill=MUTED, anchor="mm")
     return img
 
+
+def _signal_filtered_groups(digest):
+    """Chia 2026-12-20：彙整策略股只留下同時符合三條件者——
+    在20日均價以上、RSI>65、量能比前一日高。影片名單與網站每日彙整一致。
+    新版 digest.json 已過濾（有 rawTotal）直接用；舊版快照缺 rsi1，
+    改用 data/stocks.json + data/kline.json 現算（kline 落後一天時，
+    最後一筆量就是前一交易日量）。算不出來就不留，不猜。"""
+    groups = ((digest.get("article") or {}).get("strategyGroups") or [])
+    if not groups or all("rawTotal" in g for g in groups):
+        return groups
+    def _j(name, default):
+        try:
+            return json.loads((ROOT / "data" / name).read_text(encoding="utf-8"))
+        except Exception:
+            return default
+    stocks = {x.get("code"): x for x in (_j("stocks.json", {}).get("stocks") or [])}
+    kline = _j("kline.json", {}) or {}
+    k_dates = kline.get("dates") or []
+    k_last = k_dates[-1] if k_dates else ""
+    data_date = (digest.get("summary") or {}).get("dataDate") or digest.get("date") or ""
+    prev_vol = {}
+    for code, arr in (kline.get("series") or {}).items():
+        vols = [k[4] for k in (arr or []) if k and isinstance(k[4], (int, float))]
+        if not vols:
+            continue
+        if data_date and k_last == data_date:
+            if len(vols) >= 2:
+                prev_vol[code] = vols[-2]
+        elif k_last and (not data_date or k_last < data_date):
+            prev_vol[code] = vols[-1]
+    def ok(snap):
+        st = stocks.get(snap.get("code")) or snap
+        pv = prev_vol.get(st.get("code"))
+        return (isinstance(st.get("close"), (int, float))
+                and isinstance(st.get("ma20"), (int, float))
+                and st["close"] > st["ma20"]
+                and isinstance(st.get("rsi1"), (int, float)) and st["rsi1"] > 65
+                and isinstance(st.get("volume"), (int, float))
+                and isinstance(pv, (int, float)) and st["volume"] > pv)
+    out = []
+    for g in groups:
+        kept = [x for x in (g.get("stocks") or []) if ok(x)]
+        out.append({**g, "stocks": kept})
+    return out
+
 def build_scenes(digest, edition_date=None, weekend=False):
     s, a = digest.get("summary", {}), digest.get("article", {}) or {}
     date = s.get("dataDate") or digest.get("date") or ""
@@ -316,7 +361,7 @@ def build_scenes(digest, edition_date=None, weekend=False):
             "narration": "阿嘉的想法是，下一個交易日看三件事。" + "；".join(
                 f"{w.get('title', '')}，{w.get('body', '')[:80]}" for w in wp[:3]),
         })
-    groups = a.get("strategyGroups") or []
+    groups = _signal_filtered_groups(digest)
     if groups:
         scenes.append({
             "tag": "⑧ 策略選股", "pill": title, "title": [(title, WHITE), ("今日策略選股", YELLOW), ("名單一次看", PINK)],
@@ -764,8 +809,7 @@ def build_weekend_scenes(digest, edition_date):
                          "跌最兇的先反彈，是本週的主軸。" if _num(semi_this) else "。")
                       + "產業週漲跌以個股中位數計算。"),
     })
-    groups = {g.get("name"): g for g in
-              ((digest.get("article") or {}).get("strategyGroups") or [])}
+    groups = {g.get("name"): g for g in _signal_filtered_groups(digest)}
     snap_path = ROOT / "data" / "weekend_snapshot.json"
     snap = _load("weekend_snapshot.json", {})
     prev_snap = snap.get("strategy") if snap.get("weekEnd") not in (None, this["end"]) else None

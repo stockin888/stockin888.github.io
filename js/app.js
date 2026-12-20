@@ -3669,15 +3669,31 @@ function digestVideoHtml() {
 
 
 function digestVolUp(st) {
-  let volUp = null;
+  // 量能比前一日高：必須用「資料日當天量 vs 前一交易日量」。
+  // KLINE 常落後 stocks 一天（例：stocks 12/18、KLINE 只到 12/17），
+  // 這時要用 st.volume（12/18）比 KLINE 最後一筆（12/17），
+  // 不能拿 KLINE 最後兩筆互比，那會變成比前兩天。
+  if (isNum(st.volume) && isNum(st.prevVolume))
+    return st.volume > st.prevVolume;
   const kArr = (typeof KLINE !== "undefined" && KLINE && KLINE.series) ? KLINE.series[st.code] : null;
-  if (kArr && kArr.length >= 2) {
-    const vols = kArr.filter(k => k && isNum(k[4])).map(k => k[4]);
-    if (vols.length >= 2) volUp = vols[vols.length-1] > vols[vols.length-2];
+  if (!kArr || !kArr.length) return null;
+  const vols = kArr.filter(k => k && isNum(k[4])).map(k => k[4]);
+  if (!vols.length) return null;
+  const kLast = (KLINE.dates || [])[(KLINE.dates || []).length - 1] || "";
+  const dataDate = (typeof META !== "undefined" && META && META.dataDate) || "";
+  if (kLast && dataDate && kLast === dataDate) {
+    return vols.length >= 2 ? vols[vols.length-1] > vols[vols.length-2] : null;
   }
-  if (volUp === null && isNum(st.volume) && isNum(st.prevVolume))
-    volUp = st.volume > st.prevVolume;
-  return volUp;
+  if (kLast && dataDate && kLast < dataDate && isNum(st.volume)) {
+    const gapDays = (new Date(dataDate) - new Date(kLast)) / 86400000;
+    if (gapDays <= 4) return st.volume > vols[vols.length-1];
+    return null;
+  }
+  return vols.length >= 2 ? vols[vols.length-1] > vols[vols.length-2] : null;
+}
+function digestSignalOk(st) {
+  return isNum(st.close) && isNum(st.ma20) && st.close > st.ma20
+    && isNum(st.rsi1) && st.rsi1 > 65 && digestVolUp(st) === true;
 }
 function digestSignalHtml(st) {
   const volUp = digestVolUp(st);
@@ -3791,14 +3807,18 @@ function renderDigest() {
               stocks: hits.slice(0, 10), peers: hits};
     });
   })();
-  const groupsHtml = digestGroups.map(g => `
+  const groupsHtml = digestGroups.map(g => {
+    // 只留下同時符合三條件者：先對完整名單（peers）過濾，再列前 10 檔，
+    // 檔數也改顯示符合三條件的檔數，避免標題與實際顯示不一致。
+    const pool = (g.peers && g.peers.length) ? g.peers : (g.stocks || []);
+    const filtered = pool.filter(snap =>
+      digestSignalOk(STOCKS.find(x => x.code === snap.code) || snap));
+    const shown = filtered.slice(0, 10);
+    return `
     <div class="panel">
-      <h3>${esc(g.name)}（${g.total} 檔） <span class="hint">${esc(g.desc || "")}</span></h3>
+      <h3>${esc(g.name)}（符合三條件 ${filtered.length} 檔） <span class="hint">${esc(g.desc || "")}・再篩：在20日均價以上、RSI>65、量能比前一日高</span></h3>
       ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
-      ${(() => { const f = (g.stocks || []).filter(snap => {
-          const st = STOCKS.find(x => x.code === snap.code) || snap;
-          return isNum(st.close) && isNum(st.ma20) && st.close > st.ma20 && isNum(st.rsi1) && st.rsi1 > 65 && digestVolUp(st) === true;
-        }); return f.length ? f.map(snap => {
+      ${(() => { const f = shown; return f.length ? f.map(snap => {
         const live = STOCKS.find(x => x.code === snap.code);
         const st = live || snap;
         return `<article class="strategy-stock">
@@ -3808,9 +3828,9 @@ function renderDigest() {
               ${isNum(st.changePct) ? pctHtml(st.changePct) : ""}</span>
           </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestSignalHtml(st)}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
       }).join("") : `<p class="hint">今日無同時符合在20日均價以上、RSI>65、量能比前一日高的股票。</p>`; })()}
-      ${g.total > (g.stocks || []).length
-        ? `<p class="hint">共 ${g.total} 檔符合，僅列前 ${(g.stocks || []).length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
-    </div>`).join("");
+      ${filtered.length > shown.length
+        ? `<p class="hint">共 ${filtered.length} 檔同時符合三條件，僅列前 ${shown.length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
+    </div>`; }).join("");
   box.innerHTML = `
     <div class="panel">
       ${d.sample ? '<p class="hint" style="margin:0"><span class="tag">範例資料</span></p>' : ""}

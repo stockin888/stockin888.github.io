@@ -346,7 +346,7 @@ SNAPSHOT_FIELDS = [
     "foreignHoldingRatio", "foreignHoldingPrevRatio",
     "foreignHoldingChangePp", "bigHolder400Ratio",
     "bigHolder400PrevRatio", "bigHolder400ChangePp", "holderDate",
-    "ma5", "ma20", "ma60", "ma240",
+    "ma5", "ma20", "ma60", "ma240", "rsi1", "prevVolume",
     "activeEtfBuyLots", "activeEtfAdjLots", "activeEtfDetail", "activeEtfDate",
 ]
 
@@ -519,17 +519,48 @@ def _strategy_groups(stocks, data_date=None):
                     "是經理人用真金白銀投票的名單；逐檔看買超來自哪幾檔ETF、"
                     "主力與外資有沒有站在同一邊。",
     }
+    # Chia 2026-12-20：每日彙整策略股只留下同時符合三條件者——
+    # 在20日均價以上、RSI>65、量能比前一日高。前一日量取自 kline.json
+    # 最後一筆（通常落後 stocks 一天，正好是前一交易日）；若 kline 已含
+    # 資料日當天，則取倒數第二筆。算不出前一日量者不留下（不猜）。
+    kline = load_json("kline.json", {}) or {}
+    k_dates = kline.get("dates") or []
+    k_last = k_dates[-1] if k_dates else ""
+    prev_vol = {}
+    for code, arr in (kline.get("series") or {}).items():
+        vols = [k[4] for k in (arr or []) if k and is_num(k[4])]
+        if not vols:
+            continue
+        if data_date and k_last == data_date:
+            if len(vols) >= 2:
+                prev_vol[code] = vols[-2]
+        elif k_last and (not data_date or k_last < data_date):
+            prev_vol[code] = vols[-1]
+
+    def signal_ok(s):
+        pv = s.get("prevVolume") if is_num(s.get("prevVolume")) else prev_vol.get(s.get("code"))
+        return (is_num(s.get("close")) and is_num(s.get("ma20"))
+                and s["close"] > s["ma20"]
+                and is_num(s.get("rsi1")) and s["rsi1"] > 65
+                and is_num(s.get("volume")) and is_num(pv)
+                and s["volume"] > pv)
+
     totals = {name: sum(1 for x in stocks if test(x))
               for name, _, test, _ in defs}
     _strategy_groups.totals = totals
     groups = []
     for name, desc, test, sort_key in defs:
         hits = sorted([s for s in stocks if test(s)], key=sort_key)
+        kept = [s for s in hits if signal_ok(s)]
         groups.append({
-            "name": name, "desc": desc, "total": len(hits),
+            "name": name, "desc": desc, "total": len(kept),
+            "rawTotal": len(hits),
             "intro": intros.get(name, ""),
-            "stocks": [{k: s.get(k) for k in SNAPSHOT_FIELDS}
-                       for s in hits[:10]],
+            "stocks": [{**{k: s.get(k) for k in SNAPSHOT_FIELDS},
+                        "prevVolume": (s.get("prevVolume")
+                                       if is_num(s.get("prevVolume"))
+                                       else prev_vol.get(s.get("code")))}
+                       for s in kept[:10]],
         })
     return groups
 
