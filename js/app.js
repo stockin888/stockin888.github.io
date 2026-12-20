@@ -2100,7 +2100,7 @@ function renderWatchCards(box, rows) {
         alert("請先填張數/股數與成本價，再加入庫存。");
         return;
       }
-      HOLDINGS[code] = {lots: lots || "", shares: shares || "", cost};
+      HOLDINGS[code] = {lots: lots || "", shares: shares || "", cost, note: (HOLDINGS[code] && HOLDINGS[code].note) || ""};
       saveHoldings();
       renderWatchlist(); renderInventory();
     }));
@@ -4624,6 +4624,19 @@ function bindInventoryRows(box) {
         if (form) form.scrollIntoView({behavior: "smooth", block: "center"});
       });
     }));
+  box.querySelectorAll("[data-inv-note-save]").forEach(btn =>
+    btn.addEventListener("click", () => {
+      const code = btn.dataset.invNoteSave;
+      const ta = box.querySelector(`[data-inv-note="${code}"]`);
+      if (!HOLDINGS[code] || !ta) return;
+      HOLDINGS[code] = {...HOLDINGS[code], note: ta.value.trim()};
+      saveHoldings();
+      if (typeof pushCloudState === "function") pushCloudState(false);
+      const st = box.querySelector(`[data-inv-note-status="${code}"]`);
+      if (st) st.textContent = "✓ 已儲存並同步";
+      btn.textContent = "已儲存";
+      setTimeout(() => { btn.textContent = "儲存備註"; }, 1500);
+    }));
   box.querySelectorAll("[data-inv-del]").forEach(btn =>
     btn.addEventListener("click", () => {
       const code = btn.dataset.invDel;
@@ -4746,8 +4759,11 @@ async function renderInventory() {
         ${isNum(r.todayChange) ? `<span class="cell-sub ${cls(r.todayChange)}">${signedMoney(r.todayChange)} 元</span>` : ""}</td>
       <td data-label="占庫存比重">${totValue ? fmt(r.value / totValue * 100, 1) : "—"}%</td>
       <td data-label="預估可領股息">${divCell(r)}</td>
+      <td data-label="備註"><div class="inv-note-cell">
+        <textarea data-inv-note="${esc(r.s.code)}" rows="2" placeholder="寫備註：買進理由、目標價、停損點…">${esc((HOLDINGS[r.s.code] && HOLDINGS[r.s.code].note) || "")}</textarea>
+        <span class="inv-note-actions"><button type="button" data-inv-note-save="${esc(r.s.code)}">儲存備註</button>
+        <span class="cell-sub" data-inv-note-status="${esc(r.s.code)}"></span></span></div></td>
       <td data-label="操作"><span class="inv-ops">
-${HOLDINGS[r.s.code] && HOLDINGS[r.s.code].note ? `<div class="inv-note-text">備註：${esc(HOLDINGS[r.s.code].note)}</div>` : ""}
         <button type="button" data-inv-edit="${esc(r.s.code)}">編輯</button>
         <button type="button" data-inv-del="${esc(r.s.code)}">刪除</button></span></td>
     </tr>`;
@@ -4773,7 +4789,7 @@ ${HOLDINGS[r.s.code] && HOLDINGS[r.s.code].note ? `<div class="inv-note-text">�
       <div class="table-wrap"><table class="inventory-table">
         <thead><tr><th>股票</th><th>持股</th><th>成本價</th><th>成本金額</th>
         <th>現價</th><th>市值</th><th>損益</th><th>報酬率</th><th>今日漲跌</th>
-        <th>占庫存比重</th><th>預估可領股息</th><th>操作</th></tr></thead>
+        <th>占庫存比重</th><th>預估可領股息</th><th>備註</th><th>操作</th></tr></thead>
         <tbody>${body}</tbody>
         <tfoot><tr><td data-label="合計"><b>合計</b></td><td data-label="持股"></td>
         <td data-label="成本價"></td><td data-label="成本金額"><b>${money(totCost)}</b></td>
@@ -4785,7 +4801,7 @@ ${HOLDINGS[r.s.code] && HOLDINGS[r.s.code].note ? `<div class="inv-note-text">�
         <td data-label="占庫存比重">100%</td>
         <td data-label="預估可領股息"><b>${isNum(totDiv) ? money(totDiv) + " 元" : "—"}</b>
           <span class="cell-sub">近一年合計預估</span></td>
-        <td data-label="操作"></td></tr></tfoot>
+        <td data-label="備註"></td><td data-label="操作"></td></tr></tfoot>
       </table></div>
       <p class="hint">金額單位：元。今日增減以昨日收盤價計算昨日市值比較；
       不含手續費與證交稅。股息為依最近配發紀錄之預估，實際以公司公告為準；
