@@ -1,4 +1,31 @@
 
+/* 審核管理按鈕全域委派（避免重繪後綁定遺失） */
+document.addEventListener("click", async e => {
+  const rej = e.target.closest && e.target.closest("[data-reject]");
+  const del = e.target.closest && e.target.closest("[data-delete]");
+  const app = e.target.closest && e.target.closest("[data-approve]");
+  try {
+    if (app && !app.disabled) {
+      app.disabled = true;
+      await db.collection("users").doc(app.dataset.approve).update({status: "approved"});
+      renderAdmin();
+    } else if (rej) {
+      if (!confirm("確定拒絕此帳號？")) return;
+      rej.disabled = true;
+      await db.collection("users").doc(rej.dataset.reject).update({status: "rejected"});
+      renderAdmin();
+    } else if (del) {
+      if (!confirm("確定刪除 " + (del.dataset.email || "此帳號") + " 的申請/審核紀錄？")) return;
+      del.disabled = true;
+      await db.collection("users").doc(del.dataset.delete).delete();
+      renderAdmin();
+    }
+  } catch (err) {
+    alert("操作失敗：" + err.message + "\n請確認 Firestore 規則已發布最新版。");
+    renderAdmin();
+  }
+});
+
 document.addEventListener("click", e => {
   const t = e.target.closest && e.target.closest(".sub-shot-thumb");
   if (!t) return;
