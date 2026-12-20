@@ -5545,6 +5545,58 @@ function astroSvgLines(dates, lines) {
   return astroSvgTrend(dates, dates.map(() => ({v:null})), lines, "").replace(/<span><i class="lg-bar"><\/i><\/span>/, "");
 }
 
+
+function astroTrendChart(dates, foreign, trust, margin) {
+  const W = 1180, H = 360, L = 76, R = 96, T = 26, B = 44, pw = W-L-R, ph = H-T-B;
+  const n = dates.length;
+  if (!n) return '<p class="hint">歷史資料累積中。</p>';
+  const total = dates.map((d,i) => isNum(foreign[i]) || isNum(trust[i])
+    ? (foreign[i]||0) + (trust[i]||0) : null);
+  const X = i => L + (n === 1 ? pw/2 : i/(n-1)*pw);
+  const nice = (vals, def) => {
+    const v = vals.filter(isNum);
+    let mx = Math.max(def, ...v), mn = Math.min(-def, ...v);
+    const step0 = Math.pow(10, Math.floor(Math.log10((mx-mn)/5 || 1)));
+    const step = [1,2,2.5,5,10].map(m=>m*step0).find(x=>(mx-mn)/x<=6) || step0*10;
+    return [Math.floor(mn/step)*step, Math.ceil(mx/step)*step, step];
+  };
+  const [lMin,lMax,lStep] = nice(margin, 100);
+  const [rMin,rMax,rStep] = nice([...total, ...trust], 400);
+  const YL = v => T + (lMax-v)/((lMax-lMin)||1)*ph;
+  const YR = v => T + (rMax-v)/((rMax-rMin)||1)*ph;
+  let g = "";
+  for (let v=lMin; v<=lMax+1e-9; v+=lStep) {
+    g += `<line x1="${L}" y1="${YL(v)}" x2="${L+pw}" y2="${YL(v)}" class="svg-grid"/>` +
+      `<text x="${L-8}" y="${YL(v)+5}" text-anchor="end" class="svg-axis">${fmt(v)}</text>`;
+  }
+  for (let v=rMin; v<=rMax+1e-9; v+=rStep) {
+    g += `<text x="${L+pw+8}" y="${YR(v)+5}" class="svg-axis">${fmt(v)}</text>`;
+  }
+  const bw = Math.max(4, pw/n*.55);
+  total.forEach((v,i) => { if (!isNum(v)) return;
+    const y0 = YR(0), y1 = YR(v);
+    g += `<rect x="${X(i)-bw/2}" y="${Math.min(y0,y1)}" width="${bw}" height="${Math.max(1,Math.abs(y1-y0))}" fill="${v>=0?"rgba(225,29,72,.75)":"rgba(22,163,74,.75)"}"><title>${dates[i]} 法人合計 ${signed(v)} 億</title></rect>`;
+  });
+  const line = (vals, Y, color, dash) => {
+    const pts = vals.map((v,i) => isNum(v) ? `${X(i)},${Y(v)}` : null).filter(Boolean).join(" ");
+    return pts ? `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.4" ${dash?'stroke-dasharray="5 5"':""}/>` : "";
+  };
+  g += line(trust, YR, "#f59e0b");
+  g += line(margin, YL, "#2563eb", true);
+  const lastIdx = dates.length - 1;
+  if (isNum(total[lastIdx]))
+    g += `<rect x="${L+pw+2}" y="${YR(total[lastIdx])-11}" width="44" height="22" fill="#e11d48"/>` +
+      `<text x="${L+pw+24}" y="${YR(total[lastIdx])+5}" text-anchor="middle" fill="#fff" font-size="13">外資</text>`;
+  if (isNum(trust[lastIdx]))
+    g += `<rect x="${L+pw+2}" y="${YR(trust[lastIdx])-11}" width="44" height="22" fill="#f59e0b"/>` +
+      `<text x="${L+pw+24}" y="${YR(trust[lastIdx])+5}" text-anchor="middle" fill="#fff" font-size="13">投信</text>`;
+  g += `<rect x="${L+6}" y="${YL(0)-24}" width="104" height="22" fill="#2563eb"/>` +
+    `<text x="${L+58}" y="${YL(0)-9}" text-anchor="middle" fill="#fff" font-size="13">融資增減(左軸)</text>`;
+  const ticks = dates.map((d,i) => i % 2 === 0 || i === n-1
+    ? `<text x="${X(i)}" y="${H-14}" text-anchor="middle" class="svg-axis">${d.slice(8)}日</text>` : "").join("");
+  return `<svg class="astro-svg" viewBox="0 0 ${W} ${H}" role="img">${g}${ticks}</svg>`;
+}
+
 /* ---- CHIP 01 法人＋融資券 ---- */
 let ASTRO_RANK_TAB = "foreignBuy";
 const ASTRO_RANKS = [
@@ -5572,11 +5624,33 @@ function renderAstroInstMargin() {
   const iDates = ((ASTRO_INST_HIST || {}).dates || []).slice(-20);
   const trendDates = iDates.length ? iDates : mDays.map(d => d.date);
   const mBy = Object.fromEntries(mDays.map(d => [d.date, d]));
+  const closeOf = {};
+  if (KLINE && KLINE.dates && KLINE.series) {
+    for (const code in KLINE.series) {
+      const arr = KLINE.series[code] || [];
+      arr.forEach((k, i) => { if (k && isNum(k[3])) (closeOf[KLINE.dates[i]] ||= {})[code] = k[3]; });
+    }
+  }
+  const instAmt = idx => trendDates.map(d => {
+    const ser = (ASTRO_INST_HIST || {}).series || {}; let t = 0, any = false;
+    for (const code in ser) {
+      const v = ser[code][d];
+      const c = closeOf[d] && closeOf[d][code];
+      if (v && isNum(c)) { t += (v[idx] || 0) * c / 100000; any = true; }
+    }
+    return any ? t : null;
+  });
+  const marginAmtSeries = () => {
+    const ratio = sum("marginChange") ? marginAmtChange / sum("marginChange") : 0;
+    return trendDates.map(d => mBy[d] && isNum(mBy[d].marginChange) ? mBy[d].marginChange * ratio : null);
+  };
   const instTot = idx => trendDates.map(d => {
     const ser = (ASTRO_INST_HIST || {}).series || {}; let t = 0, any = false;
     for (const code in ser) { const v = ser[code][d]; if (v) { t += v[idx-1] || 0; any = true; } }
     return any ? t : null;
   });
+  const marginAmt = ord.reduce((a,x) => a + (isNum(x.marginBalance) && isNum(x.close) ? x.marginBalance * x.close / 100000 : 0), 0);
+  const marginAmtChange = ord.reduce((a,x) => a + (isNum(x.marginChange) && isNum(x.close) ? x.marginChange * x.close / 100000 : 0), 0);
   const tab = ASTRO_RANKS.find(r => r[0] === ASTRO_RANK_TAB) || ASTRO_RANKS[0];
   const rows = ord.filter(s => isNum(tab[2](s)) && (tab[0].includes("Streak") ? tab[2](s) > 0 : tab[3] > 0 ? tab[2](s) > 0 : tab[2](s) < 0))
     .sort((a,b) => tab[3] * (tab[2](b) - tab[2](a)) || (tab[5](b)||0) - (tab[5](a)||0)).slice(0, 30);
@@ -5588,15 +5662,12 @@ function renderAstroInstMargin() {
       <div class="astro-stat"><span>投信買賣超</span><b class="${cls(amt("投信"))}">${signed(amt("投信"))}<small> 億</small></b></div>
       <div class="astro-stat"><span>自營商買賣超</span><b class="${cls(amt("自營商"))}">${signed(amt("自營商"))}<small> 億</small></b></div>
       <div class="astro-stat"><span>三大法人合計</span><b class="${cls(amt("合計"))}">${signed(amt("合計"))}<small> 億</small></b></div>
-      <div class="astro-stat"><span>融資餘額增減</span><b class="${cls(sum("marginChange"))}">${signed(sum("marginChange"),0)}<small> 張</small></b>
-        <span class="stat-sub">餘額 ${fmtInt(sum("marginBalance"))} 張</span></div>
-      <div class="astro-stat"><span>融券餘額增減</span><b class="${cls(sum("shortChange"))}">${signed(sum("shortChange"),0)}<small> 張</small></b>
-        <span class="stat-sub">餘額 ${fmtInt(sum("shortBalance"))} 張</span></div>
+      <div class="astro-stat"><span>融資餘額增減</span><b class="${cls(marginAmtChange)}">${signed(marginAmtChange)}<small> 億</small></b></div>
+      <div class="astro-stat"><span>融資餘額</span><b>${fmt(marginAmt)}<small> 億</small></b></div>
     </div></div>
-    <div class="panel">${astroHead("TREND","大盤法人與融資走勢",`近 ${trendDates.length} 個交易日：融資增減（柱）＋外資／投信買賣超合計（線，張）`)}
-    ${astroSvgTrend(trendDates, trendDates.map(d => ({v: mBy[d] ? mBy[d].marginChange : null})),
-      [{vals: instTot(1), color:"#7c3aed", label:"外資買賣超(張)"},
-       {vals: instTot(2), color:"#0e7c86", label:"投信買賣超(張)"}], "融資增減(張)")}</div>
+    <div class="panel">${astroHead("TREND","大盤法人與融資走勢",
+      `近 ${trendDates.length} 個交易日上市三大法人買賣超（億元）與融資餘額增減（億元）`)}
+    ${astroTrendChart(trendDates, instAmt(0), instAmt(1), marginAmtSeries())}</div>
     <div class="panel">${astroHead("RANK","籌碼排行","")}
     <div class="chip-tabs">${ASTRO_RANKS.map(r =>
       `<button type="button" class="${r[0]===ASTRO_RANK_TAB?"active":""}" data-rank-tab="${r[0]}">${r[1]}</button>`).join("")}</div>
