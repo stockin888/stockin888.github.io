@@ -3888,8 +3888,7 @@ function permBoxHtml(u, disabled) {
         <option value="">選擇範本…</option>
         ${Object.keys(PERM_TEMPLATES).map(n => `<option value="${n}" ${u.permTemplate===n?"selected":""}>${n}</option>`).join("")}
       </select>
-      <button type="button" class="btn" data-apply-template ${disabled ? "disabled" : ""}>套用範本到勾選</button>
-      <span class="hint">套用後記得按儲存</span></div>
+</div>
     <div data-perm-checks ${u.permTemplate ? 'style="display:none"' : ""}>
     ${group("astro","🚀 太空人",ASTRO_FEATURES)}
     ${group("aplus","A+",APLUS_FEATURES)}
@@ -4115,6 +4114,12 @@ async function renderAdmin() {
       row.querySelectorAll('[data-perm-zone]').forEach(cb => {
         cb.checked = (tpl[cb.dataset.permZone] || []).includes(cb.value);
       });
+      const checks = row.querySelector("[data-perm-checks]");
+      if (checks) checks.style.display = "";
+      const note = row.querySelector("[data-perm-tpl-note]");
+      if (note) { note.style.display = "";
+        note.textContent = `已套用範本「${name}」到下面的勾選，可以再自己調整，調整完按儲存。`; }
+      if (checks) checks.scrollIntoView({behavior: "smooth", block: "nearest"});
     }));
     box.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", () => {
       const row = b.closest("[data-row]");
