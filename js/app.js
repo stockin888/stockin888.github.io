@@ -8368,6 +8368,19 @@ document.addEventListener("pointerout", e => {
 
 initAuth();
 
+/* 手機版：字體那一排移到功能選單尾端(籌碼選股後面)同一排滑動；桌機回原位 */
+(function(){
+  const tabs=document.getElementById("tabs"), box=document.querySelector(".topbar .userbox");
+  if(!tabs||!box) return;
+  const mq=window.matchMedia("(max-width:760px)");
+  function place(){
+    if(mq.matches){ if(box.parentElement!==tabs) tabs.appendChild(box); }
+    else if(box.parentElement===tabs){ tabs.after(box); }
+  }
+  place();
+  if(mq.addEventListener) mq.addEventListener("change",place);
+})();
+
 /* ================= 字體大小（小/中/大/特大，記在 localStorage） ================= */
 (function(){
   function applyFs(v){
