@@ -1381,3 +1381,14 @@ body.in-astro input,body.in-astro select{border-radius:10px}
 .report-list{margin:6px 0 14px;padding-left:20px;line-height:1.8}
 .report-note{border:1px dashed var(--line);border-radius:10px;padding:10px 14px;margin:12px 0}
 @media(max-width:720px){.report-grid{grid-template-columns:1fr}}
+
+/* 太空人照參考站：直角面板＋L角標、LOCKED紅標、圖例點 */
+body.in-astro .panel{border-radius:3px;box-shadow:none}
+body.in-astro .panel::before,body.in-astro .panel::after{display:block}
+body.in-astro .card{border-radius:3px}
+.as-locked{background:#e11d48;color:#fff;border:none}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin:0 3px}
+.up-bg{background:#e11d48}.down-bg{background:#16a34a}
+body.in-astro .chip-tabs button{border-radius:3px}
+body.in-astro #tabs{border-radius:8px}
+body.in-astro #tabs button{border-radius:5px}
