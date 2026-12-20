@@ -7134,8 +7134,11 @@ async function openStock(code) {
       <span class="detail-price ${cls(s.changePct)}">${fmt(s.close)} 元
         ${isNum(s.changePct) ? pctHtml(s.changePct) : ""}</span></div>
     ${stockHeadMetaHtml(s, META.dataDate || "")}
-    <div class="hint">成交量 ${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "—"}
-      ・本益比 ${fmt(s.pe)}・殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</div>`;
+    <div class="hint">成交量 ${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "—"}` +
+    (isEtfStock(s)
+      ? `・殖利率 ${isNum(s.dividendYieldCalc) ? fmt(s.dividendYieldCalc) + "%" : isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}` +
+        (isNum(s.etfPremium) ? `・折溢價 ${s.etfPremium >= 0 ? "+" : ""}${fmt(s.etfPremium)}%` : "")
+      : `・本益比 ${fmt(s.pe)}・殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}`) + `</div>`;
   $("#detail-hint").textContent = "載入中…";
   renderBigSmall(s);
   await loadDetailData();
@@ -7658,7 +7661,86 @@ function instTotal(x) {
   const v = [x.foreignNet, x.trustNet, x.dealerNet].filter(isNum);
   return v.length ? v.reduce((a,b) => a+b, 0) : null;
 }
+
+/* ===== ETF 專屬完整分析：無營收/EPS/法說/同業，改看追蹤標的、槓桿、規模、折溢價、成分股、配息、籌碼技術 ===== */
+function isEtfStock(s) { return !!(s && (s.isEtf || /^00\d{2,3}[A-Z]?$/.test(s.code || ""))); }
+function etfKind(s) {
+  const n = s.name || "";
+  if (/^主動/.test(n) || /A$/.test(s.code)) return ["主動式 ETF", "由經理人主動選股，沒有固定追蹤指數，績效看經理人選股與換股"];
+  if (/L$/.test(s.code) || /正2|正向2|2倍/.test(n)) return ["槓桿型 ETF", "追求標的指數單日報酬的 2 倍，每日再平衡，盤整震盪會有複利耗損，適合短線不適合長期抱"];
+  if (/R$/.test(s.code) || /反1|反向/.test(n)) return ["反向型 ETF", "追求標的指數單日報酬的 -1 倍（指數跌它漲），每日再平衡有耗損，適合短線避險"];
+  if (/B$/.test(s.code) || /債/.test(n)) return ["債券型 ETF", "持有債券為主，價格受利率影響：利率上升債價下跌、利率下降債價上漲"];
+  if (/U$/.test(s.code) || /期貨|原油|黃金|白銀|銅|農產/.test(n)) return ["商品/期貨型 ETF", "追蹤商品或期貨價格，留意期貨轉倉成本與現貨價差"];
+  if (/高股息|高息|優息|股息/.test(n)) return ["高股息型 ETF", "依股息殖利率等條件選股，配息較高但不保證填息"];
+  return ["指數型 ETF", "被動追蹤標的指數，成分股依指數規則定期調整"];
+}
+function etfLeverage(s) {
+  const n = s.name || "";
+  if (/L$/.test(s.code) || /正2|正向2|2倍/.test(n)) return "每日 2 倍（槓桿）";
+  if (/R$/.test(s.code) || /反1|反向/.test(n)) return "每日 -1 倍（反向）";
+  return "無槓桿（1 倍）";
+}
+function renderEtfReport(s) {
+  const sec = (t2, body) => `<div class="watch-analysis-sec"><h4>${t2}</h4><p>${body}</p></div>`;
+  const [kind, kindNote] = etfKind(s);
+  const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
+  const intro = `${esc(s.name)}（${s.code}）是${kind}，${kindNote}。` +
+    (s.etfIndex ? `追蹤標的：${esc(s.etfIndex)}。` : (/^主動/.test(s.name || "") ? "" : "追蹤標的資料更新中。")) +
+    `槓桿倍數：${etfLeverage(s)}。` +
+    (mcap ? `目前規模約 ${fmtInt(mcap)} 億元` +
+      (mcap >= 1000 ? "，規模大、流動性通常較好" : mcap >= 100 ? "，規模中等" : mcap >= 20 ? "，規模偏小，留意成交量與折溢價" : "，規模小，留意流動性與清算風險") + "；" : "") +
+    (isNum(s.volume) ? `今日成交量 ${fmtInt(s.volume)} 張` +
+      (isNum(s.turnoverValue) ? `、成交值 ${fmt(s.turnoverValue, 1)} 億元` : "") + "。" : "");
+  const prem = isNum(s.etfPremium) ? s.etfPremium
+    : (isNum(s.close) && isNum(s.etfNav) && s.etfNav ? (s.close / s.etfNav - 1) * 100 : null);
+  const navSec = (isNum(s.etfNav)
+      ? `預估淨值 ${fmt(s.etfNav)} 元，市價 ${isNum(s.close) ? fmt(s.close) : "—"} 元，` +
+        (isNum(prem) ? `折溢價 ${prem >= 0 ? "+" : ""}${fmt(prem)}%（${prem > 1 ? "溢價偏高，買進等於買貴，留意收斂風險" : prem > 0.3 ? "小幅溢價" : prem < -1 ? "折價明顯，市價低於淨值" : prem < -0.3 ? "小幅折價" : "接近淨值，價格合理"}）。` : "。") +
+        (s.etfNavDate ? `淨值日期 ${esc(s.etfNavDate)}。` : "")
+      : "淨值與折溢價資料每日盤後自動更新，更新後顯示；買 ETF 前先看折溢價，溢價太高不要追。") +
+    (/L$|R$/.test(s.code) ? "槓桿/反向 ETF 折溢價波動較大，下單前更要確認。" : "");
+  const tops = Array.isArray(s.etfTopHoldings) ? s.etfTopHoldings : [];
+  const holdSec = tops.length
+    ? `前十大成分股（${esc(s.etfHoldingsDate || "")}）：` +
+      tops.map(h => `${esc(h.name || h.code)} ${esc(h.code)}${isNum(h.weight) ? " " + fmt(h.weight, 1) + "%" : ""}`).join("、") +
+      "。占比越高，ETF 漲跌越受該股影響。"
+    : (/^主動/.test(s.name || "") || /A$/.test(s.code)
+        ? "成分股每日揭露，資料更新後顯示前十大持股。"
+        : "成分股依追蹤指數規則調整，前十大持股資料更新後顯示；看 ETF 先看前幾大成分股權重是否過度集中。");
+  const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+  const divSec = (isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0
+      ? `近一年配息合計 ${fmt(s.dividendCashAnnual)} 元` +
+        (s.dividendFreq ? `（${esc(s.dividendFreq)}）` : "") +
+        (isNum(yld) ? `，現金殖利率約 ${fmt(yld)}%` : "") + "；" +
+        (isNum(s.dividendCash) ? `最近一次配息 ${fmt(s.dividendCash)} 元` : "") +
+        (s.exDividendDate ? `，除息日 ${esc(s.exDividendDate)}` : "") +
+        (s.dividendPayDate ? `，發放日 ${esc(s.dividendPayDate)}` : "") + "。配息來自成分股股利與資本利得，不保證每次一樣多，也要看有沒有填息。"
+      : "目前資料未顯示配息紀錄" + (/L$|R$/.test(s.code) ? "（槓桿/反向 ETF 通常不配息，報酬來自價差）" : "") + "，報酬主要來自價格漲跌。");
+  const chip = `外資${isNum(s.foreignNet) ? (s.foreignNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.foreignNet)) + " 張" : "—"}，` +
+    `投信${isNum(s.trustNet) ? (s.trustNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.trustNet)) + " 張" : "—"}，` +
+    `自營商${isNum(s.dealerNet) ? (s.dealerNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.dealerNet)) + " 張" : "—"}` +
+    (isNum(s.dealerHedgeNet) && s.dealerHedgeNet !== 0 ? `，自營避險${s.dealerHedgeNet >= 0 ? "買超 " : "賣超 "}${fmtInt(Math.abs(s.dealerHedgeNet))} 張（多為造市避險，不代表看多看空）` : "") + "。" +
+    `400張大戶持股 ${isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "—"}` +
+    (isNum(s.bigHolder400ChangePp) ? `（${s.bigHolder400ChangePp >= 0 ? "增加" : "減少"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點）` : "") +
+    `；融資${isNum(s.marginChange) ? (s.marginChange > 0 ? "增加 " : s.marginChange < 0 ? "減少 " : "持平 ") + fmtInt(Math.abs(s.marginChange)) + " 張" : "—"}` +
+    (isNum(s.sblNet) ? `，借券賣出${s.sblNet > 0 ? "增加" : s.sblNet < 0 ? "回補" : "持平"} ${fmtInt(Math.abs(s.sblNet))} 張` : "") + "。";
+  const maVals = [s.ma5, s.ma20, s.ma60, s.ma120, s.ma240].filter(isNum);
+  const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
+  const rsi5 = isNum(s.rsi5) ? s.rsi5 : s.rsi;
+  const tech = `市價 ${isNum(s.close) ? fmt(s.close) + " 元" : "—"}` +
+    (isNum(s.changePct) ? `，今日${s.changePct >= 0 ? "上漲" : "下跌"} ${fmt(Math.abs(s.changePct))}%` : "") +
+    (maVals.length ? `，站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，${aboveMa >= 4 ? "短中長期方向一致偏多" : aboveMa >= 3 ? "方向偏多但還不整齊" : "還沒真正轉強，要再等等"}` : "") +
+    (isNum(rsi5) ? `；RSI5 ${fmt(rsi5, 1)}${rsi5 > 80 ? "，短線漲太快容易回檔" : rsi5 < 30 ? "，短線跌深" : "，不算過熱也不算超跌"}` : "") +
+    (isNum(s.volumeRatio) ? `，量比 ${fmt(s.volumeRatio)} 倍${s.volumeRatio > 1.5 ? "，今天量明顯放大" : ""}` : "") +
+    (isNum(s.ma20) ? `；月線在 ${fmt(s.ma20, 1)} 元，守住月線是短線多空分界` : "") + "。";
+  return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析（ETF）</div>` +
+    `<div class="watch-analysis-grid">${sec("ETF 簡介", intro)}${sec("淨值與折溢價", navSec)}` +
+    `${sec("成分股", holdSec)}${sec("配息", divSec)}${sec("籌碼面", chip)}${sec("技術面", tech)}</div>` +
+    `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
+}
+
 function renderFullReport(s, e) {
+  if (isEtfStock(s)) return renderEtfReport(s);
   const last = a => { if (!a) return null; for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; };
   const prev = a => { if (!a) return null; let seen = 0; for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i]) && ++seen === 2) return a[i]; return null; };
   const peers = STOCKS.filter(x => x.industry && x.industry === s.industry && x.code !== s.code);
@@ -7764,6 +7846,7 @@ function renderFullReport(s, e) {
 function renderDetailFin(s) {
   const box = $("#detail-fin"); if (!box) return;
   FIN_VIEW.stock = s;
+  if (isEtfStock(s)) { box.innerHTML = renderEtfReport(s); return; }
   const e = FIN && FIN.stocks && FIN.stocks[s.code];
   if (!e) {
     box.innerHTML = `<p class="hint">財務圖表資料回補中，每日自動更新。</p>`;
@@ -8213,6 +8296,22 @@ function dividendMetricsHtml(s) {
     }
   } catch (e) { beta = null; }
   const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+  if (isEtfStock(s)) {
+    const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
+    const etfItems = [
+      ["最新市價", isNum(s.close) ? fmt(s.close) + " 元" : "—"],
+      ["現金殖利率", isNum(yld) ? fmt(yld) + "%" : "—"],
+      ["預估淨值", isNum(s.etfNav) ? fmt(s.etfNav) + " 元" : "—"],
+      ["折溢價", isNum(s.etfPremium) ? (s.etfPremium >= 0 ? "+" : "") + fmt(s.etfPremium) + "%" : "—"],
+      ["規模約", mcap ? fmtInt(mcap) + " 億元" : "—"],
+      ["配息頻率", s.dividendFreq ? esc(s.dividendFreq) : "—"],
+      ["填息機率(五年)", isNum(fillProb) ? fmt(fillProb, 0) + "%" : "—"],
+      ["beta", isNum(beta) ? fmt(beta) : "—"],
+    ];
+    return `<div class="div-metrics">` + etfItems.map(([k, v]) =>
+      `<div class="div-metric"><span>${k}</span><b>${v}</b></div>`).join("") +
+      `</div><p class="hint">折溢價為市價相對預估淨值；填息機率為近五年一年內填息比例；beta 為近250交易日對加權指數計算。</p>`;
+  }
   const items = [
     ["最新股價", isNum(s.close) ? fmt(s.close) + " 元" : "—"],
     ["現金殖利率", isNum(yld) ? fmt(yld) + "%" : "—"],

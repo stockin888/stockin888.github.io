@@ -476,6 +476,27 @@ def apply_active_etf(stocks, data_date):
         s["activeEtfAdjLots"] = row["activeEtfAdjLots"] if row else None
         s["activeEtfDetail"] = row["activeEtfDetail"] if row else None
         s["activeEtfDate"] = coverage["date"]
+    # 主動ETF前十大成分股（依持股市值，占比以已知持股市值合計估算）
+    for etf_code, snaps in (history or {}).items():
+        s = stocks.get(etf_code)
+        if not s or not isinstance(snaps, dict) or not snaps:
+            continue
+        day = max(snaps)
+        hold = (snaps.get(day) or {}).get("holdings") or {}
+        rows = []
+        for code, lots in hold.items():
+            st = stocks.get(code)
+            price = (st or {}).get("close")
+            if lots and price:
+                rows.append((lots * price, code, lots))
+        total = sum(r[0] for r in rows)
+        if rows and total:
+            rows.sort(reverse=True)
+            s["etfTopHoldings"] = [
+                {"code": code, "name": (stocks.get(code) or {}).get("name"),
+                 "lots": int(lots), "weight": round(val / total * 100, 2)}
+                for val, code, lots in rows[:10]]
+            s["etfHoldingsDate"] = day
     hits = [c for c, r in per_stock.items() if r["activeEtfBuyLots"] > 400]
     print(f"[ok] 主動ETF持股：涵蓋 {coverage['covered']}/{coverage['total']} 檔"
           f"（缺 {','.join(coverage['missingEtfs']) or '無'}；"

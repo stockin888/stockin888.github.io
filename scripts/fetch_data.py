@@ -2562,6 +2562,7 @@ def carry_forward_previous(stocks, data_date):
     groups=[(["foreignNet","trustNet","dealerNet","dealerHedgeNet","instNet"],"instDate"),
             (["marginChange","shortChange","marginBalance","shortBalance","shortMarginRatio"],"marginDate"),
             (["sblNet"],"sblDate"),
+            (["etfIndex","etfType","etfNav","etfPremium","etfTopHoldings","etfHoldingsDate"],"etfNavDate"),
             (["grossMarginStreak","revenueCumYoY","revenueMonthMoM","epsCumulative",
               "epsCumVsLastYearPct","operatingMargin","netMargin",
               "inventoryQoQ","grossMargin","epsQuarter","epsYoY"],"quarterLabel")]
@@ -3140,6 +3141,62 @@ def fetch_fin_charts(stocks, history, data_date):
     print(f"[ok] 財務圖表資料 {len(out_stocks)} 檔，覆蓋 {cov}，"
           f"法人 {len(idates)} 日")
 
+
+def fetch_etf_profile(stocks):
+    """ETF 基本資料（追蹤指數/類型）＋預估淨值折溢價。
+    上市：證交所 OpenAPI t187ap47_L 基金基本資料彙總表；
+    淨值：證交所 MIS all_etf.txt（msgArray：a代號 e市價 f預估淨值 g折溢價 i日期 j時間）。
+    欄位對不上就留空，前端誠實標示，不編數字。"""
+    try:
+        rows = fetch_json("https://openapi.twse.com.tw/v1/opendata/t187ap47_L")
+        n = 0
+        for r in rows if isinstance(rows, list) else []:
+            if not isinstance(r, dict):
+                continue
+            code = str(r.get("基金代號") or r.get("證券代號") or r.get("Code") or "").strip()
+            s = stocks.get(code)
+            if not s:
+                continue
+            for k, v in r.items():
+                if v in (None, "", "-"):
+                    continue
+                if "追蹤指數" in k or "標的指數" in k:
+                    s["etfIndex"] = str(v).strip()
+                elif k in ("基金類型", "ETF類型", "類型"):
+                    s["etfType"] = str(v).strip()
+            if s.get("etfIndex"):
+                n += 1
+        print(f"[ok] ETF追蹤指數 {n} 檔")
+    except Exception as e:
+        print(f"[warn] ETF基本資料失敗：{e}", file=sys.stderr)
+    try:
+        raw = fetch_text("https://mis.twse.com.tw/stock/data/all_etf.txt")
+        data = json.loads(raw)
+        arr = data.get("msgArray") if isinstance(data, dict) else data
+        n = 0
+        for r in arr if isinstance(arr, list) else []:
+            if not isinstance(r, dict):
+                continue
+            code = str(r.get("a") or "").strip()
+            s = stocks.get(code)
+            if not s:
+                continue
+            nav, prem = num(r.get("f")), num(r.get("g"))
+            if nav:
+                s["etfNav"] = round(nav, 4)
+                if prem is None and num(r.get("e")):
+                    prem = (num(r.get("e")) / nav - 1) * 100
+                if prem is not None:
+                    s["etfPremium"] = round(prem, 2)
+                d = str(r.get("i") or "").strip()
+                if len(d) == 8 and d.isdigit():
+                    d = f"{d[:4]}-{d[4:6]}-{d[6:]}"
+                s["etfNavDate"] = d or None
+                n += 1
+        print(f"[ok] ETF預估淨值折溢價 {n} 檔")
+    except Exception as e:
+        print(f"[warn] ETF預估淨值失敗：{e}", file=sys.stderr)
+
 def main():
     stocks = {}
     errors = []
@@ -3191,6 +3248,7 @@ def main():
         ("季財報", lambda: fetch_quarterly(stocks, data_date)),
         ("月營收歷史", lambda: fetch_revenue_history(stocks, data_date)),
         ("歷年股利", lambda: fetch_dividend_history(stocks, data_date)),
+        ("ETF追蹤指數/淨值折溢價", lambda: fetch_etf_profile(stocks)),
     ]:
         try:
             fn()
