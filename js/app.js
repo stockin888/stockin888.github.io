@@ -6241,32 +6241,61 @@ function astroGroupRows(tab) {
   return astroIndustries();
 }
 /* 點泡泡／產業列 → 跳出成分公司清單 */
-function showAstroMembers(title, members, meta) {
+function showAstroMembers(title, members, meta, category) {
   let box = document.getElementById("astro-member-modal");
   if (!box) { box = document.createElement("div"); box.id = "astro-member-modal"; document.body.appendChild(box); }
-  const rows = [...(members||[])];
+  const allRows = [...(members||[])];
+  let rows = allRows;
   let sortKey = "turnoverValue", sortDir = -1;
-  const cols = [["code","代號"],["name","公司"],["close","收盤"],["changePct","漲跌%"],
-    ["volume","成交量（張）"],["turnoverValue","成交值（億）"]];
+  const cols = [["code","代號"],["name","名稱"],["close","收盤"],["changePct","漲跌%"],
+    ["turnoverValue","成交值（億）"]];
+  const turn = allRows.reduce((a,x) => a + (x.turnoverValue||0), 0);
+  const wchg = turn ? allRows.reduce((a,x) => a + (x.turnoverValue||0)*(x.changePct||0), 0)/turn : null;
+  // 占比變化 pp：今日成交占比 vs 前一交易日
+  let pp = null;
+  if (KLINE && KLINE.dates && KLINE.series) {
+    const totalToday = STOCKS.reduce((a,x) => a + (x.turnoverValue||0), 0);
+    let prevTurn = 0, prevTotal = 0;
+    const codes = new Set(allRows.map(x => x.code));
+    for (const code in KLINE.series) {
+      const arr = KLINE.series[code] || [];
+      const prev = arr.length >= 2 ? arr[arr.length-2] : null;
+      if (!prev || !isNum(prev[3]) || !isNum(prev[4])) continue;
+      const v = prev[3]*prev[4]/100000;
+      prevTotal += v;
+      if (codes.has(code)) prevTurn += v;
+    }
+    if (totalToday && prevTotal) pp = turn/totalToday*100 - prevTurn/prevTotal*100;
+  }
+  const cat = category || (ASTRO_CONCEPTS.find(c => c[1] === title) || [])[0] || "";
+  const subs = cat ? ASTRO_CONCEPTS.filter(c => c[0] === cat)
+    .map(c => ({name: c[1], members: astroConceptMembers(c)}))
+    .filter(c => c.members.length) : [];
   const bodyHtml = () => [...rows].sort((a,b) => {
     const va = a[sortKey], vb = b[sortKey];
     if (typeof va === "string" || typeof vb === "string")
       return String(va||"").localeCompare(String(vb||""), "zh-Hant") * sortDir;
     return ((va||0) - (vb||0)) * sortDir;
-  }).map((x,i)=>`<tr><td>${i+1}</td>
-    <td><button class="stock-link" data-stock="${esc(x.code)}">${esc(x.code)}</button></td>
+  }).map(x=>`<tr>
+    <td class="as-code">${esc(x.code)}</td>
     <td><button class="stock-link" data-stock="${esc(x.code)}"><b>${esc(x.name)}</b></button></td>
-    <td>${fmt(x.close)}</td><td>${pctHtml(x.changePct)}</td>
-    <td>${fmtInt(x.volume)}</td><td>${fmt(x.turnoverValue,2)}</td></tr>`).join("");
+    <td>${fmt(x.close)}</td>
+    <td class="${x.changePct >= 9.5 ? "as-limit-cell" : cls(x.changePct)}">${isNum(x.changePct) ? signed(x.changePct) + "%" : "—"}</td>
+    <td>${fmt(x.turnoverValue,2)}</td></tr>`).join("");
   const headHtml = () => cols.map(([k,label]) =>
     `<th class="sortable-th" data-sort-key="${k}" title="點一下排序">${label}${sortKey===k ? (sortDir<0 ? " ▼" : " ▲") : ""}</th>`).join("");
   box.innerHTML = `<div class="astro-modal-backdrop" data-close-members></div>
-    <div class="astro-modal" role="dialog" aria-label="${esc(title)}成分公司">
-      <div class="astro-modal-head"><div><h3>${esc(title)}</h3>
-        <p>${esc(meta||"")}・共 ${rows.length} 檔，點欄位標題可排序，點公司看個股頁</p></div>
+    <div class="astro-modal" role="dialog" aria-label="${esc(title)}成分股">
+      <div class="astro-modal-head"><div><h3>${esc(title)}・概念股</h3>
+        <p>${cat ? "大產業" : esc(meta||"")}｜共 ${allRows.length} 檔｜漲跌 <span class="${cls(wchg)}">${signed(wchg)}%</span>｜成交值 ${fmt(turn,2)} 億${isNum(pp) ? `｜占比變化 <span class="${cls(pp)}">${signed(pp,2)} pp</span>` : ""}</p>
+        ${subs.length ? `<p class="sub-concepts">細分概念：${subs.map((c,i) =>
+          `<button type="button" class="astro-btn sub-chip" data-sub="${i}">${esc(c.name)} <small>${c.members.length}</small></button>`).join("")}
+          <button type="button" class="astro-btn sub-chip" data-sub="all">全部 <small>${allRows.length}</small></button></p>` : ""}
+        </div>
         <button type="button" class="astro-btn" data-close-members>× 關閉</button></div>
+      <h4 class="members-title">成分股 <small>依成交值排序，點個股可看盤後報告</small></h4>
       <div class="table-wrap astro-modal-table"><table class="astro-table"><thead><tr>
-        <th>#</th>${headHtml()}
+        ${headHtml()}
         </tr></thead><tbody>${bodyHtml()}
       </tbody></table></div></div>`;
   box.hidden = false;
@@ -6274,11 +6303,16 @@ function showAstroMembers(title, members, meta) {
   const bindSort = () => box.querySelectorAll("[data-sort-key]").forEach(th => th.onclick = () => {
     if (sortKey === th.dataset.sortKey) sortDir = -sortDir;
     else { sortKey = th.dataset.sortKey; sortDir = (sortKey === "code" || sortKey === "name") ? 1 : -1; }
-    box.querySelector("thead tr").innerHTML = "<th>#</th>" + headHtml();
+    box.querySelector("thead tr").innerHTML = headHtml();
     box.querySelector("tbody").innerHTML = bodyHtml();
     bindSort();
   });
   bindSort();
+  box.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => {
+    rows = b.dataset.sub === "all" ? allRows : subs[+b.dataset.sub].members;
+    box.querySelector("tbody").innerHTML = bodyHtml();
+    box.querySelectorAll("[data-sub]").forEach(x => x.classList.toggle("active", x === b));
+  });
 }
 /* 概念股總覽：搜尋＋依產業分類展開 */
 function showAstroConceptOverview() {
@@ -6386,7 +6420,7 @@ function renderAstroRadar(el) {
   if (ov) ov.onclick = showAstroConceptOverview;
   el.querySelectorAll("[data-members]").forEach(b => b.onclick = () => {
     const a = inds[+b.dataset.members];
-    showAstroMembers(a.name, a.members, `${a.category?a.category+"・":""}加權漲跌 ${signed(a.changePct)}%・成交值 ${fmt(a.turnover,0)} 億`);
+    showAstroMembers(a.name, a.members, "", a.category);
   });
   const cv = el.querySelector(".astro-bubble-cv"); if (!cv || !inds.length) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
@@ -6449,8 +6483,7 @@ function renderAstroRadar(el) {
     return [...bubbles].reverse().find(b=>Math.hypot(mx-b.x,my-b.y)<=Math.max(b.r,18));
   };
   cv.onclick = e => { const hit=pick(e); if (!hit) return;
-    showAstroMembers(hit.a.name, hit.a.members,
-      `${hit.a.category?hit.a.category+"・":""}加權漲跌 ${signed(hit.a.changePct)}%・成交值 ${fmt(hit.a.turnover,0)} 億`); };
+    showAstroMembers(hit.a.name, hit.a.members, "", hit.a.category); };
   cv.onmousemove = e => {
     const hit = pick(e);
     cv.style.cursor = hit ? "pointer" : "default";
@@ -7850,8 +7883,7 @@ document.addEventListener("click", e => {
     return; }
   const link = e.target.closest("[data-stock]");
   if (link) {
-    if (currentZone === "astro") showStockReport(link.dataset.stock);
-    else openStock(link.dataset.stock);
+    if (currentZone !== "astro") openStock(link.dataset.stock);
     return;
   }
   if (e.target.id === "btn-detail-back") showView(prevView);

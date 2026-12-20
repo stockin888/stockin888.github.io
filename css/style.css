@@ -1431,3 +1431,12 @@ body.in-astro #tabs button{border-radius:5px}
 .chart-last-price{font-size:22px}
 
 .chart-ohlc{background:#f3efff;padding:6px 10px;border-radius:3px;display:inline-block}
+
+.sub-concepts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.sub-chip{border-radius:3px;padding:4px 10px}
+.sub-chip.active{background:#7c3aed;color:#fff;border-color:#7c3aed}
+.members-title{color:#7c3aed;margin:14px 0 8px}
+.members-title small{color:var(--muted);font-weight:400}
+
+body.in-astro .stock-link{cursor:default;text-decoration:none;color:inherit}
+body.in-astro .stock-link:hover{text-decoration:none}
