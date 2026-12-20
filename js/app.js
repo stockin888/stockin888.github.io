@@ -4786,7 +4786,7 @@ function finChart(o) {
     `<p class="hint">${o.foot ? (o.note || "") : o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "年份已全部隱藏，點上方年份顯示。"}</p>` +
     (o.foot || "") + `</div>`;
   const W = 720, H = o.height || 260, L = 52, R = W - (o.series.some(s => s.axis === 1) ? 52 : 14),
-        T = 36, B = H - 32, n = o.labels.length;
+        T = 36, B = H - (o.xAll ? 54 : 32), n = o.labels.length;
   const scales = [0, 1].map(ax => {
     const vals = o.series.filter(s => (s.axis || 0) === ax)
       .flatMap(s => s.values.filter(isNum));
@@ -4845,7 +4845,7 @@ function finChart(o) {
       });
     }
   });
-  const step = Math.max(1, Math.ceil(n / 12));
+  const step = o.xAll ? 1 : Math.max(1, Math.ceil(n / 12));
   const labelIdx = new Set();
   for (let i = 0; i < n; i += step) labelIdx.add(i);
   if (n > 1 && !labelIdx.has(n - 1)) {
@@ -4855,7 +4855,9 @@ function finChart(o) {
   }
   o.labels.forEach((lb, i) => {
     if (!labelIdx.has(i)) return;
-    svg += `<text x="${X(i)}" y="${B + 20}" text-anchor="middle" class="div-axis">${esc(lb)}</text>`;
+    svg += o.xAll
+      ? `<text x="${X(i)}" y="${B + 14}" text-anchor="end" transform="rotate(-38 ${X(i)} ${B + 14})" class="div-axis">${esc(lb)}</text>`
+      : `<text x="${X(i)}" y="${B + 20}" text-anchor="middle" class="div-axis">${esc(lb)}</text>`;
   });
   svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
   return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}` +
@@ -5140,9 +5142,26 @@ function renderDetailFin(s) {
       if (isNum(r[0]) && isNum(prev) && prev)
         mom = Math.round((r[0] / prev - 1) * 10000) / 100;
     }
-    return `月增減 ${pctTxt(mom)}<br>年增減 ${pctTxt(r[1])}<br>累積營收增減 ${pctTxt(r[3])}`;
+    let cum = r[3];
+    if (!isNum(cum)) {  // 累積營收增減：今年累計 vs 去年同期累計，以營收序列計算
+      const gi = revOffset + i, [yy, mm] = m.split("-").map(Number);
+      const sumYtd = year => {
+        let tot = 0;
+        for (let k = 1; k <= mm; k++) {
+          const j = months.indexOf(`${year}-${String(k).padStart(2, "0")}`);
+          const v = j >= 0 && e.rev[j] ? e.rev[j][0] : null;
+          if (!isNum(v)) return null;
+          tot += v;
+        }
+        return tot;
+      };
+      const cur = sumYtd(yy), prevY = sumYtd(yy - 1);
+      if (isNum(cur) && isNum(prevY) && prevY)
+        cum = Math.round((cur / prevY - 1) * 10000) / 100;
+    }
+    return `月增減 ${pctTxt(mom)}<br>年增減 ${pctTxt(r[1])}<br>累積營收增減 ${pctTxt(cum)}`;
   });
-  html += finChart({title: "月營收 VS 年增率", head,
+  html += finChart({title: "月營收 VS 年增率", head, xAll: true,
     labels: showM.map(m => m.slice(2)),
     series: [
       {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yi,
