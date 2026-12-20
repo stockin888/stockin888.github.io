@@ -188,6 +188,10 @@ const CONDITIONS = [
   {group: "技術", id: "rsi_65", label: "1日RSI > {v}", param: {def: 65, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
   {group: "技術", id: "rsi_70", label: "1日RSI > {v}", param: {def: 70, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
   {group: "技術", id: "break_ma20", label: "股價站上 20 日均線（今日突破）", test: s => s.breakMa20 === true},
+  {group: "技術", id: "above_ma20", label: "股價在 20 日均價以上",
+    test: s => isNum(s.close) && isNum(s.ma20) && s.close > s.ma20},
+  {group: "技術", id: "vol_prev_or_limitup", label: "成交量比前一天大（漲停可省略）",
+    test: s => (isNum(s.changePct) && s.changePct >= 9.5) || digestVolUp(s) === true},
   {group: "技術", id: "ma_bull", label: "均線多頭排列（5>20>60）", test: s => s.maBull === true},
   {group: "技術", id: "volume_up", label: "量增價漲（量 > 5 日均量 {v} 倍且上漲）", param: {def: 1.5, step: 0.1},
     test: (s, v) => isNum(s.volumeRatio) && s.volumeRatio > v && isNum(s.changePct) && s.changePct > 0},
@@ -228,19 +232,19 @@ function condValue(c) {
 /* Chia 的五個預設策略 */
 const PRESETS = [
   {name: "熱門籌碼",
-   rules: ["1天的周轉率大於10%以上", "1日RSI大於70"],
-   conds: ["turnover_10", "rsi_70"]},
+   rules: ["1天的周轉率大於10%以上", "1日RSI大於70", "股價大於20日均線", "成交量比前一天大（漲停可省略）"],
+   conds: ["turnover_10", "rsi_70", "above_ma20", "vol_prev_or_limitup"]},
   {name: "轉折策略",
-   rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票"],
-   conds: ["rsi_65", "chip_conc_20", "break_ma20"]},
+   rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票", "股價大於20日均線", "成交量比前一天大（漲停可省略）"],
+   conds: ["rsi_65", "chip_conc_20", "break_ma20", "above_ma20", "vol_prev_or_limitup"]},
   {name: "營收成長+法人佈局",
    rules: ["3個月平均營收大於12個月平均營收0%以上",
            "近1季EPS的YoY都大於100%以上",
            "連續1季三率三升",
            "最近1季的毛利YoY都大於0%",
            "最近1季的毛利QoQ都大於0%",
-           "1日RSI大於60"],
-   conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_60"]},
+           "1日RSI大於65", "股價大於20日均線", "成交量比前一天大（漲停可省略）"],
+   conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_65", "above_ma20", "vol_prev_or_limitup"]},
   {name: "毛利率連續增加兩季",
    rules: "毛利率連續增加兩季",
    conds: ["gross_margin_up_2q"]},
@@ -3692,8 +3696,10 @@ function digestVolUp(st) {
   return vols.length >= 2 ? vols[vols.length-1] > vols[vols.length-2] : null;
 }
 function digestSignalOk(st) {
+  // Chia 2026-12-20：股價>20日、RSI>65、量>前日（當天漲停量條件可省略）
   return isNum(st.close) && isNum(st.ma20) && st.close > st.ma20
-    && isNum(st.rsi1) && st.rsi1 > 65 && digestVolUp(st) === true;
+    && isNum(st.rsi1) && st.rsi1 > 65
+    && ((isNum(st.changePct) && st.changePct >= 9.5) || digestVolUp(st) === true);
 }
 function digestSignalHtml(st) {
   const volUp = digestVolUp(st);
@@ -3701,7 +3707,7 @@ function digestSignalHtml(st) {
   return `<div class="sig-row">` +
     item(isNum(st.close) && isNum(st.ma20) && st.close > st.ma20, "在20日均價以上") +
     item(isNum(st.rsi1) && st.rsi1 > 65, `RSI ${isNum(st.rsi1) ? fmt(st.rsi1,1) : "—"}（>65）`) +
-    item(volUp === true, "量能比前一日高") + `</div>`;
+    item(volUp === true || (isNum(st.changePct) && st.changePct >= 9.5), "量比前日大（漲停可省略）") + `</div>`;
 }
 function renderDigest() {
   const box = $("#digest-body");
@@ -3811,12 +3817,13 @@ function renderDigest() {
     // 只留下同時符合三條件者：先對完整名單（peers）過濾，再列前 10 檔，
     // 檔數也改顯示符合三條件的檔數，避免標題與實際顯示不一致。
     const pool = (g.peers && g.peers.length) ? g.peers : (g.stocks || []);
-    const filtered = pool.filter(snap =>
-      digestSignalOk(STOCKS.find(x => x.code === snap.code) || snap));
+    const isThree = ["熱門籌碼", "轉折策略", "營收成長+法人佈局"].includes(g.name);
+    const filtered = isThree ? pool.filter(snap =>
+      digestSignalOk(STOCKS.find(x => x.code === snap.code) || snap)) : pool;
     const shown = filtered.slice(0, 10);
     return `
     <div class="panel">
-      <h3>${esc(g.name)}（符合三條件 ${filtered.length} 檔） <span class="hint">${esc(g.desc || "")}・再篩：在20日均價以上、RSI>65、量能比前一日高</span></h3>
+      <h3>${esc(g.name)}（${isThree ? "符合三條件 " : ""}${filtered.length} 檔） <span class="hint">${esc(g.desc || "")}・再篩：股價大於20日均線、RSI>65、成交量比前一天大（漲停可省略）</span></h3>
       ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
       ${(() => { const f = shown; return f.length ? f.map(snap => {
         const live = STOCKS.find(x => x.code === snap.code);
@@ -3827,7 +3834,7 @@ function renderDigest() {
             <span class="s-price">${fmt(st.close)} 元
               ${isNum(st.changePct) ? pctHtml(st.changePct) : ""}</span>
           </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestSignalHtml(st)}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
-      }).join("") : `<p class="hint">今日無同時符合在20日均價以上、RSI>65、量能比前一日高的股票。</p>`; })()}
+      }).join("") : `<p class="hint">今日無同時符合股價大於20日均線、RSI>65、成交量比前一天大（漲停可省略）的股票。</p>`; })()}
       ${filtered.length > shown.length
         ? `<p class="hint">共 ${filtered.length} 檔同時符合三條件，僅列前 ${shown.length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
     </div>`; }).join("");

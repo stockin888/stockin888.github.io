@@ -449,7 +449,7 @@ def _strategy_groups(stocks, data_date=None):
                 and s.get("threeRatesUp") is True
                 and (num(s, "grossProfitYoY") or 0) > 0
                 and (num(s, "grossProfitQoQ") or 0) > 0
-                and (num(s, "rsi1") or 0) > 60)
+                and (num(s, "rsi1") or 0) > 65)
 
     # 與前端 PRESETS 完全同順序、同名稱、同條件、同預設排序：
     # 轉折策略依家數差由小到大，其餘依主力買超由大到小（同 runScreen）。
@@ -487,7 +487,7 @@ def _strategy_groups(stocks, data_date=None):
         ("營收成長+法人佈局",
          "3個月平均營收大於12個月平均營收0%以上・近1季EPS的YoY都大於100%以上・"
          "連續1季三率三升・最近1季的毛利YoY都大於0%・最近1季的毛利QoQ都大於0%・"
-         "1日RSI大於60", growth, by_main),
+         "1日RSI大於65・股價大於20日均線・成交量比前一天大（漲停可省略）", growth, by_main),
         ("毛利率連續增加兩季", "毛利率連續增加兩季", gm2q, by_main),
         ("成長股類型", "近三季營收逐季上升＋近月營收年增＋毛利率連續兩季上揚",
          grow_type, by_main),
@@ -538,12 +538,14 @@ def _strategy_groups(stocks, data_date=None):
             prev_vol[code] = vols[-1]
 
     def signal_ok(s):
+        # 股價>20日、RSI>65、量>前日（當天漲停量條件可省略）
         pv = s.get("prevVolume") if is_num(s.get("prevVolume")) else prev_vol.get(s.get("code"))
+        limit_up = is_num(s.get("changePct")) and s["changePct"] >= 9.5
         return (is_num(s.get("close")) and is_num(s.get("ma20"))
                 and s["close"] > s["ma20"]
                 and is_num(s.get("rsi1")) and s["rsi1"] > 65
-                and is_num(s.get("volume")) and is_num(pv)
-                and s["volume"] > pv)
+                and (limit_up or (is_num(s.get("volume")) and is_num(pv)
+                                  and s["volume"] > pv)))
 
     totals = {name: sum(1 for x in stocks if test(x))
               for name, _, test, _ in defs}
@@ -551,7 +553,8 @@ def _strategy_groups(stocks, data_date=None):
     groups = []
     for name, desc, test, sort_key in defs:
         hits = sorted([s for s in stocks if test(s)], key=sort_key)
-        kept = [s for s in hits if signal_ok(s)]
+        kept = [s for s in hits if signal_ok(s)] if name in (
+            "熱門籌碼", "轉折策略", "營收成長+法人佈局") else hits
         groups.append({
             "name": name, "desc": desc, "total": len(kept),
             "rawTotal": len(hits),

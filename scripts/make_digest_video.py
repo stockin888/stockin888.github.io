@@ -290,11 +290,15 @@ def _signal_filtered_groups(digest):
                 and isinstance(st.get("ma20"), (int, float))
                 and st["close"] > st["ma20"]
                 and isinstance(st.get("rsi1"), (int, float)) and st["rsi1"] > 65
-                and isinstance(st.get("volume"), (int, float))
-                and isinstance(pv, (int, float)) and st["volume"] > pv)
+                and ((isinstance(st.get("changePct"), (int, float))
+                      and st["changePct"] >= 9.5)
+                     or (isinstance(st.get("volume"), (int, float))
+                         and isinstance(pv, (int, float))
+                         and st["volume"] > pv)))
     out = []
     for g in groups:
-        kept = [x for x in (g.get("stocks") or []) if ok(x)]
+        kept = [x for x in (g.get("stocks") or []) if ok(x)] if g.get("name") in (
+            "熱門籌碼", "轉折策略", "營收成長+法人佈局") else (g.get("stocks") or [])
         out.append({**g, "stocks": kept})
     return out
 
