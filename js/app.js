@@ -5234,6 +5234,37 @@ function drawAstroChart() {
   [0, Math.floor(rows.length/2), rows.length-1].forEach(i =>
     ctx.fillText(rows[i].date.slice(5).replace("-","/"), X(i), H - 6));
 }
+function drawBubble3D(ctx, x, y, r, up) {
+  // 立體圓滑泡泡：底部陰影＋球面漸層＋左上高光＋邊緣反光
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.92, r * 0.82, r * 0.22, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(15,23,42,.18)"; ctx.fill();
+  const g = ctx.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.12, x, y, r * 1.05);
+  if (up) {
+    g.addColorStop(0, "rgba(255,214,221,.96)");
+    g.addColorStop(0.35, "rgba(251,113,133,.82)");
+    g.addColorStop(0.75, "rgba(225,29,72,.72)");
+    g.addColorStop(1, "rgba(159,18,57,.78)");
+  } else {
+    g.addColorStop(0, "rgba(209,250,229,.96)");
+    g.addColorStop(0.35, "rgba(74,222,128,.80)");
+    g.addColorStop(0.75, "rgba(22,163,74,.70)");
+    g.addColorStop(1, "rgba(21,101,52,.78)");
+  }
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = up ? "rgba(159,18,57,.65)" : "rgba(21,101,52,.65)";
+  ctx.stroke();
+  const hg = ctx.createRadialGradient(x - r * 0.4, y - r * 0.48, 1, x - r * 0.4, y - r * 0.48, r * 0.55);
+  hg.addColorStop(0, "rgba(255,255,255,.85)");
+  hg.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.38, y - r * 0.46, r * 0.42, r * 0.26, -0.6, 0, Math.PI * 2);
+  ctx.fillStyle = hg; ctx.fill();
+  ctx.restore();
+}
 function renderAstroRadar() {
   const el = $("#astro-radar-body"); if (!el) return;
   const inds = astroIndustries();
@@ -5269,9 +5300,7 @@ function renderAstroRadar() {
   const tmax = Math.max(...inds.map(a => a.turnover));
   [...inds].sort((a,b) => b.turnover-a.turnover).forEach(a => {
     const r = 12 + 44 * Math.sqrt(a.turnover/tmax);
-    ctx.beginPath(); ctx.arc(X(a.changePct), Y(a.turnover), r, 0, Math.PI*2);
-    ctx.fillStyle = a.changePct >= 0 ? "rgba(244,63,94,.42)" : "rgba(34,197,94,.42)";
-    ctx.fill(); ctx.strokeStyle = a.changePct >= 0 ? "#f43f5e" : "#22c55e"; ctx.stroke();
+    drawBubble3D(ctx, X(a.changePct), Y(a.turnover), r, a.changePct >= 0);
     ctx.fillStyle = dark ? "#e8edf7" : "#17203a"; ctx.textAlign = "center";
     ctx.font = (r > 30 ? "bold 16px" : "13px") + " sans-serif";
     ctx.fillText(a.name.replace(/業$/,""), X(a.changePct), Y(a.turnover)+5);
@@ -5999,9 +6028,7 @@ function renderAstroRadar(el) {
   [...inds].sort((a,b)=>b.turnover-a.turnover).forEach(a=>{
     const r=12+44*Math.sqrt(a.turnover/tmax);
     bubbles.push({a,x:X(a.changePct),y:Y(a.turnover),r});
-    ctx.beginPath();ctx.arc(X(a.changePct),Y(a.turnover),r,0,Math.PI*2);
-    ctx.fillStyle=a.changePct>=0?"rgba(217,43,58,.40)":"rgba(22,163,74,.40)";
-    ctx.fill();ctx.strokeStyle=a.changePct>=0?"#d92b3a":"#16a34a";ctx.stroke();
+    drawBubble3D(ctx,X(a.changePct),Y(a.turnover),r,a.changePct>=0);
     ctx.fillStyle=dark?"#efeaff":"#241b4d";ctx.textAlign="center";
     ctx.font=(r>30?"bold 16px":"13px")+" sans-serif";
     ctx.fillText(a.name.replace(/業$/,""),X(a.changePct),Y(a.turnover)+5);
