@@ -5182,6 +5182,7 @@ async function renderAstroDerivatives() {
 }
 
 function renderAstroAll() {
+  setTimeout(() => bindCrossHover(document), 0);
   if (!STOCKS.length) return;
   const chartBody = $("#astro-chart-body");
   if (chartBody && !chartBody.dataset.built) {
@@ -5516,35 +5517,101 @@ function astroHead(kicker, title, sub) {
   return `<div class="chip-head"><span class="chip-kicker">${kicker}</span><h2>${title}</h2>${sub ? `<p class="astro-desc">${sub}</p>` : ""}</div>`;
 }
 function astroSvgTrend(dates, bars, lines, barLabel) {
-  // bars:[{v,color}], lines:[{vals,color,label}] 雙軸簡化：各自正規化，圖例標示
-  const W = 1180, H = 340, L = 30, R = 30, T = 34, B = 44, pw = W-L-R, ph = H-T-B;
+  const W = 1180, H = 340, L = 92, R = 96, T = 26, B = 44, pw = W-L-R, ph = H-T-B;
   const n = dates.length; if (!n) return '<p class="hint">歷史資料累積中。</p>';
   const X = i => L + (n === 1 ? pw/2 : i/(n-1)*pw);
-  const bmax = Math.max(1, ...bars.map(b => Math.abs(b.v || 0)));
-  const bw = Math.max(3, pw/n*.55);
+  const nice = (vals, def) => {
+    const v = vals.filter(isNum);
+    let mx = Math.max(def, ...v), mn = Math.min(-def, ...v);
+    const step0 = Math.pow(10, Math.floor(Math.log10((mx-mn)/5 || 1)));
+    const step = [1,2,2.5,5,10].map(m=>m*step0).find(x=>(mx-mn)/x<=6) || step0*10;
+    return [Math.floor(mn/step)*step, Math.ceil(mx/step)*step, step];
+  };
+  const hasBars = bars.some(b => isNum(b.v));
+  const [lMin,lMax,lStep] = nice(bars.map(b=>b.v), 1);
+  const lineVals = lines.flatMap(l => l.vals);
+  const [rMin,rMax,rStep] = nice(lineVals, 1);
+  const YL = v => T + (lMax-v)/((lMax-lMin)||1)*ph;
+  const YR = v => T + (rMax-v)/((rMax-rMin)||1)*ph;
   let g = "";
-  [0,.5,1].forEach(t => { const y = T+ph*t;
-    g += `<line x1="${L}" y1="${y}" x2="${L+pw}" y2="${y}" class="svg-grid"/>`; });
-  g += `<line x1="${L}" y1="${T+ph/2}" x2="${L+pw}" y2="${T+ph/2}" class="svg-zero"/>`;
+  if (hasBars) for (let v=lMin; v<=lMax+1e-9; v+=lStep) {
+    g += `<line x1="${L}" y1="${YL(v)}" x2="${L+pw}" y2="${YL(v)}" class="svg-grid"/>` +
+      `<text x="${L-8}" y="${YL(v)+5}" text-anchor="end" class="svg-axis">${fmt(v)}</text>`;
+  }
+  for (let v=rMin; v<=rMax+1e-9; v+=rStep) {
+    if (!hasBars) g += `<line x1="${L}" y1="${YR(v)}" x2="${L+pw}" y2="${YR(v)}" class="svg-grid"/>`;
+    g += `<text x="${L+pw+8}" y="${YR(v)+5}" class="svg-axis">${fmt(v)}</text>`;
+  }
+  const bw = Math.max(3, pw/n*.8);
   bars.forEach((b,i) => { if (!isNum(b.v)) return;
-    const h = Math.abs(b.v)/bmax*(ph/2-6), y = b.v >= 0 ? T+ph/2-h : T+ph/2;
-    g += `<rect x="${X(i)-bw/2}" y="${y}" width="${bw}" height="${Math.max(1,h)}" fill="${b.v>=0?"rgba(217,43,58,.65)":"rgba(22,163,74,.65)"}"><title>${dates[i]} ${barLabel} ${signed(b.v,0)}</title></rect>`; });
-  lines.forEach(ln => {
-    const vals = ln.vals.filter(isNum); if (!vals.length) return;
-    const mn = Math.min(...vals), mx = Math.max(...vals), rg = (mx-mn) || 1;
-    const pts = ln.vals.map((v,i) => isNum(v) ? `${X(i)},${T+8+(mx-v)/rg*(ph-16)}` : null).filter(Boolean).join(" ");
-    g += `<polyline points="${pts}" fill="none" stroke="${ln.color}" stroke-width="2.4"/>`;
+    const y0 = YL(0), y1 = YL(b.v);
+    g += `<rect x="${X(i)-bw/2}" y="${Math.min(y0,y1)}" width="${bw}" height="${Math.max(1,Math.abs(y1-y0))}" fill="${b.v>=0?"rgba(225,29,72,.75)":"rgba(22,163,74,.75)"}"><title>${dates[i]} ${barLabel} ${signed(b.v,0)}</title></rect>`;
   });
-  const legend = [`<span><i class="lg-bar"></i>${barLabel}</span>`]
-    .concat(lines.map(l => `<span><i style="background:${l.color}"></i>${l.label}</span>`)).join("");
-  const ticks = [0, Math.floor(n/2), n-1].map(i =>
-    `<text x="${X(i)}" y="${H-14}" text-anchor="middle" class="svg-axis">${dates[i].slice(5).replace("-","/")}</text>`).join("");
-  return `<div class="svg-legend">${legend}</div><svg class="astro-svg" viewBox="0 0 ${W} ${H}" role="img">${g}${ticks}</svg>`;
+  lines.forEach(ln => {
+    const pts = ln.vals.map((v,i) => isNum(v) ? `${X(i)},${YR(v)}` : null).filter(Boolean).join(" ");
+    if (pts) g += `<polyline points="${pts}" fill="none" stroke="${ln.color}" stroke-width="2.4"/>`;
+    const lv = [...ln.vals].reverse().find(isNum);
+    if (isNum(lv)) g += `<rect x="${L+pw+2}" y="${YR(lv)-11}" width="72" height="22" fill="${ln.color}"/>` +
+      `<text x="${L+pw+38}" y="${YR(lv)+5}" text-anchor="middle" fill="#fff" font-size="12">${esc(ln.label)}</text>`;
+  });
+  if (hasBars && barLabel)
+    g += `<rect x="${L+6}" y="${YL(0)-24}" width="${barLabel.length*14+16}" height="22" fill="#16a34a"/>` +
+      `<text x="${L+14}" y="${YL(0)-9}" fill="#fff" font-size="13">${esc(barLabel)}(左軸)</text>`;
+  const ticks = dates.map((d,i) => i % Math.ceil(n/10) === 0 || i === n-1
+    ? `<text x="${X(i)}" y="${H-14}" text-anchor="middle" class="svg-axis">${d.slice(5).replace("-","/")}</text>` : "").join("");
+  const cfg = {dates, bars: bars.map(b=>b.v), lines: lines.map(l=>({vals:l.vals,color:l.color,label:l.label})),
+    L, R, T, B, W, H, lMin, lMax, rMin, rMax, hasBars};
+  return `<svg class="astro-svg cross-svg" viewBox="0 0 ${W} ${H}" role="img" data-cross='${JSON.stringify(cfg)}'>${g}${ticks}</svg>`;
 }
 function astroSvgLines(dates, lines) {
-  return astroSvgTrend(dates, dates.map(() => ({v:null})), lines, "").replace(/<span><i class="lg-bar"><\/i><\/span>/, "");
+  return astroSvgTrend(dates, dates.map(() => ({v:null})), lines, "");
 }
-
+function bindCrossHover(root) {
+  root.querySelectorAll(".cross-svg").forEach(svg => {
+    if (svg.dataset.bound) return; svg.dataset.bound = "1";
+    const cfg = JSON.parse(svg.dataset.cross);
+    const {dates, bars, lines, L, R, T, B, W, H, lMin, lMax, rMin, rMax, hasBars} = cfg;
+    const pw = W-L-R, ph = H-T-B, n = dates.length;
+    const X = i => L + (n === 1 ? pw/2 : i/(n-1)*pw);
+    const YL = v => T + (lMax-v)/((lMax-lMin)||1)*ph;
+    const YR = v => T + (rMax-v)/((rMax-rMin)||1)*ph;
+    const NS = "http://www.w3.org/2000/svg";
+    const mk = (tag, attrs) => { const el = document.createElementNS(NS, tag);
+      for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+    const layer = mk("g", {}); layer.style.display = "none"; svg.appendChild(layer);
+    svg.addEventListener("mousemove", e => {
+      const rect = svg.getBoundingClientRect();
+      const mx = (e.clientX-rect.left)*W/rect.width;
+      const i = Math.max(0, Math.min(n-1, Math.round((mx-L)/pw*(n-1))));
+      layer.innerHTML = "";
+      layer.appendChild(mk("line", {x1:X(i), y1:T, x2:X(i), y2:T+ph,
+        stroke:"#6b6390", "stroke-dasharray":"5 5"}));
+      const anchorY = hasBars && isNum(bars[i]) ? YL(bars[i])
+        : lines.length && isNum(lines[0].vals[i]) ? YR(lines[0].vals[i]) : null;
+      if (isNum(anchorY))
+        layer.appendChild(mk("line", {x1:L, y1:anchorY, x2:L+pw, y2:anchorY,
+          stroke:"#6b6390", "stroke-dasharray":"5 5"}));
+      if (hasBars && isNum(bars[i])) {
+        layer.appendChild(mk("rect", {x:2, y:YL(bars[i])-11, width:84, height:22, fill:"#111827"}));
+        const t = mk("text", {x:44, y:YL(bars[i])+5, "text-anchor":"middle", fill:"#fff", "font-size":13});
+        t.textContent = fmt(bars[i], 0); layer.appendChild(t);
+      }
+      lines.forEach(ln => {
+        if (!isNum(ln.vals[i])) return;
+        layer.appendChild(mk("circle", {cx:X(i), cy:YR(ln.vals[i]), r:5, fill:ln.color}));
+        const tagY = isNum(anchorY) ? anchorY : YR(ln.vals[i]);
+        layer.appendChild(mk("rect", {x:W-76, y:tagY-11, width:74, height:22, fill:"#111827"}));
+        const t = mk("text", {x:W-39, y:tagY+5, "text-anchor":"middle", fill:"#fff", "font-size":13});
+        t.textContent = fmt(ln.vals[i]); layer.appendChild(t);
+      });
+      layer.appendChild(mk("rect", {x:X(i)-52, y:H-30, width:104, height:24, fill:"#111827"}));
+      const dt = mk("text", {x:X(i), y:H-14, "text-anchor":"middle", fill:"#fff", "font-size":13});
+      dt.textContent = dates[i].replaceAll("-", "/"); layer.appendChild(dt);
+      layer.style.display = "";
+    });
+    svg.addEventListener("mouseleave", () => { layer.style.display = "none"; });
+  });
+}
 
 function astroTrendChart(dates, foreign, trust, margin) {
   const W = 1180, H = 360, L = 76, R = 96, T = 26, B = 44, pw = W-L-R, ph = H-T-B;
@@ -6036,14 +6103,14 @@ async function renderAstroDerivatives() {
           <div class="astro-stat"><span>微台散戶多空比</span><b class="${cls(rT)}">${signed(rT)}<small> %</small></b>
             <span class="stat-sub">較前日 ${signed(isNum(rT)&&isNum(rTPrev)?rT-rTPrev:null)} pp</span></div>
         </div></div>
-        <div class="panel">${astroHead("TREND","外資淨未平倉 vs 台指期",`近 ${last20.length} 個交易日`)}
+        <div class="panel">${astroHead("TREND","外資淨未平倉 vs 台指期","柱狀：外資台指期淨未平倉（口）；折線：台指期近月收盤")}
         ${astroSvgTrend(last20.map(d=>d.date),
           last20.map(d => ({v: net(d,"TX","外資")})),
-          [{vals: last20.map(d => d.txfClose), color:"#7c3aed", label:"台指期收盤"}], "外資淨未平倉(口)")}</div>
-        <div class="panel">${astroHead("RETAIL","散戶多空比",`近 ${last20.length} 個交易日`)}
+          [{vals: last20.map(d => d.txfClose), color:"#7c3aed", label:"台指期"}], "外資淨未平倉")}</div>
+        <div class="panel">${astroHead("RETAIL","散戶多空比","散戶多空比＝（散戶多單-散戶空單）÷ 全市場未平倉；數值越高代表散戶越偏多")}
         ${astroSvgLines(last20.map(d=>d.date),
-          [{vals: last20.map(d => retail(d,"MTX")), color:"#d92b3a", label:"小台散戶%"},
-           {vals: last20.map(d => retail(d,"TMF")), color:"#0e7c86", label:"微台散戶%"}])}</div>
+          [{vals: last20.map(d => retail(d,"MTX")), color:"#f59e0b", label:"小台散戶%"},
+           {vals: last20.map(d => retail(d,"TMF")), color:"#2563eb", label:"微台散戶%"}])}</div>
         <div class="panel">${astroHead("TABLE","每日明細","")}
         <div class="table-wrap"><table class="astro-table"><thead><tr>
           <th>日期</th><th>台指期收盤</th><th>外資淨未平倉</th><th>投信</th><th>自營</th>
