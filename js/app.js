@@ -5529,8 +5529,17 @@ function astroSvgTrend(dates, bars, lines, barLabel) {
   };
   const hasBars = bars.some(b => isNum(b.v));
   const [lMin,lMax,lStep] = nice(bars.map(b=>b.v), 1);
-  const lineVals = lines.flatMap(l => l.vals);
-  const [rMin,rMax,rStep] = nice(lineVals, 1);
+  const lineVals = lines.flatMap(l => l.vals).filter(isNum);
+  let rMin, rMax, rStep;
+  if (hasBars && lineVals.length) {
+    const lo = Math.min(...lineVals), hi = Math.max(...lineVals), pad = (hi-lo)*.18 || 1;
+    const step0 = Math.pow(10, Math.floor(Math.log10((hi-lo+2*pad)/5 || 1)));
+    rStep = [1,2,2.5,5,10].map(m=>m*step0).find(x=>(hi-lo+2*pad)/x<=6) || step0*10;
+    rMin = Math.floor((lo-pad)/rStep)*rStep;
+    rMax = Math.ceil((hi+pad)/rStep)*rStep;
+  } else {
+    [rMin,rMax,rStep] = nice(lineVals, 1);
+  }
   const YL = v => T + (lMax-v)/((lMax-lMin)||1)*ph;
   const YR = v => T + (rMax-v)/((rMax-rMin)||1)*ph;
   let g = "";
