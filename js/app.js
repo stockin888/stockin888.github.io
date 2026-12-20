@@ -4383,6 +4383,35 @@ function renderIntel(s, items) {
     .sort((a, b) => (b.turnoverValue || 0) - (a.turnoverValue || 0)).slice(0, 6);
   const num = (label, v, suffix = "") => `<div><span class="hint">${label}</span> <b>${isNum(v) ? fmt(v) + suffix : "資料不足"}</b></div>`;
   const cards = [];
+  if (isEtfStock(s)) { /* ETF 無營收/EPS/同業，改 ETF 專屬欄位 */
+    const [kind, kindNote] = etfKind(s);
+    const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
+    const prem = isNum(s.etfPremium) ? s.etfPremium
+      : (isNum(s.close) && isNum(s.etfNav) && s.etfNav ? (s.close / s.etfNav - 1) * 100 : null);
+    const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+    const rsi5 = isNum(s.rsi5) ? s.rsi5 : s.rsi;
+    cards.push(`<div class="intel-card"><h4>ETF 概覽</h4><p>${esc(s.name)}（${esc(s.code)}）・${esc(s.market || "")}・${kind}，${kindNote}。` +
+      `${s.etfIndex ? "追蹤標的：" + esc(s.etfIndex) + "。" : ""}槓桿倍數：${etfLeverage(s)}。` +
+      `${mcap ? "目前規模約 " + fmtInt(mcap) + " 億元。" : ""}</p></div>`);
+    cards.push(`<div class="intel-card"><h4>重要數字</h4>` +
+      num("市價", s.close, " 元") + num("預估淨值", s.etfNav, " 元") +
+      `<div><span class="hint">折溢價</span> <b>${isNum(prem) ? (prem >= 0 ? "+" : "") + fmt(prem) + "%" : "更新中"}</b></div>` +
+      `<div><span class="hint">規模</span> <b>${mcap ? fmtInt(mcap) + " 億元" : "資料不足"}</b></div>` +
+      num("殖利率", yld, "%") +
+      `<div><span class="hint">近一年配息</span> <b>${isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0 ? fmt(s.dividendCashAnnual) + " 元" + (s.dividendFreq ? "（" + esc(s.dividendFreq) + "）" : "") : "無配息紀錄"}</b></div>` +
+      `<div><span class="hint">成交量</span> <b>${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "資料不足"}</b></div>` +
+      `<div><span class="hint">成交值</span> <b>${isNum(s.turnoverValue) ? fmt(s.turnoverValue, 1) + " 億元" : "資料不足"}</b></div></div>`);
+    cards.push(`<div class="intel-card"><h4>觀察重點</h4><p>折溢價是否過高（目前 ${isNum(prem) ? (prem >= 0 ? "+" : "") + fmt(prem) + "%" : "更新中"}，溢價太高不要追）；` +
+      `${/L$|R$/.test(s.code) ? "槓桿/反向每日再平衡的複利耗損，適合短線不適合長期抱；" : ""}` +
+      `法人買賣超與 400張大戶持股變化；RSI5 是否過熱（目前 ${isNum(rsi5) ? fmt(rsi5, 1) : "資料不足"}${isNum(rsi5) && rsi5 > 80 ? "，短線漲太快容易回檔" : ""}）。</p></div>`);
+    const tops = Array.isArray(s.etfTopHoldings) ? s.etfTopHoldings : [];
+    cards.push(`<div class="intel-card"><h4>前十大成分股</h4>` + (tops.length
+      ? tops.map(h => `<p><button class="cal-name" data-stock="${esc(h.code)}">${esc(h.code)} ${esc(h.name || "")}</button> <span class="hint">${isNum(h.weight) ? "占比 " + fmt(h.weight, 1) + "%" : ""}</span></p>`).join("") +
+        (s.etfHoldingsDate ? `<p class="hint">${esc(s.etfHoldingsDate)}</p>` : "")
+      : `<p class="hint">成分股資料更新後顯示${/^主動/.test(s.name || "") || /A$/.test(s.code) ? "（主動式 ETF 每日揭露）" : "；依追蹤指數規則定期調整"}。</p>`) + `</div>`);
+    box.innerHTML = `<div class="intel-grid">${cards.join("")}</div>`;
+    return;
+  }
   cards.push(`<div class="intel-card"><h4>公司概覽</h4><p>${esc(s.name)}（${esc(s.code)}）・${esc(s.market || "")}・${esc(s.industry || "產業資料不足")}` +
     `${isNum(s.sharesOutstanding) ? "・股本約 " + fmt(s.sharesOutstanding / 10000) + " 億元" : ""}</p></div>`);
   cards.push(`<div class="intel-card"><h4>重要數字</h4>` +
@@ -7663,7 +7692,7 @@ function instTotal(x) {
 }
 
 /* ===== ETF 專屬完整分析：無營收/EPS/法說/同業，改看追蹤標的、槓桿、規模、折溢價、成分股、配息、籌碼技術 ===== */
-function isEtfStock(s) { return !!(s && (s.isEtf || /^00\d{2,3}[A-Z]?$/.test(s.code || ""))); }
+function isEtfStock(s) { return !!(s && (s.isEtf || s.industry === "ETF" || /^00/.test(s.code || ""))); }
 function etfKind(s) {
   const n = s.name || "";
   if (/^主動/.test(n) || /A$/.test(s.code)) return ["主動式 ETF", "由經理人主動選股，沒有固定追蹤指數，績效看經理人選股與換股"];
