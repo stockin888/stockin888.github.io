@@ -6090,7 +6090,7 @@ async function renderAstroDerivatives() {
       const fx = net(fLast,"TX","外資"), fxPrev = fPrev ? net(fPrev,"TX","外資") : null;
       const rM = retail(fLast,"MTX"), rMPrev = fPrev ? retail(fPrev,"MTX") : null;
       const rT = retail(fLast,"TMF"), rTPrev = fPrev ? retail(fPrev,"TMF") : null;
-      const last20 = futDays.slice(-20);
+      const last20 = futDays.slice(-35);
       futEl.innerHTML = `<div class="panel">${astroHead("CHIP 02","期貨多空",
           `${esc(fLast.date)} 盤後・散戶多空比＝－三大法人淨未平倉÷總未平倉`)}
         <div class="astro-statgrid chip-stats">
