@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>/* 版本檢查：手機快取舊版時自動強制刷新一次 */
-(function(){var V="20261221aa";try{
+(function(){var V="20261221ae";try{
 fetch("index.html?vc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(h){
 var m=h.match(/app\.js\?v=(\d{8}[a-z]+)/);
 if(m&&m[1]>V&&sessionStorage.getItem("vc-"+m[1])!=="1"){
@@ -22,7 +22,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261221aa">
+<link rel="stylesheet" href="css/style.css?v=20261221ae">
 </head>
 <body>
 
@@ -37,7 +37,7 @@ try{document.documentElement.dataset.theme=
     <p class="gate-sub">官方網站請認明本站網址，並由致富軌跡官方頻道公布的連結進入；非官方連結公布之網站皆非本站。</p>
 
     <div id="gate-login">
-      <p>本站需登入後使用。請用 Google 帳號登入，<br>首次登入需經站長審核通過。</p>
+      <p>本站需登入後使用。請用 Google 帳號登入，<br>首次登入需經站長審核通過，申請時請提供訂閱紀錄截圖。</p>
       <button id="btn-google" class="btn-google">
         <span class="g-icon">G</span> 使用 Google 帳號登入
       </button>
@@ -53,6 +53,15 @@ try{document.documentElement.dataset.theme=
       <h2>等待站長審核</h2>
       <p>你已登入：<strong id="pending-email"></strong></p>
       <p>帳號審核通過後即可使用本站。審核通過後重新整理此頁即可進入。</p>
+      <p><b>申請時必須填寫訂閱課程並上傳訂閱紀錄截圖，未提供者不能申請、無法核准。</b></p>
+      <p>你訂閱的是哪一個課程？（可複選）</p>
+      <label><input type="checkbox" class="sub-course" value="太空人課程"> 太空人課程</label>
+      <label><input type="checkbox" class="sub-course" value="A+課程"> A+課程</label>
+      <label><input type="checkbox" class="sub-course" value="致富軌跡"> 訂閱致富軌跡</label>
+      <p>訂閱紀錄截圖（複選課程請提供兩張或三張，最多三張）</p>
+      <input id="sub-shot" type="file" accept="image/*" multiple>
+      <p id="sub-shot-msg" class="hint"></p>
+      <img id="sub-shot-preview" alt="訂閱紀錄截圖預覽" style="max-width:100%;border-radius:8px" hidden>
       <button id="btn-recheck" class="btn-primary">重新檢查審核狀態</button>
       <button id="btn-logout-pending" class="btn-ghost">登出</button>
     </div>
@@ -397,7 +406,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261221aa"></script>
-<script src="js/app.js?v=20261221aa"></script>
+<script src="js/firebase-config.js?v=20261221ae"></script>
+<script src="js/app.js?v=20261221ae"></script>
 </body>
 </html>

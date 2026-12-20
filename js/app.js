@@ -447,6 +447,51 @@ function enterApp() {
   } catch (e) {}
 }
 
+
+/* 申請帳號上傳訂閱紀錄截圖（壓縮後存使用者文件，站長審核時看） */
+function bindSubShot() {
+  const input = $("#sub-shot"); if (!input || input.dataset.bound) return;
+  input.dataset.bound = "1";
+  document.querySelectorAll(".sub-course").forEach(cb =>
+    cb.addEventListener("change", async () => {
+      const picked = [...document.querySelectorAll(".sub-course:checked")].map(x => x.value);
+      try {
+        await db.collection("users").doc(currentUser.uid).update({subCourse: picked.join("、")});
+        const msg = $("#sub-shot-msg");
+        if (msg) msg.textContent = picked.length
+          ? "已記錄訂閱課程：" + picked.join("、") + "，請上傳 " + picked.length + " 張訂閱紀錄截圖。"
+          : "請至少勾選一個訂閱課程。";
+      } catch (e) {}
+    }));
+  input.addEventListener("change", async () => {
+    const files = [...(input.files || [])].slice(0, 3); if (!files.length) return;
+    const msg = $("#sub-shot-msg");
+    const shots = [];
+    for (const file of files) {
+      const dataUrl = await new Promise(res => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, 900 / img.width);
+          const cv = document.createElement("canvas");
+          cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          res(cv.toDataURL("image/jpeg", 0.72));
+        };
+        img.src = URL.createObjectURL(file);
+      });
+      shots.push(dataUrl);
+    }
+    const prev = $("#sub-shot-preview");
+    if (prev) { prev.src = shots[0]; prev.hidden = false; }
+    try {
+      await db.collection("users").doc(currentUser.uid).update({subShot: shots[0], subShots: shots});
+      if (msg) msg.textContent = "已上傳 " + shots.length + " 張訂閱紀錄截圖，等待站長審核。";
+    } catch (e) {
+      if (msg) msg.textContent = "上傳失敗：" + e.message;
+    }
+  });
+}
+
 async function checkApproval(user) {
   isOwner = !!(user.email && window.OWNER_EMAIL &&
     user.email.toLowerCase() === String(window.OWNER_EMAIL).toLowerCase());
@@ -462,7 +507,7 @@ async function checkApproval(user) {
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     $("#pending-email").textContent = user.email;
-    showGate("pending");
+    showGate("pending"); bindSubShot();
     return;
   }
   const applyDoc = (data) => {
@@ -500,7 +545,7 @@ async function checkApproval(user) {
     showGate("rejected");
   } else {
     $("#pending-email").textContent = user.email;
-    showGate("pending");
+    showGate("pending"); bindSubShot();
   }
 }
 
@@ -4159,6 +4204,12 @@ async function renderAdmin() {
       const expiring = exp && exp >= today && exp <= soon;
       return `<div class="admin-row" data-row="${u.id}" data-status="${u.status}" data-role="${u.role || "user"}" data-expired="${expired ? 1 : 0}" data-expiring="${expiring ? 1 : 0}" data-search="${esc(((u.email || "") + " " + (u.displayName || "") + " " + (u.note || "")).toLowerCase())}">
         <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
+        <div class="meta">訂閱課程：${u.subCourse ? esc(u.subCourse) : "尚未填寫"}</div>
+        ${(u.subShots && u.subShots.length ? u.subShots : u.subShot ? [u.subShot] : []).length
+          ? `<div class="meta">訂閱紀錄截圖 ${(u.subShots && u.subShots.length ? u.subShots : [u.subShot]).length} 張：<br>` +
+            (u.subShots && u.subShots.length ? u.subShots : [u.subShot]).map(x =>
+              `<a href="${x}" target="_blank" rel="noopener"><img src="${x}" alt="訂閱紀錄截圖" style="max-width:200px;border-radius:8px;margin:4px 4px 0 0"></a>`).join("") + `</div>`
+          : `<div class="meta">尚未上傳訂閱紀錄截圖</div>`}
         <div class="meta">申請時間：${when}${u.role === "admin" ? '・<b class="admin-badge">管理員</b>' : ""}${exp ? `・到期日：${exp}${expired ? "（已到期）" : ""}` : "・不限期"}</div></div>
         <span class="status ${expired ? "rejected" : u.status}">${expired ? "已到期" : (label[u.status] || u.status)}</span>
         <div class="admin-fields">
@@ -4178,7 +4229,11 @@ async function renderAdmin() {
         </div>
         ${permBoxHtml(u, !isOwner && isSelfRow)}
         <div class="admin-actions">
-          ${u.status !== "approved" && (isOwner || !isSelfRow) ? `<button class="btn-approve" data-approve="${u.id}">核准</button>` : ""}
+          ${u.status !== "approved" && (isOwner || !isSelfRow)
+            ? ((u.subShots && u.subShots.length ? u.subShots.length : u.subShot ? 1 : 0) >= (u.subCourse ? u.subCourse.split("、").length : 99) && u.subCourse
+              ? `<button class="btn-approve" data-approve="${u.id}">核准</button>`
+              : `<button class="btn-approve" disabled title="未提供訂閱紀錄截圖與訂閱課程，不能申請">未提供截圖，不能核准</button>`)
+            : ""}
           ${u.status !== "rejected" && (isOwner || !isSelfRow) ? `<button class="btn-reject" data-reject="${u.id}">拒絕</button>` : ""}
           ${isOwner && !isOwnerRow ? `<button class="btn-delete" data-delete="${u.id}" data-email="${esc(u.email || "")}">刪除</button>` : ""}
         </div>
