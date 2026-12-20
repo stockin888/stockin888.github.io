@@ -5080,15 +5080,19 @@ function renderDetailFin(s) {
   // 月營收三圖（近 5 年，不受年/季切換影響）
   const revByMonth = {};
   months.forEach((m, i) => { revByMonth[m] = e.rev[i] || [null, null, null, null]; });
-  const years = [...new Set(months.map(m => m.slice(0, 4)))].slice(-5);
+  // 近五年新→舊排序（例：2026、2025、2024、2023、2022）；年份由資料自動推算，
+  // 跨年度有新資料時自動往前推一年（例：2027、2026、2025、2024、2023）
+  const yearsAsc = [...new Set(months.map(m => m.slice(0, 4)))].sort().slice(-5);
+  const years = [...yearsAsc].reverse();
   const yearColors = ["#94a3b8", "#38bdf8", "#a78bfa", "#34d399", "#f59e0b"];
+  const yearColor = y => yearColors[yearsAsc.indexOf(y) % 5];
   const revYearHead = `<div class="fin-toggle"><span>顯示年份（點選留下/隱藏）</span>` +
-    years.map((y, yi2) => `<button type="button" data-rev-year="${y}" ` +
+    years.map(y => `<button type="button" data-rev-year="${y}" ` +
       `class="${FIN_VIEW.revHiddenYears.has(y) ? "" : "on"}" ` +
-      `style="border-color:${yearColors[yi2 % 5]}">${y}年</button>`).join("") + `</div>`;
+      `style="border-color:${yearColor(y)}">${y}年</button>`).join("") + `</div>`;
   html += finChart({title: "歷年單月營收（億元）", head: revYearHead,
     labels: Array.from({length: 12}, (_, i) => String(i + 1).padStart(2, "0") + "月"),
-    series: years.map((y, yi2) => ({name: y + "年", color: yearColors[yi2 % 5],
+    series: years.map(y => ({name: y + "年", color: yearColor(y),
       type: "line", fmt: yi,
       values: Array.from({length: 12}, (_, i) => {
         const r = revByMonth[`${y}-${String(i + 1).padStart(2, "0")}`];
