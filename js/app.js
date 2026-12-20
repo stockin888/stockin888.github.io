@@ -4421,6 +4421,36 @@ async function renderAdmin() {
     (tplBox || box).querySelectorAll("[data-tpl-delete]").forEach(b => b.addEventListener("click", async () => {
       const row = b.closest("[data-tpl-row]");
       const name = row.querySelector("[data-tpl-name]").value.trim();
+      if (!confirm(`確定刪除範本「${name}」？`)) return;
+      delete PERM_TEMPLATES[name];
+      try {
+        await db.collection("config").doc("permTemplates").set({templates: PERM_TEMPLATES});
+      } catch (e) { alert("刪除範本失敗：" + e.message); }
+      renderAdmin();
+    }));
+    box.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", () =>
+      upd(b.dataset.approve, {status: "approved"}, b)));
+    box.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", () => {
+      if (confirm("確定拒絕此帳號？")) upd(b.dataset.reject, {status: "rejected"}, b);
+    }));
+    box.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", () => {
+      const row = b.closest(".admin-row");
+      const get = f => row.querySelector(`[data-field="${f}"]`);
+      const data = {
+        role: get("role") ? get("role").value : "user",
+        note: get("note") ? get("note").value : "",
+        perms: {
+          astro: [...row.querySelectorAll('[data-perm-zone="astro"]:checked')].map(x => x.value),
+          aplus: [...row.querySelectorAll('[data-perm-zone="aplus"]:checked')].map(x => x.value)
+        }
+      };
+      const exp = get("expiresAt") ? get("expiresAt").value : "";
+      data.expiresAt = exp ? firebase.firestore.Timestamp.fromDate(new Date(exp + "T23:59:59")) : null;
+      const tpl = row.querySelector("[data-perm-template]");
+      data.permTemplate = tpl ? tpl.value : "";
+      upd(b.dataset.save, data, b);
+    }));
+    box.querySelectorAll("[data-delete]").forEach(b => b.addEventListener("click", async () => {
       if (!confirm(`確定刪除 ${b.dataset.email || "此帳號"} 的申請/審核紀錄？\n刪除後該帳號需重新申請，重新登入會回到待審核。`)) return;
       b.disabled = true;
       try {
