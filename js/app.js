@@ -3879,6 +3879,7 @@ function permBoxHtml(u, disabled) {
     ${group("astro","🚀 太空人",ASTRO_FEATURES)}
     ${group("aplus","A+",APLUS_FEATURES)}
     </div>
+    <p class="hint">目前儲存的權限：太空人 ${(cur.astro||[]).length} 個、A+ ${(cur.aplus||[]).length} 個${u.role === "admin" ? "；此帳號是管理員，管理員一律全部開放，範本不限制管理員" : ""}</p>
     <p class="hint" data-perm-tpl-note ${u.permTemplate ? "" : 'style="display:none"'}>已用範本「${esc(u.permTemplate || "")}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。</p>
   </div>`;
 }
