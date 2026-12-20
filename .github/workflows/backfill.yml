@@ -8,6 +8,7 @@ name: 歷史資料回補（週末）
 on:
   schedule:
     - cron: "0 18 * * 5"
+    - cron: "0 18 * * 0-4"  # 台灣平日凌晨02:00續補空白欄位
   workflow_dispatch:
 
 permissions:

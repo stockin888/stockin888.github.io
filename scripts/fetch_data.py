@@ -1209,9 +1209,10 @@ def record_holdings_snapshot(stocks, history, data_date):
                              s.get("smallHolder10Ratio"), s.get("shareholderCount")]
             holder_date = s.get("holderDate") or holder_date
     if len(foreign) >= SNAPSHOT_MIN_CODES:
-        history.setdefault("foreign", {})[foreign_date or data_date] = foreign
+        # 合併不覆蓋：單次抓取可能只有上市或上櫃，覆蓋會把另一半洗成空白
+        history.setdefault("foreign", {}).setdefault(foreign_date or data_date, {}).update(foreign)
     if len(holders) >= SNAPSHOT_MIN_CODES and holder_date:
-        history.setdefault("holders", {})[holder_date] = holders
+        history.setdefault("holders", {}).setdefault(holder_date, {}).update(holders)
     prune_holdings_history(history)
 
 
@@ -1302,6 +1303,24 @@ def backfill_foreign_prev_month(history, data_date):
     print("[warn] 外資持股比上月回補未取得，上月比較將靠每日快照累積", file=sys.stderr)
 
 
+def _prev_snapshot_for_code(snapshots, current_date, code, target_days=30, min_gap=21, max_gap=45):
+    """逐檔找含該股的上月快照（快照可能只有上市/上櫃一半，單一快照缺股不代表無資料）。"""
+    cur = parse_iso_date(current_date)
+    if not cur or not snapshots:
+        return None, None
+    best = None
+    for dstr, snap in snapshots.items():
+        d = parse_iso_date(dstr)
+        if not d or code not in snap:
+            continue
+        gap = (cur - d).days
+        if min_gap <= gap <= max_gap:
+            score = abs(gap - target_days)
+            if best is None or score < best[0]:
+                best = (score, dstr, snap)
+    return (best[1], best[2]) if best else (None, None)
+
+
 def apply_holdings_comparison(stocks, history):
     """為每檔補上上個月持股比與增減百分點（pp）。無可用快照時留空，不推估。
 
@@ -1313,9 +1332,9 @@ def apply_holdings_comparison(stocks, history):
     for s in stocks.values():
         code = s["code"]
         if s.get("foreignHoldingRatio") is not None:
-            prev_date, snap = _prev_snapshot(
+            prev_date, snap = _prev_snapshot_for_code(
                 history.get("foreign") or {},
-                s.get("foreignHoldingDate") or "")
+                s.get("foreignHoldingDate") or "", code)
             if snap and code in snap:
                 s["foreignHoldingPrevRatio"] = snap[code]
                 s["foreignHoldingPrevDate"] = prev_date
@@ -1323,8 +1342,8 @@ def apply_holdings_comparison(stocks, history):
                 s["foreignHoldingChangePp"] = round(
                     s["foreignHoldingRatio"] - s["foreignHoldingPrevRatio"], 2)
         if s.get("bigHolder400Ratio") is not None:
-            prev_date, snap = _prev_snapshot(
-                history.get("holders") or {}, s.get("holderDate") or "",
+            prev_date, snap = _prev_snapshot_for_code(
+                history.get("holders") or {}, s.get("holderDate") or "", code,
                 target_days=28, min_gap=21, max_gap=42)
             if snap and code in snap:
                 s["bigHolder400PrevRatio"] = snap[code][0]
@@ -1342,7 +1361,7 @@ def apply_holdings_comparison(stocks, history):
             cur_d = parse_iso_date(s.get("holderDate") or "")
             if cur_d:
                 cands = [(d, snap) for d, snap in (history.get("holders") or {}).items()
-                         if parse_iso_date(d) and 3 <= (cur_d - parse_iso_date(d)).days <= 21]
+                         if code in snap and parse_iso_date(d) and 3 <= (cur_d - parse_iso_date(d)).days <= 21]
                 if cands:
                     wd, wsnap = max(cands, key=lambda x: x[0])
                     if code in wsnap:
@@ -2419,8 +2438,17 @@ def backfill_holdings_monthly(stocks, history, data_date):
     # 否則每輪都重補同一批、永遠輪不到後面的股票。
     director_months = [(y, m) for y, m in months
                        if cur and (cur.year - y) * 12 + cur.month - m >= 1]
+    def missing_count(s):
+        code = s["code"]; n = 0
+        if not is_etf_code(code):  # ETF 無董監，不列入（否則永遠補不完、排擠個股）
+            n += sum(code not in directors.get(f"{y}-{m:02d}", {}) for y, m in director_months)
+        for ymd in tdcc_date.values():
+            if code not in holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", {}):
+                n += 1
+        return n
     def complete(code):
-        if any(code not in directors.get(f"{y}-{m:02d}", {})
+        s = stocks.get(code) or {}
+        if not is_etf_code(code) and any(code not in directors.get(f"{y}-{m:02d}", {})
                for y, m in director_months):
             return False
         for ym, ymd in tdcc_date.items():
@@ -2428,9 +2456,11 @@ def backfill_holdings_monthly(stocks, history, data_date):
             if code not in snap:
                 return False
         return True
-    budget = _cap("HOLDINGS_BACKFILL_STOCKS", 60, 1200)
+    budget = _cap("HOLDINGS_BACKFILL_STOCKS", 150, 1200)
+    # 缺最多月份者優先（上櫃歷史整段空白先補），同缺數再依成交熱度
     ranked = sorted(stocks.values(),
-                    key=lambda x: -(x.get("turnoverValue") or x.get("volume") or 0))
+                    key=lambda x: (-missing_count(x),
+                                   -(x.get("turnoverValue") or x.get("volume") or 0)))
     priority = [c.strip() for c in os.environ.get("HOLDINGS_BACKFILL_CODES", "").split(",") if c.strip()]
     ranked.sort(key=lambda x: priority.index(x["code"]) if x["code"] in priority else len(priority))
     todo = [s for s in ranked if not complete(s["code"])][:budget]
@@ -2443,7 +2473,7 @@ def backfill_holdings_monthly(stocks, history, data_date):
         for y, m in months:
             key = f"{y}-{m:02d}"
             age = (cur.year - y) * 12 + cur.month - m if cur else 99
-            if age >= 1 and code not in directors.setdefault(key, {}):
+            if age >= 1 and not is_etf_code(code) and code not in directors.setdefault(key, {}):
                 try:
                     ratio = fetch_director_ratio(
                         code, s.get("market"), y, m, s.get("sharesOutstanding"))
@@ -3348,6 +3378,15 @@ def main():
         "dataAudit": data_audit,
         "instDate": max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
         "instDateMin": min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
+        # 空白欄位盤點（個股）：每輪自動統計，缺口靠回補排程逐步補齊；
+        # pe/股息等真無資料（虧損/未配息）維持空白誠實標示，不推估
+        "blankCoverage": {
+            k: sum(1 for s in stocks.values()
+                   if not is_etf_code(s["code"]) and s.get(k) is not None)
+            for k in ("foreignHoldingRatio", "bigHolder400Ratio", "bigHolder400PrevRatio",
+                      "foreignNet", "marginBalance", "sblNet", "industry",
+                      "epsQuarter", "grossMargin", "dividendCashAnnual", "pe")
+        },
     }
     try:
         update_margin_history(stocks, data_date)
