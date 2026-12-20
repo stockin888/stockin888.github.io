@@ -1,12 +1,12 @@
 {
- "date": "2026-12-19",
+ "date": "2026-12-20",
  "status": "ready",
- "file": "videos/20261219-digest.mp4",
- "title": "1219籌碼放大鏡週末回顧",
+ "file": "videos/20261220-digest.mp4",
+ "title": "1220籌碼放大鏡週末回顧",
  "edition": "weekend",
  "dataDate": "2026-12-18",
- "generatedAt": "2026-12-20 01:51 (Asia/Taipei)",
- "duration": 247.4,
+ "generatedAt": "2026-12-20 22:40 (Asia/Taipei)",
+ "duration": 266.8,
  "weekend": {
   "weekly": {
    "thisWeek": [
@@ -71,8 +71,8 @@
    },
    {
     "name": "WTI原油",
-    "value": "81.25",
-    "changePct": -0.3189818788078558,
+    "value": "80.69",
+    "changePct": -1.006011131558704,
     "date": "12/18"
    },
    {
@@ -90,36 +90,36 @@
   ],
   "news": [
    {
-    "title": "AI前景疑慮緩解 美股連3天走揚",
-    "source": "中央社產經",
-    "publishedAt": "12/19 06:28",
-    "score": 4
-   },
-   {
-    "title": "輝達只租不賣防堵轉運 台廠與AI雲端業者影響一次看",
-    "source": "中央社產經",
-    "publishedAt": "12/19 09:09",
-    "score": 4
-   },
-   {
-    "title": "輝達晶片輸中惹內鬥！川普親自出手 稱已喬妥兩大部長歧見",
+    "title": "聯準會鷹派訊號壓抑金價 黃金短線震盪整理",
     "source": "自由時報財經",
-    "publishedAt": "12/19 11:10",
-    "score": 4
+    "publishedAt": "12/20 12:19",
+    "score": 5
    },
    {
-    "title": "躺著也中槍？智邦驚現美管制黑名單 智邦：只是租倉庫",
+    "title": "從輝達B300到物流報關！他拆解美國黑名單 驚見台灣AI灰色轉運鏈",
     "source": "自由時報財經",
-    "publishedAt": "12/19 18:54",
-    "score": 7
-   },
-   {
-    "title": "美出口管制黑名單驚見智邦英文名 智邦發重訊4點說明",
-    "source": "自由時報財經",
-    "publishedAt": "12/19 19:00",
+    "publishedAt": "12/20 14:30",
     "score": 8
+   },
+   {
+    "title": "突然大漲反而危險？美股再現99年罕見走勢 前9次隔月表現出人意料",
+    "source": "自由時報財經",
+    "publishedAt": "12/20 14:57",
+    "score": 3
+   },
+   {
+    "title": "華碩尾牙1》董座施崇棠為黃仁勳抱屈 談輝達「只租不賣」對台廠影響有限",
+    "source": "Yahoo股市",
+    "publishedAt": "12/20 17:55",
+    "score": 3
+   },
+   {
+    "title": "涉2億美元輝達晶片走私！ 台企長頴遭列美國黑名單",
+    "source": "Yahoo股市",
+    "publishedAt": "12/20 20:14",
+    "score": 9
    }
   ]
  },
- "narration": "本機 TTS zh-TW"
+ "narration": "edge-tts zh-TW"
 }
