@@ -6335,7 +6335,7 @@ function astroChartHtml(prefix) {
         `<button type="button" class="${ASTRO_CHART_RANGE===r[0]?"active":""}" data-chart-range="${r[0]}">${r[1]}</button>`).join("")}</span>
     </div>
     <div class="chart-info" id="${prefix}-info"></div>
-    <div class="chart-wrap"><canvas id="${prefix}-canvas" width="1180" height="720"></canvas></div></div>`;
+    <div class="chart-wrap"><canvas id="${prefix}-canvas" width="1180" height="560"></canvas></div></div>`;
 }
 function renderAstroHome() {
   const el = $("#astro-home-body"); if (!el) return;
@@ -6402,7 +6402,7 @@ function drawAstroChart(prefix, hoverIdx) {
   const axis=dark?"#a89fd0":"#6b6390", grid=dark?"rgba(168,159,208,.18)":"rgba(107,99,144,.18)";
   ctx.clearRect(0,0,W,H); ctx.font="14px sans-serif";
   const L=16,R=86,pw=W-L-R;
-  const panels=[{y:16,h:330},{y:392,h:92},{y:530,h:82},{y:640,h:64}];
+  const panels=[{y:14,h:250},{y:310,h:70},{y:420,h:62},{y:512,h:34}];
   const X=i=>L+(rows.length===1?pw/2:i/(rows.length-1)*pw);
   const axisRight=(p,min,max,fmtY,steps)=>{
     ctx.strokeStyle=grid;ctx.fillStyle=axis;ctx.textAlign="left";

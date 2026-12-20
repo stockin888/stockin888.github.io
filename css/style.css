@@ -1423,3 +1423,9 @@ body.in-astro #tabs button{border-radius:5px}
 .astro-search .astro-btn{border-radius:3px}
 .astro-search .range-tabs button{border-radius:3px}
 .astro-search .range-tabs button.active{background:#e9e2ff;color:#241b4d;border-color:#b7a8e8}
+
+/* 盤後看盤尺寸照參考站 */
+.chart-wrap canvas{width:100%;height:auto;display:block}
+.astro-search input{min-width:0;width:420px;max-width:100%}
+.chart-stock-name{font-size:22px}
+.chart-last-price{font-size:22px}
