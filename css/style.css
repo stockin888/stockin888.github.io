@@ -1254,3 +1254,5 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
 
 .sortable-th{cursor:pointer;user-select:none;white-space:nowrap}
 .sortable-th:hover{color:var(--accent)}
+
+.aplus-logo{width:72px;height:72px;object-fit:contain;border-radius:14px;display:block}
