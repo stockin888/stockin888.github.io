@@ -2279,12 +2279,28 @@ function watchAnalysis(s) {
   if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0) good.push("籌碼集中在大戶手上");
   const verdict = good.length >= 3 && good.length > risk.length ? "整體偏多"
     : risk.length >= 3 && risk.length > good.length ? "整體先保守看待" : "好壞都有，先不要急著下結論";
-  const composite = `${esc(s.name)}${verdict}。` +
-    (good.length ? `好的地方：${good.join("；")}。` : "目前還看不到明顯的好消息。") +
-    (risk.length ? `要注意的地方：${risk.join("；")}。` : "目前沒有明顯的壞消息。") +
-    (isEtf
-      ? `接下來看三件事就好：一、折溢價有沒有收斂，溢價太高不要追；二、市價能不能守住月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : ""}，守住代表短線買盤還在；三、主力跟外資是不是連續幾天站在同一邊。訊號變強再積極一點，變弱就先保守。`
-      : `接下來看三件事就好：一、營收和獲利能不能繼續成長；二、股價能不能守住月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : ""}，守住代表短線買盤還在；三、主力跟外資是不是連續幾天站在同一邊。訊號變強再積極一點，變弱就先保守。`);
+  // 綜合整理照阿嘉文章範例：籌碼開頭→估值→風險→接下來看什麼
+  const composite = (() => {
+    const parts = [];
+    if (isNum(s.foreignHoldingRatio))
+      parts.push(`外資持股 ${fmt(s.foreignHoldingRatio)}%` +
+        (isNum(s.foreignHoldingChangePp) ? `，較上月${s.foreignHoldingChangePp>=0?"增加":"減少"} ${fmt(Math.abs(s.foreignHoldingChangePp))} 個百分點` : "") +
+        `，${isNum(s.foreignHoldingChangePp) && s.foreignHoldingChangePp > 0 ? "外資買盤是近期主要支撐力量" : "外資動向要持續觀察"}`);
+    if (isNum(s.bigHolder400Ratio))
+      parts.push(`400 張以上大戶持股 ${fmt(s.bigHolder400Ratio)}%` +
+        (isNum(s.bigHolder400ChangePp) ? `，較前期${s.bigHolder400ChangePp>=0?"回升":"退潮"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點，${s.bigHolder400ChangePp>=0?"籌碼不再單邊流失":"籌碼有鬆動跡象"}` : ""));
+    parts.push(`${esc(s.name)}${verdict}` +
+      (good.length ? `，好的地方：${good.join("；")}` : "，目前還看不到明顯的好消息"));
+    if (isNum(s.pe) && isNum(s.close))
+      parts.push(`股價 ${fmt(s.close)} 元，本益比約 ${fmt(s.pe,1)} 倍` +
+        (s.pe < 12 ? "，落在相對便宜區間，便宜有它的理由，要看獲利能不能延續" :
+         s.pe > 30 ? "，評價不便宜，市場已把成長算進去，容錯率低" : "，評價中性"));
+    if (risk.length) parts.push(`要注意的地方：${risk.join("；")}`);
+    parts.push(isEtf
+      ? `接下來看三件事：一、折溢價有沒有收斂，溢價太高不要追；二、股價能不能守住月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20),1) + " 元" : ""}；三、主力跟外資是不是連續幾天站在同一邊。訊號變強再積極一點，變弱就先保守`
+      : `接下來看三件事：一、營收和獲利能不能繼續成長；二、股價能不能帶量站穩月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20),1) + " 元" : ""}；三、400 張大戶持股是否延續回升、主力跟外資是不是站在同一邊。訊號變強再積極一點，變弱就先保守`);
+    return parts.join("。") + "。";
+  })();
   const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
   return `<div class="watch-analysis-in-card">
     <div class="watch-group-title">${isEtf ? "分析（ETF面／規模與配息／技術面／籌碼面）" : "分析（產業面／基本面／技術面／籌碼面）"}</div>
