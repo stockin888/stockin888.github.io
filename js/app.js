@@ -5868,9 +5868,9 @@ async function renderAstroDerivatives() {
                     STOCKS.find(x => x.name === v) || STOCKS.find(x => x.name.includes(v));
         const box = $("#opt-stock-result");
         if (!hit) { box.innerHTML = '<p class="hint">找不到這檔股票，請輸入股號或名稱。</p>'; return; }
-        box.innerHTML = `<div class="opt-stock-box"><button class="stock-link" data-stock="${esc(hit.code)}">${esc(hit.code)} ${esc(hit.name)}</button>
-          收盤 ${fmt(hit.close)} ${pctHtml(hit.changePct)}・外資 ${signed(hit.foreignNet,0)} 張・投信 ${signed(hit.trustNet,0)} 張
-          ・融資增減 ${signed(hit.marginChange,0)} 張・400張大戶 ${fmt(hit.bigHolder400Ratio)}%</div>`;
+        box.innerHTML = `<div class="opt-stock-row">
+          <span>${esc(hit.code)}　${esc(hit.name)}</span>
+          <span>籌碼集中度：${fmt(concOf(hit))}%　外資持股比：${fmt(hit.foreignHoldingRatio)}%</span></div>`;
       };
     }
   }
@@ -6512,6 +6512,7 @@ async function openStock(code) {
   if (cur) prevView = cur;
   detailCode = code;
   stopStockIntraday(); STOCK_INTRADAY = null;
+  currentZone = "aplus";
   showView("detail");
   $("#detail-head").innerHTML = `
     <div class="detail-title">${stockStarHtml(s.code)}<span class="detail-name">${esc(s.name)}</span>

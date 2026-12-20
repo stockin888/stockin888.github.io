@@ -1409,3 +1409,6 @@ body.in-astro #tabs button{border-radius:5px}
 .report-note{border:1px dashed #b7a8e8;border-radius:3px;color:#5b4b8a}
 .report-modal .hint{color:#8a7bb8}
 .report-modal .astro-btn{background:#fff;border:1px solid #b7a8e8;color:#241b4d;border-radius:3px}
+
+.opt-stock-row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  padding:16px 4px;color:#334155}
