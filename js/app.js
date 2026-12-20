@@ -6975,7 +6975,7 @@ document.addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, detailCode = null, detailDays = 260, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, PROFILE = null, detailCode = null, detailDays = 260, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
@@ -7001,6 +7001,10 @@ async function loadDetailData() {
   if (!PER_HIST) {
     try { PER_HIST = await (await fetch("data/per_history.json", {cache: "no-cache"})).json(); }
     catch (e) { PER_HIST = {months: [], stocks: {}}; }
+  }
+  if (!PROFILE) {
+    try { PROFILE = await (await fetch("data/company_profile.json", {cache: "no-cache"})).json(); }
+    catch (e) { PROFILE = {}; }
   }
   if (!DIV_HIST) {
     try { DIV_HIST = await (await fetch("data/dividend_history.json", {cache: "no-cache"})).json(); }
@@ -7562,15 +7566,25 @@ function renderFullReport(s, e) {
   const peers = STOCKS.filter(x => x.industry && x.industry === s.industry && x.code !== s.code);
   const med = (arr, k) => { const v = arr.map(x => x[k]).filter(isNum).sort((a, b) => a - b);
     return v.length ? v[Math.floor(v.length / 2)] : null; };
-  const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e8 : null;
+  const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
   const revLast = e.rev && e.rev.length ? e.rev[e.rev.length - 1] : null;
   const revMonth = FIN.months && FIN.months.length ? FIN.months[FIN.months.length - 1] : "";
   const ocfL = last(e.ocf), debtL = last(e.debtR), currL = last(e.currR), clL = last(e.cl), clP = prev(e.cl);
   const maVals = [s.ma5, s.ma20, s.ma60, s.ma120, s.ma240].filter(isNum);
   const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
   const sec = (t, body) => `<div class="watch-analysis-sec"><h4>${t}</h4><p>${body}</p></div>`;
-  const intro = `${esc(s.name)}（${s.code}）是${esc(s.market || "")}${esc(s.industry || "")}的公司` +
-    (mcap ? `，市值約 ${fmtInt(mcap)} 億元` : "") +
+  const prof = (typeof PROFILE !== "undefined" && PROFILE && PROFILE[s.code]) || {};
+  const fmtDate = d => d && String(d).length >= 8
+    ? `${String(d).slice(0,4)} 年 ${+String(d).slice(4,6)} 月 ${+String(d).slice(6,8)} 日` : "";
+  const conceptsOf = ASTRO_CONCEPTS.filter(c => c[3].some(k => s.name.includes(k))).map(c => c[1]);
+  const intro = `${esc(prof.name || s.name)}（${s.code}）` +
+    (prof.founded ? `成立於 ${fmtDate(prof.founded)}，` : "") +
+    (prof.listed ? `${fmtDate(prof.listed)}${esc(s.market || "")}掛牌，` : "") +
+    `屬於${esc(s.industry || "")}` +
+    (conceptsOf.length ? `，主要業務涵蓋${[...new Set(conceptsOf)].slice(0,3).join("、")}` : "") +
+    (prof.chairman ? `；董事長 ${esc(prof.chairman)}` : "") +
+    (prof.capital ? `，實收資本額約 ${fmt(+prof.capital/1e8,1)} 億元` : "") +
+    (mcap ? `，目前市值約 ${fmtInt(mcap)} 億元` : "") +
     (peers.length ? `，同產業共有 ${peers.length + 1} 家上市櫃公司可比較` : "") +
     `。產品營收占比與主要客戶將由法說會/年報資料補上，補齊前不推估。`;
   const ops = `最近一個月（${revMonth}）營收年增 ${isNum(revLast && revLast[1]) ? fmt(revLast[1]) + "%" : "—"}` +
@@ -7580,7 +7594,20 @@ function renderFullReport(s, e) {
     `毛利率 ${isNum(last(e.gm)) ? fmt(last(e.gm)) + "%" : "—"}、營業利益率 ${isNum(last(e.om)) ? fmt(last(e.om)) + "%" : "—"}、淨利率 ${isNum(last(e.nm)) ? fmt(last(e.nm)) + "%" : "—"}，` +
     `ROE（年化）${isNum(last(e.roe)) ? fmt(last(e.roe)) + "%" : "—"}。` +
     (isNum(ocfL) ? `最新單季營業現金流 ${fmt(ocfL)} 億元，${ocfL > 0 ? "賺的錢有實際進帳" : "現金是流出的，要留意"}；` : "") +
-    (isNum(debtL) ? `負債比 ${fmt(debtL)}%${debtL < 50 ? "，借錢比例不高" : "，借錢比例偏高"}，流動比 ${isNum(currL) ? fmt(currL) + " 倍" : "—"}${isNum(currL) ? (currL >= 1.5 ? "，短期還款沒壓力" : currL >= 1 ? "，短期還款剛好夠" : "，短期還款壓力較大") : ""}。` : "");
+    (isNum(debtL) ? `負債比 ${fmt(debtL)}%${debtL < 50 ? "，借錢比例不高" : "，借錢比例偏高"}，流動比 ${isNum(currL) ? fmt(currL) + " 倍" : "—"}${isNum(currL) ? (currL >= 1.5 ? "，短期還款沒壓力" : currL >= 1 ? "，短期還款剛好夠" : "，短期還款壓力較大") : ""}。` : "") +
+    (() => {
+      const yoy = (a) => {
+        if (!a || a.length < 5) return null;
+        const cur = a[a.length-1], ly = a[a.length-5];
+        return isNum(cur) && isNum(ly) ? [cur, ly] : null;
+      };
+      const parts = [];
+      const epsY = yoy(e.eps), gmY = yoy(e.gm), ocfY = yoy(e.ocf);
+      if (epsY) parts.push(`單季 EPS 今年 ${fmt(epsY[0])} 元、去年同季 ${fmt(epsY[1])} 元（${epsY[0] >= epsY[1] ? "多賺" : "少賺"} ${fmt(Math.abs(epsY[0]-epsY[1]))} 元）`);
+      if (gmY) parts.push(`毛利率今年 ${fmt(gmY[0])}%、去年同季 ${fmt(gmY[1])}%（${gmY[0] >= gmY[1] ? "上升" : "下降"} ${fmt(Math.abs(gmY[0]-gmY[1]))} 個百分點）`);
+      if (ocfY) parts.push(`營業現金流今年 ${fmt(ocfY[0])} 億、去年同季 ${fmt(ocfY[1])} 億`);
+      return parts.length ? `跟去年比：${parts.join("；")}。` : "";
+    })();
   const future = (isNum(clL) ? `合約負債 ${fmt(clL)} 億元（客戶先付的錢，之後要交貨認列營收）` +
       (isNum(clP) && clP ? `，較上一季${clL >= clP ? "增加" : "減少"} ${fmt(Math.abs(clL / clP - 1) * 100)}%，${clL >= clP ? "在手訂單有在累積" : "在手訂單在消化、補單要觀察"}` : "") + "；" : "") +
     (isNum(s.rev3mAvg) && isNum(s.rev12mAvg) && s.rev12mAvg
