@@ -4846,8 +4846,15 @@ function finChart(o) {
     }
   });
   const step = Math.max(1, Math.ceil(n / 12));
+  const labelIdx = new Set();
+  for (let i = 0; i < n; i += step) labelIdx.add(i);
+  if (n > 1 && !labelIdx.has(n - 1)) {
+    const shown = [...labelIdx].sort((a, b) => a - b);
+    if (n - 1 - shown.at(-1) < step) labelIdx.delete(shown.at(-1));
+    labelIdx.add(n - 1);
+  }
   o.labels.forEach((lb, i) => {
-    if (i % step && i !== n - 1) return;
+    if (!labelIdx.has(i)) return;
     svg += `<text x="${X(i)}" y="${B + 20}" text-anchor="middle" class="div-axis">${esc(lb)}</text>`;
   });
   svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
@@ -5122,11 +5129,24 @@ function renderDetailFin(s) {
     `　月增率 <b class="${cls(lastRev[2])}">${isNum(lastRev[2]) ? fmt(lastRev[2]) + "%" : "—"}</b>` +
     `　累計年增率 <b class="${cls(lastRev[3])}">${isNum(lastRev[3]) ? fmt(lastRev[3]) + "%" : "—"}</b></p>`;
   const showM = months.slice(-24);
+  const revOffset = e.rev.length - showM.length;
+  const pctTxt = v => isNum(v)
+    ? `<b class="${cls(v)}">${v >= 0 ? "+" : ""}${fmt(v)}%</b>` : "—";
+  const revExtra = showM.map((m, i) => {
+    const r = e.rev[revOffset + i] || [];
+    let mom = r[2];
+    if (!isNum(mom)) {  // 月增減以營收序列計算（舊快取缺欄位時）
+      const gi = revOffset + i, prev = gi > 0 ? e.rev[gi - 1][0] : null;
+      if (isNum(r[0]) && isNum(prev) && prev)
+        mom = Math.round((r[0] / prev - 1) * 10000) / 100;
+    }
+    return `月增減 ${pctTxt(mom)}<br>年增減 ${pctTxt(r[1])}<br>累積營收增減 ${pctTxt(r[3])}`;
+  });
   html += finChart({title: "月營收 VS 年增率", head,
     labels: showM.map(m => m.slice(2)),
     series: [
       {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yi,
-       values: e.rev.slice(-24).map(r => r[0])},
+       values: e.rev.slice(-24).map(r => r[0]), extra: revExtra},
       {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pct,
        values: e.rev.slice(-24).map(r => r[1])}]});
   const gm = pick(e.gm, "avg"), om = pick(e.om, "avg"), nm = pick(e.nm, "avg");
