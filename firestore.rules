@@ -78,7 +78,7 @@ service cloud.firestore {
 
     // 站台設定（會員範本 config/permTemplates）：站長可寫，管理員可讀
     match /config/{doc} {
-      allow get: if isOwner() || isAdmin();
+      allow get: if isSignedIn(); // 範本內容非機密，套範本的會員進站要讀最新版
       allow write: if isOwner();
     }
 

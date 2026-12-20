@@ -446,6 +446,16 @@ async function checkApproval(user) {
   const applyDoc = (data) => {
     isAdmin = data.role === "admin" && data.status === "approved" && !isExpiredUser(data);
     currentPerms = (data.perms && typeof data.perms === "object") ? data.perms : null;
+    // 有套範本的帳號，權限即時跟範本走（範本改了，進站看到的就跟著改）
+    if (data.permTemplate && db) {
+      db.collection("config").doc("permTemplates").get().then(tdoc => {
+        const tpls = tdoc.exists ? (tdoc.data().templates || {}) : {};
+        if (tpls[data.permTemplate]) {
+          currentPerms = tpls[data.permTemplate];
+          applyPerms();
+        }
+      }).catch(() => {});
+    }
     const tab = $("#tab-admin"); if (tab) tab.hidden = !canAdmin();
     if (data.status === "approved" && !isExpiredUser(data)) {
       if ($("#app").hidden) enterApp();
@@ -4069,8 +4079,13 @@ async function renderAdmin() {
         row.querySelectorAll('[data-perm-zone]').forEach(cb => {
           cb.checked = (tpl[cb.dataset.permZone] || []).includes(cb.value);
         });
+        // 選範本即自動儲存，不用再按儲存，避免設定與實際不一致
+        db.collection("users").doc(row.dataset.row).update({
+          perms: {astro: tpl.astro || [], aplus: tpl.aplus || []},
+          permTemplate: sel.value
+        }).catch(e => alert("範本儲存失敗：" + e.message));
         if (checks) checks.style.display = "none";
-        if (note) { note.style.display = ""; note.textContent = `已用範本「${sel.value}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。記得按儲存。`; }
+        if (note) { note.style.display = ""; note.textContent = `已用範本「${sel.value}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。已自動儲存。`; }
       } else {
         if (checks) checks.style.display = "";
         if (note) note.style.display = "none";
