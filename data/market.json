@@ -1,28 +1,107 @@
 {
  "meta": {
   "dataDate": "2026-12-18",
-  "updatedAt": "2026-12-18 19:14 (Asia/Taipei)",
+  "updatedAt": "2026-12-20 20:40 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [
-   "外資持股比（上櫃）: IncompleteRead(15526 bytes read)",
-   "法人金額: main.<locals>.<lambda>() takes 0 positional arguments but 1 was given"
-  ],
-  "foreignHoldingDate": "2026-12-17",
-  "holderDate": "2026-12-11",
+  "sourceErrors": [],
+  "foreignHoldingDate": "2026-12-18",
+  "holderDate": "2026-12-18",
   "holdingsHistory": {
-   "foreignSnapshots": 11,
-   "holderSnapshots": 10
+   "foreignSnapshots": 12,
+   "holderSnapshots": 11
   },
   "branchCoverage": {
-   "covered": 1997,
-   "diffCovered": 1997,
-   "mainCovered": 2000,
-   "bothCovered": 1997,
-   "total": 2003,
-   "date": "2026-12-17",
-   "diffDate": "2026-12-17",
-   "mainDate": "2026-12-17",
+   "covered": 2003,
+   "diffCovered": 2003,
+   "mainCovered": 2003,
+   "bothCovered": 2003,
+   "total": 2327,
+   "date": "2026-12-18",
+   "diffDate": "2026-12-18",
+   "mainDate": "2026-12-18",
    "source": "Yahoo主力/CMoney家數差（全市場續抓）"
+  },
+  "activeEtfCoverage": {
+   "covered": 9,
+   "total": 26,
+   "coveredEtfs": [
+    "00408A",
+    "00980A",
+    "00982A",
+    "00985A",
+    "00991A",
+    "00992A",
+    "00994A",
+    "00997A",
+    "00999A"
+   ],
+   "missingEtfs": [
+    "00400A",
+    "00401A",
+    "00403A",
+    "00404A",
+    "00406A",
+    "00981A",
+    "00983A",
+    "00984A",
+    "00988A",
+    "00993A",
+    "00995A",
+    "00996A"
+   ],
+   "noPrevEtfs": [
+    "00405A",
+    "00407A",
+    "00410A",
+    "00986A",
+    "00987A"
+   ],
+   "staleEtfs": [
+    "00997A(2026-12-17)"
+   ],
+   "date": "2026-12-18",
+   "names": {
+    "00400A": "主動國泰動能高息",
+    "00401A": "主動摩根台灣鑫收",
+    "00403A": "主動統一升級50",
+    "00404A": "主動聯博動能50",
+    "00405A": "主動富邦台灣龍耀",
+    "00406A": "主動中信台灣收益",
+    "00407A": "主動凱基台灣",
+    "00408A": "主動第一金優股息",
+    "00410A": "主動永豐科技趨勢",
+    "00980A": "主動野村臺灣優選",
+    "00981A": "主動統一台股增長",
+    "00982A": "主動群益台灣強棒",
+    "00983A": "主動中信ARK創新",
+    "00984A": "主動安聯台灣高息",
+    "00985A": "主動野村台灣50",
+    "00986A": "主動台新龍頭成長",
+    "00987A": "主動台新優勢成長",
+    "00988A": "主動統一全球創新",
+    "00991A": "主動復華未來50",
+    "00992A": "主動群益科技創新",
+    "00993A": "主動安聯台灣",
+    "00994A": "主動第一金台股優",
+    "00995A": "主動中信台灣卓越",
+    "00996A": "主動兆豐台灣豐收",
+    "00997A": "主動群益美國增長",
+    "00999A": "主動野村臺灣高息"
+   },
+   "errors": {
+    "00996A": "HTTP Error 403: Forbidden"
+   }
+  },
+  "dataAudit": {
+   "checked": 2327,
+   "anomalyCount": 0,
+   "anomalies": [],
+   "lag": {
+    "brokerDate": 0,
+    "brokerDiffDate": 0,
+    "instDate": 148
+   },
+   "dataDate": "2026-12-18"
   },
   "instDate": "2026-12-18",
   "instDateMin": "2026-12-17"
@@ -3677,7 +3756,7 @@
   },
   {
    "name": "投信",
-   "amount": -20.51
+   "amount": -10.82
   },
   {
    "name": "外資",
@@ -3685,13 +3764,13 @@
   },
   {
    "name": "合計",
-   "amount": 216.59
+   "amount": 226.27
   }
  ],
  "institutionalDate": "2026-12-18",
  "breadth": {
-  "up": 993,
-  "down": 829,
+  "up": 989,
+  "down": 825,
   "flat": 181,
   "limitUp": 55,
   "limitDown": 7
@@ -3699,23 +3778,23 @@
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 3392.5,
-   "changePct": -0.99
-  },
-  {
-   "name": "其他",
-   "turnoverValue": 2087.2,
-   "changePct": -1.04
+   "turnoverValue": 4374.9,
+   "changePct": -1.08
   },
   {
    "name": "電子零組件業",
-   "turnoverValue": 1950.2,
-   "changePct": -3.47
+   "turnoverValue": 2164.9,
+   "changePct": -3.67
   },
   {
    "name": "電腦及週邊設備業",
-   "turnoverValue": 919.4,
-   "changePct": 2.58
+   "turnoverValue": 990.7,
+   "changePct": 2.55
+  },
+  {
+   "name": "通信網路業",
+   "turnoverValue": 746.7,
+   "changePct": -0.38
   },
   {
    "name": "金融保險業",
@@ -3723,29 +3802,34 @@
    "changePct": -1.75
   },
   {
-   "name": "通信網路業",
-   "turnoverValue": 485.5,
-   "changePct": -0.58
-  },
-  {
    "name": "其他電子業",
-   "turnoverValue": 399.9,
-   "changePct": 2.91
+   "turnoverValue": 475.3,
+   "changePct": 2.8
   },
   {
    "name": "電機機械",
-   "turnoverValue": 386.4,
-   "changePct": 6.1
+   "turnoverValue": 407.6,
+   "changePct": 6.04
   },
   {
    "name": "塑膠工業",
-   "turnoverValue": 356.6,
-   "changePct": -6.04
+   "turnoverValue": 356.8,
+   "changePct": -6.03
   },
   {
    "name": "光電業",
-   "turnoverValue": 296.6,
-   "changePct": -2.34
+   "turnoverValue": 335.1,
+   "changePct": -2.2
+  },
+  {
+   "name": "資訊服務業",
+   "turnoverValue": 192.6,
+   "changePct": -1.13
+  },
+  {
+   "name": "數位雲端",
+   "turnoverValue": 169.6,
+   "changePct": -0.98
   },
   {
    "name": "玻璃陶瓷",
@@ -3754,32 +3838,27 @@
   },
   {
    "name": "電子通路業",
-   "turnoverValue": 125.7,
-   "changePct": 2.31
+   "turnoverValue": 127.3,
+   "changePct": 2.27
   },
   {
    "name": "航運業",
-   "turnoverValue": 119.1,
+   "turnoverValue": 119.3,
    "changePct": -0.42
   },
   {
-   "name": "數位雲端",
-   "turnoverValue": 114.8,
-   "changePct": -0.0
-  },
-  {
-   "name": "資訊服務業",
-   "turnoverValue": 104.7,
-   "changePct": -2.02
+   "name": "其他",
+   "turnoverValue": 99.2,
+   "changePct": 0.96
   },
   {
    "name": "生技醫療業",
-   "turnoverValue": 68.4,
-   "changePct": 1.25
+   "turnoverValue": 82.9,
+   "changePct": 0.8
   },
   {
    "name": "建材營造",
-   "turnoverValue": 47.5,
+   "turnoverValue": 50.1,
    "changePct": 3.02
   },
   {
@@ -3789,8 +3868,13 @@
   },
   {
    "name": "鋼鐵工業",
-   "turnoverValue": 30.2,
-   "changePct": 0.37
+   "turnoverValue": 33.1,
+   "changePct": 0.15
+  },
+  {
+   "name": "文化創意業",
+   "turnoverValue": 28.4,
+   "changePct": -0.25
   },
   {
    "name": "紡織纖維",
@@ -3799,8 +3883,8 @@
   },
   {
    "name": "食品工業",
-   "turnoverValue": 21.3,
-   "changePct": 0.86
+   "turnoverValue": 21.6,
+   "changePct": 0.85
   },
   {
    "name": "汽車工業",
@@ -3809,13 +3893,8 @@
   },
   {
    "name": "綠能環保",
-   "turnoverValue": 18.3,
-   "changePct": -1.62
-  },
-  {
-   "name": "運動休閒",
-   "turnoverValue": 16.4,
-   "changePct": 3.86
+   "turnoverValue": 19.4,
+   "changePct": -1.45
   }
  ]
 }
