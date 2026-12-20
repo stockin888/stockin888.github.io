@@ -52,10 +52,10 @@ function canAdmin() { return isOwner || isAdmin; }
    設定後以勾選為準。站長/管理員/示範模式全開。此為介面控管：
    免費版 data/*.json 仍公開可讀（Chia 已接受），不等於資料隔離。 */
 const ASTRO_FEATURES = [
-  ["astro-home","太空人首頁"],["astro-battle","大盤戰況"],["astro-chart","盤後看盤"],
-  ["astro-radar","產業資金雷達"],["astro-flow","細產業資金流向"],["astro-leaders","今日領漲產業"],
+  ["astro-home","太空人首頁"],
   ["astro-strong","籌碼強勢股"],["astro-options","選擇權籌碼"],["astro-instmargin","法人＋融資券"],
   ["astro-futures","期貨多空"],["astro-bigholder","大戶持股"],["astro-chipscreen","籌碼選股"]];
+const TRACK_FEATURES = [["digest","每日彙整"]];
 const APLUS_FEATURES = [
   ["overview","市場總覽"],["digest","每日彙整"],["mainforce","主力買賣"],["screener","選股器"],
   ["ranking","個股排行"],["watchlist","我的自選股"],["inventory","現有庫存"],["calendar","重訊"],
@@ -84,28 +84,36 @@ function canView(view) {
 function zoneOf(view) {
   if (view.startsWith("astro-")) return "astro";
   if (view === "home") return "home";
+  if (view === "digest" && currentZone === "track") return "track";
   return "aplus";
 }
 function applyPerms() {
   $$("#tabs button[data-view]").forEach(b => {
     const v = b.dataset.view;
-    const inZone = zoneOf(v) === currentZone;
+    const inZone = v === "digest"
+      ? (currentZone === "aplus" || currentZone === "track")
+      : zoneOf(v) === currentZone;
     b.hidden = !inZone || !canView(v) || (v === "admin" && !canAdmin());
   });
   $$(".zone-switch button[data-zone]").forEach(b => {
     b.classList.toggle("active", b.dataset.zone === currentZone);
     if (b.dataset.zone === "astro") b.hidden = !ASTRO_FEATURES.some(([v]) => canView(v));
     if (b.dataset.zone === "aplus") b.hidden = !APLUS_FEATURES.some(([v]) => canView(v)) && !canAdmin();
+    if (b.dataset.zone === "track") b.hidden = !canView("digest");
   });
   const mkLinks = (el, feats) => { if (el) el.innerHTML = feats.filter(([v]) => canView(v))
     .map(([v,label]) => `<button type="button" data-go-view="${v}">${label}</button>`).join(""); };
   mkLinks($("#home-astro-links"), ASTRO_FEATURES);
   mkLinks($("#home-aplus-links"), APLUS_FEATURES);
-  const ac = $("#home-astro-card"), pc = $("#home-aplus-card");
+  const tl = $("#home-track-links");
+  if (tl) tl.innerHTML = TRACK_FEATURES.filter(([v]) => canView(v))
+    .map(([v,label]) => `<button type="button" data-go-view="${v}" data-go-zone="track">${label}</button>`).join("");
+  const ac = $("#home-astro-card"), pc = $("#home-aplus-card"), tc = $("#home-track-card");
   if (ac) ac.hidden = !ASTRO_FEATURES.some(([v]) => canView(v));
   if (pc) pc.hidden = !APLUS_FEATURES.some(([v]) => canView(v)) && !canAdmin();
+  if (tc) tc.hidden = !canView("digest");
   const np = $("#home-no-perm");
-  if (np) np.hidden = !(ac && ac.hidden && pc && pc.hidden);
+  if (np) np.hidden = !(ac && ac.hidden && pc && pc.hidden && tc && tc.hidden);
   if (!canView(currentView)) showView("home");
 }
 function taipeiDateStr(d) {
@@ -6013,9 +6021,11 @@ function drawAstroChart(prefix) {
 
 /* ================= 分頁切換（雙專區） ================= */
 function enterZone(zone) {
-  const feats = zone === "astro" ? ASTRO_FEATURES : APLUS_FEATURES;
+  const feats = zone === "astro" ? ASTRO_FEATURES
+    : zone === "track" ? TRACK_FEATURES : APLUS_FEATURES;
   const first = feats.find(([v]) => canView(v));
   if (!first) { showView("home"); return; }
+  currentZone = zone;
   showView(first[0]);
 }
 $("#tabs").addEventListener("click", (e) => {
@@ -6031,7 +6041,7 @@ document.addEventListener("click", (e) => {
   const z = e.target.closest("[data-enter-zone]");
   if (z) { enterZone(z.dataset.enterZone); return; }
   const g = e.target.closest("[data-go-view]");
-  if (g) showView(g.dataset.goView);
+  if (g) { if (g.dataset.goZone) currentZone = g.dataset.goZone; showView(g.dataset.goView); }
 });
 
 
