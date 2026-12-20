@@ -7816,11 +7816,14 @@ function renderDetailFin(s) {
       {name: "ROE", color: "#a78bfa", type: "line", values: roe.values, fmt: pct},
       {name: "ROA", color: "#38bdf8", type: "line", values: roa.values, fmt: pct}],
     note: "單季淨利×4 年化 ÷ 期末權益（資產）計算" + (yearly ? "；年為各季平均。" : "。")});
-  const ocfP = pick(e.ocf || [], "sum"), epsP = pick(e.eps || [], "sum");
+  const pickCf = values => yearly
+    ? finAggYear(qAll, values, "sum")
+    : {labels: qAll.slice(-12), values: values.slice(-12)};
+  const ocfP = pickCf(e.ocf || []), epsP = pickCf(e.eps || []);
   const perShare = v => isNum(v) && isNum(s.sharesOutstanding) && s.sharesOutstanding > 0
     ? v * 1e5 / s.sharesOutstanding : null;
   const ocfPs = ocfP.values.map(perShare);
-  html += finChart({title: `${esc(s.name)} - 稅後淨利VS營業現金流（${yearly ? "年" : "季"}）`,
+  html += finChart({title: `${esc(s.name)} - 稅後淨利VS營業現金流（${yearly ? "年" : "季，近三年"}）`,
     labels: ocfP.labels, toggleKey: "cf",
     series: [
       {name: "每股盈餘", color: "#f59e0b", type: "bar", values: epsP.values,
