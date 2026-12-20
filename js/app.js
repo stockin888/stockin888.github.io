@@ -61,7 +61,7 @@ const APLUS_FEATURES = [
   ["ranking","個股排行"],["watchlist","我的自選股"],["inventory","現有庫存"],["calendar","重訊"],
   ["detail","個股頁（含財務圖表）"]];
 const ALL_VIEWS = ["home",...ASTRO_FEATURES.map(x=>x[0]),...APLUS_FEATURES.map(x=>x[0]),"admin"];
-const PERM_TEMPLATES = {
+let PERM_TEMPLATES = {
   "一般會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","digest","ranking","watchlist","calendar","detail"]},
   "進階會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:APLUS_FEATURES.map(x=>x[0])},
   "試用會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","digest","calendar"]},
@@ -3900,7 +3900,30 @@ async function renderAdmin() {
       <div class="admin-stat"><span>已到期</span><b>${stats.expired}</b></div>
     </div>
     <p class="hint">${isOwner ? "站長可指定/取消管理員與刪除帳號。" : "管理員可核准/拒絕、編輯備註與到期日；指定管理員與刪除僅限站長。"}到期日空白＝不限期，到期當天仍可使用，隔天起無法進入。</p>`;
-    box.innerHTML = statsHtml + users.map(u => {
+    // 會員範本（可自訂名稱與權限，存 Firestore config/permTemplates）
+    try {
+      const tdoc = await db.collection("config").doc("permTemplates").get();
+      if (tdoc.exists && tdoc.data().templates) PERM_TEMPLATES = tdoc.data().templates;
+    } catch (e) { /* 規則未發布或無範本時用預設 */ }
+    const tplGroup = (idx, zone, label, feats, tpl) => `<div class="perm-group"><b>${label}</b><div class="perm-checks">` +
+      feats.map(([v,name]) => `<label><input type="checkbox" data-tpl-zone="${zone}" value="${v}"` +
+        `${(tpl[zone]||[]).includes(v) ? " checked" : ""}>${name}</label>`).join("") + `</div></div>`;
+    const tplEditor = `<div class="panel"><h3>會員範本管理</h3>
+      <p class="hint">範本名稱和權限內容都可以自己改，也可以新增/刪除；改完按「儲存全部範本」，之後套用到會員時就用新版。${isOwner ? "" : "（只有站長能修改範本）"}</p>` +
+      Object.entries(PERM_TEMPLATES).map(([name, tpl], idx) => `
+      <div class="perm-box" data-tpl-row="${idx}">
+        <div class="perm-template"><span>範本名稱</span>
+          <input type="text" data-tpl-name value="${esc(name)}" ${isOwner ? "" : "disabled"}>
+          ${isOwner ? `<button type="button" class="btn btn-reject" data-tpl-delete>刪除此範本</button>` : ""}
+        </div>
+        ${tplGroup(idx, "astro", "🚀 太空人", ASTRO_FEATURES, tpl)}
+        ${tplGroup(idx, "aplus", "A+", APLUS_FEATURES, tpl)}
+      </div>`).join("") +
+      (isOwner ? `<div class="admin-actions">
+        <button type="button" class="btn" id="tpl-add">＋ 新增範本</button>
+        <button type="button" class="btn btn-approve" id="tpl-save">儲存全部範本</button>
+      </div>` : "") + `</div>`;
+    box.innerHTML = statsHtml + tplEditor + users.map(u => {
       const when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleString("zh-TW") : "";
       const exp = expiresDateStr(u.expiresAt);
       const expired = isExpiredUser(u);
@@ -3941,6 +3964,46 @@ async function renderAdmin() {
         alert("更新失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（管理員權限/備註/到期日/功能權限）。");
       }
     };
+    const tplSave = box.querySelector("#tpl-save");
+    if (tplSave) tplSave.addEventListener("click", async () => {
+      const templates = {};
+      box.querySelectorAll("[data-tpl-row]").forEach(row => {
+        const name = row.querySelector("[data-tpl-name]").value.trim();
+        if (!name) return;
+        templates[name] = {
+          astro: [...row.querySelectorAll('[data-tpl-zone="astro"]:checked')].map(x => x.value),
+          aplus: [...row.querySelectorAll('[data-tpl-zone="aplus"]:checked')].map(x => x.value)
+        };
+      });
+      tplSave.disabled = true;
+      try {
+        await db.collection("config").doc("permTemplates").set({templates});
+        PERM_TEMPLATES = templates;
+        alert("範本已儲存。");
+        renderAdmin();
+      } catch (e) {
+        tplSave.disabled = false;
+        alert("儲存範本失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（含 config 範本權限）。");
+      }
+    });
+    const tplAdd = box.querySelector("#tpl-add");
+    if (tplAdd) tplAdd.addEventListener("click", async () => {
+      PERM_TEMPLATES["新範本" + (Object.keys(PERM_TEMPLATES).length + 1)] = {astro: [], aplus: []};
+      try {
+        await db.collection("config").doc("permTemplates").set({templates: PERM_TEMPLATES});
+      } catch (e) { alert("新增失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（含 config 範本權限）。"); }
+      renderAdmin();
+    });
+    box.querySelectorAll("[data-tpl-delete]").forEach(b => b.addEventListener("click", async () => {
+      const row = b.closest("[data-tpl-row]");
+      const name = row.querySelector("[data-tpl-name]").value.trim();
+      if (!confirm(`確定刪除範本「${name}」？已套用此範本的會員權限不會被改動。`)) return;
+      delete PERM_TEMPLATES[name];
+      try {
+        await db.collection("config").doc("permTemplates").set({templates: PERM_TEMPLATES});
+      } catch (e) { alert("刪除失敗：" + e.message); }
+      renderAdmin();
+    }));
     box.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", () => upd(b.dataset.approve, {status: "approved"}, b)));
     box.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", () => upd(b.dataset.reject, {status: "rejected"}, b)));
     box.querySelectorAll("[data-apply-template]").forEach(b => b.addEventListener("click", () => {

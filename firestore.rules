@@ -76,6 +76,12 @@ service cloud.firestore {
       allow read, write: if isSignedIn() && request.auth.uid == uid;
     }
 
+    // 站台設定（會員範本 config/permTemplates）：站長可寫，管理員可讀
+    match /config/{doc} {
+      allow get: if isOwner() || isAdmin();
+      allow write: if isOwner();
+    }
+
     // 其他集合一律拒絕（網站資料走 GitHub Pages 的靜態 JSON，不放 Firestore）
     match /{document=**} {
       allow read, write: if false;
