@@ -5557,8 +5557,13 @@ function astroSvgTrend(dates, bars, lines, barLabel) {
   if (hasBars && barLabel)
     g += `<rect x="${L+6}" y="${YL(0)-24}" width="${barLabel.length*14+16}" height="22" fill="#16a34a"/>` +
       `<text x="${L+14}" y="${YL(0)-9}" fill="#fff" font-size="13">${esc(barLabel)}(左軸)</text>`;
+  const tickLabel = (d,i) => {
+    const mo = +d.slice(5,7), da = +d.slice(8,10);
+    const prevMo = i > 0 ? +dates[i-1].slice(5,7) : null;
+    return (i === 0 || mo !== prevMo) ? mo + "月" : da + "日";
+  };
   const ticks = dates.map((d,i) => i % Math.ceil(n/10) === 0 || i === n-1
-    ? `<text x="${X(i)}" y="${H-14}" text-anchor="middle" class="svg-axis">${d.slice(5).replace("-","/")}</text>` : "").join("");
+    ? `<text x="${X(i)}" y="${H-14}" text-anchor="middle" class="svg-axis">${tickLabel(d,i)}</text>` : "").join("");
   const cfg = {dates, bars: bars.map(b=>b.v), lines: lines.map(l=>({vals:l.vals,color:l.color,label:l.label})),
     L, R, T, B, W, H, lMin, lMax, rMin, rMax, hasBars};
   return `<svg class="astro-svg cross-svg" viewBox="0 0 ${W} ${H}" role="img" data-cross='${JSON.stringify(cfg)}'>${g}${ticks}</svg>`;
