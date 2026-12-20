@@ -1512,3 +1512,7 @@ body.in-astro .stock-link:hover{text-decoration:none}
 .btn-google{background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff;border:none;box-shadow:0 0 18px rgba(124,58,237,.65)}
 
 .online-count{color:#22d3ee;font-weight:700;white-space:nowrap;font-size:14px}
+
+th{cursor:pointer;user-select:none}
+th[data-sort-dir=desc]::after{content:' ▼'}
+th[data-sort-dir=asc]::after{content:' ▲'}

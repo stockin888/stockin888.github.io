@@ -1,4 +1,28 @@
 
+/* 所有表格點表頭排序（再點一次反向） */
+document.addEventListener("click", e => {
+  const th = e.target.closest && e.target.closest("th");
+  if (!th) return;
+  const table = th.closest("table"); if (!table || !table.tBodies.length) return;
+  const idx = [...th.parentNode.children].indexOf(th);
+  const dir = th.dataset.sortDir === "desc" ? 1 : -1;
+  table.querySelectorAll("th").forEach(x => delete x.dataset.sortDir);
+  th.dataset.sortDir = dir === -1 ? "desc" : "asc";
+  const num = t => {
+    const m = String(t).replace(/,/g, "").match(/-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  };
+  const rows = [...table.tBodies[0].rows];
+  rows.sort((a, b) => {
+    const ta = a.cells[idx] ? a.cells[idx].textContent.trim() : "";
+    const tb = b.cells[idx] ? b.cells[idx].textContent.trim() : "";
+    const na = num(ta), nb = num(tb);
+    if (na !== null && nb !== null) return (na - nb) * -dir;
+    return ta.localeCompare(tb, "zh-Hant") * -dir;
+  });
+  rows.forEach(r => table.tBodies[0].appendChild(r));
+});
+
 /* 審核管理按鈕全域委派（避免重繪後綁定遺失） */
 document.addEventListener("click", async e => {
   const rej = e.target.closest && e.target.closest("[data-reject]");
