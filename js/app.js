@@ -2108,90 +2108,116 @@ function watchAnalysis(s) {
   const peerAvg = peers.length ? peers.reduce((a, x) => a + x.changePct, 0) / peers.length : null;
   const peerRank = peers.length && isNum(s.changePct)
     ? peers.slice().sort((a, b) => b.changePct - a.changePct).findIndex(x => x.code === s.code) + 1 : null;
-  const industry = s.industry
-    ? `${esc(s.industry)}${peers.length ? `同產業 ${peers.length} 檔今日平均漲跌 ${signed(peerAvg, 2)}%，` +
-        `${esc(s.name)}漲跌 ${signed(s.changePct, 2)}%，在同產業排第 ${peerRank} 名，` +
-        (isNum(s.changePct) && s.changePct > peerAvg ? "表現比同業強，資金有往這檔靠。" : "表現沒有比同業突出，先看產業資金是否回流。") : "，同業比較資料不足。"}`
+  const industry = s.industry && peers.length
+    ? `今天${esc(s.industry)}共 ${peers.length} 檔，平均${peerAvg >= 0 ? "上漲" : "下跌"} ${fmt(Math.abs(peerAvg), 2)}%。` +
+      `${esc(s.name)}今天${s.changePct >= 0 ? "上漲" : "下跌"} ${fmt(Math.abs(s.changePct), 2)}%，在同產業排第 ${peerRank} 名。` +
+      (s.changePct > peerAvg
+        ? `也就是說，它今天比大多數同業還強，買盤有往這檔集中。`
+        : `它今天沒有比同業突出，要先看整個產業的資金有沒有回來。`)
     : "產業分類資料不足，無法做同業比較。";
-  const fundParts = [];
-  if (isNum(s.revenueMonthYoY)) fundParts.push(`單月營收年增 ${signed(s.revenueMonthYoY, 1)}%`);
-  if (isNum(s.revenueCumYoY)) fundParts.push(`累月營收年增 ${signed(s.revenueCumYoY, 1)}%`);
-  if (isNum(s.grossMargin)) fundParts.push(`最新單季毛利率 ${fmt(s.grossMargin, 1)}%` +
-    (isNum(s.grossMarginStreak) && s.grossMarginStreak !== 0
-      ? `（連續${s.grossMarginStreak > 0 ? "增加" : "減少"} ${Math.abs(s.grossMarginStreak)} 季）` : ""));
-  if (isNum(s.operatingMargin)) fundParts.push(`營益率 ${fmt(s.operatingMargin, 1)}%`);
-  if (isNum(s.netMargin)) fundParts.push(`淨利率 ${fmt(s.netMargin, 1)}%`);
-  if (isNum(s.epsQuarter)) fundParts.push(`單季 EPS ${fmt(s.epsQuarter)} 元` +
-    (isNum(s.epsYoY) ? `（年增 ${signed(s.epsYoY, 1)}%）` : ""));
-  if (isNum(s.epsCumulative)) fundParts.push(`累季 EPS ${fmt(s.epsCumulative)} 元` +
-    (isNum(s.epsCumVsLastYearPct) ? `，已達去年全年 ${fmt(s.epsCumVsLastYearPct, 0)}%` : ""));
-  if (isNum(s.inventoryQoQ)) fundParts.push(`存貨季增 ${signed(s.inventoryQoQ, 1)}%`);
-  if (isNum(s.pe)) fundParts.push(`本益比 ${fmt(s.pe, 1)} 倍`);
+  const fund = [];
+  if (isNum(s.revenueMonthYoY))
+    fund.push(`最新一個月營收比去年同月${s.revenueMonthYoY >= 0 ? "成長" : "衰退"} ${fmt(Math.abs(s.revenueMonthYoY), 1)}%` +
+      (isNum(s.revenueCumYoY) ? `，今年累計營收比去年同期${s.revenueCumYoY >= 0 ? "成長" : "衰退"} ${fmt(Math.abs(s.revenueCumYoY), 1)}%` : ""));
+  if (isNum(s.epsQuarter))
+    fund.push(`最新一季每股賺 ${fmt(s.epsQuarter)} 元` +
+      (isNum(s.epsYoY) ? `，比去年同季${s.epsYoY >= 0 ? "多賺" : "少賺"} ${fmt(Math.abs(s.epsYoY), 1)}%` : "") +
+      (isNum(s.epsCumulative) ? `；今年累計每股賺 ${fmt(s.epsCumulative)} 元` +
+        (isNum(s.epsCumVsLastYearPct) ? `，已經達到去年全年的 ${fmt(s.epsCumVsLastYearPct, 0)}%` : "") : ""));
+  if (isNum(s.grossMargin))
+    fund.push(`毛利率 ${fmt(s.grossMargin, 1)}%（賣 100 元的東西，扣掉成本先賺 ${fmt(s.grossMargin, 1)} 元）` +
+      (isNum(s.grossMarginStreak) && s.grossMarginStreak !== 0
+        ? `，已經連續 ${Math.abs(s.grossMarginStreak)} 季${s.grossMarginStreak > 0 ? "變好" : "變差"}` : "") +
+      (isNum(s.operatingMargin) ? `，營益率 ${fmt(s.operatingMargin, 1)}%、淨利率 ${fmt(s.netMargin, 1)}%` : ""));
+  if (isNum(s.pe))
+    fund.push(`本益比 ${fmt(s.pe, 1)} 倍，意思是照現在的獲利速度，股價大約要 ${fmt(s.pe, 0)} 年才回本，數字越低通常越便宜`);
   const fundJudge = isNum(s.revenueMonthYoY) && isNum(s.epsYoY) && s.revenueMonthYoY > 0 && s.epsYoY > 0
-    ? "營收和 EPS 同步成長，基本面有跟上。"
+    ? "營收和獲利一起成長，公司是真的有在賺錢，不是只有股價在漲。"
     : isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0
-      ? "營收有成長，再看 EPS 和毛利率能不能一起跟上。"
-      : "基本面動能還不明顯，先看下個月營收和下一季財報。";
-  const fundamental = fundParts.length ? fundParts.join("、") + "。" + fundJudge
-    : "基本面資料累積中，暫未提供。";
-  const maParts = [];
+      ? "營收有成長，但獲利還沒完全跟上，要看毛利率能不能改善。"
+      : "營收動能還不明顯，先等下個月營收和下一季財報出來再判斷。";
+  const fundamental = fund.length ? fund.join("。") + "。" + fundJudge : "基本面資料累積中，暫未提供。";
   const closes = ((typeof KLINE !== "undefined" && KLINE && KLINE.series && KLINE.series[s.code]) || [])
     .map(a => a && a[3]).filter(isNum);
   const maOf = (n, fallback) => closes.length >= n
     ? closes.slice(-n).reduce((a, b) => a + b, 0) / n : fallback;
-  [["五日線", maOf(5, s.ma5)], ["月線", maOf(20, s.ma20)], ["季線", maOf(60, s.ma60)],
-   ["半年線", maOf(120, s.ma120)], ["年線", maOf(240, s.ma240)]]
-    .forEach(([label, v]) => { if (isNum(v) && isNum(s.close)) maParts.push(`${s.close > v ? "站上" : "跌破"}${label}（${fmt(v, 1)}）`); });
-  const techParts = [];
-  if (maParts.length) techParts.push("股價" + maParts.join("、"));
-  if (isNum(s.rsi)) techParts.push(`RSI ${fmt(s.rsi, 0)}` + (s.rsi > 90 ? "（超過 90，短線過熱風險高，追高小心）" : s.rsi >= 70 ? "（偏熱）" : s.rsi <= 30 ? "（偏冷）" : ""));
-  if (isNum(s.volumeRatio)) techParts.push(`量比 ${fmt(s.volumeRatio, 2)} 倍`);
-  if (s.breakMa20) techParts.push("今日突破月線");
-  if (s.kdGolden) techParts.push("KD 黃金交叉");
-  if (s.macdGolden) techParts.push("MACD 黃金交叉");
-  const technical = techParts.length ? techParts.join("、") + "。" : "技術面資料累積中，暫未提供。";
-  const chipParts = [];
-  if (isNum(s.brokerMainNet)) chipParts.push(`主力${lotsWord(s.brokerMainNet)}`);
-  if (isNum(s.foreignNet)) chipParts.push(`外資${lotsWord(s.foreignNet)}`);
-  if (isNum(s.trustNet)) chipParts.push(`投信${lotsWord(s.trustNet)}`);
-  if (isNum(s.brokerBuySellDiff)) chipParts.push(`買賣家數差 ${signed(s.brokerBuySellDiff, 0)} 間（${s.brokerBuySellDiff < 0 ? "集中" : s.brokerBuySellDiff > 0 ? "分散" : "持平"}）`);
-  if (isNum(s.brokerConcentration)) chipParts.push(`籌碼集中度 ${fmt(s.brokerConcentration, 1)}%`);
-  if (isNum(s.marginChange)) chipParts.push(`融資${s.marginChange > 0 ? "增加" : s.marginChange < 0 ? "減少" : "持平"} ${fmtInt(Math.abs(s.marginChange))} 張`);
-  if (isNum(s.foreignHoldingRatio)) chipParts.push(`外資持股 ${fmt(s.foreignHoldingRatio, 2)}%`);
-  if (isNum(s.bigHolder400Ratio)) chipParts.push(`400張大戶 ${fmt(s.bigHolder400Ratio, 2)}%`);
+  const maList = [["5 日線（短線）", maOf(5, s.ma5)], ["月線", maOf(20, s.ma20)],
+    ["季線", maOf(60, s.ma60)], ["半年線", maOf(120, s.ma120)], ["年線（長線）", maOf(240, s.ma240)]]
+    .filter(([, v]) => isNum(v) && isNum(s.close));
+  const above = maList.filter(([, v]) => s.close > v);
+  const tech = [];
+  if (maList.length)
+    tech.push(`股價 ${fmt(s.close, 1)} 元，站在 ${maList.length} 條平均線中的 ${above.length} 條上面` +
+      (above.length === maList.length ? "，短線到長線方向一致，趨勢偏強"
+        : above.length === 0 ? "，短線到長線都還沒轉強"
+        : `；還沒站上的有${maList.filter(([,v]) => s.close <= v).map(([l]) => l).join("、")}`) +
+      `（月線在 ${fmt(maOf(20, s.ma20), 1)} 元，是短線重要的防守位置）`);
+  if (isNum(s.rsi))
+    tech.push(`RSI ${fmt(s.rsi, 0)}` + (s.rsi > 90 ? "，已經超過 90，短線漲太快、容易回檔，追高要小心"
+      : s.rsi >= 70 ? "，偏熱，短線漲勢強但也比較容易震盪"
+      : s.rsi <= 30 ? "，偏冷，短線跌深" : "，在中間範圍，沒有過熱也沒有過冷"));
+  if (isNum(s.volumeRatio))
+    tech.push(`今天成交量是平常的 ${fmt(s.volumeRatio, 2)} 倍` +
+      (s.volumeRatio >= 1.5 ? "，量有放大，代表今天有人積極進場" : s.volumeRatio < 0.7 ? "，量縮，觀望氣氛濃" : "，量能正常"));
+  if (s.breakMa20) tech.push("今天剛突破月線，是短線轉強的訊號");
+  if (s.kdGolden) tech.push("KD 出現黃金交叉，短線動能轉強");
+  const technical = tech.length ? tech.join("。") + "。" : "技術面資料累積中，暫未提供。";
+  const chip = [];
+  if (isNum(s.brokerMainNet) || isNum(s.foreignNet)) {
+    const who = [];
+    if (isNum(s.brokerMainNet)) who.push(`主力（大戶券商）${s.brokerMainNet >= 0 ? "買超" : "賣超"} ${fmtInt(Math.abs(s.brokerMainNet))} 張`);
+    if (isNum(s.foreignNet)) who.push(`外資${s.foreignNet >= 0 ? "買超" : "賣超"} ${fmtInt(Math.abs(s.foreignNet))} 張`);
+    if (isNum(s.trustNet) && Math.abs(s.trustNet) >= 1) who.push(`投信${s.trustNet >= 0 ? "買超" : "賣超"} ${fmtInt(Math.abs(s.trustNet))} 張`);
+    chip.push("今天" + who.join("、"));
+  }
+  if (isNum(s.brokerBuySellDiff))
+    chip.push(`買賣家數差 ${signed(s.brokerBuySellDiff, 0)} 間` +
+      (s.brokerBuySellDiff < 0 ? "，負數代表籌碼集中到少數大戶手上，通常是有人在默默收集"
+        : s.brokerBuySellDiff > 0 ? "，正數代表籌碼分散到很多散戶手上，要小心大戶出貨" : "，籌碼集中度持平"));
+  if (isNum(s.marginChange) && s.marginChange !== 0)
+    chip.push(`融資${s.marginChange > 0 ? "增加" : "減少"} ${fmtInt(Math.abs(s.marginChange))} 張` +
+      (s.marginChange > 0 ? "（散戶借錢買進變多）" : "（散戶借錢買的部位在退場）"));
+  if (isNum(s.foreignHoldingRatio) || isNum(s.bigHolder400Ratio)) {
+    const hold = [];
+    if (isNum(s.foreignHoldingRatio)) hold.push(`外資持有 ${fmt(s.foreignHoldingRatio, 2)}%`);
+    if (isNum(s.bigHolder400Ratio)) hold.push(`400 張以上大戶持有 ${fmt(s.bigHolder400Ratio, 2)}%`);
+    chip.push(hold.join("、"));
+  }
   const chipJudge = isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet > 0 && s.foreignNet > 0
-    ? "主力跟外資同邊買，籌碼面偏多。"
+    ? "主力跟外資站在同一邊買，籌碼面偏多。"
     : isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet < 0 && s.foreignNet < 0
-      ? "主力跟外資同邊賣，籌碼面偏空，先看賣壓何時停。"
-      : "籌碼方向還不一致，先看主力與外資是否延續同一方向。";
-  const chip = chipParts.length ? chipParts.join("、") + "。" + chipJudge : "籌碼資料未提供，不推估。";
-  /* 綜合版白話整理：把四面訊號合併成一段結論（優點／風險／觀察重點） */
+      ? "主力跟外資站在同一邊賣，籌碼面偏空，先看賣壓什麼時候停。"
+      : "主力跟外資方向不一致，還看不出誰在主導，先觀察幾天。";
+  const chipText = chip.length ? chip.join("。") + "。" + chipJudge : "籌碼資料未提供，不推估。";
   const good = [], risk = [];
-  if (isNum(s.changePct) && isNum(peerAvg) && s.changePct > peerAvg) good.push("跟同產業比，股價表現比較好");
-  else if (isNum(s.changePct) && isNum(peerAvg)) risk.push("跟同產業比，沒有特別突出");
-  if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0 && isNum(s.epsYoY) && s.epsYoY > 0) good.push("營收和賺錢（EPS）都在成長");
+  if (isNum(s.changePct) && isNum(peerAvg) && s.changePct > peerAvg) good.push("今天比同產業大多數股票還強");
+  else if (isNum(s.changePct) && isNum(peerAvg)) risk.push("今天沒有比同產業突出");
+  if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0 && isNum(s.epsYoY) && s.epsYoY > 0)
+    good.push("營收和獲利都在成長，公司有真本事");
   else if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY <= 0) risk.push("營收成長慢下來了");
-  const maVals = [maOf(5, s.ma5), maOf(20, s.ma20), maOf(60, s.ma60), maOf(120, s.ma120), maOf(240, s.ma240)].filter(isNum);
-  const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
-  if (maVals.length && aboveMa >= Math.ceil(maVals.length * 0.6)) good.push(`股價站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，方向比較一致`);
-  else if (maVals.length) risk.push(`股價只站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，還沒真正轉強，要再等等`);
+  if (maList.length && above.length >= Math.ceil(maList.length * 0.6))
+    good.push(`股價站在 ${maList.length} 條平均線中的 ${above.length} 條上面，趨勢方向一致`);
+  else if (maList.length)
+    risk.push(`股價只站在 ${maList.length} 條平均線中的 ${above.length} 條上面，還沒真正轉強`);
   if (isNum(s.rsi) && s.rsi > 90) risk.push("短線漲太快（RSI 超過 90），容易回檔");
-  if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet > 0 && s.foreignNet > 0) good.push("主力跟外資都在買");
-  else if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet < 0 && s.foreignNet < 0) risk.push("主力跟外資都在賣");
+  if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet > 0 && s.foreignNet > 0)
+    good.push("主力跟外資都在買");
+  else if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet < 0 && s.foreignNet < 0)
+    risk.push("主力跟外資都在賣");
   else risk.push("主力跟外資方向不一樣，還看不出誰在主導");
   if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0) good.push("籌碼集中在大戶手上");
-  const verdict = good.length >= 3 && good.length > risk.length ? "整體看起來偏多"
+  const verdict = good.length >= 3 && good.length > risk.length ? "整體偏多"
     : risk.length >= 3 && risk.length > good.length ? "整體先保守看待" : "好壞都有，先不要急著下結論";
   const composite = `${esc(s.name)}${verdict}。` +
-    (good.length ? `好的地方是：${good.join("；")}。` : "目前還看不到明顯的好消息。") +
-    (risk.length ? `要注意的是：${risk.join("；")}。` : "目前沒有明顯的壞消息。") +
-    `接下來看三件事：營收和獲利能不能繼續成長、股價能不能守住月線（${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : "—"}）、主力跟外資是不是連續幾天都站在同一邊。訊號變強再積極一點，變弱就先保守。`;
+    (good.length ? `好的地方：${good.join("；")}。` : "目前還看不到明顯的好消息。") +
+    (risk.length ? `要注意的地方：${risk.join("；")}。` : "目前沒有明顯的壞消息。") +
+    `接下來看三件事就好：一、營收和獲利能不能繼續成長；二、股價能不能守住月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : ""}，守住代表短線買盤還在；三、主力跟外資是不是連續幾天站在同一邊。訊號變強再積極一點，變弱就先保守。`;
   const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
   return `<div class="watch-analysis-in-card">
     <div class="watch-group-title">分析（產業面／基本面／技術面／籌碼面）</div>
     <div class="watch-analysis-grid">
       ${sec("產業面", industry)}${sec("基本面", fundamental)}
-      ${sec("技術面", technical)}${sec("籌碼面", chip)}
+      ${sec("技術面", technical)}${sec("籌碼面", chipText)}
     </div>
     <div class="watch-composite"><h4>綜合整理</h4><p>${composite}</p></div>
     <p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p>
