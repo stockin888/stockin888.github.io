@@ -59,6 +59,10 @@ jobs:
         run: python3 scripts/fetch_futures.py
         continue-on-error: true
 
+      - name: 期貨多空／選擇權籌碼（太空人區）
+        run: python3 scripts/fetch_derivatives.py
+        continue-on-error: true
+
       - name: 同步產生每日彙整（全站同一資料日）
         run: python3 scripts/make_digest.py
 

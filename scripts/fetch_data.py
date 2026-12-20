@@ -655,8 +655,13 @@ def fetch_margin(stocks, data_date=None):
 
 
 def fetch_monthly_revenue(stocks):
-    """上市公司月營收（當月營收年增率、近3月/12月平均需歷史累積）。"""
+    """上市＋上櫃公司月營收（同 t187ap05 格式；產業別一併補齊，
+    上櫃產業別供太空人產業資金雷達/流向/領漲彙總）。"""
     rows = fetch_json("https://openapi.twse.com.tw/v1/opendata/t187ap05_L")
+    try:
+        rows = rows + fetch_json("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O")
+    except Exception as e:
+        print(f"[warn] 上櫃月營收/產業別失敗：{e}", file=sys.stderr)
     for r in rows:
         code = str(r.get("公司代號", "")).strip()
         if code not in stocks:

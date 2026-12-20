@@ -927,3 +927,55 @@ table.chip-table thead .chip-col-row th{top:0}
 .peer-table th:first-child,.peer-table td:first-child{text-align:left}
 .peer-table .peer-self{font-weight:700;background:var(--panel2,var(--panel))}
 @media (max-width:640px){.peer-table{font-size:12px}.peer-table th,.peer-table td{padding:5px 4px}}
+
+/* ===== 雙專區：太空人 / A+ ===== */
+.brand-btn{background:none;border:none;color:var(--text);padding:0;text-align:left}
+.zone-switch{display:flex;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px}
+.zone-switch button{background:transparent;border:none;color:var(--muted);border-radius:999px;padding:7px 16px;font-size:15px;font-weight:700;white-space:nowrap}
+.zone-switch button.active{background:var(--accent);color:var(--on-accent)}
+.home-hero h2{margin:4px 0 6px;font-size:26px}
+.zone-cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+@media(max-width:760px){.zone-cards{grid-template-columns:1fr}.zone-switch{order:3;width:100%;justify-content:center}}
+.zone-card{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--panel2)}
+.zone-card h3{font-size:24px;margin:8px 0}
+.zone-card p{color:var(--muted);line-height:1.7;min-height:54px}
+.zone-icon{font-size:42px;font-weight:900;color:var(--accent)}
+.zone-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.zone-links button{background:transparent;border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 13px}
+.zone-links button:hover{border-color:var(--accent);color:var(--accent)}
+.astro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.astro-bucket{display:grid;grid-template-columns:110px 1fr 76px;align-items:center;gap:10px;margin:9px 0}
+.astro-bucket .bar{height:20px;background:var(--panel2);border-radius:6px;overflow:hidden}
+.astro-bucket .bar i{display:block;height:100%}
+.astro-search{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.astro-search input{flex:1;min-width:220px}
+.astro-table{width:100%;border-collapse:collapse}
+.astro-table th,.astro-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.astro-table th:first-child,.astro-table td:first-child{text-align:left}
+.flow-pp{display:inline-block;min-width:86px;text-align:right;font-weight:800}
+.perm-box{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;width:100%}
+.perm-box h4{margin:0 0 8px;font-size:14px}
+.perm-group{margin:8px 0}
+.perm-group>b{display:block;margin-bottom:6px;color:var(--accent)}
+.perm-checks{display:flex;flex-wrap:wrap;gap:8px 14px}
+.perm-checks label{display:inline-flex;align-items:center;gap:5px;font-size:14px}
+.perm-template{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.admin-fields{flex-wrap:wrap}
+
+/* 太空人區 */
+.zone-switch{display:flex;gap:6px;flex-wrap:wrap}
+.zone-switch button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:999px;padding:6px 14px;cursor:pointer}
+.zone-switch button.active{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:700}
+.home-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.home-card .home-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.astro-statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+.astro-stat{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.astro-stat span{opacity:.75;font-size:.9em}
+.astro-stat b{font-size:1.25em}
+.astro-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.astro-controls input[type=number]{width:90px}
+.astro-controls input,.astro-controls select{padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit}
+.astro-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0}
+.perm-grid label{display:flex;gap:6px;align-items:center}
+@media(max-width:640px){.astro-grid2{grid-template-columns:1fr}.astro-statgrid{grid-template-columns:repeat(2,1fr)}}

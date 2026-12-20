@@ -11,7 +11,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261220eh">
+<link rel="stylesheet" href="css/style.css?v=20261220ei">
 </head>
 <body>
 
@@ -66,17 +66,34 @@ try{document.documentElement.dataset.theme=
 <!-- ===== 主站 ===== -->
 <div id="app" hidden>
   <header class="topbar">
-    <div class="brand">致富軌跡 <span>888機器人</span></div>
+    <button type="button" class="brand brand-btn" id="brand-home" title="回首頁">致富軌跡 <span>888機器人</span></button>
+    <div class="zone-switch" role="group" aria-label="專區切換">
+      <button type="button" data-zone="home" class="active">首頁</button>
+      <button type="button" data-zone="astro">🚀 太空人</button>
+      <button type="button" data-zone="aplus">A+</button>
+    </div>
     <nav class="tabs" id="tabs">
-      <button data-view="overview" class="active">市場總覽</button>
-      <button data-view="digest">每日彙整</button>
-      <button data-view="mainforce">主力買賣</button>
-      <button data-view="screener">選股器</button>
-      <button data-view="ranking">個股排行</button>
-      <button data-view="watchlist">我的自選股</button>
-      <button data-view="inventory">現有庫存</button>
-      <button data-view="calendar">重訊</button>
-      <button data-view="admin" id="tab-admin" hidden>審核管理</button>
+      <button data-view="astro-home" class="zone-astro" hidden>太空人首頁</button>
+      <button data-view="astro-battle" class="zone-astro" hidden>大盤戰況</button>
+      <button data-view="astro-chart" class="zone-astro" hidden>盤後看盤</button>
+      <button data-view="astro-radar" class="zone-astro" hidden>產業資金雷達</button>
+      <button data-view="astro-flow" class="zone-astro" hidden>細產業資金流向</button>
+      <button data-view="astro-leaders" class="zone-astro" hidden>今日領漲產業</button>
+      <button data-view="astro-strong" class="zone-astro" hidden>籌碼強勢股</button>
+      <button data-view="astro-options" class="zone-astro" hidden>選擇權籌碼</button>
+      <button data-view="astro-instmargin" class="zone-astro" hidden>法人＋融資券</button>
+      <button data-view="astro-futures" class="zone-astro" hidden>期貨多空</button>
+      <button data-view="astro-bigholder" class="zone-astro" hidden>大戶持股</button>
+      <button data-view="astro-chipscreen" class="zone-astro" hidden>籌碼選股</button>
+      <button data-view="overview" class="zone-aplus" hidden>市場總覽</button>
+      <button data-view="digest" class="zone-aplus" hidden>每日彙整</button>
+      <button data-view="mainforce" class="zone-aplus" hidden>主力買賣</button>
+      <button data-view="screener" class="zone-aplus" hidden>選股器</button>
+      <button data-view="ranking" class="zone-aplus" hidden>個股排行</button>
+      <button data-view="watchlist" class="zone-aplus" hidden>我的自選股</button>
+      <button data-view="inventory" class="zone-aplus" hidden>現有庫存</button>
+      <button data-view="calendar" class="zone-aplus" hidden>重訊</button>
+      <button data-view="admin" id="tab-admin" class="zone-aplus" hidden>審核管理</button>
     </nav>
     <div class="userbox">
       <span class="fontsize-box" role="group" aria-label="字體大小"><button type="button" class="btn-ghost small fs-btn" data-fs="0.9">小</button><button type="button" class="btn-ghost small fs-btn" data-fs="1">中</button><button type="button" class="btn-ghost small fs-btn" data-fs="1.12">大</button><button type="button" class="btn-ghost small fs-btn" data-fs="1.28">特大</button></span>
@@ -91,7 +108,56 @@ try{document.documentElement.dataset.theme=
   </div>
 
   <main>
-    <section id="view-overview" class="view">
+    <section id="view-home" class="view">
+      <div class="home-hero panel">
+        <h2>選擇專區</h2>
+        <p class="hint">太空人與 A+ 分開點選；可看範圍由站長／管理員依帳號設定。</p>
+        <div class="zone-cards">
+          <div class="zone-card astro-card" id="home-astro-card">
+            <div class="zone-icon">🚀</div><h3>太空人</h3>
+            <p>盤後雷達：大盤戰況、盤後看盤、產業資金雷達、細產業資金流向、今日領漲產業、籌碼強勢股、選擇權籌碼、法人＋融資券、期貨多空、大戶持股、籌碼選股。</p>
+            <button type="button" class="btn-primary" data-enter-zone="astro">進入太空人</button>
+            <div class="zone-links" id="home-astro-links"></div>
+          </div>
+          <div class="zone-card aplus-card" id="home-aplus-card">
+            <div class="zone-icon">A+</div><h3>A+</h3>
+            <p>致富軌跡888機器人：市場總覽、每日彙整、主力買賣、選股器、自選股、庫存與重訊。</p>
+            <button type="button" class="btn-primary" data-enter-zone="aplus">進入 A+</button>
+            <div class="zone-links" id="home-aplus-links"></div>
+          </div>
+        </div>
+        <p class="hint" id="home-no-perm" hidden>目前帳號尚未開放任何專區，請聯絡站長設定可觀看功能。</p>
+      </div>
+    </section>
+
+    <section id="view-astro-home" class="view" hidden><div id="astro-home-body"><p class="hint">太空人載入中…</p></div></section>
+    <section id="view-astro-battle" class="view" hidden><div id="astro-battle-body"><p class="hint">大盤戰況載入中…</p></div></section>
+    <section id="view-astro-chart" class="view" hidden>
+      <div class="panel">
+        <h3>盤後看盤 <span class="hint">日K＋均線（5／10／20）＋成交量＋KD（9,3,3）＋RSI（6／12）</span></h3>
+        <div class="astro-search">
+          <input id="astro-stock-search" class="cal-search" type="search" list="astro-stock-list" placeholder="搜尋股號或名稱，空白＝加權指數" autocomplete="off">
+          <datalist id="astro-stock-list"></datalist>
+          <button type="button" class="btn-primary" id="astro-stock-go">看盤</button>
+          <button type="button" class="btn-ghost" id="astro-stock-index">加權指數</button>
+        </div>
+        <div class="chart-info" id="astro-chart-info"></div>
+        <div class="chart-wrap"><canvas id="astro-chart-canvas" width="1180" height="720"></canvas></div>
+        <p class="hint">個股保留近130個交易日、加權指數約一年；紅漲綠跌。資料僅供研究參考，不構成投資建議。</p>
+      </div>
+    </section>
+    <section id="view-astro-radar" class="view" hidden><div id="astro-radar-body"><p class="hint">產業資金雷達載入中…</p></div></section>
+    <section id="view-astro-flow" class="view" hidden><div id="astro-flow-body"><p class="hint">細產業資金流向載入中…</p></div></section>
+    <section id="view-astro-leaders" class="view" hidden><div id="astro-leaders-body"><p class="hint">今日領漲產業載入中…</p></div></section>
+
+    <section id="view-astro-strong" class="view" hidden><div id="astro-strong-body"><p class="hint">籌碼強勢股載入中…</p></div></section>
+    <section id="view-astro-options" class="view" hidden><div id="astro-options-body"><p class="hint">選擇權籌碼載入中…</p></div></section>
+    <section id="view-astro-instmargin" class="view" hidden><div id="astro-instmargin-body"><p class="hint">法人＋融資券載入中…</p></div></section>
+    <section id="view-astro-futures" class="view" hidden><div id="astro-futures-body"><p class="hint">期貨多空載入中…</p></div></section>
+    <section id="view-astro-bigholder" class="view" hidden><div id="astro-bigholder-body"><p class="hint">大戶持股載入中…</p></div></section>
+    <section id="view-astro-chipscreen" class="view" hidden><div id="astro-chipscreen-body"><p class="hint">籌碼選股載入中…</p></div></section>
+
+    <section id="view-overview" class="view" hidden>
       <div class="cards" id="index-cards"></div>
       <div class="panel">
           <h3>加權指數當天即時K線 <span class="hint" id="intraday-date"></span></h3>
@@ -271,7 +337,7 @@ try{document.documentElement.dataset.theme=
     <section id="view-admin" class="view" hidden>
       <div class="panel">
         <h3>帳號審核管理（站長／管理員）</h3>
-        <p class="hint">核准後該 Google 帳號重新整理頁面即可進入本站。可設定管理員、備註與可使用到期日（空白＝不限期）。</p>
+        <p class="hint">核准後該 Google 帳號重新整理頁面即可進入本站。可設定管理員、備註、可使用到期日（空白＝不限期），並逐人勾選可觀看的太空人／A+ 功能，或套用會員範本。未設定權限的既有帳號預設全部開放。</p>
         <div id="admin-list"></div>
       </div>
     </section>
@@ -325,7 +391,7 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261220eh"></script>
-<script src="js/app.js?v=20261220eh"></script>
+<script src="js/firebase-config.js?v=20261220ei"></script>
+<script src="js/app.js?v=20261220ei"></script>
 </body>
 </html>

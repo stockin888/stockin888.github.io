@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-// Firestore 安全規則 — 審核制登入＋管理員＋備註＋到期日（修正版）
+// Firestore 安全規則 — 審核制登入＋管理員＋備註＋到期日＋太空人/A+功能權限
 // 到 Firebase 主控台 → Firestore Database → 規則，貼上全文並發布。
 // OWNER_EMAIL 需與 js/firebase-config.js 的 OWNER_EMAIL 一致。
 //
@@ -36,7 +36,8 @@ service cloud.firestore {
     }
 
     // 使用者申請/審核紀錄：users/{uid}
-    // 欄位：email、displayName、status、createdAt、role(user/admin)、note、expiresAt
+    // 欄位：email、displayName、status、createdAt、role(user/admin)、note、expiresAt、
+    //       perms{astro:[...],aplus:[...]}（可觀看功能勾選）、permTemplate（會員範本名）
     match /users/{uid} {
       // 站長可讀全部（審核管理頁）——獨立一條，不依賴管理員判斷
       allow get, list: if isOwner();
@@ -46,19 +47,21 @@ service cloud.firestore {
       allow get: if isSignedIn() && request.auth.uid == uid;
 
       // 首次登入只能建立自己的申請，且 status 必須是 pending，
-      // 不可自己設定 role/note/expiresAt（不能自己把自己設成管理員/核准）
+      // 不可自己設定 role/note/expiresAt/perms/permTemplate（不能自己把自己設成管理員/核准/開放功能）
       allow create: if isSignedIn()
         && request.auth.uid == uid
         && request.resource.data.status == 'pending'
         && request.resource.data.email == request.auth.token.get('email', '')
         && !('role' in request.resource.data)
         && !('note' in request.resource.data)
-        && !('expiresAt' in request.resource.data);
+        && !('expiresAt' in request.resource.data)
+        && !('perms' in request.resource.data)
+        && !('permTemplate' in request.resource.data);
 
       // 站長：全權（核准/拒絕/指定取消管理員/備註/到期日/刪除）
       // ——獨立一條，不依賴管理員判斷
       allow update, delete: if isOwner();
-      // 管理員：可核准/拒絕、改備註與到期日，但不可改任何人的 role、
+      // 管理員：可核准/拒絕、改備註、到期日與功能權限（perms/permTemplate），但不可改任何人的 role、
       //          不可改自己的帳號（不能自行延長到期日）、不可刪除
       allow update: if isAdmin()
         && request.auth.uid != uid
