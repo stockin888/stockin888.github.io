@@ -1440,3 +1440,8 @@ body.in-astro #tabs button{border-radius:5px}
 
 body.in-astro .stock-link{cursor:default;text-decoration:none;color:inherit}
 body.in-astro .stock-link:hover{text-decoration:none}
+
+.pe-band-head{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+.pe-band-head div{border-left:3px solid #f59e0b;padding:4px 12px}
+.pe-band-head span{display:block;color:var(--muted);font-size:.9em}
+.pe-band-head b{font-size:1.3em}

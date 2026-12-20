@@ -7322,7 +7322,15 @@ function finChart(o) {
         d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${sc.Y(v).toFixed(1)} `;
         pen = true;
       });
-      svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round"/>`;
+      if (s.type === "area" && d) {
+        const pts = s.values.map((v,i) => isNum(v) ? [X(i), sc.Y(v)] : null).filter(Boolean);
+        if (pts.length > 1)
+          svg += `<path d="M${pts.map(p => p[0].toFixed(1)+","+p[1].toFixed(1)).join(" L")} ` +
+            `L${pts[pts.length-1][0].toFixed(1)},${sc.Y(0)} L${pts[0][0].toFixed(1)},${sc.Y(0)} Z" ` +
+            `fill="${s.color}" fill-opacity=".55" stroke="none"/>`;
+      } else {
+        svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round"/>`;
+      }
       if (n <= 16) s.values.forEach((v, i) => {
         if (isNum(v)) svg += `<circle cx="${X(i)}" cy="${sc.Y(v)}" r="3" fill="${s.color}"/>`;
       });
@@ -7881,6 +7889,50 @@ function renderDetailFin(s) {
       series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals.slice(peStart),
                 fmt: v => fmt(v, 1) + " 倍"}],
       note: "本益比越低相對便宜；EPS 為負時不顯示。"});
+  }
+  // 本益比河流圖：近10年月本益比分五等分帶 × 近四季EPS，黃線月收盤價（本益比×EPS推算）
+  if (perE && perE.pe && perE.pe.filter(isNum).length >= 24) {
+    const sorted = perE.pe.filter(isNum).slice().sort((a,b) => a-b);
+    const q = p => sorted[Math.min(sorted.length-1, Math.floor(p*sorted.length))];
+    const edges = [q(0), q(.2), q(.4), q(.6), q(.8), q(.999)];
+    const pm = PER_HIST.months;
+    const ttmEps = pm.map(m => {
+      const qi = qAll.filter(qq => {
+        const y = +qq.slice(0,4), n = +qq.slice(-1);
+        return `${y}-${String(n*3).padStart(2,"0")}` <= m;
+      }).length - 1;
+      if (qi < 3) return null;
+      const t = e.eps.slice(qi-3, qi+1);
+      return t.some(v => !isNum(v)) ? null : t.reduce((a,b) => a+b, 0);
+    });
+    const st = Math.max(0, ttmEps.findIndex(v => isNum(v) && v > 0));
+    const labels = pm.slice(st).map(m => m.slice(2));
+    const bandColors = ["#f59e0b","#34d399","#ec4899","#60a5fa","#84cc16"];
+    const bandSeries = [];
+    for (let i = 4; i >= 0; i--) {
+      bandSeries.push({name: `${fmt(edges[i],1)}-${fmt(edges[i+1],1)}倍`,
+        color: bandColors[i], type: "area",
+        values: ttmEps.slice(st).map(v => isNum(v) && v > 0 ? Math.round(edges[i+1]*v*10)/10 : null),
+        fmt: v => fmt(v) + " 元"});
+    }
+    bandSeries.push({name: "月收盤價", color: "#fde68a", type: "line",
+      values: perE.pe.slice(st).map((pe,i) => isNum(pe) && isNum(ttmEps[st+i])
+        ? Math.round(pe*ttmEps[st+i]*10)/10 : null),
+      fmt: v => fmt(v) + " 元"});
+    const med = q(.5);
+    const peersPe = STOCKS.filter(x => x.industry === s.industry && PER_HIST.stocks[x.code])
+      .map(x => { const a = PER_HIST.stocks[x.code].pe.filter(isNum);
+        return a.length ? a[a.length-1] : null; }).filter(isNum).sort((a,b) => a-b);
+    const peerMed = peersPe.length ? peersPe[Math.floor(peersPe.length/2)] : null;
+    html += `<div class="pe-band-head">
+      <div><span>股價</span><b>${fmt(s.close,1)}（元）</b></div>
+      <div><span>本益比</span><b>${isNum(s.pe) ? fmt(s.pe,1) : "—"}（倍）</b></div>
+      <div><span>個股本益比中位數</span><b>${fmt(med,1)}（倍）</b></div>
+      <div><span>同產業本益比（中位數）</span><b>${isNum(peerMed) ? fmt(peerMed,1) : "—"}（倍）</b></div>
+    </div>`;
+    html += finChart({title: `${esc(s.name)} - 本益比河流圖（PE Band）`,
+      labels, toggleKey: "peband", series: bandSeries,
+      note: "五條色帶是近10年本益比由低到高五等分換算的股價區間；黃線在最下層＝相對便宜，在最上層＝相對昂貴。"});
   }
   const invYearly = FIN_VIEW.invMode === "y";
   const inv = invYearly ? finAggYear(qAll, e.inv, "last")
