@@ -4787,7 +4787,7 @@ function finChart(o) {
     (o.foot || "") + `</div>`;
   const W = 720, H = o.height || 260, L = 52, R = W - (o.series.some(s => s.axis === 1) ? 52 : 14),
         T = 36, B = H - (o.xAll ? 54 : 32), n = o.labels.length;
-  const scales = [0, 1].map(ax => {
+  const scales = [0, 1, 2].map(ax => {
     const vals = o.series.filter(s => (s.axis || 0) === ax)
       .flatMap(s => s.values.filter(isNum));
     if (!vals.length) return null;
@@ -5161,13 +5161,34 @@ function renderDetailFin(s) {
     }
     return `月增減 ${pctTxt(mom)}<br>年增減 ${pctTxt(r[1])}<br>累積營收增減 ${pctTxt(cum)}`;
   });
-  html += finChart({title: "月營收 VS 年增率", head, xAll: true,
-    labels: showM.map(m => m.slice(2)),
-    series: [
+  // 股價變化：每月最後交易日收盤價（KLINE 日資料彙總），獨立隱藏刻度，數值框顯示實際股價與月漲跌
+  const monthClose = {};
+  if (typeof KLINE !== "undefined" && KLINE && KLINE.dates && KLINE.series) {
+    const karr = KLINE.series[s.code] || [];
+    KLINE.dates.forEach((d, di) => {
+      const c = karr[di] && karr[di][3];
+      if (isNum(c)) monthClose[d.slice(0, 7)] = c;
+    });
+  }
+  const priceVals = showM.map(m => isNum(monthClose[m]) ? monthClose[m] : null);
+  const priceExtra = showM.map((m, i) => {
+    const [yy, mm] = m.split("-").map(Number);
+    const pm = mm === 1 ? `${yy - 1}-12` : `${yy}-${String(mm - 1).padStart(2, "0")}`;
+    const cur = monthClose[m], prev = monthClose[pm];
+    const chg = isNum(cur) && isNum(prev) && prev ? (cur / prev - 1) * 100 : null;
+    return `股價月增減 ${pctTxt(chg)}`;
+  });
+  const revSeries = [
       {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yi,
        values: e.rev.slice(-24).map(r => r[0]), extra: revExtra},
       {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pct,
-       values: e.rev.slice(-24).map(r => r[1])}]});
+       values: e.rev.slice(-24).map(r => r[1])}];
+  if (priceVals.some(isNum))
+    revSeries.push({name: "股價（月收盤）", color: "#a78bfa", type: "line", axis: 2,
+      fmt: v => fmt(v) + " 元", values: priceVals, extra: priceExtra});
+  html += finChart({title: "月營收 VS 年增率 VS 股價", head, xAll: true,
+    labels: showM.map(m => m.slice(2)),
+    series: revSeries});
   const gm = pick(e.gm, "avg"), om = pick(e.om, "avg"), nm = pick(e.nm, "avg");
   const ratesHead = `<div class="fin-toggle"><span>三率顯示</span>` +
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
