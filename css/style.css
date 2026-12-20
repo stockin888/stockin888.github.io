@@ -1493,3 +1493,6 @@ body.in-astro .stock-link:hover{text-decoration:none}
 .inv-note-actions button{padding:5px 10px;cursor:pointer;border-radius:8px;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
 .inv-note-actions button:hover{border-color:var(--accent);color:var(--accent)}
 @media(max-width:900px){.inv-note-cell textarea{min-width:0}}
+
+.interp-row td{white-space:normal;word-break:break-word;max-width:100%}
+.chip-table-wrap{overflow-x:auto}

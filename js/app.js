@@ -1708,13 +1708,14 @@ function renderChipTable() {
   const box = $("#screen-table");
   if (!box || !lastScreen) return;
   const {rows, label} = lastScreen;
-  const sortVal = (s) => chipSort.key === "main" ? s.brokerMainNet
-    : chipSort.key === "changePct" ? s.changePct
-    : chipSort.key === "volume" ? s.volume
-    : chipSort.key === "foreign" ? s.foreignNet
-    : chipSort.key === "diff" ? s.brokerBuySellDiff
-    : chipSort.key === "conc" ? s.brokerConcentration
-    : chipSort.key === "etf" ? s.activeEtfBuyLots : s.brokerMainNet;
+  const sortVal = (s) => ({
+    close: s.close, main: s.brokerMainNet, changePct: s.changePct,
+    volume: s.volume, foreign: s.foreignNet, trust: s.trustNet,
+    dealer: dealerOf(s), diff: s.brokerBuySellDiff,
+    conc: isNum(s.brokerConcentration) ? s.brokerConcentration : s.chipConcentration,
+    etf: s.activeEtfBuyLots, mid: midHolderOf(s), margin: s.marginChange,
+    short: s.shortChange, ratio: s.shortMarginRatio, sbl: s.sblNet,
+  })[chipSort.key] ?? s.brokerMainNet;
   const sorted = rows.slice().sort((a, b) => {
     const va = sortVal(a), vb = sortVal(b);
     if (!isNum(va) && !isNum(vb)) return 0;
@@ -1748,10 +1749,11 @@ function renderChipTable() {
       ? `<tr class="interp-row"><td colspan="16">${interpretStock(s)}</td></tr>` : "")).join("");
   box.innerHTML = `
     <p class="hint" style="margin:0 0 8px"><strong style="color:var(--text)">${rows.length} 筆${label ? "，" + esc(label) : ""}</strong>
-      ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : "依主力排序"}（點漲幅／成交量／主力／家數差／籌碼集中／外資可改排序）・點「分析」看籌碼白話分析
+      ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : "依主力排序"}（點任一欄位標題可排序）・點「分析」看籌碼白話分析
       <span class="chip-sort-mobile"><label for="chip-sort-key">排序</label>
-        <select id="chip-sort-key">${[["main","主力"],["diff","家數差"],["changePct","漲幅(%)"],
-          ["volume","成交量"],["conc","籌碼集中"],["foreign","外資"],["etf","主動ETF"]]
+        <select id="chip-sort-key">${[["main","主力"],["diff","家數差"],["close","收盤價"],["changePct","漲幅(%)"],
+          ["volume","成交量"],["conc","籌碼集中"],["foreign","外資"],["trust","投信"],["dealer","自營商"],
+          ["etf","主動ETF"],["mid","中實戶"],["margin","融資"],["short","融券"],["ratio","券資比"],["sbl","借券賣"]]
           .map(([k,t]) => `<option value="${k}"${chipSort.key===k?" selected":""}>${t}</option>`).join("")}</select>
         <button type="button" id="chip-sort-dir" class="btn-ghost small">${chipSort.dir<0?"由大到小":"由小到大"}</button>
       </span></p>
@@ -1759,11 +1761,11 @@ function renderChipTable() {
       <thead>
         <tr class="chip-date-row"><th>股票名稱<br>股票代號</th>
           <th colspan="15">${dateRange}</th></tr>
-        <tr class="chip-col-row"><th></th><th>收盤價</th>
+        <tr class="chip-col-row"><th></th>${sortHead("close", "收盤價")}
           ${sortHead("changePct", "漲幅(%)")}${sortHead("volume", "成交量")}
           ${sortHead("main", "主力")}${sortHead("diff", "家數差")}${sortHead("conc", "籌碼集中")}
-          ${sortHead("foreign", "外資")}<th>投信</th><th>自營商</th>${sortHead("etf", "主動ETF")}<th>中實戶</th>
-          <th>融資</th><th>融券</th><th>券資比</th><th>借券賣</th></tr>
+          ${sortHead("foreign", "外資")}${sortHead("trust", "投信")}${sortHead("dealer", "自營商")}${sortHead("etf", "主動ETF")}${sortHead("mid", "中實戶")}
+          ${sortHead("margin", "融資")}${sortHead("short", "融券")}${sortHead("ratio", "券資比")}${sortHead("sbl", "借券賣")}</tr>
       </thead>
       <tbody>${body || '<tr><td colspan="16" class="hint">無符合條件的股票。</td></tr>'}</tbody>
     </table></div>`;
