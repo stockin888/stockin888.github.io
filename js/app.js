@@ -1,3 +1,13 @@
+
+document.addEventListener("click", e => {
+  const t = e.target.closest && e.target.closest(".sub-shot-thumb");
+  if (!t) return;
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out";
+  ov.innerHTML = `<img src="${t.src}" style="max-width:96vw;max-height:96vh;border-radius:8px">`;
+  ov.addEventListener("click", () => ov.remove());
+  document.body.appendChild(ov);
+});
 "use strict";
 /* TideBot 潮汐機器人 — 公開版前端
    登入：Firebase Auth（Google）＋ Firestore users 集合審核
@@ -4208,7 +4218,7 @@ async function renderAdmin() {
         ${(u.subShots && u.subShots.length ? u.subShots : u.subShot ? [u.subShot] : []).length
           ? `<div class="meta">訂閱紀錄截圖 ${(u.subShots && u.subShots.length ? u.subShots : [u.subShot]).length} 張：<br>` +
             (u.subShots && u.subShots.length ? u.subShots : [u.subShot]).map(x =>
-              `<a href="${x}" target="_blank" rel="noopener"><img src="${x}" alt="訂閱紀錄截圖" style="max-width:200px;border-radius:8px;margin:4px 4px 0 0"></a>`).join("") + `</div>`
+              `<img src="${x}" alt="訂閱紀錄截圖" class="sub-shot-thumb" style="max-width:200px;border-radius:8px;margin:4px 4px 0 0;cursor:zoom-in">`).join("") + `</div>`
           : `<div class="meta">尚未上傳訂閱紀錄截圖</div>`}
         <div class="meta">申請時間：${when}${u.role === "admin" ? '・<b class="admin-badge">管理員</b>' : ""}${exp ? `・到期日：${exp}${expired ? "（已到期）" : ""}` : "・不限期"}</div></div>
         <span class="status ${expired ? "rejected" : u.status}">${expired ? "已到期" : (label[u.status] || u.status)}</span>

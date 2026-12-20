@@ -1496,3 +1496,8 @@ body.in-astro .stock-link:hover{text-decoration:none}
 
 .interp-row td{white-space:normal;word-break:break-word;max-width:100%}
 .chip-table-wrap{overflow-x:auto}
+.sub-shot-thumb{max-width:min(200px,100%)!important;height:auto}
+@media(max-width:720px){
+  .admin-row .who{min-width:0;width:100%}
+  .sub-shot-thumb{max-width:100%!important;width:100%}
+}
