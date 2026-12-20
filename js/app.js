@@ -4892,7 +4892,7 @@ function renderAstroStrong() {
       <button class="astro-btn ghost" id="as-reset" type="button">回復預設</button>
     </div>
     ${shown.length ? `<div class="table-wrap"><table class="astro-table as-table"><thead><tr>
-      <th>#</th><th>代碼 / 股票</th><th>產業</th><th>狀態</th><th>收盤價</th><th>漲跌</th><th>漲跌%</th><th>成交量(張)</th><th>成交值(億)</th><th>周轉率%</th><th></th>
+      <th>#</th><th>代碼 / 股票</th><th>產業</th><th>狀態</th><th>收盤價</th><th>漲跌</th><th>漲跌%</th><th>成交量(張)</th><th>成交值(億)</th><th>周轉率%</th><th>報告</th>
       </tr></thead><tbody>
       ${shown.map((s, i) => `<tr><td class="as-rank">${String(i + 1).padStart(2, "0")}</td>
         <td class="as-name"><span class="as-code">${esc(s.code)}</span> <button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
@@ -4902,7 +4902,8 @@ function renderAstroStrong() {
         <td class="${cls(s._chg)}">${isNum(s._chg) ? (s._chg > 0 ? "▲" : s._chg < 0 ? "▼" : "") + fmt(Math.abs(s._chg)) : "—"}</td>
         <td class="${s._pct >= 9.5 ? "as-limit-cell" : cls(s._pct)}">${isNum(s._pct) ? signed(s._pct) + "%" : "—"}</td>
         <td>${fmtInt(s._vol)}</td><td>${fmt(s._val)}</td>
-        <td class="as-turn">${fmt(s._turn)}</td><td>${tags(s)}</td></tr>`).join("")}
+        <td class="as-turn">${fmt(s._turn)}</td>
+        <td><button type="button" class="astro-btn report-btn" data-report="${esc(s.code)}">盤後報告</button></td></tr>`).join("")}
       </tbody></table></div>`
       : '<p class="hint">目前門檻下沒有三項同時達標的股票，可放寬門檻再看。</p>'}
     <p class="astro-foot">周轉率＝當日成交股數 ÷ 已發行股數。排序：達標個股依周轉率由高到低。三個小標籤依序代表「周轉 / 量能 / 漲幅」是否達標。</p>
@@ -4911,13 +4912,111 @@ function renderAstroStrong() {
     ASTRO_STRONG[key] = num ? (parseFloat(n.value) || 0) : n.value; renderAstroStrong(); }; };
   bind("#as-turn", "turn", 1); bind("#as-vol", "vol", 1); bind("#as-pct", "pct", 1); bind("#as-date", "date");
   const q = $("#as-q");
-  const go = () => { ASTRO_STRONG.q = q.value.trim(); renderAstroStrong(); };
+  const go = () => {
+    const v = q.value.trim();
+    const hit = STOCKS.find(x => x.code === v) || STOCKS.find(x => x.name === v) ||
+      STOCKS.find(x => x.name.includes(v));
+    if (v && hit) { showStockReport(hit.code); return; }
+    ASTRO_STRONG.q = v; renderAstroStrong();
+  };
   if (q) q.onkeydown = e => { if (e.key === "Enter") go(); };
   const gb = $("#as-go"); if (gb) gb.onclick = go;
   const rf = $("#as-refresh"); if (rf) rf.onclick = () => renderAstroStrong();
   const al = $("#as-all"); if (al) al.onchange = () => { ASTRO_STRONG.showAll = al.checked; renderAstroStrong(); };
+  el.querySelectorAll("[data-report]").forEach(b => b.onclick = () => showStockReport(b.dataset.report));
   const rs = $("#as-reset"); if (rs) rs.onclick = () => { ASTRO_STRONG = {turn: 10, vol: 10000, pct: 3, date: "", q: "", showAll: false}; renderAstroStrong(); };
 }
+
+/* ===== 盤後報告浮動視窗（自建公式，依日K計算） ===== */
+function showStockReport(code, tab) {
+  tab = tab || "short";
+  const s = STOCKS.find(x => x.code === code);
+  if (!s) return;
+  let box = document.getElementById("astro-member-modal");
+  if (!box) { box = document.createElement("div"); box.id = "astro-member-modal"; document.body.appendChild(box); }
+  const dates = (KLINE && KLINE.dates) || [];
+  const rows = ((KLINE && KLINE.series && KLINE.series[code]) || [])
+    .map((k, i) => k ? {date: dates[i], o: k[0], h: k[1], l: k[2], c: k[3], v: k[4]} : null)
+    .filter(r => r && isNum(r.c));
+  const last = rows.at(-1), prev = rows.at(-2);
+  const ma = n => rows.length >= n ? rows.slice(-n).reduce((a, r) => a + r.c, 0) / n : null;
+  const win = n => rows.slice(-n);
+  const hi = n => Math.max(...win(n).map(r => r.h));
+  const lo = n => Math.min(...win(n).map(r => r.l));
+  const chg = last && prev ? last.c - prev.c : null;
+  const chgPct = last && prev && prev.c ? (last.c / prev.c - 1) * 100 : null;
+  const vol5 = rows.length >= 6 ? rows.slice(-6, -1).reduce((a, r) => a + (r.v || 0), 0) / 5 : null;
+  const volRatio = last && vol5 ? last.v / vol5 : null;
+  // KD(9)
+  let K = 50, D = 50;
+  rows.forEach((r, i) => {
+    const w = rows.slice(Math.max(0, i - 8), i + 1);
+    const hh = Math.max(...w.map(x => x.h)), ll = Math.min(...w.map(x => x.l));
+    const rsv = hh > ll ? (r.c - ll) / (hh - ll) * 100 : 50;
+    K = K * 2 / 3 + rsv / 3; D = D * 2 / 3 + K / 3;
+  });
+  const days = tab === "wave" ? 20 : 10;
+  const boxLo = rows.length ? lo(days) : null, boxHi = rows.length ? hi(days) : null;
+  const boxPos = last && boxHi > boxLo ? (last.c - boxLo) / (boxHi - boxLo) * 100 : null;
+  const starLo = rows.length >= 5 ? Math.min(...rows.slice(-5).map(r => r.l)) : null;
+  const starHi = rows.length >= 5 ? Math.max(...rows.slice(-5, -1).map(r => r.h)) : null;
+  const pStarLo = rows.length >= 6 ? Math.min(...rows.slice(-6, -1).map(r => r.l)) : null;
+  const pStarHi = rows.length >= 6 ? Math.max(...rows.slice(-6, -1).map(r => r.h)) : null;
+  const aboveStar = last && isNum(starHi) && last.c > starHi;
+  const ma5 = ma(5), ma12 = ma(12), ma30 = ma(30);
+  const bull = Math.max(0, Math.min(100,
+    (boxPos || 50) * 0.6 + (ma5 && last.c > ma5 ? 15 : 0) + (ma12 && last.c > ma12 ? 15 : 0) +
+    (ma30 && last.c > ma30 ? 10 : 0)));
+  const money = Math.max(0, Math.min(100,
+    50 + (isNum(chgPct) ? chgPct * 3 : 0) + (isNum(volRatio) ? (volRatio - 1) * 18 : 0)));
+  const bar = v => `<div class="report-bar"><i style="width:${fmt(v, 1)}%"></i></div>`;
+  const cell = (label, val, sub) => `<div class="report-cell"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+  box.innerHTML = `<div class="astro-modal-backdrop" data-close-members></div>
+    <div class="astro-modal report-modal" role="dialog" aria-label="${esc(s.name)}盤後報告">
+      <div class="astro-modal-head"><div>
+        <h3><span class="as-code">${esc(s.code)}</span> ${esc(s.name)} <small>${esc(s.market || "")}</small></h3>
+        <p>${last ? esc(last.date.replaceAll("-", "/")) : ""} 盤後　開 ${fmt(last && last.o)}　高 ${fmt(last && last.h)}　低 ${fmt(last && last.l)}
+          收 <b class="${cls(chg)}">${fmt(last && last.c)}</b>
+          <span class="${cls(chg)}">${isNum(chg) ? (chg > 0 ? "▲" : chg < 0 ? "▼" : "") + fmt(Math.abs(chg)) : ""} (${isNum(chgPct) ? signed(chgPct) + "%" : "—"})</span><br>
+          今量 ${fmtInt(last && last.v)} 張　5日均量 ${fmtInt(vol5)} 張　量比 ${fmt(volRatio)}</p></div>
+        <button type="button" class="astro-btn" data-close-members>× 關閉</button></div>
+      <div class="chip-tabs">
+        <button type="button" class="${tab === "short" ? "active" : ""}" data-report-tab="short">短線盤後報告</button>
+        <button type="button" class="${tab === "wave" ? "active" : ""}" data-report-tab="wave">波段報告（20 日）</button>
+      </div>
+      <div class="report-grid">
+        ${cell("支撐壓力（S1 - R1）", `${fmt(last && last.l)} - ${fmt(last && last.h)}`,
+          `樞紐 ${fmt(last && last.c)}　續強點 ${fmt(last && last.h)}`)}
+        ${cell("星托星網（今日）", `${fmt(starLo)} - ${fmt(starHi)}`,
+          aboveStar ? '<span class="up">▲ 星網</span>' : "星網之下")}
+        ${cell("前日星托星網", `${fmt(pStarLo)} - ${fmt(pStarHi)}`, "星網")}
+        ${cell(`股票箱（${days} 日）`, isNum(boxLo) ? `${fmt(boxLo)} - ${fmt(boxLo + (boxHi - boxLo) * .25)} - ${fmt(boxLo + (boxHi - boxLo) * .75)} - ${fmt(boxHi)}` : "—")}
+        <div class="report-cell"><span>多方強度</span><b>${fmt(bull)}%</b>${bar(bull)}</div>
+        <div class="report-cell"><span>資金動能</span><b>${fmt(money)}%</b>${bar(money)}</div>
+        ${cell("均線 MA5 / MA12 / MA30", `${fmt(ma5)} / ${fmt(ma12)} / ${fmt(ma30)}`)}
+        ${cell("KD（9 日）", `K ${fmt(K)} / D ${fmt(D)}`)}
+      </div>
+      <h4>[反轉分析]</h4>
+      <ul class="report-list">
+        <li>收盤 ${fmt(last && last.c)} ${aboveStar ? `站上星網 ${fmt(starHi)}，屬星網格局` : `未站上星網 ${fmt(starHi)}，仍在星托星網區間內`}。</li>
+        <li>未來兩個交易日若有一日收盤站上續強點 ${fmt(last && last.h)}，強勢可望延續；若未站上，可能先回到盤整。</li>
+      </ul>
+      <h4>[${tab === "wave" ? "波段" : "短線"}技術觀察]</h4>
+      <ul class="report-list">
+        <li>股價位於股票箱${boxPos >= 66 ? "上半部" : boxPos >= 33 ? "中段" : "下半部"}（箱內位置 ${fmt(boxPos, 0)}%），須有效突破箱頂 ${fmt(boxHi)} 並守穩三日，才有機會挑戰上延 ${fmt(isNum(boxHi) && isNum(boxLo) ? boxHi + (boxHi - boxLo) * .25 : null)}。</li>
+        <li>隔日收盤若跌破支撐 ${fmt(last && last.l)}，短線轉弱；站上壓力 ${fmt(last && last.h)}，延續強勢。</li>
+      </ul>
+      <details class="report-note"><summary>▶ 報告說明</summary>
+        <p>支撐壓力＝當日低點／高點，樞紐＝收盤價；星托星網＝近 5 日低點與前 4 日高點區間；
+        股票箱＝近 ${days} 日高低區間四分位；多方強度＝箱內位置與均線站上情形合成；
+        資金動能＝漲幅與量比合成；KD 為 9 日隨機指標。以上為本站自建公式。</p></details>
+      <p class="hint">本報告由程式依證交所、櫃買中心公開盤後資料以固定公式自動產生，僅描述技術面狀態，供研究參考，不構成任何投資建議、買賣推介或獲利保證。投資人應自行判斷並承擔風險。</p>
+    </div>`;
+  box.hidden = false;
+  box.querySelectorAll("[data-close-members]").forEach(b => b.onclick = () => { box.hidden = true; });
+  box.querySelectorAll("[data-report-tab]").forEach(b => b.onclick = () => showStockReport(code, b.dataset.reportTab));
+}
+
 function astroMiniTable(title, rows, cols) {
   return `<div class="panel"><h3>${title}</h3>${rows.length
     ? `<div class="table-wrap"><table class="data-table"><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead>

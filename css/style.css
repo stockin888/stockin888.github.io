@@ -1368,3 +1368,16 @@ body.in-astro .userbox .btn-ghost{border-radius:999px}
 body.in-astro .btn-primary{border-radius:999px;box-shadow:0 6px 16px rgba(109,40,232,.35)}
 body.in-astro input,body.in-astro select{border-radius:10px}
 @media(max-width:720px){.panel{border-radius:14px}}
+
+.report-btn{white-space:nowrap}
+.report-modal{max-width:860px}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.report-cell{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.report-cell span{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}
+.report-cell b{font-size:20px;font-variant-numeric:tabular-nums}
+.report-cell small{color:var(--muted);margin-left:8px}
+.report-bar{height:8px;background:var(--line);border-radius:999px;margin-top:10px;overflow:hidden}
+.report-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:999px}
+.report-list{margin:6px 0 14px;padding-left:20px;line-height:1.8}
+.report-note{border:1px dashed var(--line);border-radius:10px;padding:10px 14px;margin:12px 0}
+@media(max-width:720px){.report-grid{grid-template-columns:1fr}}
