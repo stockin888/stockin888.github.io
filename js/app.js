@@ -6374,12 +6374,13 @@ function drawAstroChart(prefix, hoverIdx) {
   let {name, rows} = astroSeries();
   rows = rows.slice(-ASTRO_CHART_RANGE);
   if (!astroChartCode && KLINE && KLINE.dates && KLINE.series) {
-    // 加權指數成交量＝全市場個股成交量合計（張）
+    // 加權指數成交金額＝全市場個股成交值合計（億）
     const volByDate = {};
     for (const code in KLINE.series) {
       const arr = KLINE.series[code] || [];
       arr.forEach((k, i) => {
-        if (k && isNum(k[4])) volByDate[KLINE.dates[i]] = (volByDate[KLINE.dates[i]] || 0) + k[4];
+        if (k && isNum(k[3]) && isNum(k[4]))
+          volByDate[KLINE.dates[i]] = (volByDate[KLINE.dates[i]] || 0) + k[3] * k[4] / 100000;
       });
     }
     rows.forEach(r => { if (!isNum(r.volume)) r.volume = volByDate[r.date] || null; });
@@ -6424,7 +6425,10 @@ function drawAstroChart(prefix, hoverIdx) {
   };
   let hi=Math.max(...rows.map(r=>r.high)), lo=Math.min(...rows.map(r=>r.low));
   const pad=(hi-lo)*.06||1; hi+=pad; lo-=pad;
-  const Y=axisRight(panels[0],lo,hi,v=>fmt(v),5);
+  const step0 = Math.pow(10, Math.floor(Math.log10((hi-lo)/6 || 1)));
+  const step = [1,2,2.5,5,10].map(m=>m*step0).find(v=>(hi-lo)/v<=7) || step0*10;
+  lo = Math.floor(lo/step)*step; hi = Math.ceil(hi/step)*step;
+  const Y=axisRight(panels[0],lo,hi,v=>fmt(v),Math.round((hi-lo)/step));
   const bw=Math.max(1.5,pw/rows.length*.62);
   rows.forEach((r,i)=>{
     const up=r.close>=r.open,c=up?"#d92b3a":"#16a34a";
@@ -6450,7 +6454,7 @@ function drawAstroChart(prefix, hoverIdx) {
   ctx.fillText(fmt(last.close),L+pw+R/2-2,Y(last.close)+5);
   const vols=rows.map(r=>r.volume||0),vmax=Math.max(1,...vols);
   ctx.fillStyle=axis;ctx.textAlign="left";
-  ctx.fillText(`成交量 ${fmtInt(hr.volume)} 張`,L,panels[1].y-8);
+  ctx.fillText(astroChartCode ? `成交量 ${fmtInt(hr.volume)} 張` : `成交金額 ${fmtInt(hr.volume)} 億`,L,panels[1].y-8);
   const Yv=axisRight(panels[1],0,vmax,v=>v>=1000?fmt(v/1000,0)+"K":fmtInt(v),2);
   rows.forEach((r,i)=>{if(!r.volume)return;
     ctx.fillStyle=r.close>=r.open?"rgba(217,43,58,.75)":"rgba(22,163,74,.75)";

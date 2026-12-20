@@ -1429,3 +1429,5 @@ body.in-astro #tabs button{border-radius:5px}
 .astro-search input{min-width:0;width:420px;max-width:100%}
 .chart-stock-name{font-size:22px}
 .chart-last-price{font-size:22px}
+
+.chart-ohlc{background:#f3efff;padding:6px 10px;border-radius:3px;display:inline-block}
