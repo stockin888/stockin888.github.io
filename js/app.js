@@ -5823,23 +5823,41 @@ function astroGroupRows(tab) {
 function showAstroMembers(title, members, meta) {
   let box = document.getElementById("astro-member-modal");
   if (!box) { box = document.createElement("div"); box.id = "astro-member-modal"; document.body.appendChild(box); }
-  const rows = [...(members||[])].sort((a,b)=>(b.turnoverValue||0)-(a.turnoverValue||0));
+  const rows = [...(members||[])];
+  let sortKey = "turnoverValue", sortDir = -1;
+  const cols = [["code","代號"],["name","公司"],["close","收盤"],["changePct","漲跌%"],
+    ["volume","成交量（張）"],["turnoverValue","成交值（億）"]];
+  const bodyHtml = () => [...rows].sort((a,b) => {
+    const va = a[sortKey], vb = b[sortKey];
+    if (typeof va === "string" || typeof vb === "string")
+      return String(va||"").localeCompare(String(vb||""), "zh-Hant") * sortDir;
+    return ((va||0) - (vb||0)) * sortDir;
+  }).map((x,i)=>`<tr><td>${i+1}</td>
+    <td><button class="stock-link" data-stock="${esc(x.code)}">${esc(x.code)}</button></td>
+    <td><button class="stock-link" data-stock="${esc(x.code)}"><b>${esc(x.name)}</b></button></td>
+    <td>${fmt(x.close)}</td><td>${pctHtml(x.changePct)}</td>
+    <td>${fmtInt(x.volume)}</td><td>${fmt(x.turnoverValue,2)}</td></tr>`).join("");
+  const headHtml = () => cols.map(([k,label]) =>
+    `<th class="sortable-th" data-sort-key="${k}" title="點一下排序">${label}${sortKey===k ? (sortDir<0 ? " ▼" : " ▲") : ""}</th>`).join("");
   box.innerHTML = `<div class="astro-modal-backdrop" data-close-members></div>
     <div class="astro-modal" role="dialog" aria-label="${esc(title)}成分公司">
       <div class="astro-modal-head"><div><h3>${esc(title)}</h3>
-        <p>${esc(meta||"")}・共 ${rows.length} 檔，依成交值排序，點公司看個股頁</p></div>
+        <p>${esc(meta||"")}・共 ${rows.length} 檔，點欄位標題可排序，點公司看個股頁</p></div>
         <button type="button" class="astro-btn" data-close-members>× 關閉</button></div>
       <div class="table-wrap astro-modal-table"><table class="astro-table"><thead><tr>
-        <th>#</th><th>代號</th><th>公司</th><th>收盤</th><th>漲跌%</th><th>成交量（張）</th><th>成交值（億）</th>
-        </tr></thead><tbody>
-        ${rows.map((x,i)=>`<tr><td>${i+1}</td>
-          <td><button class="stock-link" data-stock="${esc(x.code)}">${esc(x.code)}</button></td>
-          <td><button class="stock-link" data-stock="${esc(x.code)}"><b>${esc(x.name)}</b></button></td>
-          <td>${fmt(x.close)}</td><td>${pctHtml(x.changePct)}</td>
-          <td>${fmtInt(x.volume)}</td><td>${fmt(x.turnoverValue,2)}</td></tr>`).join("")}
+        <th>#</th>${headHtml()}
+        </tr></thead><tbody>${bodyHtml()}
       </tbody></table></div></div>`;
   box.hidden = false;
   box.querySelectorAll("[data-close-members]").forEach(b => b.onclick = () => { box.hidden = true; });
+  const bindSort = () => box.querySelectorAll("[data-sort-key]").forEach(th => th.onclick = () => {
+    if (sortKey === th.dataset.sortKey) sortDir = -sortDir;
+    else { sortKey = th.dataset.sortKey; sortDir = (sortKey === "code" || sortKey === "name") ? 1 : -1; }
+    box.querySelector("thead tr").innerHTML = "<th>#</th>" + headHtml();
+    box.querySelector("tbody").innerHTML = bodyHtml();
+    bindSort();
+  });
+  bindSort();
 }
 /* 概念股總覽：搜尋＋依產業分類展開 */
 function showAstroConceptOverview() {

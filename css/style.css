@@ -1251,3 +1251,6 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
 .admin-search{display:flex;gap:10px;align-items:center;margin:12px 0;flex-wrap:wrap}
 .admin-search input{flex:1 1 280px;max-width:460px;font:inherit;padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
 .admin-search input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+
+.sortable-th{cursor:pointer;user-select:none;white-space:nowrap}
+.sortable-th:hover{color:var(--accent)}
