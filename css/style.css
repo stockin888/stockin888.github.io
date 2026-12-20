@@ -1297,3 +1297,13 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
   border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.65;
   box-shadow:0 12px 32px rgba(15,23,42,.28)}
 #bubble-tip b{font-size:16px}
+
+/* 太空人頂欄同一排（像 A+） */
+body.in-astro .topbar{flex-wrap:wrap;align-items:center;padding:10px 26px}
+body.in-astro .brand{order:1}
+body.in-astro .zone-switch{order:2}
+body.in-astro #tabs{order:3;flex:0 1 auto}
+body.in-astro .userbox{order:4}
+body.in-astro .astro-brand-text{font-size:21px;flex-direction:row;align-items:center}
+body.in-astro .astro-mark{font-size:26px}
+body.in-astro #tabs button{padding:8px 14px;font-size:15px}
