@@ -6975,7 +6975,7 @@ document.addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, detailCode = null, detailDays = 260, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, detailCode = null, detailDays = 260, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
@@ -6997,6 +6997,10 @@ async function loadDetailData() {
             FIN.stocks[code][k] = sup[code][k];
       }
     } catch (e) {}
+  }
+  if (!PER_HIST) {
+    try { PER_HIST = await (await fetch("data/per_history.json", {cache: "no-cache"})).json(); }
+    catch (e) { PER_HIST = {months: [], stocks: {}}; }
   }
   if (!DIV_HIST) {
     try { DIV_HIST = await (await fetch("data/dividend_history.json", {cache: "no-cache"})).json(); }
@@ -7844,25 +7848,40 @@ function renderDetailFin(s) {
       {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1, values: currP.values,
        fmt: v => fmt(v) + " 倍"}],
     note: "負債比越低借錢越少；流動比 1.5 倍以上短期還款較沒壓力。"});
-  // 本益比走勢：月收盤 ÷ 近四季 EPS 加總
-  const peVals = months.map(m => {
-    const close = monthClose[m];
-    if (!isNum(close)) return null;
-    const qi = qAll.filter(q => {
-      const y = +q.slice(0, 4), qq = +q.slice(-1);
-      return `${y}-${String(qq * 3).padStart(2, "0")}` <= m;
-    }).length - 1;
-    if (qi < 3) return null;
-    const ttm = e.eps.slice(qi - 3, qi + 1);
-    if (ttm.some(v => !isNum(v))) return null;
-    const sum = ttm.reduce((a, b) => a + b, 0);
-    return sum > 0 ? Math.round(close / sum * 10) / 10 : null;
-  });
-  html += finChart({title: "本益比走勢（月收盤 ÷ 近四季 EPS）",
-    labels: months.map(m => m.slice(2)), toggleKey: "pe",
-    series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals,
-              fmt: v => fmt(v, 1) + " 倍"}],
-    note: "本益比越低相對便宜；EPS 為負時不顯示。"});
+  // 本益比/淨值比近10年（證交所每月月底值；上櫃無此檔時用月收盤÷近四季EPS）
+  const perE = PER_HIST && PER_HIST.stocks ? PER_HIST.stocks[s.code] : null;
+  if (perE && perE.pe && perE.pe.some(isNum)) {
+    const pm = PER_HIST.months;
+    const st = Math.max(0, perE.pe.findIndex(v => isNum(v)));
+    html += finChart({title: "本益比／淨值比走勢（近10年，每月）",
+      labels: pm.slice(st).map(m => m.slice(2)), toggleKey: "pe",
+      series: [
+        {name: "本益比（倍）", color: "#a78bfa", type: "line", values: perE.pe.slice(st),
+         fmt: v => fmt(v, 1) + " 倍"},
+        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1, values: perE.pb.slice(st),
+         fmt: v => fmt(v, 2) + " 倍"}],
+      note: "本益比越低相對便宜；淨值比 1 倍以下代表股價低於帳面淨值。"});
+  } else {
+    const peVals = months.map(m => {
+      const close = monthClose[m];
+      if (!isNum(close)) return null;
+      const qi = qAll.filter(q => {
+        const y = +q.slice(0, 4), qq = +q.slice(-1);
+        return `${y}-${String(qq * 3).padStart(2, "0")}` <= m;
+      }).length - 1;
+      if (qi < 3) return null;
+      const ttm = e.eps.slice(qi - 3, qi + 1);
+      if (ttm.some(v => !isNum(v))) return null;
+      const sum = ttm.reduce((a, b) => a + b, 0);
+      return sum > 0 ? Math.round(close / sum * 10) / 10 : null;
+    });
+    const peStart = Math.max(0, peVals.findIndex(v => isNum(v)));
+    html += finChart({title: "本益比走勢（月收盤 ÷ 近四季 EPS）",
+      labels: months.slice(peStart).map(m => m.slice(2)), toggleKey: "pe",
+      series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals.slice(peStart),
+                fmt: v => fmt(v, 1) + " 倍"}],
+      note: "本益比越低相對便宜；EPS 為負時不顯示。"});
+  }
   const invYearly = FIN_VIEW.invMode === "y";
   const inv = invYearly ? finAggYear(qAll, e.inv, "last")
     : {labels: qAll.slice(-8), values: e.inv.slice(-8)};
@@ -7907,13 +7926,15 @@ function renderDetailFin(s) {
       `${nm2} <b class="${cls(cum[k])}">${cum[k] >= 0 ? "+" : ""}${fmtInt(cum[k])} 張</b>`).join("　") +
     `</p>`;
   const instDayList = instDates.slice(-days);
-  const instPrice = instDayList.map(d => isNum(dayClose[d]) ? dayClose[d] : null);
+  const instPrice = instDayList.map((d, i) => isNum(dayClose[d]) ? dayClose[d]
+    : (i === instDayList.length - 1 && isNum(s.close) ? s.close : null));
   const kDates = (typeof KLINE !== "undefined" && KLINE && KLINE.dates) || [];
   const instPriceExtra = instDayList.map(d => {
     const di = kDates.indexOf(d);
     let prev = null;
     for (let j = di - 1; j >= 0; j--) if (isNum(dayClose[kDates[j]])) { prev = dayClose[kDates[j]]; break; }
-    const cur = dayClose[d];
+    const cur = isNum(dayClose[d]) ? dayClose[d]
+      : (d === instDayList[instDayList.length - 1] && isNum(s.close) ? s.close : null);
     const chg = isNum(cur) && isNum(prev) && prev ? (cur / prev - 1) * 100 : null;
     return `股價日增減 ${pctTxt(chg)}`;
   });
