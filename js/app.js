@@ -3893,6 +3893,10 @@ async function renderAdmin() {
       expiring: users.filter(u => { const d = expiresDateStr(u.expiresAt); return d && d >= today && d <= soon; }).length,
       expired: users.filter(u => isExpiredUser(u)).length
     };
+    const searchHtml = `<div class="admin-search">
+      <input type="search" id="admin-email-search" placeholder="搜尋 Email、姓名或備註…" autocomplete="off">
+      <span class="hint" data-search-note></span>
+    </div>`;
     const statCard = (key, label2, n) => `<button type="button" class="admin-stat" data-stat-filter="${key}" title="點一下只看${label2}"><span>${label2}</span><b>${n}</b></button>`;
     const statsHtml = `<div class="admin-stats">
       ${statCard("all", "總使用者", stats.total)}
@@ -3935,14 +3939,14 @@ async function renderAdmin() {
       $("#admin-users-pane").hidden = tab.dataset.adminTab !== "users";
       $("#admin-templates-pane").hidden = tab.dataset.adminTab !== "templates";
     });
-    box.innerHTML = statsHtml + users.map(u => {
+    box.innerHTML = statsHtml + searchHtml + users.map(u => {
       const when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleString("zh-TW") : "";
       const exp = expiresDateStr(u.expiresAt);
       const expired = isExpiredUser(u);
       const isSelfRow = currentUser && u.id === currentUser.uid;
       const isOwnerRow = (u.email || "").toLowerCase() === String(window.OWNER_EMAIL || "").toLowerCase();
       const expiring = exp && exp >= today && exp <= soon;
-      return `<div class="admin-row" data-row="${u.id}" data-status="${u.status}" data-role="${u.role || "user"}" data-expired="${expired ? 1 : 0}" data-expiring="${expiring ? 1 : 0}">
+      return `<div class="admin-row" data-row="${u.id}" data-status="${u.status}" data-role="${u.role || "user"}" data-expired="${expired ? 1 : 0}" data-expiring="${expiring ? 1 : 0}" data-search="${esc(((u.email || "") + " " + (u.displayName || "") + " " + (u.note || "")).toLowerCase())}">
         <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
         <div class="meta">申請時間：${when}${u.role === "admin" ? '・<b class="admin-badge">管理員</b>' : ""}${exp ? `・到期日：${exp}${expired ? "（已到期）" : ""}` : "・不限期"}</div></div>
         <span class="status ${expired ? "rejected" : u.status}">${expired ? "已到期" : (label[u.status] || u.status)}</span>
@@ -3977,6 +3981,18 @@ async function renderAdmin() {
         alert("更新失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（管理員權限/備註/到期日/功能權限）。");
       }
     };
+    const searchInput = box.querySelector("#admin-email-search");
+    if (searchInput) searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim().toLowerCase();
+      let shown = 0;
+      box.querySelectorAll(".admin-row").forEach(row => {
+        const show = !q || (row.dataset.search || "").includes(q);
+        row.style.display = show ? "" : "none";
+        if (show) shown++;
+      });
+      const note = box.querySelector("[data-search-note]");
+      if (note) note.textContent = q ? `找到 ${shown} 個帳號` : "";
+    });
     box.querySelectorAll("[data-stat-filter]").forEach(card => card.addEventListener("click", () => {
       const key = card.dataset.statFilter;
       const wasActive = card.classList.contains("active");
