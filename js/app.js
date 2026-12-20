@@ -4780,10 +4780,18 @@ function renderDetailHoldings(s) {
 const FIN_TIPS = {};
 let finTipSeq = 0;
 function finChart(o) {
-  // o: {title, labels, series:[{name,color,type,values,axis,fmt}], note, height}
+  // o: {title, labels, series:[{name,color,type,values,axis,fmt}], note, height, toggleKey}
+  const toggleRow = o.toggleKey
+    ? `<div class="fin-toggle"><span>顯示指標（點選留下/隱藏）</span>` +
+      o.series.map(s2 => `<button type="button" data-fin-series="${o.toggleKey}:${esc(s2.name)}" ` +
+        `class="${FIN_VIEW.hiddenSeries.has(o.toggleKey + ":" + s2.name) ? "" : "on"}" ` +
+        `style="border-color:${s2.color}">${esc(s2.name)}</button>`).join("") + `</div>`
+    : "";
+  if (o.toggleKey)
+    o = {...o, series: o.series.filter(s2 => !FIN_VIEW.hiddenSeries.has(o.toggleKey + ":" + s2.name))};
   const has = o.series.some(s => s.values.some(v => isNum(v)));
-  if (!has) return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}` +
-    `<p class="hint">${o.foot ? (o.note || "") : o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "年份已全部隱藏，點上方年份顯示。"}</p>` +
+  if (!has) return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}${toggleRow}` +
+    `<p class="hint">${o.foot ? (o.note || "") : o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "指標已全部隱藏，點上方指標顯示。"}</p>` +
     (o.foot || "") + `</div>`;
   const W = 720, H = o.height || 260, L = 52, R = W - (o.series.some(s => s.axis === 1) ? 52 : 14),
         T = 36, B = H - (o.xAll ? 54 : 32), n = o.labels.length;
@@ -4860,7 +4868,7 @@ function finChart(o) {
       : `<text x="${X(i)}" y="${B + 20}" text-anchor="middle" class="div-axis">${esc(lb)}</text>`;
   });
   svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
-  return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}` +
+  return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}${toggleRow}` +
     `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` +
     (o.note ? `<p class="hint">${o.note}</p>` : "") + (o.foot || "") + `</div>`;
 }
@@ -5013,13 +5021,19 @@ document.addEventListener("pointerdown", e => {
 });
 
 /* 財報圖表顯示狀態：季（預設近兩年共8季）/年；法人買賣超天數 */
-const FIN_VIEW = {mode: "q", invMode: "q", instDays: 20, stock: null, revHiddenYears: new Set()};
+const FIN_VIEW = {mode: "q", invMode: "q", instDays: 20, stock: null, revHiddenYears: new Set(), hiddenSeries: new Set()};
 document.addEventListener("click", e => {
   const mb = e.target.closest && e.target.closest("[data-fin-mode]");
   const ib = e.target.closest && e.target.closest("[data-fin-inst]");
   const yb = e.target.closest && e.target.closest("[data-rev-year]");
   const vb = e.target.closest && e.target.closest("[data-fin-inv]");
-  if (!mb && !ib && !yb && !vb) return;
+  const sb = e.target.closest && e.target.closest("[data-fin-series]");
+  if (!mb && !ib && !yb && !vb && !sb) return;
+  if (sb) {
+    const k = sb.dataset.finSeries;
+    if (FIN_VIEW.hiddenSeries.has(k)) FIN_VIEW.hiddenSeries.delete(k);
+    else FIN_VIEW.hiddenSeries.add(k);
+  }
   if (mb) FIN_VIEW.mode = mb.dataset.finMode;
   if (vb) FIN_VIEW.invMode = vb.dataset.finInv;
   if (ib) FIN_VIEW.instDays = Number(ib.dataset.finInst);
@@ -5215,7 +5229,7 @@ function renderDetailFin(s) {
   if (priceVals.some(isNum))
     revSeries.push({name: "股價（月收盤）", color: "#a78bfa", type: "line", axis: 2,
       fmt: v => fmt(v) + " 元", values: priceVals, extra: priceExtra});
-  html += finChart({title: "月營收 VS 年增率 VS 股價", head, xAll: true,
+  html += finChart({title: "月營收 VS 年增率 VS 股價", head, xAll: true, toggleKey: "rev",
     labels: showM.map(m => m.slice(2)),
     series: revSeries});
   const gm = pick(e.gm, "avg"), om = pick(e.om, "avg"), nm = pick(e.nm, "avg");
@@ -5223,7 +5237,7 @@ function renderDetailFin(s) {
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button></div>`;
   html += finChart({title: `三率（${yearly ? "年，近6年平均" : "季，近8季單季"}，%）`,
-    head: ratesHead, labels: gm.labels,
+    head: ratesHead, labels: gm.labels, toggleKey: "rates",
     series: [
       {name: "毛利率", color: "#38bdf8", type: "line", values: gm.values, fmt: pct},
       {name: "營業利益率", color: "#f59e0b", type: "line", values: om.values, fmt: pct},
@@ -5234,7 +5248,7 @@ function renderDetailFin(s) {
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button></div>`;
   html += finChart({title: `ROE / ROA（${yearly ? "年，近6年平均" : "季，近8季單季年化"}，%）`,
-    head: roeHead, labels: roe.labels,
+    head: roeHead, labels: roe.labels, toggleKey: "roe",
     series: [
       {name: "ROE", color: "#a78bfa", type: "line", values: roe.values, fmt: pct},
       {name: "ROA", color: "#38bdf8", type: "line", values: roa.values, fmt: pct}],
@@ -5247,10 +5261,36 @@ function renderDetailFin(s) {
   const invHead = `<div class="fin-toggle"><span>存貨顯示</span>` +
     `<button type="button" data-fin-inv="q" class="${invYearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-inv="y" class="${invYearly ? "on" : ""}">年（近6年）</button></div>`;
-  html += finChart({title: `存貨（${invYearly ? "年末" : "季末"}，億元）`, head: invHead, labels: inv.labels,
-    series: [{name: "存貨", color: "#38bdf8", type: "bar", values: inv.values, fmt: yi,
-              extra: invExtra}],
-    note: `點選看本${invYearly ? "年" : "季"}較上${invYearly ? "年" : "季"}增減率；逐季回補中，缺季顯示空白。`});
+  // 營收（季：該季三個月加總；年：該年各月加總）與存銷比（存貨 ÷ 營收）
+  const revOfMonths = ms => {
+    let tot = 0, any = false;
+    ms.forEach(m => {
+      const j = months.indexOf(m), v = j >= 0 && e.rev[j] ? e.rev[j][0] : null;
+      if (isNum(v)) { tot += v; any = true; }
+    });
+    return any ? Math.round(tot * 100) / 100 : null;
+  };
+  const invRev = inv.labels.map(lb => {
+    const qm = String(lb).match(/(\d{4})Q([1-4])/);
+    if (qm) return revOfMonths([1, 2, 3].map(k =>
+      `${qm[1]}-${String((+qm[2] - 1) * 3 + k).padStart(2, "0")}`));
+    const ym = String(lb).match(/(\d{4})/);
+    return ym ? revOfMonths(months.filter(m => m.startsWith(ym[1] + "-"))) : null;
+  });
+  const invRatio = inv.values.map((v, i) =>
+    isNum(v) && isNum(invRev[i]) && invRev[i] ? Math.round(v / invRev[i] * 100) / 100 : null);
+  const invRatioExtra = invRatio.map(r => isNum(r)
+    ? `存貨約可賣 ${fmt(r * (invYearly ? 12 : 3), 1)} 個月` : "");
+  html += finChart({title: `存貨 VS 營收 VS 存銷比（${invYearly ? "年" : "季"}）`,
+    head: invHead, labels: inv.labels, toggleKey: "inv",
+    series: [
+      {name: "存貨", color: "#38bdf8", type: "bar", values: inv.values, fmt: yi,
+       extra: invExtra},
+      {name: invYearly ? "年營收" : "季營收", color: "#34d399", type: "bar",
+       values: invRev, fmt: yi},
+      {name: "存銷比", color: "#f59e0b", type: "line", axis: 1,
+       values: invRatio, fmt: v => fmt(v) + " 倍", extra: invRatioExtra}],
+    note: `存銷比＝存貨÷${invYearly ? "年" : "季"}營收，越高代表存貨相對賣得慢；點選看增減率，缺季顯示空白。`});
   const cl = pick(e.cl, "last");
   html += finChart({title: `合約負債（${yearly ? "年末" : "季末"}，億元）`, labels: cl.labels,
     series: [{name: "合約負債", color: "#34d399", type: "bar", values: cl.values, fmt: yi,
