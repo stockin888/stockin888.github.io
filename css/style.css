@@ -1276,3 +1276,15 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
 .zone-card .btn-primary{background:linear-gradient(90deg,#0d9488,#0891b2);border:0;color:#fff;
   box-shadow:0 6px 18px rgba(8,145,178,.45)}
 .zone-card .btn-primary:hover{filter:brightness(1.12)}
+
+/* 首頁專區淡色系：淡色科技感（覆蓋深色版） */
+:root[data-theme="light"] .home-hero{background:linear-gradient(160deg,#eef4ff 0%,#e6f2fb 55%,#e2f5f1 100%);
+  border-color:#b9cdf2;box-shadow:0 14px 36px rgba(37,64,140,.14),inset 0 1px 0 #fff}
+:root[data-theme="light"] .home-hero h2{color:#12275e;text-shadow:0 0 14px rgba(56,189,248,.35)}
+:root[data-theme="light"] .zone-card{border-color:rgba(59,110,246,.35);
+  background:linear-gradient(165deg,rgba(255,255,255,.95),rgba(231,240,255,.92));
+  box-shadow:inset 0 1px 0 #fff,0 8px 22px rgba(37,64,140,.12)}
+:root[data-theme="light"] .zone-card:hover{border-color:rgba(13,148,136,.7);
+  box-shadow:0 0 0 1px rgba(13,148,136,.3),0 12px 28px rgba(37,64,140,.16),0 0 22px rgba(45,212,191,.25)}
+:root[data-theme="light"] .zone-head h3{color:#12275e}
+:root[data-theme="light"] .zone-card p{color:#4c5f8a}
