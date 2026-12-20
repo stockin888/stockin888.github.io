@@ -479,15 +479,12 @@ def _strategy_groups(stocks, data_date=None):
                 and (num(s, "revenueMonthYoY") or 0) > 0
                 and s.get("grossMarginUp2Q") is True)
 
+    # Chia 2026-12-20：三策略條件文字不顯示，彙整只留策略名＋檔數，
+    # desc 留空避免條件說明再寫進 digest.json。
     defs = [
-        ("熱門籌碼", "1天的周轉率大於10%以上・1日RSI大於70", hot, by_main),
-        ("轉折策略", "1日RSI大於65・近1天的籌碼集中度大於20%・"
-                     "最近1天內的股價有突破20日均線・只選所有股票", turn,
-         by_diff),
-        ("營收成長+法人佈局",
-         "3個月平均營收大於12個月平均營收0%以上・近1季EPS的YoY都大於100%以上・"
-         "連續1季三率三升・最近1季的毛利YoY都大於0%・最近1季的毛利QoQ都大於0%・"
-         "1日RSI大於65", growth, by_main),
+        ("熱門籌碼", "", hot, by_main),
+        ("轉折策略", "", turn, by_diff),
+        ("營收成長+法人佈局", "", growth, by_main),
         ("毛利率連續增加兩季", "毛利率連續增加兩季", gm2q, by_main),
         ("成長股類型", "近三季營收逐季上升＋近月營收年增＋毛利率連續兩季上揚",
          grow_type, by_main),

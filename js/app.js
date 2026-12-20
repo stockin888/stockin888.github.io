@@ -3841,7 +3841,7 @@ function renderDigest() {
     const shown = filtered.slice(0, 10);
     return `
     <div class="panel">
-      <h3>${esc(g.name)}（${filtered.length} 檔） <span class="hint">${esc((g.desc || "").split("・").filter(x => !/股價大於20日均線|成交量比前一天大/.test(x)).join("・"))}</span></h3>
+      <h3>${esc(g.name)}（${filtered.length} 檔）${isThree || g.name === "營收成長及法人佈局" ? "" : ` <span class="hint">${esc(g.desc || "")}</span>`}</h3>
       ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
       ${(() => { const f = shown; return f.length ? f.map(snap => {
         const live = STOCKS.find(x => x.code === snap.code);
