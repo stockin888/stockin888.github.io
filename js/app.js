@@ -5673,17 +5673,28 @@ function renderAstroInstMargin() {
       arr.forEach((k, i) => { if (k && isNum(k[3])) (closeOf[KLINE.dates[i]] ||= {})[code] = k[3]; });
     }
   }
+  const listed = new Set(ord.filter(x => x.market === "上市").map(x => x.code));
+  const lastClose = {};
+  if (KLINE && KLINE.series) for (const code in KLINE.series) {
+    const arr = (KLINE.series[code] || []).filter(Boolean);
+    if (arr.length) lastClose[code] = arr.at(-1)[3];
+  }
   const instAmt = idx => trendDates.map(d => {
     const ser = (ASTRO_INST_HIST || {}).series || {}; let t = 0, any = false;
     for (const code in ser) {
+      if (!listed.has(code)) continue;
       const v = ser[code][d];
-      const c = closeOf[d] && closeOf[d][code];
+      const c = (closeOf[d] && closeOf[d][code]) || lastClose[code];
       if (v && isNum(c)) { t += (v[idx] || 0) * c / 100000; any = true; }
     }
     return any ? t : null;
   });
   const marginAmtSeries = () => {
-    const ratio = sum("marginChange") ? marginAmtChange / sum("marginChange") : 0;
+    const wAvg = (() => { let a=0,b=0;
+      ord.forEach(x => { if (isNum(x.marginChange) && isNum(x.close)) {
+        a += Math.abs(x.marginChange) * x.close; b += Math.abs(x.marginChange); } });
+      return b ? a/b/100000 : 0; })();
+    const ratio = wAvg;
     return trendDates.map(d => mBy[d] && isNum(mBy[d].marginChange) ? mBy[d].marginChange * ratio : null);
   };
   const instTot = idx => trendDates.map(d => {
@@ -5709,7 +5720,7 @@ function renderAstroInstMargin() {
     </div></div>
     <div class="panel">${astroHead("TREND","大盤法人與融資走勢",
       `近 ${trendDates.length} 個交易日上市三大法人買賣超（億元）與融資餘額增減（億元）`)}
-    ${astroTrendChart(trendDates, instAmt(0), instAmt(1), marginAmtSeries())}</div>
+    ${astroTrendChart(trendDates, instAmt(0).map((v,i) => (v||0) + (instAmt(2)[i]||0)), instAmt(1), marginAmtSeries())}</div>
     <div class="panel">${astroHead("RANK","籌碼排行","")}
     <div class="chip-tabs">${ASTRO_RANKS.map(r =>
       `<button type="button" class="${r[0]===ASTRO_RANK_TAB?"active":""}" data-rank-tab="${r[0]}">${r[1]}</button>`).join("")}</div>
