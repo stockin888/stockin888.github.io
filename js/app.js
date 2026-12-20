@@ -5594,7 +5594,49 @@ function astroTrendChart(dates, foreign, trust, margin) {
     `<text x="${L+58}" y="${YL(0)-9}" text-anchor="middle" fill="#fff" font-size="13">融資增減(左軸)</text>`;
   const ticks = dates.map((d,i) => i % 2 === 0 || i === n-1
     ? `<text x="${X(i)}" y="${H-14}" text-anchor="middle" class="svg-axis">${d.slice(8)}日</text>` : "").join("");
-  return `<svg class="astro-svg" viewBox="0 0 ${W} ${H}" role="img">${g}${ticks}</svg>`;
+  const data = dates.map((d,i) => ({d, m: margin[i], t: total[i], tr: trust[i]}));
+  return `<div class="trend-wrap"><svg class="astro-svg trend-svg" viewBox="0 0 ${W} ${H}" role="img"
+    data-trend='${JSON.stringify({dates, margin, total, trust, L, R, T, B, W, H, lMin, lMax, rMin, rMax})}'>${g}${ticks}</svg></div>`;
+}
+function bindTrendHover(root) {
+  root.querySelectorAll(".trend-svg").forEach(svg => {
+    if (svg.dataset.bound) return; svg.dataset.bound = "1";
+    const cfg = JSON.parse(svg.dataset.trend);
+    const {dates, margin, total, trust, L, R, T, B, W, H, lMin, lMax, rMin, rMax} = cfg;
+    const pw = W-L-R, ph = H-T-B, n = dates.length;
+    const X = i => L + (n === 1 ? pw/2 : i/(n-1)*pw);
+    const YL = v => T + (lMax-v)/((lMax-lMin)||1)*ph;
+    const YR = v => T + (rMax-v)/((rMax-rMin)||1)*ph;
+    const NS = "http://www.w3.org/2000/svg";
+    const mk = (tag, attrs) => { const el = document.createElementNS(NS, tag);
+      for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+    const layer = mk("g", {}); layer.style.display = "none"; svg.appendChild(layer);
+    svg.addEventListener("mousemove", e => {
+      const rect = svg.getBoundingClientRect();
+      const mx = (e.clientX-rect.left)*W/rect.width;
+      const i = Math.max(0, Math.min(n-1, Math.round((mx-L)/pw*(n-1))));
+      layer.innerHTML = "";
+      layer.appendChild(mk("line", {x1:X(i), y1:T, x2:X(i), y2:T+ph,
+        stroke:"#6b6390", "stroke-dasharray":"5 5"}));
+      if (isNum(margin[i])) {
+        layer.appendChild(mk("circle", {cx:X(i), cy:YL(margin[i]), r:5, fill:"#2563eb"}));
+        layer.appendChild(mk("rect", {x:2, y:YL(margin[i])-11, width:66, height:22, fill:"#111827"}));
+        const t = mk("text", {x:35, y:YL(margin[i])+5, "text-anchor":"middle", fill:"#fff", "font-size":13});
+        t.textContent = fmt(margin[i]); layer.appendChild(t);
+      }
+      if (isNum(total[i])) {
+        layer.appendChild(mk("circle", {cx:X(i), cy:YR(total[i]), r:5, fill:"#f59e0b"}));
+        layer.appendChild(mk("rect", {x:W-72, y:YR(total[i])-11, width:70, height:22, fill:"#111827"}));
+        const t = mk("text", {x:W-37, y:YR(total[i])+5, "text-anchor":"middle", fill:"#fff", "font-size":13});
+        t.textContent = fmt(total[i]); layer.appendChild(t);
+      }
+      layer.appendChild(mk("rect", {x:X(i)-52, y:H-30, width:104, height:24, fill:"#111827"}));
+      const dt = mk("text", {x:X(i), y:H-14, "text-anchor":"middle", fill:"#fff", "font-size":13});
+      dt.textContent = dates[i].replaceAll("-", "/"); layer.appendChild(dt);
+      layer.style.display = "";
+    });
+    svg.addEventListener("mouseleave", () => { layer.style.display = "none"; });
+  });
 }
 
 /* ---- CHIP 01 法人＋融資券 ---- */
@@ -5689,6 +5731,7 @@ function renderAstroInstMargin() {
       <button class="astro-btn" id="inst-go" type="button">查詢</button>
     </div>
     <div id="inst-stock-result"><p class="hint">輸入股票後顯示</p></div></div>`;
+  bindTrendHover(el);
   el.querySelectorAll("[data-rank-tab]").forEach(b => b.onclick = () => {
     ASTRO_RANK_TAB = b.dataset.rankTab; renderAstroInstMargin(); });
   const iq = el.querySelector("#inst-q"), ig = el.querySelector("#inst-go");
