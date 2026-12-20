@@ -6057,7 +6057,7 @@ function renderAstroChipScreen() {
     <p class="astro-foot">條件預設：外資連買 ≥3 天、投信連買 ≥2 天、外資 5 日買超 ≥1000 張、投信 5 日買超 ≥100 張、融資 5 日減少 ≥100 張、券資比 ≥10%、大戶持股週增 ≥0.5pp、400張以上大戶持股 ≥60%、成交量 ≥1000 張。</p>
     <div class="astro-controls">
       <label>排序 <select id="screen-sort">
-        ${[["turnoverValue","成交值"],["changePct","漲跌%"],["foreignNet","外資買超"],["trustNet","投信買超"],["volume","成交量"]]
+        ${[["turnoverValue","成交值"],["changePct","漲跌%"],["foreignNet","外資今日"],["trustNet","投信今日"],["volume","成交量"]]
           .map(o => `<option value="${o[0]}" ${ASTRO_SCREEN.sort===o[0]?"selected":""}>${o[1]}</option>`).join("")}
       </select></label>
       <button type="button" class="astro-btn" id="screen-clear">清除條件</button>
