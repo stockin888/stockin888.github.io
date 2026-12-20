@@ -5618,6 +5618,9 @@ function bindTrendHover(root) {
       layer.innerHTML = "";
       layer.appendChild(mk("line", {x1:X(i), y1:T, x2:X(i), y2:T+ph,
         stroke:"#6b6390", "stroke-dasharray":"5 5"}));
+      if (isNum(margin[i]))
+        layer.appendChild(mk("line", {x1:L, y1:YL(margin[i]), x2:L+pw, y2:YL(margin[i]),
+          stroke:"#6b6390", "stroke-dasharray":"5 5"}));
       if (isNum(margin[i])) {
         layer.appendChild(mk("circle", {cx:X(i), cy:YL(margin[i]), r:5, fill:"#2563eb"}));
         layer.appendChild(mk("rect", {x:2, y:YL(margin[i])-11, width:66, height:22, fill:"#111827"}));
@@ -5626,8 +5629,9 @@ function bindTrendHover(root) {
       }
       if (isNum(total[i])) {
         layer.appendChild(mk("circle", {cx:X(i), cy:YR(total[i]), r:5, fill:"#f59e0b"}));
-        layer.appendChild(mk("rect", {x:W-72, y:YR(total[i])-11, width:70, height:22, fill:"#111827"}));
-        const t = mk("text", {x:W-37, y:YR(total[i])+5, "text-anchor":"middle", fill:"#fff", "font-size":13});
+        const tagY = isNum(margin[i]) ? YL(margin[i]) : YR(total[i]);
+        layer.appendChild(mk("rect", {x:W-72, y:tagY-11, width:70, height:22, fill:"#111827"}));
+        const t = mk("text", {x:W-37, y:tagY+5, "text-anchor":"middle", fill:"#fff", "font-size":13});
         t.textContent = fmt(total[i]); layer.appendChild(t);
       }
       layer.appendChild(mk("rect", {x:X(i)-52, y:H-30, width:104, height:24, fill:"#111827"}));
