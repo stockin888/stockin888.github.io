@@ -1445,3 +1445,7 @@ body.in-astro .stock-link:hover{text-decoration:none}
 .pe-band-head div{border-left:3px solid #f59e0b;padding:4px 12px}
 .pe-band-head span{display:block;color:var(--muted);font-size:.9em}
 .pe-band-head b{font-size:1.3em}
+
+.inv-note-field{grid-column:1/-1}
+.inv-note-field textarea{width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.inv-note-text{white-space:pre-wrap;word-break:break-word;margin:6px 0;color:var(--muted)}

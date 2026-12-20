@@ -4478,6 +4478,8 @@ function inventoryFormHtml() {
       <label class="holding-field">成本價（元）
         <input id="inv-cost" type="number" min="0" step="0.01" inputmode="decimal"
           placeholder="0" value="${h.cost ?? ""}"></label>
+      <label class="holding-field inv-note-field">備註
+        <textarea id="inv-note" rows="2" placeholder="記錄自己想寫的東西，例如買進理由、目標價、停損點">${esc(h.note || "")}</textarea></label>
       <div class="inv-form-btns">
         <button id="inv-submit" class="btn-primary" type="button">${invForm.editing ? "更新持股" : "加入庫存"}</button>
         ${invForm.editing ? `<button id="inv-cancel" type="button">取消編輯</button>` : ""}
@@ -4512,6 +4514,7 @@ function bindInventoryForm() {
           $("#inv-lots").value = h.lots ?? "";
           $("#inv-shares").value = h.shares ?? "";
           $("#inv-cost").value = h.cost ?? "";
+          const noteEl = $("#inv-note"); if (noteEl) noteEl.value = h.note || "";
           if (msg) msg.textContent = `${s.code} ${s.name} 已在庫存，已帶入原持股，修改後按「加入庫存」即更新。`;
         }
         $("#inv-lots").focus();
@@ -4539,7 +4542,8 @@ function bindInventoryForm() {
     if (!s) { msg.textContent = "請先輸入代號／名稱並選取股票。"; input.focus(); return; }
     if (lots * 1000 + shares <= 0) { msg.textContent = "請輸入張數或股數。"; $("#inv-lots").focus(); return; }
     if (cost <= 0) { msg.textContent = "請輸入成本價。"; $("#inv-cost").focus(); return; }
-    HOLDINGS[s.code] = {lots: lots || "", shares: shares || "", cost};
+    const note = ($("#inv-note") ? $("#inv-note").value.trim() : "");
+    HOLDINGS[s.code] = {lots: lots || "", shares: shares || "", cost, note};
     saveHoldings();
     invForm = {code: "", editing: ""};
     renderWatchlist();
@@ -4682,6 +4686,7 @@ async function renderInventory() {
       <td data-label="占庫存比重">${totValue ? fmt(r.value / totValue * 100, 1) : "—"}%</td>
       <td data-label="預估可領股息">${divCell(r)}</td>
       <td data-label="操作"><span class="inv-ops">
+${HOLDINGS[r.s.code] && HOLDINGS[r.s.code].note ? `<div class="inv-note-text">備註：${esc(HOLDINGS[r.s.code].note)}</div>` : ""}
         <button type="button" data-inv-edit="${esc(r.s.code)}">編輯</button>
         <button type="button" data-inv-del="${esc(r.s.code)}">刪除</button></span></td>
     </tr>`;
@@ -6975,7 +6980,7 @@ document.addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, PROFILE = null, detailCode = null, detailDays = 260, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, PROFILE = null, BIZ = null, detailCode = null, detailDays = 260, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
@@ -7005,6 +7010,10 @@ async function loadDetailData() {
   if (!PROFILE) {
     try { PROFILE = await (await fetch("data/company_profile.json", {cache: "no-cache"})).json(); }
     catch (e) { PROFILE = {}; }
+  }
+  if (!BIZ) {
+    try { BIZ = await (await fetch("data/company_business.json", {cache: "no-cache"})).json(); }
+    catch (e) { BIZ = {}; }
   }
   if (!DIV_HIST) {
     try { DIV_HIST = await (await fetch("data/dividend_history.json", {cache: "no-cache"})).json(); }
@@ -7593,7 +7602,9 @@ function renderFullReport(s, e) {
     (prof.founded ? `成立於 ${fmtDate(prof.founded)}，` : "") +
     (prof.listed ? `${fmtDate(prof.listed)}${esc(s.market || "")}掛牌，` : "") +
     `屬於${esc(s.industry || "")}` +
-    (conceptsOf.length ? `，主要業務涵蓋${[...new Set(conceptsOf)].slice(0,3).join("、")}` : "") +
+    ((typeof BIZ !== "undefined" && BIZ && BIZ[s.code])
+      ? `，主要經營業務：${esc(BIZ[s.code])}`
+      : (conceptsOf.length ? `，主要業務涵蓋${[...new Set(conceptsOf)].slice(0,3).join("、")}` : "")) +
     (prof.chairman ? `；董事長 ${esc(prof.chairman)}` : "") +
     (prof.capital ? `，實收資本額約 ${fmt(+prof.capital/1e8,1)} 億元` : "") +
     (mcap ? `，目前市值約 ${fmtInt(mcap)} 億元` : "") +

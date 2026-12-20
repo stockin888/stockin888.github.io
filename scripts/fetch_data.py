@@ -51,6 +51,19 @@ DATA = os.path.join(ROOT, "data")
 TPE = timezone(timedelta(hours=8))
 UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 
+# 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
+# ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
+# backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
+FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
+BACKFILL_MODE = FETCH_MODE == "backfill"
+
+def _cap(name, daily, backfill):
+    """每輪上限：環境變數有指定就用指定值，否則依 daily/backfill 模式。"""
+    v = os.environ.get(name)
+    if v:
+        return int(v)
+    return backfill if BACKFILL_MODE else daily
+
 
 def fetch_json(url, timeout=30):
     import time as _t
@@ -547,8 +560,8 @@ def fetch_dividend_history(stocks, data_date):
     except Exception as e:
         print(f"[warn] ETF歷年配息抓取失敗: {e}")
     # 個股輪替回補
-    cap = int(os.environ.get("DIV_HIST_CAP", "400"))
-    deadline = _t.time() + int(os.environ.get("DIV_HIST_SECONDS", "600"))
+    cap = _cap("DIV_HIST_CAP", 60, 400)
+    deadline = _t.time() + _cap("DIV_HIST_SECONDS", 120, 600)
     cands = [s for s in stocks.values() if not is_etf_code(s["code"])]
     def stale_days(s):
         d = parse_iso_date(fetched.get(s["code"]))
@@ -572,8 +585,7 @@ def fetch_dividend_history(stocks, data_date):
                 except Exception as e:
                     print(f"[warn] {code} 歷年股利抓取失敗: {e}")
                 if _t.time() > deadline:
-                    for f in futs:
-                        f.cancel()
+                    ex.shutdown(wait=False, cancel_futures=True)
                     break
     store = {"updated": today.isoformat(), "history": history, "fetched": fetched}
     save_json_compact("dividend_history.json", store)
@@ -1569,14 +1581,25 @@ def fetch_quarterly(stocks, data_date):
             if "inv" not in (entries.get(code) or {}):
                 todo.append((key, code, ry + 1911, ss))
     todo.sort(key=lambda t: -(stocks[t[1]].get("turnoverValue") or 0))
-    todo = todo[:int(os.environ.get("INVENTORY_CAP","1600"))]
+    todo = todo[:_cap("INVENTORY_CAP", 200, 1600)]
     if todo:
         def _inv_job(t):
             key, code, yy, ss = t
             return key, code, _mops_inventory_stock(code, yy, ss)
         got = 0
+        import time as _t2
+        _inv_deadline = _t2.time() + _cap("INVENTORY_SECONDS", 120, 900)
+        from concurrent.futures import as_completed as _ac2
         with _TPE2(max_workers=12) as ex:
-            for key, code, inv in ex.map(_inv_job, todo):
+            for fut in _ac2([ex.submit(_inv_job, t) for t in todo]):
+                if _t2.time() > _inv_deadline:
+                    print("[warn] 存貨逐檔補抓達本輪時間上限，其餘下輪續補", file=sys.stderr)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    break
+                try:
+                    key, code, inv = fut.result()
+                except Exception:
+                    continue
                 # 查過無存貨科目（金融業等）也標記，避免每輪重抓；
                 # 新一季會重新查，誠實留空不編造。
                 cache[key].setdefault(code, {})["inv"] = inv
@@ -2140,12 +2163,23 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                     gm = 1
         return code, entry, gm, gd, fm, fd
     if todo:
-        from concurrent.futures import ThreadPoolExecutor
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        # 主力/家數差是當日核心資料不縮減檔數，但設時間上限：
+        # 來源變慢時先存已抓到的（策略股排最前面），其餘下一輪排程續抓，
+        # 不讓單一步驟拖到整輪逾時、連 commit 都沒有。
+        _broker_deadline = _time.time() + _cap("BRANCH_SECONDS", 1200, 3600)
         with ThreadPoolExecutor(max_workers=16) as ex:
-            for code, entry, gm, gd, fm, fd in ex.map(_fetch_one, todo):
+            futs = [ex.submit(_fetch_one, item) for item in todo]
+            for fut in as_completed(futs):
+                code, entry, gm, gd, fm, fd = fut.result()
                 cache[code] = entry
                 got_main += gm; got_diff += gd
                 fail_main += fm; fail_diff += fd
+                if _time.time() > _broker_deadline:
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    print("[warn] 分點主力/家數差達本輪時間上限，已存先抓到的，其餘下輪續抓",
+                          file=sys.stderr)
+                    break
         save_json_compact("broker_cache.json", cache)
     # 快取套用到全市場（歷次排程抓過的股票都填值並標日期）
     for s in stocks.values():
@@ -2377,7 +2411,7 @@ def backfill_holdings_monthly(stocks, history, data_date):
             if code not in snap:
                 return False
         return True
-    budget = int(os.environ.get("HOLDINGS_BACKFILL_STOCKS", "300"))
+    budget = _cap("HOLDINGS_BACKFILL_STOCKS", 60, 300)
     ranked = sorted(stocks.values(),
                     key=lambda x: -(x.get("turnoverValue") or x.get("volume") or 0))
     priority = [c.strip() for c in os.environ.get("HOLDINGS_BACKFILL_CODES", "").split(",") if c.strip()]
@@ -2419,7 +2453,7 @@ def backfill_holdings_monthly(stocks, history, data_date):
                         got_h += holders[dkey][code] is not None
         return got_d, got_h
     # 每輪時間上限，避免回補拖住盤後資料更新排程；未補完下輪續補
-    cap = int(os.environ.get("HOLDINGS_BACKFILL_SECONDS", "480"))
+    cap = _cap("HOLDINGS_BACKFILL_SECONDS", 120, 480)
     started = _time.time(); done = 0
     results = []
     with ThreadPoolExecutor(max_workers=16) as ex:
@@ -2881,12 +2915,12 @@ def fetch_fin_charts(stocks, history, data_date):
     # 近季優先（季顯示先補齊），同季成交值大優先
     todo.sort(key=lambda t: (t[4], -(stocks[t[1]].get("turnoverValue") or 0)))
     todo = [t[:4] for t in todo]
-    cap = int(os.environ.get("FIN_BS_CAP", "2500"))
+    cap = _cap("FIN_BS_CAP", 300, 2500)
     todo = todo[:cap]
     if todo:
         from concurrent.futures import as_completed as _ac
         got = 0
-        deadline = _time.time() + int(os.environ.get("FIN_BS_SECONDS", "900"))
+        deadline = _time.time() + _cap("FIN_BS_SECONDS", 120, 900)
         with ThreadPoolExecutor(max_workers=int(os.environ.get("FIN_BS_WORKERS", "12"))) as ex:
             futs = {ex.submit(_mops_bs_stock, code, yy, ss): (key, code)
                     for key, code, yy, ss in todo}
@@ -2910,8 +2944,7 @@ def fetch_fin_charts(stocks, history, data_date):
                 if got % 200 == 0:
                     save_json_compact("quarterly_history.json", qcache)
                 if _time.time() > deadline:
-                    for f in futs:
-                        f.cancel()
+                    ex.shutdown(wait=False, cancel_futures=True)
                     break
         print(f"[ok] 存貨/合約負債逐檔補抓 {got}/{len(todo)}")
     qcache = {k: qcache[k] for k in sorted(qcache)[-26:]}
@@ -2943,7 +2976,7 @@ def fetch_fin_charts(stocks, history, data_date):
                 yy, mm = yy - 1, 12
         miss = [(yy, mm) for yy, mm in want_m
                 if len(rcache.get(f"{yy}-{mm:02d}") or {}) < 500]
-        miss = miss[:int(os.environ.get("REV_HIST_CAP", "6"))]
+        miss = miss[:_cap("REV_HIST_CAP", 1, 6)]
         for yy, mm in miss:
             merged = dict(rcache.get(f"{yy}-{mm:02d}") or {})
             for typek in ("sii", "otc"):
@@ -2971,7 +3004,7 @@ def fetch_fin_charts(stocks, history, data_date):
             want.append(d)
         d -= timedelta(days=1)
     missing = [day for day in want if day.isoformat() not in idates]
-    missing = missing[:int(os.environ.get("INST_HIST_CAP", "25"))]
+    missing = missing[:_cap("INST_HIST_CAP", 3, 25)]
     if missing:
         with ThreadPoolExecutor(max_workers=4) as ex:
             for day, rows in zip(missing, ex.map(_inst_day, missing)):
@@ -3008,7 +3041,7 @@ def fetch_fin_charts(stocks, history, data_date):
         return (today - parse_iso_date(got)).days > 45
     todo_fill = [c for c in events if c in stocks and _fill_stale(c)]
     todo_fill.sort(key=lambda c: -(stocks[c].get("turnoverValue") or 0))
-    todo_fill = todo_fill[:int(os.environ.get("FILL_CAP", "600"))]
+    todo_fill = todo_fill[:_cap("FILL_CAP", 60, 600)]
     if todo_fill:
         def _one_fill(code):
             closes = _yahoo_closes_10y(code, stocks[code].get("market"))
@@ -3019,7 +3052,12 @@ def fetch_fin_charts(stocks, history, data_date):
         got_fill = 0
         from concurrent.futures import as_completed as _ac
         with ThreadPoolExecutor(max_workers=8) as ex:
+            _fill_deadline = _time.time() + _cap("FILL_SECONDS", 120, 900)
             for fut in _ac([ex.submit(_one_fill, c) for c in todo_fill]):
+                if _time.time() > _fill_deadline:
+                    print("[warn] 填息天數補算達本輪時間上限，其餘下輪續補", file=sys.stderr)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    break
                 try:
                     code, rows = fut.result()
                 except Exception:
@@ -3148,7 +3186,7 @@ def main():
     apply_holdings_comparison(stocks, holdings_history)
     history = load_json("history.json", {})
     try:
-        backfill_price_history(stocks, history, data_date)
+        backfill_price_history(stocks, history, data_date, max_fetch=_cap("PRICE_HIST_DAYS", 3, 90))
     except Exception as e:
         errors.append(f"歷史K回補: {e}")
         print(f"[warn] 歷史K回補失敗：{e}", file=sys.stderr)

@@ -1,0 +1,53 @@
+name: 歷史資料回補（週末）
+
+# 大量歷史回補與每日盤後更新分開跑（2026-12-20 手動更新跑滿 6 小時被
+# GitHub 取消後拆分）：歷年股利、董監/400張、存貨/合約負債、填息天數、
+# 歷史K、月營收/法人歷史等在這裡以 FETCH_MODE=backfill 大量續補，
+# 不拖住週一至五盤後同日資料更新。台灣時間週六 02:00（UTC 週五 18:00）
+# 自動跑，也可手動觸發；與盤後更新同 concurrency group，不會同時寫 data/。
+on:
+  schedule:
+    - cron: "0 18 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      FETCH_MODE: backfill
+    steps:
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 歷史回補（大量模式，各步驟仍有時間上限、未補完下週續補）
+        run: python3 scripts/fetch_data.py
+
+      - name: 同步產生每日彙整（全站同一資料日）
+        run: python3 scripts/make_digest.py
+        continue-on-error: true
+
+      - name: 若資料有變動則 commit 回 repo（GitHub Pages 隨之更新）
+        run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "回補無變動，略過 commit"
+          else
+            git commit -m "data: 歷史回補 $(TZ=Asia/Taipei date +%F)"
+            git pull --rebase
+            git push
+          fi

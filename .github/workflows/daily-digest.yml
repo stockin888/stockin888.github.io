@@ -18,6 +18,11 @@ concurrency:
 jobs:
   daily-digest:
     runs-on: ubuntu-latest
+    # 每日模式：當日資料優先＋少量輪替回補，內部各步驟有時間上限，
+    # 保證在逾時前 commit；大量歷史回補走 backfill.yml 分開跑。
+    timeout-minutes: 55
+    env:
+      FETCH_MODE: daily
     steps:
       - name: 取出程式碼
         uses: actions/checkout@v4
