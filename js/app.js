@@ -5072,6 +5072,79 @@ function finChangeExtra(values, periodLabel) {
       `（${fmt(values[i - 1])} → ${fmt(v)} 億）`;
   });
 }
+/* ===== 完整分析報告：公司簡介→營運→未來→籌碼→技術→估值同業→結論（白話） ===== */
+function renderFullReport(s, e) {
+  const last = a => { if (!a) return null; for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; };
+  const prev = a => { if (!a) return null; let seen = 0; for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i]) && ++seen === 2) return a[i]; return null; };
+  const peers = STOCKS.filter(x => x.industry && x.industry === s.industry && x.code !== s.code);
+  const med = (arr, k) => { const v = arr.map(x => x[k]).filter(isNum).sort((a, b) => a - b);
+    return v.length ? v[Math.floor(v.length / 2)] : null; };
+  const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e8 : null;
+  const revLast = e.rev && e.rev.length ? e.rev[e.rev.length - 1] : null;
+  const revMonth = FIN.months && FIN.months.length ? FIN.months[FIN.months.length - 1] : "";
+  const ocfL = last(e.ocf), debtL = last(e.debtR), currL = last(e.currR), clL = last(e.cl), clP = prev(e.cl);
+  const maVals = [s.ma5, s.ma20, s.ma60, s.ma120, s.ma240].filter(isNum);
+  const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
+  const sec = (t, body) => `<div class="watch-analysis-sec"><h4>${t}</h4><p>${body}</p></div>`;
+  const intro = `${esc(s.name)}（${s.code}）是${esc(s.market || "")}${esc(s.industry || "")}的公司` +
+    (mcap ? `，市值約 ${fmtInt(mcap)} 億元` : "") +
+    (peers.length ? `，同產業共有 ${peers.length + 1} 家上市櫃公司可比較` : "") +
+    `。產品營收占比與主要客戶將由法說會/年報資料補上，補齊前不推估。`;
+  const ops = `最近一個月（${revMonth}）營收年增 ${isNum(revLast && revLast[1]) ? fmt(revLast[1]) + "%" : "—"}` +
+    `、月增 ${isNum(revLast && revLast[2]) ? fmt(revLast[2]) + "%" : "—"}` +
+    `、累計年增 ${isNum(revLast && revLast[3]) ? fmt(revLast[3]) + "%" : "—"}；` +
+    `最新單季 EPS ${isNum(last(e.eps)) ? fmt(last(e.eps)) + " 元" : "—"}，` +
+    `毛利率 ${isNum(last(e.gm)) ? fmt(last(e.gm)) + "%" : "—"}、營業利益率 ${isNum(last(e.om)) ? fmt(last(e.om)) + "%" : "—"}、淨利率 ${isNum(last(e.nm)) ? fmt(last(e.nm)) + "%" : "—"}，` +
+    `ROE（年化）${isNum(last(e.roe)) ? fmt(last(e.roe)) + "%" : "—"}。` +
+    (isNum(ocfL) ? `最新單季營業現金流 ${fmt(ocfL)} 億元，${ocfL > 0 ? "賺的錢有實際進帳" : "現金是流出的，要留意"}；` : "") +
+    (isNum(debtL) ? `負債比 ${fmt(debtL)}%${debtL < 50 ? "，借錢比例不高" : "，借錢比例偏高"}，流動比 ${isNum(currL) ? fmt(currL) + " 倍" : "—"}${isNum(currL) ? (currL >= 1.5 ? "，短期還款沒壓力" : currL >= 1 ? "，短期還款剛好夠" : "，短期還款壓力較大") : ""}。` : "");
+  const future = (isNum(clL) ? `合約負債 ${fmt(clL)} 億元（客戶先付的錢，之後要交貨認列營收）` +
+      (isNum(clP) && clP ? `，較上一季${clL >= clP ? "增加" : "減少"} ${fmt(Math.abs(clL / clP - 1) * 100)}%，${clL >= clP ? "在手訂單有在累積" : "在手訂單在消化、補單要觀察"}` : "") + "；" : "") +
+    (isNum(s.rev3mAvg) && isNum(s.rev12mAvg) && s.rev12mAvg
+      ? `近3月平均營收比近12月平均${s.rev3mAvg >= s.rev12mAvg ? "高" : "低"} ${fmt(Math.abs(s.rev3mAvg / s.rev12mAvg - 1) * 100)}%，營收動能${s.rev3mAvg >= s.rev12mAvg ? "在往上" : "在放緩"}；` : "") +
+    (isNum(last(e.icf)) ? `最新單季投資現金流 ${fmt(last(e.icf))} 億元${last(e.icf) < 0 ? "，有在花錢擴產/投資" : "，投資部位在回收現金"}。` : "") +
+    `公司展望與擴產計畫將由法說會簡報摘要補上。`;
+  const chip = `主力${isNum(s.brokerMainNet) ? (s.brokerMainNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.brokerMainNet)) + " 張" : "—"}，` +
+    `外資${isNum(s.foreignNet) ? (s.foreignNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.foreignNet)) + " 張" : "—"}，` +
+    `投信${isNum(s.trustNet) ? (s.trustNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.trustNet)) + " 張" : "—"}；` +
+    `買賣家數差 ${isNum(s.brokerBuySellDiff) ? fmtInt(s.brokerBuySellDiff) + " 間（" + (s.brokerBuySellDiff < 0 ? "籌碼集中" : "籌碼分散") + "）" : "—"}。` +
+    `外資持股 ${isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "—"}` +
+    (isNum(s.foreignHoldingChangePp) ? `（較上月${s.foreignHoldingChangePp >= 0 ? "增加" : "減少"} ${fmt(Math.abs(s.foreignHoldingChangePp))} 個百分點）` : "") +
+    `，400張大戶持股 ${isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "—"}` +
+    (isNum(s.bigHolder400ChangePp) ? `（${s.bigHolder400ChangePp >= 0 ? "增加" : "減少"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點）` : "") +
+    `；融資${isNum(s.marginChange) ? (s.marginChange > 0 ? "增加 " : s.marginChange < 0 ? "減少 " : "持平 ") + fmtInt(Math.abs(s.marginChange)) + " 張" : "—"}` +
+    (isNum(s.sblNet) ? `，借券賣出${s.sblNet > 0 ? "增加" : s.sblNet < 0 ? "回補" : "持平"} ${fmtInt(Math.abs(s.sblNet))} 張` : "") + "。";
+  const tech = `股價 ${isNum(s.close) ? fmt(s.close) + " 元" : "—"}，站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，` +
+    `${aboveMa >= 4 ? "短中長期方向一致偏多" : aboveMa >= 3 ? "方向偏多但還不整齊" : "還沒真正轉強，要再等等"}；` +
+    `RSI ${isNum(s.rsi) ? fmt(s.rsi, 0) : "—"}${isNum(s.rsi) ? (s.rsi > 80 ? "，短線漲太快容易回檔" : s.rsi < 30 ? "，短線跌深" : "，不算過熱也不算超跌") : ""}` +
+    (isNum(s.volumeRatio) ? `，量比 ${fmt(s.volumeRatio)} 倍${s.volumeRatio > 1.5 ? "，今天量明顯放大" : ""}` : "") +
+    (isNum(s.ma20) ? `；月線在 ${fmt(s.ma20, 1)} 元，守住月線是短線多空分界` : "") + "。";
+  const peMed = med(peers, "pe"), gmMed = med(peers, "grossMargin");
+  const val = `本益比 ${isNum(s.pe) ? fmt(s.pe, 1) + " 倍" : "—"}` +
+    (isNum(peMed) ? `（同業中位數 ${fmt(peMed, 1)} 倍，${isNum(s.pe) && s.pe < peMed ? "比同業便宜" : "比同業貴"}）` : "") +
+    `，股價淨值比 ${isNum(s.pb) ? fmt(s.pb) + " 倍" : "—"}，殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}` +
+    (isNum(gmMed) ? `；毛利率同業中位數 ${fmt(gmMed)}%，這家${isNum(last(e.gm)) && last(e.gm) >= gmMed ? "在同業之上" : "在同業之下"}` : "") + "。";
+  const peerRows = peers.filter(x => isNum(x.turnoverValue))
+    .sort((a, b) => b.turnoverValue - a.turnoverValue).slice(0, 6)
+    .map(x => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td>${isNum(x.close) ? fmt(x.close) : "—"}</td>` +
+      `<td>${isNum(x.pe) ? fmt(x.pe, 1) : "—"}</td><td>${isNum(x.grossMargin) ? fmt(x.grossMargin) + "%" : "—"}</td>` +
+      `<td>${isNum(x.revenueMonthYoY) ? fmt(x.revenueMonthYoY) + "%" : "—"}</td>` +
+      `<td>${isNum(x.dividendYield) ? fmt(x.dividendYield) + "%" : "—"}</td></tr>`).join("");
+  const peerTable = peerRows
+    ? `<div class="fin-box"><h4>同業比較（${esc(s.industry || "")}，依成交值）</h4>` +
+      `<table class="peer-table"><thead><tr><th>公司</th><th>股價</th><th>本益比</th><th>毛利率</th><th>月營收年增</th><th>殖利率</th></tr></thead>` +
+      `<tbody><tr class="peer-self"><td>${esc(s.code)} ${esc(s.name)}</td><td>${isNum(s.close) ? fmt(s.close) : "—"}</td>` +
+      `<td>${isNum(s.pe) ? fmt(s.pe, 1) : "—"}</td><td>${isNum(last(e.gm)) ? fmt(last(e.gm)) + "%" : "—"}</td>` +
+      `<td>${isNum(s.revenueMonthYoY) ? fmt(s.revenueMonthYoY) + "%" : "—"}</td>` +
+      `<td>${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</td></tr>${peerRows}</tbody></table></div>`
+    : "";
+  return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析</div>` +
+    `<div class="watch-analysis-grid">${sec("公司簡介", intro)}${sec("最近營運", ops)}` +
+    `${sec("未來發展", future)}${sec("籌碼面", chip)}${sec("技術面", tech)}${sec("估值", val)}</div>` +
+    peerTable +
+    `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
+}
+
 function renderDetailFin(s) {
   const box = $("#detail-fin"); if (!box) return;
   FIN_VIEW.stock = s;
@@ -5092,7 +5165,8 @@ function renderDetailFin(s) {
     return finChangeExtra(finAggYear(qAll, values, how).values, "上年");
   };
   const per = yearly ? "年" : "單季";
-  let html = `<div class="fin-toggle"><span>財報顯示</span>` +
+  let html = renderFullReport(s, e) +
+    `<div class="fin-toggle"><span>財報顯示</span>` +
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button>` +
     `</div>`;
@@ -5271,6 +5345,40 @@ function renderDetailFin(s) {
       {name: "ROE", color: "#a78bfa", type: "line", values: roe.values, fmt: pct},
       {name: "ROA", color: "#38bdf8", type: "line", values: roa.values, fmt: pct}],
     note: "單季淨利×4 年化 ÷ 期末權益（資產）計算" + (yearly ? "；年為各季平均。" : "。")});
+  const ocfP = pick(e.ocf || [], "sum"), icfP = pick(e.icf || [], "sum");
+  html += finChart({title: `現金流（${yearly ? "年" : "單季"}，億元）`,
+    labels: ocfP.labels, toggleKey: "cf",
+    series: [
+      {name: "營業現金流", color: "#34d399", type: "bar", values: ocfP.values, fmt: yi, colorBySign: false},
+      {name: "投資現金流", color: "#f59e0b", type: "bar", values: icfP.values, fmt: yi}],
+    note: "營業現金流為正＝賺的錢有進帳；投資現金流為負多半是擴產/買設備。"});
+  const debtP = pick(e.debtR || [], "last"), currP = pick(e.currR || [], "last");
+  html += finChart({title: `財務體質（${yearly ? "年末" : "季末"}）`,
+    labels: debtP.labels, toggleKey: "bs",
+    series: [
+      {name: "負債比%", color: "#e11d48", type: "line", values: debtP.values, fmt: pct},
+      {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1, values: currP.values,
+       fmt: v => fmt(v) + " 倍"}],
+    note: "負債比越低借錢越少；流動比 1.5 倍以上短期還款較沒壓力。"});
+  // 本益比走勢：月收盤 ÷ 近四季 EPS 加總
+  const peVals = months.map(m => {
+    const close = monthClose[m];
+    if (!isNum(close)) return null;
+    const qi = qAll.filter(q => {
+      const y = +q.slice(0, 4), qq = +q.slice(-1);
+      return `${y}-${String(qq * 3).padStart(2, "0")}` <= m;
+    }).length - 1;
+    if (qi < 3) return null;
+    const ttm = e.eps.slice(qi - 3, qi + 1);
+    if (ttm.some(v => !isNum(v))) return null;
+    const sum = ttm.reduce((a, b) => a + b, 0);
+    return sum > 0 ? Math.round(close / sum * 10) / 10 : null;
+  });
+  html += finChart({title: "本益比走勢（月收盤 ÷ 近四季 EPS）", xAll: true,
+    labels: months.map(m => m.slice(2)), toggleKey: "pe",
+    series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals,
+              fmt: v => fmt(v, 1) + " 倍"}],
+    note: "本益比越低相對便宜；EPS 為負時不顯示。"});
   const invYearly = FIN_VIEW.invMode === "y";
   const inv = invYearly ? finAggYear(qAll, e.inv, "last")
     : {labels: qAll.slice(-8), values: e.inv.slice(-8)};

@@ -922,3 +922,8 @@ table.chip-table thead .chip-col-row th{top:0}
 .div-metric{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .div-metric span{opacity:.75}.div-metric b{font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:560px){.div-metrics{grid-template-columns:1fr}}
+.peer-table{width:100%;border-collapse:collapse;font-size:13px}
+.peer-table th,.peer-table td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.peer-table th:first-child,.peer-table td:first-child{text-align:left}
+.peer-table .peer-self{font-weight:700;background:var(--panel2,var(--panel))}
+@media (max-width:640px){.peer-table{font-size:12px}.peer-table th,.peer-table td{padding:5px 4px}}

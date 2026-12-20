@@ -1500,7 +1500,7 @@ def fetch_quarterly(stocks, data_date):
         if not prev:
             return None
         return {k: (cur[k] - prev[k] if None not in (cur.get(k), prev.get(k)) else None)
-                for k in ("rev", "gross", "op", "net", "eps")}
+                for k in ("rev", "gross", "op", "net", "eps", "ocf", "icf", "fcf")}
 
     applied = 0
     for code, s in stocks.items():
@@ -2495,9 +2495,40 @@ def _mops_bs_summary(year_roc, season, typek):
             assets = g("資產總計", "資產總額")
             equity = g("權益總計", "權益總額")
             if assets or equity:
-                out[cells[0]] = {"assets": assets, "equity": equity}
+                out[cells[0]] = {"assets": assets, "equity": equity,
+                                 "ca": g("流動資產"), "cliab": g("流動負債"),
+                                 "liab": g("負債總計", "負債總額")}
     if len(out) < 100:
         raise ValueError(f"MOPS 資產負債彙總 {typek} {year_roc}Q{season} 僅 {len(out)} 檔")
+    return out
+
+
+def _mops_cf_summary(year_roc, season, typek):
+    """MOPS 現金流量彙總表（t163sb20，累計數）→ {code:{ocf,icf,fin}}（仟元）。"""
+    url = ("https://mopsov.twse.com.tw/mops/web/ajax_t163sb20"
+           f"?encodeURIComponent=1&step=1&firstin=1&off=1&TYPEK={typek}"
+           f"&year={year_roc}&season={season:02d}")
+    text = _fetch_retry(url, timeout=40,
+                        headers={"Referer": "https://mopsov.twse.com.tw/mops/web/t163sb20"})
+    out, header = {}, None
+    for cells in _html_rows(text):
+        cells = [c.replace(" ", "").replace("　", "") for c in cells]
+        if cells and cells[0] == "公司代號" and any("營業活動" in c for c in cells):
+            header = {name: i for i, name in enumerate(cells)}
+            continue
+        if header and len(cells) > 4 and len(cells[0]) == 4 and cells[0].isdigit():
+            def g(*names):
+                for n in names:
+                    if n in header and header[n] < len(cells):
+                        return num(cells[header[n]])
+                return None
+            ocf = g("營業活動之淨現金流入（流出）", "營業活動之淨現金流入(流出)")
+            if ocf is not None:
+                out[cells[0]] = {"ocf": ocf,
+                                 "icf": g("投資活動之淨現金流入（流出）"),
+                                 "fcf": g("籌資活動之淨現金流入（流出）")}
+    if len(out) < 100:
+        raise ValueError(f"MOPS 現金流量彙總 {typek} {year_roc}Q{season} 僅 {len(out)} 檔")
     return out
 
 
@@ -2705,7 +2736,7 @@ def fetch_fin_charts(stocks, history, data_date):
     # 資產負債彙總（assets/equity）補進季報快取
     for (ry, ss), key in zip(quarters[:24], qkeys[:24]):
         entries = qcache.setdefault(key, {})
-        have = sum(1 for v in entries.values() if v.get("equity") is not None)
+        have = sum(1 for v in entries.values() if v.get("liab") is not None)
         if have >= 500:
             continue
         for typek in ("sii", "otc"):
@@ -2715,6 +2746,20 @@ def fetch_fin_charts(stocks, history, data_date):
                 print(f"[ok] 資產負債彙總 {key} {typek}")
             except Exception as e:
                 print(f"[warn] 資產負債彙總 {key} {typek} 失敗：{e}", file=sys.stderr)
+            _time.sleep(1)
+    # 現金流量彙總（ocf/icf/fcf 累計）補進季報快取
+    for (ry, ss), key in zip(quarters[:24], qkeys[:24]):
+        entries = qcache.setdefault(key, {})
+        have = sum(1 for v in entries.values() if v.get("ocf") is not None)
+        if have >= 500:
+            continue
+        for typek in ("sii", "otc"):
+            try:
+                for code, cfv in _mops_cf_summary(ry, ss, typek).items():
+                    entries.setdefault(code, {}).update(cfv)
+                print(f"[ok] 現金流量彙總 {key} {typek}")
+            except Exception as e:
+                print(f"[warn] 現金流量彙總 {key} {typek} 失敗：{e}", file=sys.stderr)
             _time.sleep(1)
     save_json_compact("quarterly_history.json", qcache)
     # 存貨/合約負債逐檔輪替（近 8 季，成交值優先，每輪上限）
@@ -2784,7 +2829,7 @@ def fetch_fin_charts(stocks, history, data_date):
         if not prev:
             return None
         return {k: (cur[k] - prev[k] if None not in (cur.get(k), prev.get(k)) else None)
-                for k in ("rev", "gross", "op", "net", "eps")}
+                for k in ("rev", "gross", "op", "net", "eps", "ocf", "icf", "fcf")}
 
     # 月營收近 60 月（歷年單月營收疊圖用）；缺月輪替回補
     rcache = load_json("revenue_history.json", {})
@@ -2896,6 +2941,7 @@ def fetch_fin_charts(stocks, history, data_date):
     out_stocks = {}
     for code, s in stocks.items():
         eps, gm, om, nm, roe, roa, inv, cl = [], [], [], [], [], [], [], []
+        ocf, icf, debt_r, curr_r = [], [], [], []
         for key in show_q:
             q = single(code, key)
             ent = (qcache.get(key) or {}).get(code) or {}
@@ -2910,6 +2956,12 @@ def fetch_fin_charts(stocks, history, data_date):
                        if net_q is not None and ent.get("assets") else None)
             inv.append(round(ent["inv"] / 100000, 2) if ent.get("inv") is not None else None)
             cl.append(round(ent["cl"] / 100000, 2) if ent.get("cl") is not None else None)
+            ocf.append(round(q["ocf"] / 100000, 2) if q and q.get("ocf") is not None else None)
+            icf.append(round(q["icf"] / 100000, 2) if q and q.get("icf") is not None else None)
+            debt_r.append(round(ent["liab"] / ent["assets"] * 100, 2)
+                          if ent.get("liab") is not None and ent.get("assets") else None)
+            curr_r.append(round(ent["ca"] / ent["cliab"], 2)
+                          if ent.get("ca") is not None and ent.get("cliab") else None)
         rev = []
         for mk in months:
             e = (rcache.get(mk) or {}).get(code) or {}
@@ -2919,6 +2971,7 @@ def fetch_fin_charts(stocks, history, data_date):
         inst = [imap.get(dt) for dt in idates]
         entry = {"eps": eps, "gm": gm, "om": om, "nm": nm, "roe": roe,
                  "roa": roa, "inv": inv, "cl": cl, "rev": rev,
+                 "ocf": ocf, "icf": icf, "debtR": debt_r, "currR": curr_r,
                  "inst": inst, "fill": fill_days(code)}
         if any(v is not None for v in eps + gm) or any(r[0] is not None for r in rev) \
                 or any(inst) or entry["fill"]:
