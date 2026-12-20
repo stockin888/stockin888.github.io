@@ -5534,7 +5534,8 @@ function astroSvgTrend(dates, bars, lines, barLabel) {
   if (hasBars && lineVals.length) {
     const lo = Math.min(...lineVals), hi = Math.max(...lineVals), pad = (hi-lo)*.18 || 1;
     const step0 = Math.pow(10, Math.floor(Math.log10((hi-lo+2*pad)/5 || 1)));
-    rStep = [1,2,2.5,5,10].map(m=>m*step0).find(x=>(hi-lo+2*pad)/x<=6) || step0*10;
+    rStep = (hi-lo) > 5000 ? 2000
+      : [1,2,2.5,5,10].map(m=>m*step0).find(x=>(hi-lo+2*pad)/x<=6) || step0*10;
     rMin = Math.floor((lo-pad)/rStep)*rStep;
     rMax = Math.ceil((hi+pad)/rStep)*rStep;
   } else {
@@ -6961,6 +6962,15 @@ async function loadDetailData() {
   if (!FIN) {
     try { FIN = await (await fetch("data/fin_charts.json", {cache: "no-cache"})).json(); }
     catch (e) { FIN = {stocks: {}}; }
+    try {
+      const sup = await (await fetch("data/fin_supplement.json", {cache: "no-cache"})).json();
+      for (const code in sup) {
+        FIN.stocks[code] = FIN.stocks[code] || {};
+        for (const k in sup[code])
+          if (!FIN.stocks[code][k] || !FIN.stocks[code][k].some(v => v != null))
+            FIN.stocks[code][k] = sup[code][k];
+      }
+    } catch (e) {}
   }
   if (!DIV_HIST) {
     try { DIV_HIST = await (await fetch("data/dividend_history.json", {cache: "no-cache"})).json(); }
