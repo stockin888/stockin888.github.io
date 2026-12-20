@@ -6229,7 +6229,7 @@ function astroAgg(name, list, category) {
 function astroConceptMembers(c) {
   const [, , inds, keys] = c;
   return STOCKS.filter(x => !String(x.code).startsWith("00") && isNum(x.changePct) &&
-    (inds.includes(x.industry) || keys.some(k => x.name.includes(k))));
+    (keys.length ? keys.some(k => x.name.includes(k)) : inds.includes(x.industry)));
 }
 function astroGroupRows(tab) {
   if (tab === "group") return ASTRO_GROUPS.map(([n,keys]) =>
