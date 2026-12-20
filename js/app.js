@@ -7854,6 +7854,55 @@ function renderEtfReport(s) {
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }
 
+
+/* ===== 阿嘉式個股文章產生器（照 Chia 範例結構，用站上資料自動寫） ===== */
+function renderArticle(s, e) {
+  const last = a => { if (!a) return null; for (let i=a.length-1;i>=0;i--) if (isNum(a[i])) return a[i]; return null; };
+  const prof = (typeof PROFILE !== "undefined" && PROFILE && PROFILE[s.code]) || {};
+  const biz = (typeof BIZ !== "undefined" && BIZ && BIZ[s.code]) || "";
+  const ttmEps = (() => { const v = (e.eps||[]).filter(isNum).slice(-4);
+    return v.length === 4 ? Math.round(v.reduce((a,b)=>a+b,0)*100)/100 : null; })();
+  const peNow = isNum(s.pe) ? s.pe : (ttmEps && ttmEps > 0 ? Math.round(s.close/ttmEps*10)/10 : null);
+  const hook = isNum(s.changePct) && s.changePct < -3 ? "急跌之後，便宜是機會還是陷阱？"
+    : isNum(peNow) && peNow < 12 ? "本益比不到12倍，便宜是機會還是陷阱？"
+    : isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 30 ? "營收大爆發，股價跟得上嗎？"
+    : "現在進場，機會還是陷阱？";
+  const P = [];
+  P.push(`<h3>${hook}｜888機器人</h3>`);
+  if (isNum(s.foreignHoldingRatio))
+    P.push(`<p>外資持股 ${fmt(s.foreignHoldingRatio)}%` +
+      (isNum(s.foreignHoldingChangePp) ? `，較上月${s.foreignHoldingChangePp>=0?"增加":"減少"} ${fmt(Math.abs(s.foreignHoldingChangePp))} 個百分點` : "") +
+      `，${isNum(s.foreignHoldingChangePp) && s.foreignHoldingChangePp > 0 ? "外資買盤是近期主要支撐力量" : "外資動向要持續觀察"}。</p>`);
+  if (isNum(s.bigHolder400Ratio))
+    P.push(`<p>400 張以上大戶持股 ${fmt(s.bigHolder400Ratio)}%` +
+      (isNum(s.bigHolder400ChangePp) ? `，較前期${s.bigHolder400ChangePp>=0?"回升":"退潮"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點，${s.bigHolder400ChangePp>=0?"籌碼不再單邊流失":"籌碼有鬆動跡象"}` : "") + `。</p>`);
+  P.push(`<p>這是什麼公司??</p>`);
+  P.push(`<p>${esc(prof.name || s.name)}（${s.code}）屬於${esc(s.industry||"")}` +
+    (biz ? `，主要經營業務：${esc(biz)}` : "") + `。</p>`);
+  if (isNum(s.revenueMonthYoY))
+    P.push(`<p><b>${esc(s.revenueMonthLabel||"最新月")}營收年增 ${fmt(s.revenueMonthYoY)}%，累積營收年增 ${isNum(s.revenueCumYoY)?fmt(s.revenueCumYoY)+"%":"—"}，月增 ${isNum(s.revenueMonthMoM)?fmt(s.revenueMonthMoM)+"%":"—"}</b></p>`);
+  if (isNum(s.rev3mAvg) && isNum(s.rev12mAvg))
+    P.push(`<p><b>近三個月的平均營收${s.rev3mAvg>=s.rev12mAvg?"大於":"小於"}近12月的平均營收</b>，營收動能${s.rev3mAvg>=s.rev12mAvg?"在往上":"在放緩"}。</p>`);
+  const gm = last(e.gm), om = last(e.om);
+  if (isNum(gm))
+    P.push(`<p>最新單季毛利率 ${fmt(gm)}%${s.grossMarginUp2Q?"，連續兩季改善":""}，營業利益率 ${isNum(om)?fmt(om)+"%":"—"}。</p>`);
+  if (isNum(last(e.eps)))
+    P.push(`<p>最新單季 EPS ${fmt(last(e.eps))} 元${isNum(s.epsYoY)?`，年增 ${fmt(s.epsYoY)}%`:""}；近四季 EPS 合計 ${ttmEps ?? "—"} 元。</p>`);
+  if (isNum(s.dividendYield))
+    P.push(`<p>目前殖利率 ${fmt(s.dividendYield)}%。</p>`);
+  if (isNum(last(e.roe)) || isNum(last(e.roa)))
+    P.push(`<p>觀察 ROA 及 ROE：最新單季 ROE（年化）${isNum(last(e.roe))?fmt(last(e.roe))+"%":"—"}、ROA ${isNum(last(e.roa))?fmt(last(e.roa))+"%":"—"}，表現${isNum(last(e.roe)) && last(e.roe) > 10 ? "不錯" : "要再觀察"}。</p>`);
+  if (isNum(last(e.debtR)))
+    P.push(`<p>負債比 ${fmt(last(e.debtR))}%，${last(e.debtR) < 50 ? "借錢比例不高，財務狀況穩健" : "借錢比例偏高，要留意償債能力"}。</p>`);
+  if (isNum(peNow) && ttmEps)
+    P.push(`<p>${esc(s.name)}（${s.code}）股價 ${fmt(s.close)} 元，對照近四季 EPS ${ttmEps} 元，本益比約 <b>${fmt(peNow,1)} 倍</b>。` +
+      `若給 12~15 倍，合理價約 <b>${fmtInt(ttmEps*12)}~${fmtInt(ttmEps*15)} 元</b>（此為推論，前提是獲利能延續）。</p>`);
+  P.push(`<p>接下來看：下個月營收能否延續年增、股價能否帶量站穩月線（20日均價 ${isNum(s.ma20)?fmt(s.ma20)+" 元":"—"}）、400 張大戶持股是否延續回升。</p>`);
+  P.push(`<p class="hint">依公開資料自動生成，僅供研究參考，非投資買賣建議。法人預估 EPS、法說展望等付費/法說資料未含，補上後可再深化。</p>`);
+  return `<div class="watch-analysis-in-card"><div class="watch-group-title">阿嘉式文章（自動生成）</div>` +
+    `<div class="article-body">${P.join("")}</div></div>`;
+}
+
 function renderFullReport(s, e) {
   if (isEtfStock(s)) return renderEtfReport(s);
   const last = a => { if (!a) return null; for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; };
@@ -7979,7 +8028,7 @@ function renderDetailFin(s) {
     return finChangeExtra(finAggYear(qAll, values, how).values, "上年");
   };
   const per = yearly ? "年" : "單季";
-  let html = renderFullReport(s, e) +
+  let html = renderFullReport(s, e) + renderArticle(s, e) +
     `<div class="fin-toggle"><span>財報顯示</span>` +
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button>` +
