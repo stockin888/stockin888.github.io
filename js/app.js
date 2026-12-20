@@ -7327,11 +7327,13 @@ function finChart(o) {
         pen = true;
       });
       if (s.type === "area" && d) {
-        const pts = s.values.map((v,i) => isNum(v) ? [X(i), sc.Y(v)] : null).filter(Boolean);
-        if (pts.length > 1)
-          svg += `<path d="M${pts.map(p => p[0].toFixed(1)+","+p[1].toFixed(1)).join(" L")} ` +
-            `L${pts[pts.length-1][0].toFixed(1)},${sc.Y(0)} L${pts[0][0].toFixed(1)},${sc.Y(0)} Z" ` +
-            `fill="${s.color}" fill-opacity=".55" stroke="none"/>`;
+        const top = s.values.map((v,i) => isNum(v) ? [X(i), sc.Y(v)] : null).filter(Boolean);
+        const bot = (s.lower || []).map((v,i) => isNum(v) ? [X(i), sc.Y(v)] : null).filter(Boolean).reverse();
+        if (top.length > 1)
+          svg += `<path d="M${top.map(p => p[0].toFixed(1)+","+p[1].toFixed(1)).join(" L")} ` +
+            (bot.length ? `L${bot.map(p => p[0].toFixed(1)+","+p[1].toFixed(1)).join(" L")} ` :
+              `L${top[top.length-1][0].toFixed(1)},${sc.Y(0)} L${top[0][0].toFixed(1)},${sc.Y(0)} `) +
+            `Z" fill="${s.color}" fill-opacity=".85" stroke="none"/>`;
       } else {
         svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round"/>`;
       }
@@ -7948,10 +7950,11 @@ function renderDetailFin(s) {
     const labels = pm.slice(st).map(m => m.slice(2));
     const bandColors = ["#f59e0b","#34d399","#ec4899","#60a5fa","#84cc16"];
     const bandSeries = [];
-    for (let i = 4; i >= 0; i--) {
+    for (let i = 0; i < 5; i++) {
       bandSeries.push({name: `${fmt(edges[i],1)}-${fmt(edges[i+1],1)}倍`,
         color: bandColors[i], type: "area",
         values: ttmEps.slice(st).map(v => isNum(v) && v > 0 ? Math.round(edges[i+1]*v*10)/10 : null),
+        lower: ttmEps.slice(st).map(v => isNum(v) && v > 0 ? Math.round(edges[i]*v*10)/10 : null),
         fmt: v => fmt(v) + " 元"});
     }
     bandSeries.push({name: "月收盤價", color: "#fde68a", type: "line",
