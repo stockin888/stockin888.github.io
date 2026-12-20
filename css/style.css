@@ -1291,3 +1291,9 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
 
 :root[data-theme="light"] .home-hero.panel{background:linear-gradient(160deg,#eef4ff 0%,#e6f2fb 55%,#e2f5f1 100%)!important}
 :root[data-theme="light"] .home-hero .zone-card{background:linear-gradient(165deg,rgba(255,255,255,.95),rgba(231,240,255,.92))!important}
+
+#bubble-tip{position:fixed;z-index:120;display:none;pointer-events:none;
+  background:var(--panel);color:var(--text);border:1px solid var(--accent2);
+  border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.65;
+  box-shadow:0 12px 32px rgba(15,23,42,.28)}
+#bubble-tip b{font-size:16px}

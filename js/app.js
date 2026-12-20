@@ -6034,7 +6034,10 @@ function renderAstroRadar(el) {
     ctx.fillText(a.name.replace(/業$/,""),X(a.changePct),Y(a.turnover)+5);
     ctx.font="15px sans-serif";
   });
-  cv.style.cursor="pointer"; cv.title="點泡泡看成分公司";
+  cv.style.cursor="pointer";
+  let tip = document.getElementById("bubble-tip");
+  if (!tip) { tip = document.createElement("div"); tip.id = "bubble-tip"; document.body.appendChild(tip); }
+  const totalTurn = inds.reduce((s2,a)=>s2+a.turnover,0);
   const pick = e => {
     const rect=cv.getBoundingClientRect();
     const mx=(e.clientX-rect.left)*W/rect.width, my=(e.clientY-rect.top)*H/rect.height;
@@ -6043,7 +6046,22 @@ function renderAstroRadar(el) {
   cv.onclick = e => { const hit=pick(e); if (!hit) return;
     showAstroMembers(hit.a.name, hit.a.members,
       `${hit.a.category?hit.a.category+"・":""}加權漲跌 ${signed(hit.a.changePct)}%・成交值 ${fmt(hit.a.turnover,0)} 億`); };
-  cv.onmousemove = e => { cv.style.cursor = pick(e) ? "pointer" : "default"; };
+  cv.onmousemove = e => {
+    const hit = pick(e);
+    cv.style.cursor = hit ? "pointer" : "default";
+    if (!hit) { tip.style.display = "none"; return; }
+    const a = hit.a;
+    const flat = Math.max(0, (a.members||[]).length - a.up - a.down);
+    tip.innerHTML = `<b>${esc(a.name)}</b><br>` +
+      `漲跌幅 <span class="${cls(a.changePct)}">${signed(a.changePct)}%</span><br>` +
+      `成交值 ${fmt(a.turnover,2)} 億（占 ${totalTurn ? fmt(a.turnover/totalTurn*100,2) : "—"}%）<br>` +
+      `漲 ${a.up} / 跌 ${a.down} / 平 ${flat}<br>` +
+      `<span class="hint">點一下看成分股</span>`;
+    tip.style.display = "block";
+    tip.style.left = (e.clientX + 16) + "px";
+    tip.style.top = (e.clientY + 14) + "px";
+  };
+  cv.onmouseleave = () => { tip.style.display = "none"; };
 }
 function renderAstroFlow(el) {
   el = el || $("#astro-flow-body"); if (!el) return;
