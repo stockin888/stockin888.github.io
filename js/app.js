@@ -131,7 +131,9 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   try { localStorage.setItem("tidebot-theme", theme); } catch (e) {}
   $$(".theme-toggle").forEach(b => {
-    b.textContent = theme === "dark" ? "淡色系" : "深色系";
+    b.textContent = document.body.classList.contains("in-astro")
+      ? (document.body.classList.contains("astro-dark") ? "☀ 淺色" : "☾ 深色")
+      : (theme === "dark" ? "淡色系" : "深色系");
     b.setAttribute("aria-label", theme === "dark" ? "切換淡色系" : "切換深色系");
   });
   if (MARKET) renderOverview(); // 圖表跟隨全畫面主題重畫
@@ -141,8 +143,16 @@ function applyTheme(theme) {
   try { if (detailCode) drawDetailChart(); } catch (e) {}
   try { if (STOCKS.length) renderAstroAll(); } catch (e) {}
 }
-$$(".theme-toggle").forEach(b => b.addEventListener("click", () =>
-  applyTheme(currentTheme() === "dark" ? "light" : "dark")));
+try { if (localStorage.getItem("tidebot-astro-theme") === "dark")
+  document.body.classList.add("astro-dark"); } catch (e) {}
+$$(".theme-toggle").forEach(b => b.addEventListener("click", () => {
+  if (document.body.classList.contains("in-astro")) {
+    const dark = document.body.classList.toggle("astro-dark");
+    try { localStorage.setItem("tidebot-astro-theme", dark ? "dark" : "light"); } catch (e) {}
+    $$(".theme-toggle").forEach(x => x.textContent = dark ? "☀ 淺色" : "☾ 深色");
+    if (STOCKS.length) renderAstroAll();
+  } else applyTheme(currentTheme() === "dark" ? "light" : "dark");
+}));
 applyTheme(currentTheme());
 
 /* ================= 選股條件定義 =================
@@ -4636,7 +4646,7 @@ function astroIndustries() {
 function astroDateLabel() { return META.dataDate ? `資料日期 ${META.dataDate}` : ""; }
 
 /* ===== 太空人：籌碼強勢股／法人＋融資券／大戶持股／籌碼選股／期權籌碼 ===== */
-let ASTRO_STRONG = {turn: 10, vol: 10000, pct: 3, date: "", q: ""};
+let ASTRO_STRONG = {turn: 10, vol: 10000, pct: 3, date: "", q: "", showAll: false};
 function astroStrongRows() {
   // 盤後報告查詢：指定日期時以日K回算（成交量/漲幅/周轉率），否則用最新盤後資料
   const ordinary = STOCKS.filter(s => /^\d{4}$/.test(s.code));
@@ -4663,50 +4673,77 @@ function renderAstroStrong() {
   const el = $("#astro-strong-body"); if (!el || !STOCKS.length) return;
   const dates = ((KLINE && KLINE.dates) || []).slice(-20).reverse();
   const all = astroStrongRows();
-  let rows = all.filter(s => isNum(s._turn) && s._turn >= ASTRO_STRONG.turn
-    && isNum(s._vol) && s._vol >= ASTRO_STRONG.vol && isNum(s._pct) && s._pct >= ASTRO_STRONG.pct);
+  const met = s => isNum(s._turn) && s._turn >= ASTRO_STRONG.turn
+    && isNum(s._vol) && s._vol >= ASTRO_STRONG.vol && isNum(s._pct) && s._pct >= ASTRO_STRONG.pct;
+  let rows = all.filter(met);
   if (ASTRO_STRONG.q) rows = rows.filter(s => s.code.includes(ASTRO_STRONG.q) || s.name.includes(ASTRO_STRONG.q));
   rows.sort((a, b) => b._turn - a._turn);
   const avg = rows.length ? rows.reduce((a, s) => a + s._pct, 0) / rows.length : null;
   const locked = rows.filter(s => s._pct >= 9.5).length;
   const totVol = rows.reduce((a, s) => a + (s._vol || 0), 0);
-  const status = s => s._pct >= 9.5 ? '<span class="limit-up">漲停鎖死</span>'
-    : s._turn >= 30 ? "爆量強勢" : s._pct >= 7 ? "強勢上攻" : "量價齊揚";
+  let shown = rows;
+  if (ASTRO_STRONG.showAll) {
+    shown = all.filter(s => isNum(s._turn) && (!ASTRO_STRONG.q || s.code.includes(ASTRO_STRONG.q) || s.name.includes(ASTRO_STRONG.q)))
+      .sort((a, b) => b._turn - a._turn).slice(0, 60);
+  }
+  const dataDate = ASTRO_STRONG.date || META.dataDate || "";
+  const tags = s => `<span class="as-tags">${[["周轉", isNum(s._turn) && s._turn >= ASTRO_STRONG.turn],
+    ["量能", isNum(s._vol) && s._vol >= ASTRO_STRONG.vol],
+    ["漲幅", isNum(s._pct) && s._pct >= ASTRO_STRONG.pct]]
+    .map(([t, ok]) => `<i class="${ok ? "on" : ""}">${t}</i>`).join("")}</span>`;
   el.innerHTML = `
-    <div class="panel"><h2>🔥 籌碼強勢股</h2>
-    <p class="hint">三項同時達標才入選：周轉率 ≥ ${ASTRO_STRONG.turn}%、成交量 ≥ ${fmtInt(ASTRO_STRONG.vol)} 張、漲幅 ≥ ${ASTRO_STRONG.pct}%。門檻可調，依周轉率排序。</p>
+    <div class="panel astro-panel">
+    <div class="astro-head"><h2><span class="astro-kicker">TARGET</span>籌碼強勢股鎖定</h2>
+      <div class="astro-head-right"><span class="astro-datetime">資料時間 <b>${esc(dataDate.replaceAll("-", "/"))}</b> 盤後</span>
+      <button class="astro-btn" id="as-refresh" type="button">⟳ 更新</button></div></div>
+    <p class="astro-desc">上市＋上櫃普通股中，「周轉率、量能、漲幅」三項同時達標的個股</p>
     <div class="astro-statgrid">
-      <div class="astro-stat"><span>鎖定目標</span><b>${rows.length} 檔</b></div>
-      <div class="astro-stat"><span>平均漲幅</span><b class="${cls(avg)}">${isNum(avg) ? signed(avg) + "%" : "—"}</b></div>
-      <div class="astro-stat"><span>漲停鎖死</span><b class="up">${locked} 檔</b></div>
-      <div class="astro-stat"><span>合計成交量</span><b>${fmtInt(totVol)} 張</b></div>
+      <div class="astro-stat"><span>鎖定目標</span><b>${rows.length}<small> 檔</small></b></div>
+      <div class="astro-stat"><span>平均漲幅</span><b class="${cls(avg)}">${isNum(avg) ? signed(avg) : "—"}<small> %</small></b></div>
+      <div class="astro-stat"><span>漲停鎖死</span><b class="up">${locked}<small> 檔</small></b></div>
+      <div class="astro-stat"><span>合計成交量</span><b>${fmtInt(totVol)}<small> 張</small></b></div>
+    </div>
+    <div class="astro-query">
+      <label class="astro-query-label" for="as-q">盤後報告查詢</label>
+      <input id="as-q" type="search" placeholder="輸入代號或名稱，例如 6213 或 聯茂" value="${esc(ASTRO_STRONG.q)}">
+      <select id="as-date" aria-label="查詢日期"><option value="">最新盤後</option>
+        ${dates.map(d => `<option value="${d}" ${ASTRO_STRONG.date === d ? "selected" : ""}>${d}</option>`).join("")}</select>
+      <button class="astro-btn" id="as-go" type="button">查看報告</button>
+      <div class="astro-query-meta">共 ${all.length} 檔，資料日 ${esc(dataDate.replaceAll("-", "/"))} 盤後</div>
     </div>
     <div class="astro-controls">
       <label>周轉率 ≥ <input id="as-turn" type="number" min="0" step="1" value="${ASTRO_STRONG.turn}"> %</label>
       <label>成交量 ≥ <input id="as-vol" type="number" min="0" step="1000" value="${ASTRO_STRONG.vol}"> 張</label>
       <label>漲幅 ≥ <input id="as-pct" type="number" step="0.5" value="${ASTRO_STRONG.pct}"> %</label>
-      <label>盤後報告查詢 <select id="as-date"><option value="">最新盤後</option>
-        ${dates.map(d => `<option value="${d}" ${ASTRO_STRONG.date === d ? "selected" : ""}>${d}</option>`).join("")}</select></label>
-      <input id="as-q" type="search" placeholder="查代碼或名稱" value="${esc(ASTRO_STRONG.q)}">
-      <button class="btn" id="as-reset" type="button">回復預設門檻</button>
+      <label class="as-check"><input id="as-all" type="checkbox" ${ASTRO_STRONG.showAll ? "checked" : ""}> 顯示未達標個股</label>
+      <button class="astro-btn ghost" id="as-reset" type="button">回復預設</button>
     </div>
-    ${rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr>
-      <th>代碼</th><th>股票</th><th>產業</th><th>狀態</th><th>收盤</th><th>漲跌</th><th>漲跌%</th><th>成交量(張)</th><th>成交值(億)</th><th>周轉率%</th>
+    ${shown.length ? `<div class="table-wrap"><table class="astro-table as-table"><thead><tr>
+      <th>#</th><th>代碼 / 股票</th><th>產業</th><th>狀態</th><th>收盤價</th><th>漲跌</th><th>漲跌%</th><th>成交量(張)</th><th>成交值(億)</th><th>周轉率%</th><th></th>
       </tr></thead><tbody>
-      ${rows.map(s => `<tr><td>${esc(s.code)}</td>
-        <td><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
-        <td>${esc(s.industry || "—")}</td><td>${status(s)}</td>
-        <td>${fmt(s._close)}</td><td class="${cls(s._chg)}">${signed(s._chg)}</td><td>${pctHtml(s._pct)}</td>
-        <td>${fmtInt(s._vol)}</td><td>${fmt(s._val)}</td><td class="up"><b>${fmt(s._turn)}</b></td></tr>`).join("")}
+      ${shown.map((s, i) => `<tr><td class="as-rank">${String(i + 1).padStart(2, "0")}</td>
+        <td class="as-name"><span class="as-code">${esc(s.code)}</span> <button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
+        <td class="as-ind">${esc(s.industry || "—")} <small>${esc(s.market || "")}</small></td>
+        <td>${met(s) ? '<span class="as-locked">LOCKED</span>' : '<span class="as-unmet">未達標</span>'}</td>
+        <td class="${cls(s._pct)}">${fmt(s._close)}</td>
+        <td class="${cls(s._chg)}">${isNum(s._chg) ? (s._chg > 0 ? "▲" : s._chg < 0 ? "▼" : "") + fmt(Math.abs(s._chg)) : "—"}</td>
+        <td class="${s._pct >= 9.5 ? "as-limit-cell" : cls(s._pct)}">${isNum(s._pct) ? signed(s._pct) + "%" : "—"}</td>
+        <td>${fmtInt(s._vol)}</td><td>${fmt(s._val)}</td>
+        <td class="as-turn">${fmt(s._turn)}</td><td>${tags(s)}</td></tr>`).join("")}
       </tbody></table></div>`
       : '<p class="hint">目前門檻下沒有三項同時達標的股票，可放寬門檻再看。</p>'}
+    <p class="astro-foot">周轉率＝當日成交股數 ÷ 已發行股數。排序：達標個股依周轉率由高到低。三個小標籤依序代表「周轉 / 量能 / 漲幅」是否達標。</p>
     </div>`;
   const bind = (id, key, num) => { const n = $(id); if (n) n.onchange = () => {
     ASTRO_STRONG[key] = num ? (parseFloat(n.value) || 0) : n.value; renderAstroStrong(); }; };
   bind("#as-turn", "turn", 1); bind("#as-vol", "vol", 1); bind("#as-pct", "pct", 1); bind("#as-date", "date");
-  const q = $("#as-q"); if (q) q.oninput = () => { ASTRO_STRONG.q = q.value.trim(); renderAstroStrong();
-    const nq = $("#as-q"); nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); };
-  const rs = $("#as-reset"); if (rs) rs.onclick = () => { ASTRO_STRONG = {turn: 10, vol: 10000, pct: 3, date: "", q: ""}; renderAstroStrong(); };
+  const q = $("#as-q");
+  const go = () => { ASTRO_STRONG.q = q.value.trim(); renderAstroStrong(); };
+  if (q) q.onkeydown = e => { if (e.key === "Enter") go(); };
+  const gb = $("#as-go"); if (gb) gb.onclick = go;
+  const rf = $("#as-refresh"); if (rf) rf.onclick = () => renderAstroStrong();
+  const al = $("#as-all"); if (al) al.onchange = () => { ASTRO_STRONG.showAll = al.checked; renderAstroStrong(); };
+  const rs = $("#as-reset"); if (rs) rs.onclick = () => { ASTRO_STRONG = {turn: 10, vol: 10000, pct: 3, date: "", q: "", showAll: false}; renderAstroStrong(); };
 }
 function astroMiniTable(title, rows, cols) {
   return `<div class="panel"><h3>${title}</h3>${rows.length
@@ -4722,7 +4759,7 @@ function renderAstroInstMargin() {
   const top = (k, n, dir) => ord.filter(s => isNum(s[k])).sort((a, b) => dir * (b[k] - a[k])).slice(0, n);
   const inst = MARKET.institutional || [];
   const amt = name => { const r = inst.find(x => x.name === name); return r ? r.amount : null; };
-  el.innerHTML = `<div class="panel"><h2>🏦 法人＋融資券</h2>
+  el.innerHTML = `<div class="panel"><h2><span class="astro-kicker">FLOW</span>法人＋融資券</h2>
     <div class="astro-statgrid">
       <div class="astro-stat"><span>外資買賣超</span><b class="${cls(amt("外資"))}">${signed(amt("外資"))} 億</b></div>
       <div class="astro-stat"><span>投信買賣超</span><b class="${cls(amt("投信"))}">${signed(amt("投信"))} 億</b></div>
@@ -4748,7 +4785,7 @@ function renderAstroBigHolder() {
     ["月增減(pp)", s => `<span class="${cls(s.bigHolder400ChangePp)}">${signed(s.bigHolder400ChangePp)}</span>`],
     ["1000張大戶%", s => fmt(s.bigHolder1000Ratio)],
     ["外資持股%", s => fmt(s.foreignHoldingRatio)], ["外資月增減(pp)", s => `<span class="${cls(s.foreignHoldingChangePp)}">${signed(s.foreignHoldingChangePp)}</span>`]];
-  el.innerHTML = `<div class="panel"><h2>🐋 大戶持股</h2>
+  el.innerHTML = `<div class="panel"><h2><span class="astro-kicker">HOLDERS</span>大戶持股</h2>
     <p class="hint">400 張以上大戶持股比率與外資持股比率的月變化：比率上升代表籌碼往大戶集中。</p></div>
     <div class="astro-grid2">
     ${astroMiniTable("大戶持股增加前 20（籌碼集中）", top("bigHolder400ChangePp", 20, 1), cols())}
@@ -4771,7 +4808,7 @@ function renderAstroChipScreen() {
   const [label, fn] = ASTRO_CHIP_PRESETS[ASTRO_CHIP_SEL];
   const rows = STOCKS.filter(s => /^\d{4}$/.test(s.code) && fn(s))
     .sort((a, b) => (b.turnoverValue || 0) - (a.turnoverValue || 0)).slice(0, 60);
-  el.innerHTML = `<div class="panel"><h2>🎯 籌碼選股</h2>
+  el.innerHTML = `<div class="panel"><h2><span class="astro-kicker">SCREEN</span>籌碼選股</h2>
     <div class="astro-controls">${ASTRO_CHIP_PRESETS.map((p, i) =>
       `<button class="btn ${i === ASTRO_CHIP_SEL ? "btn-primary" : ""}" data-chip-preset="${i}" type="button">${p[0]}</button>`).join("")}</div>
     <p class="hint">「${label}」符合 ${rows.length} 檔（依成交值排序，最多顯示 60 檔）。點股票名稱看個股頁。</p>
@@ -4814,7 +4851,7 @@ async function renderAstroDerivatives() {
       const foreignTx = rows.find(r => r.contract === "TX" && /外資/.test(r.item));
       const equiv = rows.filter(r => /外資/.test(r.item)).reduce((a, r) =>
         a + (isNum(r.oiNet) ? r.oiNet * (r.contract === "TX" ? 1 : r.contract === "MTX" ? 0.25 : 0.05) : 0), 0);
-      futEl.innerHTML = `<div class="panel"><h2>📈 期貨多空</h2>
+      futEl.innerHTML = `<div class="panel"><h2><span class="astro-kicker">FUTURES</span>期貨多空</h2>
         <p class="hint">${esc(last.date)} 三大法人未平倉淨口數：正值淨多單、負值淨空單。</p>
         <div class="astro-statgrid">
           <div class="astro-stat"><span>外資大台未平倉淨額</span><b class="${cls(foreignTx && foreignTx.oiNet)}">${foreignTx ? signed(foreignTx.oiNet, 0) + " 口" : "—"}</b></div>
@@ -4836,7 +4873,7 @@ async function renderAstroDerivatives() {
     else {
       const pc = last.putCall || {};
       const rows = (last.options || []).filter(r => /TXO|臺指/.test(r.contract || ""));
-      optEl.innerHTML = `<div class="panel"><h2>🎲 選擇權籌碼</h2>
+      optEl.innerHTML = `<div class="panel"><h2><span class="astro-kicker">OPTIONS</span>選擇權籌碼</h2>
         <p class="hint">${esc(last.date)} 臺指選擇權 Put/Call 與三大法人買賣權未平倉。</p>
         <div class="astro-statgrid">
           <div class="astro-stat"><span>Put/Call 未平倉比</span><b>${fmt(pc.oiRatio)}%</b></div>
@@ -4858,10 +4895,15 @@ async function renderAstroDerivatives() {
 
 function renderAstroAll() {
   if (!STOCKS.length) return;
+  const chartBody = $("#astro-chart-body");
+  if (chartBody && !chartBody.dataset.built) {
+    chartBody.innerHTML = astroChartHtml("astro-chart"); chartBody.dataset.built = "1";
+    bindAstroChart("astro-chart");
+  }
   renderAstroHome(); renderAstroBattle(); renderAstroRadar(); renderAstroFlow(); renderAstroLeaders();
   renderAstroStrong(); renderAstroInstMargin(); renderAstroBigHolder(); renderAstroChipScreen(); renderAstroDerivatives();
-  drawAstroChart();
-  if (!KLINE) loadDetailData().then(() => { drawAstroChart(); renderAstroFlow(); });
+  drawAstroChart(); drawAstroChart("home-chart");
+  if (!KLINE) loadDetailData().then(() => renderAstroAll());
 }
 function renderAstroHome() {
   const el = $("#astro-home-body"); if (!el) return;
@@ -4871,7 +4913,7 @@ function renderAstroHome() {
   const top = [...inds].sort((a,b2) => b2.changePct - a.changePct)[0];
   const links = ASTRO_FEATURES.filter(([v]) => v !== "astro-home" && canView(v))
     .map(([v,label]) => `<button type="button" data-go-view="${v}">${label}</button>`).join("");
-  el.innerHTML = `<div class="panel"><h3>🚀 太空人首頁 <span class="hint">${astroDateLabel()}</span></h3>
+  el.innerHTML = `<div class="panel"><h3><span class="astro-kicker">RADAR</span>太空人首頁 <span class="hint">${astroDateLabel()}</span></h3>
     <div class="cards">
       <div class="card"><div class="label">加權指數</div><div class="value">${fmt(idx.value)}</div>
         <div class="sub">${isNum(idx.changePct) ? pctHtml(idx.changePct) : "—"}</div></div>
@@ -4903,7 +4945,7 @@ function renderAstroBattle() {
   const max = Math.max(1, ...counts.map(c => c.n));
   const up = rows.filter(x => x.changePct > 0).length, down = rows.filter(x => x.changePct < 0).length;
   const turn = rows.reduce((a,x) => a + (x.turnoverValue || 0), 0);
-  el.innerHTML = `<div class="panel"><h3>大盤戰況 <span class="hint">上市＋上櫃普通股漲跌分布・${astroDateLabel()}</span></h3>
+  el.innerHTML = `<div class="panel"><h3><span class="astro-kicker">BATTLE</span>大盤戰況 <span class="hint">上市＋上櫃普通股漲跌分布・${astroDateLabel()}</span></h3>
     <div class="cards">
       <div class="card"><div class="label">上漲 / 下跌</div><div class="value"><span class="up">${up}</span> / <span class="down">${down}</span></div>
       <div class="sub">${up > down ? "全面進攻" : up < down ? "賣壓較重" : "多空拉鋸"}</div></div>
@@ -4954,7 +4996,7 @@ function astroSeries() {
   const s = STOCKS.find(x => x.code === astroChartCode);
   const dates = (KLINE && KLINE.dates) || [], arr = (KLINE && KLINE.series && KLINE.series[astroChartCode]) || [];
   const rows = dates.map((date,i) => arr[i] ? {date, open:arr[i][0], high:arr[i][1], low:arr[i][2], close:arr[i][3], volume:arr[i][4]} : null)
-    .filter(Boolean).slice(-130);
+    .filter(Boolean).slice(-400);
   return {name: s ? `${s.name}（${s.code}）` : astroChartCode, rows};
 }
 function drawAstroChart() {
@@ -5037,9 +5079,9 @@ function drawAstroChart() {
 function renderAstroRadar() {
   const el = $("#astro-radar-body"); if (!el) return;
   const inds = astroIndustries();
-  el.innerHTML = `<div class="panel"><h3>產業資金雷達 <span class="hint">橫軸＝成交值加權漲跌幅，縱軸＝資金規模（億，對數），泡泡越大資金越多・${astroDateLabel()}</span></h3>
+  el.innerHTML = `<div class="panel"><h3><span class="astro-kicker">RADAR</span>產業資金雷達 <span class="hint">橫軸＝成交值加權漲跌幅，縱軸＝資金規模（億，對數），泡泡越大資金越多・${astroDateLabel()}</span></h3>
     <div class="chart-wrap"><canvas id="astro-bubble" width="1180" height="620"></canvas></div>
-    <div class="table-wrap"><table class="astro-table"><thead><tr><th>產業</th><th>加權漲跌幅</th><th>成交值（億）</th><th>漲/跌家數</th><th>領頭股</th></tr></thead>
+    <div class="table-wrap"><table class="astro-table"><thead><tr><th>產業</th><th>漲跌家數</th><th>漲跌%</th><th>成交值（億）</th><th>占比</th><th>領頭股</th><th>領頭股漲幅</th></tr></thead>
     <tbody>${inds.map(a => `<tr><td>${esc(a.name)}</td><td>${pctHtml(a.changePct)}</td><td>${fmt(a.turnover,0)}</td>
       <td><span class="up">${a.up}</span> / <span class="down">${a.down}</span></td>
       <td>${a.leader ? `<button class="stock-link" data-stock="${esc(a.leader.code)}">${esc(a.leader.name)}</button> ${pctHtml(a.leader.changePct)}` : "—"}</td></tr>`).join("")}</tbody></table></div></div>`;
@@ -5080,7 +5122,7 @@ function renderAstroRadar() {
 }
 function renderAstroFlow() {
   const el = $("#astro-flow-body"); if (!el) return;
-  if (!KLINE) { el.innerHTML = '<div class="panel"><h3>細產業資金流向排行</h3><p class="hint">前一交易日成交值載入中…</p></div>'; return; }
+  if (!KLINE) { el.innerHTML = '<div class="panel"><h3><span class="astro-kicker">FLOW</span>細產業資金流向排行</h3><p class="hint">前一交易日成交值載入中…</p></div>'; return; }
   const dates = KLINE.dates || [];
   const prevTurn = new Map(); let prevTotal = 0;
   astroStocks().forEach(x => {
@@ -5097,7 +5139,7 @@ function renderAstroFlow() {
     const pshare = prevTotal ? (prevTurn.get(a.name)||0)/prevTotal*100 : 0;
     return {...a, share, pp: share-pshare};
   }).sort((a,b) => b.pp-a.pp);
-  el.innerHTML = `<div class="panel"><h3>細產業資金流向排行 <span class="hint">成交占比變化（pp，紅流入、綠流出）・${astroDateLabel()}；前日成交值以量×收盤估算</span></h3>
+  el.innerHTML = `<div class="panel"><h3><span class="astro-kicker">FLOW</span>細產業資金流向排行 <span class="hint">成交占比變化（pp，紅流入、綠流出）・${astroDateLabel()}；前日成交值以量×收盤估算</span></h3>
     <div class="table-wrap"><table class="astro-table"><thead><tr><th>產業</th><th>占比變化</th><th>今日占比</th><th>成交值（億）</th><th>加權漲跌幅</th></tr></thead>
     <tbody>${rows.map(a => `<tr><td>${esc(a.name)}</td>
       <td><span class="flow-pp ${cls(a.pp)}">${signed(a.pp,2)} pp</span></td>
@@ -5106,7 +5148,7 @@ function renderAstroFlow() {
 function renderAstroLeaders() {
   const el = $("#astro-leaders-body"); if (!el) return;
   const top = [...astroIndustries()].sort((a,b) => b.changePct-a.changePct).slice(0,5);
-  el.innerHTML = `<div class="panel"><h3>今日領漲產業 <span class="hint">上市＋上櫃產業依成交值加權漲幅前五・${astroDateLabel()}</span></h3>
+  el.innerHTML = `<div class="panel"><h3><span class="astro-kicker">LEADERS</span>今日領漲產業 <span class="hint">上市＋上櫃產業依成交值加權漲幅前五・${astroDateLabel()}</span></h3>
     <div class="astro-grid">${top.map((a,i) => `<div class="card">
       <div class="label">第 ${i+1} 名</div><div class="value" style="font-size:25px">${esc(a.name)}</div>
       <div class="sub">${pctHtml(a.changePct)}・成交值 ${fmt(a.turnover,0)} 億・漲 ${a.up} / 跌 ${a.down}</div>
@@ -5128,6 +5170,670 @@ document.addEventListener("click", (e) => {
     loadDetailData().then(drawAstroChart);
   }
 });
+
+
+/* ===== 太空人照截圖版面（CHIP 01~04／SCAN 00~03／選擇權觀測站）自建 ===== */
+let ASTRO_INST_HIST = null, ASTRO_MARGIN_HIST = null, ASTRO_HIST_LOADING = false;
+async function astroLoadHist() {
+  if (ASTRO_HIST_LOADING) return; ASTRO_HIST_LOADING = true;
+  try { if (!ASTRO_INST_HIST) ASTRO_INST_HIST = await (await fetch("data/inst_history.json", {cache:"no-cache"})).json(); } catch(e) { ASTRO_INST_HIST = {dates:[],series:{}}; }
+  try { if (!ASTRO_MARGIN_HIST) ASTRO_MARGIN_HIST = await (await fetch("data/margin_history.json", {cache:"no-cache"})).json(); } catch(e) { ASTRO_MARGIN_HIST = {days:[]}; }
+  ASTRO_HIST_LOADING = false;
+  renderAstroInstMargin(); renderAstroChipScreen();
+}
+function astroInstSeries(code) { // [[date,foreign,trust,dealer],...] 舊→新
+  const h = ASTRO_INST_HIST; if (!h) return [];
+  const m = (h.series || {})[code] || {};
+  return (h.dates || []).filter(d => m[d]).map(d => [d, m[d][0]||0, m[d][1]||0, m[d][2]||0]);
+}
+function astroConsec(code, idx) {
+  const rows = astroInstSeries(code); let n = 0;
+  for (let i = rows.length - 1; i >= 0; i--) { if (rows[i][idx] > 0) n++; else break; }
+  return n;
+}
+function astroSumDays(code, idx, days) {
+  const rows = astroInstSeries(code).slice(-days);
+  return rows.length ? rows.reduce((a,r) => a + r[idx], 0) : null;
+}
+function astroHead(kicker, title, sub) {
+  return `<div class="chip-head"><span class="chip-kicker">${kicker}</span><h2>${title}</h2>${sub ? `<p class="astro-desc">${sub}</p>` : ""}</div>`;
+}
+function astroSvgTrend(dates, bars, lines, barLabel) {
+  // bars:[{v,color}], lines:[{vals,color,label}] 雙軸簡化：各自正規化，圖例標示
+  const W = 1180, H = 340, L = 30, R = 30, T = 34, B = 44, pw = W-L-R, ph = H-T-B;
+  const n = dates.length; if (!n) return '<p class="hint">歷史資料累積中。</p>';
+  const X = i => L + (n === 1 ? pw/2 : i/(n-1)*pw);
+  const bmax = Math.max(1, ...bars.map(b => Math.abs(b.v || 0)));
+  const bw = Math.max(3, pw/n*.55);
+  let g = "";
+  [0,.5,1].forEach(t => { const y = T+ph*t;
+    g += `<line x1="${L}" y1="${y}" x2="${L+pw}" y2="${y}" class="svg-grid"/>`; });
+  g += `<line x1="${L}" y1="${T+ph/2}" x2="${L+pw}" y2="${T+ph/2}" class="svg-zero"/>`;
+  bars.forEach((b,i) => { if (!isNum(b.v)) return;
+    const h = Math.abs(b.v)/bmax*(ph/2-6), y = b.v >= 0 ? T+ph/2-h : T+ph/2;
+    g += `<rect x="${X(i)-bw/2}" y="${y}" width="${bw}" height="${Math.max(1,h)}" fill="${b.v>=0?"rgba(217,43,58,.65)":"rgba(22,163,74,.65)"}"><title>${dates[i]} ${barLabel} ${signed(b.v,0)}</title></rect>`; });
+  lines.forEach(ln => {
+    const vals = ln.vals.filter(isNum); if (!vals.length) return;
+    const mn = Math.min(...vals), mx = Math.max(...vals), rg = (mx-mn) || 1;
+    const pts = ln.vals.map((v,i) => isNum(v) ? `${X(i)},${T+8+(mx-v)/rg*(ph-16)}` : null).filter(Boolean).join(" ");
+    g += `<polyline points="${pts}" fill="none" stroke="${ln.color}" stroke-width="2.4"/>`;
+  });
+  const legend = [`<span><i class="lg-bar"></i>${barLabel}</span>`]
+    .concat(lines.map(l => `<span><i style="background:${l.color}"></i>${l.label}</span>`)).join("");
+  const ticks = [0, Math.floor(n/2), n-1].map(i =>
+    `<text x="${X(i)}" y="${H-14}" text-anchor="middle" class="svg-axis">${dates[i].slice(5).replace("-","/")}</text>`).join("");
+  return `<div class="svg-legend">${legend}</div><svg class="astro-svg" viewBox="0 0 ${W} ${H}" role="img">${g}${ticks}</svg>`;
+}
+function astroSvgLines(dates, lines) {
+  return astroSvgTrend(dates, dates.map(() => ({v:null})), lines, "").replace(/<span><i class="lg-bar"><\/i><\/span>/, "");
+}
+
+/* ---- CHIP 01 法人＋融資券 ---- */
+let ASTRO_RANK_TAB = "foreignBuy";
+const ASTRO_RANKS = [
+  ["foreignBuy","外資買超", s => s.foreignNet, 1, "外資(張)", s => s.foreignNet, 1],
+  ["foreignSell","外資賣超", s => s.foreignNet, -1, "外資(張)", s => s.foreignNet, 2],
+  ["trustBuy","投信買超", s => s.trustNet, 1, "投信(張)", s => s.trustNet, 2],
+  ["trustSell","投信賣超", s => s.trustNet, -1, "投信(張)", s => s.trustNet, 2],
+  ["dealerBuy","自營買超", s => dealerOf(s), 1, "自營(張)", s => dealerOf(s), null],
+  ["dealerSell","自營賣超", s => dealerOf(s), -1, "自營(張)", s => dealerOf(s), null],
+  ["foreignStreak","外資連買", s => astroConsec(s.code,1), 1, "外資(張)", s => s.foreignNet, 1],
+  ["trustStreak","投信連買", s => astroConsec(s.code,2), 1, "投信(張)", s => s.trustNet, 2],
+  ["marginUp","融資增加", s => s.marginChange, 1, "融資增減(張)", s => s.marginChange, null],
+  ["marginDown","融資減少", s => s.marginChange, -1, "融資增減(張)", s => s.marginChange, null],
+  ["shortUp","融券增加", s => s.shortChange, 1, "融券增減(張)", s => s.shortChange, null],
+  ["ratio","券資比最高", s => s.shortMarginRatio, 1, "券資比%", s => s.shortMarginRatio, null],
+];
+function renderAstroInstMargin() {
+  const el = $("#astro-instmargin-body"); if (!el || !STOCKS.length) return;
+  if (!ASTRO_INST_HIST) astroLoadHist();
+  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code));
+  const sum = k => ord.reduce((a,s) => a + (isNum(s[k]) ? s[k] : 0), 0);
+  const inst = MARKET.institutional || [];
+  const amt = name => { const r = inst.find(x => x.name === name); return r ? r.amount : null; };
+  const mDays = ((ASTRO_MARGIN_HIST || {}).days || []).slice(-20);
+  const iDates = ((ASTRO_INST_HIST || {}).dates || []).slice(-20);
+  const trendDates = iDates.length ? iDates : mDays.map(d => d.date);
+  const mBy = Object.fromEntries(mDays.map(d => [d.date, d]));
+  const instTot = idx => trendDates.map(d => {
+    const ser = (ASTRO_INST_HIST || {}).series || {}; let t = 0, any = false;
+    for (const code in ser) { const v = ser[code][d]; if (v) { t += v[idx-1] || 0; any = true; } }
+    return any ? t : null;
+  });
+  const tab = ASTRO_RANKS.find(r => r[0] === ASTRO_RANK_TAB) || ASTRO_RANKS[0];
+  const rows = ord.filter(s => isNum(tab[2](s)) && (tab[0].includes("Streak") ? tab[2](s) > 0 : tab[3] > 0 ? tab[2](s) > 0 : tab[2](s) < 0))
+    .sort((a,b) => tab[3] * (tab[2](b) - tab[2](a)) || (tab[5](b)||0) - (tab[5](a)||0)).slice(0, 30);
+  el.innerHTML = `<div class="panel">${astroHead("CHIP 01","三大法人＋融資融券",
+      `${esc(MARKET.institutionalDate || META.dataDate || "")} 盤後・上市＋上櫃普通股`)}
+    <div class="astro-statgrid chip-stats">
+      <div class="astro-stat"><span>外資買賣超</span><b class="${cls(amt("外資"))}">${signed(amt("外資"))}<small> 億</small></b></div>
+      <div class="astro-stat"><span>投信買賣超</span><b class="${cls(amt("投信"))}">${signed(amt("投信"))}<small> 億</small></b></div>
+      <div class="astro-stat"><span>自營商買賣超</span><b class="${cls(amt("自營商"))}">${signed(amt("自營商"))}<small> 億</small></b></div>
+      <div class="astro-stat"><span>三大法人合計</span><b class="${cls(amt("合計"))}">${signed(amt("合計"))}<small> 億</small></b></div>
+      <div class="astro-stat"><span>融資餘額增減</span><b class="${cls(sum("marginChange"))}">${signed(sum("marginChange"),0)}<small> 張</small></b>
+        <span class="stat-sub">餘額 ${fmtInt(sum("marginBalance"))} 張</span></div>
+      <div class="astro-stat"><span>融券餘額增減</span><b class="${cls(sum("shortChange"))}">${signed(sum("shortChange"),0)}<small> 張</small></b>
+        <span class="stat-sub">餘額 ${fmtInt(sum("shortBalance"))} 張</span></div>
+    </div></div>
+    <div class="panel">${astroHead("TREND","大盤法人與融資走勢",`近 ${trendDates.length} 個交易日：融資增減（柱）＋外資／投信買賣超合計（線，張）`)}
+    ${astroSvgTrend(trendDates, trendDates.map(d => ({v: mBy[d] ? mBy[d].marginChange : null})),
+      [{vals: instTot(1), color:"#7c3aed", label:"外資買賣超(張)"},
+       {vals: instTot(2), color:"#0e7c86", label:"投信買賣超(張)"}], "融資增減(張)")}</div>
+    <div class="panel">${astroHead("RANK","籌碼排行","")}
+    <div class="chip-tabs">${ASTRO_RANKS.map(r =>
+      `<button type="button" class="${r[0]===ASTRO_RANK_TAB?"active":""}" data-rank-tab="${r[0]}">${r[1]}</button>`).join("")}</div>
+    ${rows.length ? `<div class="table-wrap"><table class="astro-table"><thead><tr>
+      <th>#</th><th>代號 / 名稱</th><th>收盤</th><th>漲跌%</th><th>${tab[4]}</th><th>連續天數</th><th>成交量(張)</th>
+      </tr></thead><tbody>${rows.map((s,i) => `<tr><td class="as-rank">${String(i+1).padStart(2,"0")}</td>
+        <td class="as-name"><span class="as-code">${esc(s.code)}</span> <button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
+        <td>${fmt(s.close)}</td><td>${pctHtml(s.changePct)}</td>
+        <td class="${cls(tab[5](s))}"><b>${tab[0]==="ratio" ? fmt(tab[5](s)) : signed(tab[5](s),0)}</b></td>
+        <td>${tab[6] ? (astroConsec(s.code, tab[6]) || "—") : "—"}</td>
+        <td>${fmtInt(s.volume)}</td></tr>`).join("")}</tbody></table></div>`
+      : '<p class="hint">歷史資料載入中或目前無符合個股。</p>'}</div>`;
+  el.querySelectorAll("[data-rank-tab]").forEach(b => b.onclick = () => {
+    ASTRO_RANK_TAB = b.dataset.rankTab; renderAstroInstMargin(); });
+}
+
+/* ---- CHIP 03 大戶持股 ---- */
+let ASTRO_HOLDER_TAB = "weekUp";
+function renderAstroBigHolder() {
+  const el = $("#astro-bigholder-body"); if (!el || !STOCKS.length) return;
+  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code) && isNum(s.bigHolder400Ratio));
+  const wk = s => isNum(s.bigHolder400WeekChangePp) ? s.bigHolder400WeekChangePp : s.bigHolder400ChangePp;
+  const tabs = [
+    ["weekUp","大戶持股週增加", s => wk(s), 1],
+    ["weekDown","大戶持股週減少", s => wk(s), -1],
+    ["ratio","比例最高", s => s.bigHolder400Ratio, 1],
+    ["countDown","股東人數減少", s => s.shareholderCountChange, -1],
+  ];
+  const tab = tabs.find(t => t[0] === ASTRO_HOLDER_TAB) || tabs[0];
+  const rows = ord.filter(s => isNum(tab[2](s)))
+    .sort((a,b) => tab[3] * (tab[2](b) - tab[2](a))).slice(0, 40);
+  const date = ord.map(s => s.holderDate).filter(Boolean).sort().at(-1) || "";
+  const prev = ord.map(s => s.holderWeekPrevDate).filter(Boolean).sort().at(-1) || "";
+  el.innerHTML = `<div class="panel">${astroHead("CHIP 03","大戶持股比例",
+      `集保股權分散表每週更新・最新一期 ${esc(date)}${prev ? `，與上一期 ${esc(prev)} 比較` : "（週比較累積中）"}`)}
+    <div class="chip-tabs">${tabs.map(t =>
+      `<button type="button" class="${t[0]===ASTRO_HOLDER_TAB?"active":""}" data-holder-tab="${t[0]}">${t[1]}</button>`).join("")}</div>
+    ${rows.length ? `<div class="table-wrap"><table class="astro-table"><thead><tr>
+      <th>#</th><th>代號 / 名稱</th><th>收盤</th><th>漲跌%</th>
+      <th>400張以上%</th><th>週增減(pp)</th><th>1000張以上%</th><th>週增減(pp)</th>
+      <th>10張以下%</th><th>股東人數</th><th>人數增減</th></tr></thead><tbody>
+      ${rows.map((s,i) => `<tr><td class="as-rank">${String(i+1).padStart(2,"0")}</td>
+        <td class="as-name"><span class="as-code">${esc(s.code)}</span> <button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
+        <td>${fmt(s.close)}</td><td>${pctHtml(s.changePct)}</td>
+        <td><b>${fmt(s.bigHolder400Ratio)}</b></td>
+        <td class="${cls(wk(s))}">${signed(wk(s))}</td>
+        <td>${fmt(s.bigHolder1000Ratio)}</td>
+        <td class="${cls(s.bigHolder1000WeekChangePp)}">${signed(s.bigHolder1000WeekChangePp)}</td>
+        <td>${fmt(s.smallHolder10Ratio)}</td>
+        <td>${fmtInt(s.shareholderCount)}</td>
+        <td class="${cls(s.shareholderCountChange)}">${signed(s.shareholderCountChange,0)}</td></tr>`).join("")}
+      </tbody></table></div>` : '<p class="hint">大戶持股資料累積中，下一個交易日盤後自動更新。</p>'}
+    <p class="astro-foot">400張以上＝持股分級 400,001 股以上合計；10張以下＝10,000 股以下合計。股東人數減少通常代表籌碼往少數人集中。</p></div>`;
+  el.querySelectorAll("[data-holder-tab]").forEach(b => b.onclick = () => {
+    ASTRO_HOLDER_TAB = b.dataset.holderTab; renderAstroBigHolder(); });
+}
+
+/* ---- CHIP 04 籌碼選股器 ---- */
+let ASTRO_SCREEN = {conds:{}, sort:"turnoverValue"};
+const ASTRO_SCREEN_CONDS = [
+  ["foreignStreak","外資連買 ≥3天", s => astroConsec(s.code,1) >= 3],
+  ["trustStreak","投信連買 ≥3天", s => astroConsec(s.code,2) >= 3],
+  ["foreign5","外資5日買超", s => (astroSumDays(s.code,1,5) || 0) > 0],
+  ["trust5","投信5日買超", s => (astroSumDays(s.code,2,5) || 0) > 0],
+  ["todayBuy","今日法人買超", s => (instOf(s) || 0) > 0],
+  ["marginDown5","融資5日減少", s => isNum(s.marginChange) && s.marginChange < 0],
+  ["ratioHigh","券資比 ≥20%", s => isNum(s.shortMarginRatio) && s.shortMarginRatio >= 20],
+  ["holderWeekUp","大戶週增", s => (isNum(s.bigHolder400WeekChangePp) ? s.bigHolder400WeekChangePp : s.bigHolder400ChangePp) > 0],
+  ["holder400","400張持股 ≥50%", s => isNum(s.bigHolder400Ratio) && s.bigHolder400Ratio >= 50],
+  ["pctUp","今日上漲", s => isNum(s.changePct) && s.changePct > 0],
+  ["volBig","成交量 ≥5,000張", s => isNum(s.volume) && s.volume >= 5000],
+];
+const ASTRO_SCREEN_TEMPLATES = [
+  ["法人同步買超", ["foreign5","trust5","todayBuy"]],
+  ["投信認養", ["trustStreak","trust5"]],
+  ["外資波段布局", ["foreignStreak","foreign5","holder400"]],
+  ["籌碼集中", ["holderWeekUp","holder400","marginDown5"]],
+  ["軋空候選", ["ratioHigh","pctUp","volBig"]],
+];
+function renderAstroChipScreen() {
+  const el = $("#astro-chipscreen-body"); if (!el || !STOCKS.length) return;
+  if (!ASTRO_INST_HIST) astroLoadHist();
+  const active = ASTRO_SCREEN_CONDS.filter(c => ASTRO_SCREEN.conds[c[0]]);
+  let rows = STOCKS.filter(s => /^\d{4}$/.test(s.code) && active.every(c => c[2](s)));
+  const sorters = {turnoverValue:(a,b)=>(b.turnoverValue||0)-(a.turnoverValue||0),
+    changePct:(a,b)=>(b.changePct||-99)-(a.changePct||-99),
+    foreignNet:(a,b)=>(b.foreignNet||0)-(a.foreignNet||0),
+    trustNet:(a,b)=>(b.trustNet||0)-(a.trustNet||0),
+    volume:(a,b)=>(b.volume||0)-(a.volume||0)};
+  rows.sort(sorters[ASTRO_SCREEN.sort] || sorters.turnoverValue);
+  const total = rows.length; rows = rows.slice(0, 60);
+  el.innerHTML = `<div class="panel">${astroHead("CHIP 04","籌碼選股器",
+      `勾選條件即時篩選上市＋上櫃普通股・${astroDateLabel()}`)}
+    <div class="template-grid">${ASTRO_SCREEN_TEMPLATES.map((t,i) =>
+      `<button type="button" class="template-card" data-screen-template="${i}">
+        <b>${t[0]}</b><span>${t[1].map(k => (ASTRO_SCREEN_CONDS.find(c=>c[0]===k)||[])[1]).join("＋")}</span></button>`).join("")}</div>
+    <div class="cond-grid">${ASTRO_SCREEN_CONDS.map(c =>
+      `<label class="as-check cond-chip ${ASTRO_SCREEN.conds[c[0]]?"on":""}">
+        <input type="checkbox" data-screen-cond="${c[0]}" ${ASTRO_SCREEN.conds[c[0]]?"checked":""}> ${c[1]}</label>`).join("")}</div>
+    <div class="astro-controls">
+      <label>排序 <select id="screen-sort">
+        ${[["turnoverValue","成交值"],["changePct","漲跌%"],["foreignNet","外資買超"],["trustNet","投信買超"],["volume","成交量"]]
+          .map(o => `<option value="${o[0]}" ${ASTRO_SCREEN.sort===o[0]?"selected":""}>${o[1]}</option>`).join("")}
+      </select></label>
+      <button type="button" class="astro-btn" id="screen-clear">清除條件</button>
+      <span class="hint">符合 ${total} 檔${total>60?"（顯示前 60 檔）":""}</span>
+    </div>
+    ${rows.length ? `<div class="table-wrap"><table class="astro-table"><thead><tr>
+      <th>#</th><th>代號 / 名稱</th><th>產業</th><th>收盤</th><th>漲跌%</th><th>成交量(張)</th>
+      <th>外資(張)</th><th>投信(張)</th><th>外資連買</th><th>投信連買</th>
+      <th>融資增減</th><th>券資比%</th><th>400張%</th></tr></thead><tbody>
+      ${rows.map((s,i) => `<tr><td class="as-rank">${String(i+1).padStart(2,"0")}</td>
+        <td class="as-name"><span class="as-code">${esc(s.code)}</span> <button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button></td>
+        <td class="as-ind">${esc(s.industry || "—")}</td>
+        <td>${fmt(s.close)}</td><td>${pctHtml(s.changePct)}</td><td>${fmtInt(s.volume)}</td>
+        <td class="${cls(s.foreignNet)}">${signed(s.foreignNet,0)}</td>
+        <td class="${cls(s.trustNet)}">${signed(s.trustNet,0)}</td>
+        <td>${astroConsec(s.code,1) || "—"}</td><td>${astroConsec(s.code,2) || "—"}</td>
+        <td class="${cls(s.marginChange)}">${signed(s.marginChange,0)}</td>
+        <td>${fmt(s.shortMarginRatio)}</td><td>${fmt(s.bigHolder400Ratio)}</td></tr>`).join("")}
+      </tbody></table></div>` : '<p class="hint">目前條件下沒有符合的股票，可減少勾選條件。</p>'}</div>`;
+  el.querySelectorAll("[data-screen-cond]").forEach(cb => cb.onchange = () => {
+    ASTRO_SCREEN.conds[cb.dataset.screenCond] = cb.checked; renderAstroChipScreen(); });
+  el.querySelectorAll("[data-screen-template]").forEach(b => b.onclick = () => {
+    ASTRO_SCREEN.conds = {};
+    ASTRO_SCREEN_TEMPLATES[+b.dataset.screenTemplate][1].forEach(k => ASTRO_SCREEN.conds[k] = true);
+    renderAstroChipScreen(); });
+  const so = $("#screen-sort"); if (so) so.onchange = () => { ASTRO_SCREEN.sort = so.value; renderAstroChipScreen(); };
+  const cl = $("#screen-clear"); if (cl) cl.onclick = () => { ASTRO_SCREEN.conds = {}; renderAstroChipScreen(); };
+}
+
+/* ---- 選擇權籌碼觀測站＋期貨多空 ---- */
+function astroBarRow(label, v, max) {
+  const pct = isNum(v) && max ? Math.min(100, Math.abs(v)/max*100) : 0;
+  return `<div class="opt-bar-row"><span>${label}</span><b class="${cls(v)}">${signed(v,0)}</b></div>
+    <div class="opt-bar"><i class="${v>=0?"pos":"neg"}" style="width:${pct}%"></i></div>`;
+}
+async function renderAstroDerivatives() {
+  const optEl = $("#astro-options-body"), futEl = $("#astro-futures-body");
+  if (!optEl && !futEl) return;
+  if (!DERIV && !DERIV_LOADING) {
+    DERIV_LOADING = true;
+    try { DERIV = await (await fetch("data/derivatives.json", {cache:"no-cache"})).json(); }
+    catch(e) { DERIV = {days:[]}; }
+    DERIV_LOADING = false;
+  }
+  const days = ((DERIV && DERIV.days) || []).filter(d => d.date);
+  const last = [...days].reverse().find(d => d.putCall || (d.options||[]).length) || days.at(-1);
+  const futDays = days.filter(d => (d.futures||[]).length);
+  const fLast = futDays.at(-1), fPrev = futDays.at(-2);
+  const empty = what => `<div class="panel">${astroHead("CHIP", what, "")}
+    <p class="hint">期權籌碼資料將於下一個交易日盤後自動更新後顯示（每日自動抓取，之後每天更新）。</p></div>`;
+  if (optEl) {
+    if (!last || (!last.putCall && !(last.options||[]).length)) optEl.innerHTML = empty("選擇權籌碼");
+    else {
+      const pc = last.putCall || {};
+      const oiSum = cp => (last.options||[]).filter(r => (r.callPut||"").includes(cp))
+        .reduce((a,r) => a + (r.oiNet || 0), 0);
+      const callNet = oiSum("買權"), putNet = oiSum("賣權");
+      const instBias = callNet - putNet;
+      const instLabel = Math.abs(instBias) < 3000 ? ["中性","NEUTRAL","neu"]
+        : instBias > 0 ? ["偏多","BULLISH","up"] : ["偏空","BEARISH","down"];
+      const pcLabel = !isNum(pc.oiRatio) ? ["—","",""] : pc.oiRatio < 70 ? ["偏多","BULLISH","up"]
+        : pc.oiRatio > 110 ? ["偏空","BEARISH","down"] : ["中性","NEUTRAL","neu"];
+      const lg = last.largeOpt || {};
+      const lgCall = lg.call ? (lg.call.top10Buy||0) - (lg.call.top10Sell||0) : null;
+      const lgPut = lg.put ? (lg.put.top10Buy||0) - (lg.put.top10Sell||0) : null;
+      const lgBias = isNum(lgCall) && isNum(lgPut) ? lgCall - lgPut : null;
+      const lgLabel = !isNum(lgBias) ? ["—","",""] : Math.abs(lgBias) < 3000 ? ["中性","NEUTRAL","neu"]
+        : lgBias > 0 ? ["偏多","BULLISH","up"] : ["偏空","BEARISH","down"];
+      const dstr = last.date.replaceAll("-","");
+      const dow = new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Taipei"})).getDay();
+      optEl.innerHTML = `<div class="panel opt-panel">
+        <div class="opt-title"><span class="opt-kicker">TAIEX OPTIONS ・ CHIP OBSERVATORY</span>
+          <h2>籌碼觀測站</h2><p>台指選擇權籌碼動向 ・ 週三選 / 週五選 / 月選</p></div>
+        <div class="opt-updated">資料更新時間 <b>${esc((DERIV && DERIV.updatedAt) || last.date)}</b>
+          <span>・ 每個交易日自動更新</span></div>
+        <div class="opt-reload"><button type="button" class="astro-btn" id="opt-reload">⟳ 手動重新讀取</button></div>
+        <div class="opt-grid">
+          <div class="opt-card"><div class="opt-card-head"><span>PUT / CALL<br>RATIO</span><em>${dstr}</em></div>
+            <div class="opt-big ${pcLabel[2]}">${fmt(pc.oiRatio,1)}%</div>
+            <div class="opt-bias">${pcLabel[0]} ${pcLabel[1]}</div>
+            <div class="opt-rows"><div><span>未平倉量比率</span><b>${fmt(pc.oiRatio)}%</b></div>
+            <div><span>成交量比率</span><b>${fmt(pc.volRatio)}%</b></div></div>
+            <p class="opt-note">${pc.oiRatio < 70 ? "偏樂觀（買權未平倉相對偏多）" : pc.oiRatio > 110 ? "偏保守（賣權未平倉相對偏多）" : "多空未平倉接近均衡"}</p></div>
+          <div class="opt-card"><div class="opt-card-head"><span>INSTITUTIONAL<br>FLOW</span><em>${dstr}</em></div>
+            <div class="opt-big mid ${instLabel[2]}">${instLabel[0]} ${instLabel[1]}</div>
+            ${astroBarRow("買權未平倉淨額", callNet, Math.max(Math.abs(callNet), Math.abs(putNet), 1))}
+            ${astroBarRow("賣權未平倉淨額", putNet, Math.max(Math.abs(callNet), Math.abs(putNet), 1))}
+            <p class="opt-note">${instLabel[0]==="中性" ? "三大法人籌碼方向不明確" : `三大法人買權減賣權淨額 ${signed(instBias,0)} 口`}</p></div>
+          <div class="opt-card"><div class="opt-card-head"><span>LARGE<br>TRADERS (TOP 10)</span><em>${dstr}</em></div>
+            <div class="opt-big mid ${lgLabel[2]}">${lgLabel[0]} ${lgLabel[1]}</div>
+            ${astroBarRow("買權 買方－賣方", lgCall, Math.max(Math.abs(lgCall||0), Math.abs(lgPut||0), 1))}
+            ${astroBarRow("賣權 買方－賣方", lgPut, Math.max(Math.abs(lgCall||0), Math.abs(lgPut||0), 1))}
+            <p class="opt-note">前十大交易人籌碼${lgLabel[0]}<br>此數字加總臺指選擇權所有到期別（週選＋月選），非單獨本週選</p></div>
+        </div>
+        ${(dow === 0 || dow === 6) ? '<div class="opt-holiday">假日無交易，可利用此時間覆核下週建倉規劃</div>' : ""}
+        <div class="opt-query"><div class="opt-query-head"><span>個股籌碼查詢</span>
+          <em>更新於 ${esc((DERIV && DERIV.updatedAt) || last.date)}</em></div>
+          <input id="opt-stock-q" class="black-input" type="search" placeholder="輸入股票代號或名稱，例如 2330 或 台積電" autocomplete="off">
+          <div id="opt-stock-result"></div></div>
+        <p class="astro-foot">判讀為規則化的方向偏向說明，不構成進出場訊號或投資建議。</p></div>`;
+      const rl = $("#opt-reload");
+      if (rl) rl.onclick = async () => { DERIV = null; await renderAstroDerivatives(); };
+      const q = $("#opt-stock-q");
+      if (q) q.onkeydown = e => {
+        if (e.key !== "Enter") return;
+        const v = q.value.trim();
+        const hit = STOCKS.find(x => x.code === v.split(/\s+/)[0]) ||
+                    STOCKS.find(x => x.name === v) || STOCKS.find(x => x.name.includes(v));
+        const box = $("#opt-stock-result");
+        if (!hit) { box.innerHTML = '<p class="hint">找不到這檔股票，請輸入股號或名稱。</p>'; return; }
+        box.innerHTML = `<div class="opt-stock-box"><button class="stock-link" data-stock="${esc(hit.code)}">${esc(hit.code)} ${esc(hit.name)}</button>
+          收盤 ${fmt(hit.close)} ${pctHtml(hit.changePct)}・外資 ${signed(hit.foreignNet,0)} 張・投信 ${signed(hit.trustNet,0)} 張
+          ・融資增減 ${signed(hit.marginChange,0)} 張・400張大戶 ${fmt(hit.bigHolder400Ratio)}%</div>`;
+      };
+    }
+  }
+  if (futEl) {
+    if (!fLast) futEl.innerHTML = empty("期貨多空");
+    else {
+      const net = (day, contract, item) => {
+        const r = (day.futures||[]).find(x => x.contract === contract && x.item.includes(item));
+        return r ? r.oiNet : null; };
+      const instNet = (day, contract) => ["自營","投信","外資"].reduce((a,it) => a + (net(day,contract,it)||0), 0);
+      const retail = (day, contract) => {
+        const oi = day.futOi && day.futOi[contract];
+        return oi ? -instNet(day,contract)/oi*100 : null; };
+      const equiv = day => (net(day,"TX","外資")||0) + (net(day,"MTX","外資")||0)/4 + (net(day,"TMF","外資")||0)/20;
+      const fx = net(fLast,"TX","外資"), fxPrev = fPrev ? net(fPrev,"TX","外資") : null;
+      const rM = retail(fLast,"MTX"), rMPrev = fPrev ? retail(fPrev,"MTX") : null;
+      const rT = retail(fLast,"TMF"), rTPrev = fPrev ? retail(fPrev,"TMF") : null;
+      const last20 = futDays.slice(-20);
+      futEl.innerHTML = `<div class="panel">${astroHead("CHIP 02","外資期貨淨多空單＋散戶多空比",
+          `${esc(fLast.date)} 盤後・散戶多空比＝－三大法人淨未平倉÷總未平倉`)}
+        <div class="astro-statgrid chip-stats">
+          <div class="astro-stat"><span>外資台指期淨未平倉</span><b class="${cls(fx)}">${signed(fx,0)}<small> 口</small></b>
+            <span class="stat-sub">較前日 ${signed(isNum(fx)&&isNum(fxPrev)?fx-fxPrev:null,0)} 口</span></div>
+          <div class="astro-stat"><span>外資等值大台（大＋小/4＋微/20）</span><b class="${cls(equiv(fLast))}">${signed(Math.round(equiv(fLast)),0)}<small> 口</small></b>
+            <span class="stat-sub">較前日 ${signed(fPrev?Math.round(equiv(fLast)-equiv(fPrev)):null,0)} 口</span></div>
+          <div class="astro-stat"><span>小台散戶多空比</span><b class="${cls(rM)}">${signed(rM)}<small> %</small></b>
+            <span class="stat-sub">較前日 ${signed(isNum(rM)&&isNum(rMPrev)?rM-rMPrev:null)} pp</span></div>
+          <div class="astro-stat"><span>微台散戶多空比</span><b class="${cls(rT)}">${signed(rT)}<small> %</small></b>
+            <span class="stat-sub">較前日 ${signed(isNum(rT)&&isNum(rTPrev)?rT-rTPrev:null)} pp</span></div>
+        </div></div>
+        <div class="panel">${astroHead("TREND","外資淨未平倉 vs 台指期",`近 ${last20.length} 個交易日`)}
+        ${astroSvgTrend(last20.map(d=>d.date),
+          last20.map(d => ({v: net(d,"TX","外資")})),
+          [{vals: last20.map(d => d.txfClose), color:"#7c3aed", label:"台指期收盤"}], "外資淨未平倉(口)")}</div>
+        <div class="panel">${astroHead("RETAIL","散戶多空比",`近 ${last20.length} 個交易日`)}
+        ${astroSvgLines(last20.map(d=>d.date),
+          [{vals: last20.map(d => retail(d,"MTX")), color:"#d92b3a", label:"小台散戶%"},
+           {vals: last20.map(d => retail(d,"TMF")), color:"#0e7c86", label:"微台散戶%"}])}</div>
+        <div class="panel">${astroHead("TABLE","每日明細","")}
+        <div class="table-wrap"><table class="astro-table"><thead><tr>
+          <th>日期</th><th>台指期收盤</th><th>外資淨未平倉</th><th>投信</th><th>自營</th>
+          <th>三大合計</th><th>等值大台</th><th>小台散戶%</th><th>微台散戶%</th></tr></thead><tbody>
+          ${[...futDays].reverse().slice(0,30).map(d => `<tr><td>${esc(d.date)}</td>
+            <td>${fmt(d.txfClose,0)}</td>
+            <td class="${cls(net(d,"TX","外資"))}"><b>${signed(net(d,"TX","外資"),0)}</b></td>
+            <td class="${cls(net(d,"TX","投信"))}">${signed(net(d,"TX","投信"),0)}</td>
+            <td class="${cls(net(d,"TX","自營"))}">${signed(net(d,"TX","自營"),0)}</td>
+            <td class="${cls(instNet(d,"TX"))}">${signed(instNet(d,"TX"),0)}</td>
+            <td class="${cls(equiv(d))}">${signed(Math.round(equiv(d)),0)}</td>
+            <td class="${cls(retail(d,"MTX"))}">${signed(retail(d,"MTX"))}</td>
+            <td class="${cls(retail(d,"TMF"))}">${signed(retail(d,"TMF"))}</td></tr>`).join("")}
+          </tbody></table></div></div>`;
+    }
+  }
+}
+
+/* ---- 太空人首頁 SCAN 00~03 ---- */
+let ASTRO_RADAR_TAB = "industry", ASTRO_CHART_RANGE = 130;
+const ASTRO_GROUPS = [
+  ["台塑集團", ["台塑","南亞","台化","台塑化"]], ["鴻海集團", ["鴻海","鴻準","臻鼎","群創"]],
+  ["國泰集團", ["國泰"]], ["富邦集團", ["富邦"]], ["中信集團", ["中信"]],
+  ["統一集團", ["統一"]], ["遠東集團", ["遠東","遠傳","亞泥"]], ["長榮集團", ["長榮"]],
+  ["台積電集團", ["台積電","創意"]], ["聯電集團", ["聯電","聯詠"]],
+  ["台達電集團", ["台達電"]], ["華碩集團", ["華碩","和碩"]],
+];
+const ASTRO_CONCEPTS = [
+  ["AI伺服器鏈", ["電腦及週邊設備業","電子零組件業"]], ["半導體鏈", ["半導體業"]],
+  ["面板光電", ["光電業"]], ["生技醫療", ["生技醫療業"]], ["金融", ["金融保險業"]],
+  ["航運", ["航運業"]], ["綠能環保", ["綠能環保"]], ["電動車零組件", ["汽車工業","電機機械"]],
+  ["通訊網路", ["通信網路業"]], ["營建資產", ["建材營造"]],
+];
+function astroGroupRows(tab) {
+  const rows = astroStocks().filter(x => isNum(x.turnoverValue) && x.turnoverValue > 0);
+  const agg = (name, list) => {
+    const turn = list.reduce((a,x) => a+x.turnoverValue, 0);
+    if (!turn) return null;
+    return {name, turnover: turn, count: list.length,
+      changePct: list.reduce((a,x) => a+x.turnoverValue*x.changePct,0)/turn,
+      up: list.filter(x=>x.changePct>0).length, down: list.filter(x=>x.changePct<0).length,
+      leader: [...list].sort((a,b)=>b.changePct-a.changePct)[0]};
+  };
+  if (tab === "group") return ASTRO_GROUPS.map(([n,keys]) =>
+    agg(n, rows.filter(x => keys.some(k => x.name.startsWith(k))))).filter(Boolean)
+    .sort((a,b)=>b.turnover-a.turnover);
+  if (tab === "concept") return ASTRO_CONCEPTS.map(([n,inds]) =>
+    agg(n, rows.filter(x => inds.includes(x.industry)))).filter(Boolean)
+    .sort((a,b)=>b.turnover-a.turnover);
+  return astroIndustries();
+}
+function renderAstroBattle(el) {
+  el = el || $("#astro-battle-body"); if (!el) return;
+  const rows = astroOrdinary();
+  const buckets = [
+    ["漲停", x => x.changePct >= 9.5, "#d92b3a"], ["漲5~9.5%", x => x.changePct >= 5 && x.changePct < 9.5, "#f43f5e"],
+    ["漲2~5%", x => x.changePct >= 2 && x.changePct < 5, "#fb7185"], ["漲0~2%", x => x.changePct > 0 && x.changePct < 2, "#fda4af"],
+    ["平盤", x => x.changePct === 0, "#94a3b8"], ["跌0~2%", x => x.changePct < 0 && x.changePct > -2, "#86efac"],
+    ["跌2~5%", x => x.changePct <= -2 && x.changePct > -5, "#4ade80"], ["跌5~9.5%", x => x.changePct <= -5 && x.changePct > -9.5, "#22c55e"],
+    ["跌停", x => x.changePct <= -9.5, "#15803d"]];
+  const counts = buckets.map(([label,test,color]) => ({label,color,n:rows.filter(test).length}));
+  const total = Math.max(1, rows.length);
+  const up = rows.filter(x=>x.changePct>0).length, down = rows.filter(x=>x.changePct<0).length;
+  const flat = rows.filter(x=>x.changePct===0).length;
+  const lu = rows.filter(x=>x.changePct>=9.5).length, ld = rows.filter(x=>x.changePct<=-9.5).length;
+  const turn = rows.reduce((a,x)=>a+(x.turnoverValue||0),0);
+  el.innerHTML = `<div class="panel">${astroHead("SCAN 00","大盤戰況",
+      `上市＋上櫃普通股漲跌分布，先看今天是全面進攻還是局部突襲・資料時間 ${astroDateLabel()} 盤後`)}
+    <div class="astro-statgrid chip-stats">
+      <div class="astro-stat"><span>全市場成交值</span><b>${fmt(turn,0)}<small> 億</small></b></div>
+      <div class="astro-stat"><span>上漲家數</span><b><span class="up">${up}</span><small> ${fmt(up/total*100,1)}%</small></b></div>
+      <div class="astro-stat"><span>下跌家數</span><b><span class="down">${down}</span><small> ${fmt(down/total*100,1)}%</small></b></div>
+      <div class="astro-stat"><span>漲停 / 跌停</span>
+        <b><span class="up">${lu}</span><small> / </small><span class="down">${ld}</span></b></div>
+    </div>
+    <div class="dist-bar">${counts.map(c =>
+      `<i style="width:${c.n/total*100}%;background:${c.color}" title="${c.label} ${c.n}檔"></i>`).join("")}</div>
+    <div class="dist-legend">${counts.map(c =>
+      `<span><b>${c.n}</b><br>${c.label}</span>`).join("")}</div></div>`;
+}
+function renderAstroRadar(el) {
+  el = el || $("#astro-radar-body"); if (!el) return;
+  const tabs = [["industry","大產業"],["sub","細產業"],["group","集團股"],["concept","概念股總覽"]];
+  const inds = astroGroupRows(ASTRO_RADAR_TAB === "sub" ? "industry" : ASTRO_RADAR_TAB);
+  el.innerHTML = `<div class="panel">${astroHead("SCAN 01","產業資金雷達",
+      `橫軸＝成交值加權漲跌幅，縱軸＝資金規模（億，對數），泡泡越大資金越多・${astroDateLabel()}${ASTRO_RADAR_TAB==="group"||ASTRO_RADAR_TAB==="concept"?"・本站自訂歸類":""}`)}
+    <div class="chip-tabs">${tabs.map(t =>
+      `<button type="button" class="${t[0]===ASTRO_RADAR_TAB?"active":""}" data-radar-tab="${t[0]}">${t[1]}</button>`).join("")}</div>
+    <div class="chart-wrap"><canvas class="astro-bubble-cv" width="1180" height="600"></canvas></div>
+    <div class="table-wrap"><table class="astro-table"><thead><tr><th>名稱</th><th>加權漲跌幅</th>
+      <th>成交值（億）</th><th>漲/跌家數</th><th>領頭股</th></tr></thead><tbody>
+      ${inds.map(a => `<tr><td>${esc(a.name)}</td><td>${pctHtml(a.changePct)}</td><td>${fmt(a.turnover,0)}</td>
+        <td><span class="up">${a.up}</span> / <span class="down">${a.down}</span></td>
+        <td>${a.leader ? `<button class="stock-link" data-stock="${esc(a.leader.code)}">${esc(a.leader.name)}</button> ${pctHtml(a.leader.changePct)}` : "—"}</td></tr>`).join("")}
+      </tbody></table></div></div>`;
+  el.querySelectorAll("[data-radar-tab]").forEach(b => b.onclick = () => {
+    ASTRO_RADAR_TAB = b.dataset.radarTab; renderAstroAll(); });
+  const cv = el.querySelector(".astro-bubble-cv"); if (!cv || !inds.length) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
+  const dark = document.body.classList.contains("astro-dark");
+  const axis = dark ? "#a89fd0" : "#6b6390";
+  const L=92,R=36,T=44,B=58,pw=W-L-R,ph=H-T-B;
+  const xs = inds.map(a=>a.changePct);
+  let xmin=Math.min(-1,...xs), xmax=Math.max(1,...xs);
+  const xp=(xmax-xmin)*.12; xmin-=xp; xmax+=xp;
+  const logs = inds.map(a=>Math.log10(Math.max(1,a.turnover)));
+  let ymin=Math.min(...logs), ymax=Math.max(...logs);
+  const yp=(ymax-ymin)*.15||.2; ymin-=yp; ymax+=yp;
+  const X=v=>L+(v-xmin)/(xmax-xmin)*pw;
+  const Y=v=>T+(ymax-Math.log10(Math.max(1,v)))/(ymax-ymin)*ph;
+  ctx.clearRect(0,0,W,H); ctx.font="15px sans-serif";
+  ctx.fillStyle="rgba(217,43,58,.05)"; ctx.fillRect(X(0),T,L+pw-X(0),(T+ph/2)-T);
+  ctx.fillStyle="rgba(22,163,74,.05)"; ctx.fillRect(L,T+ph/2,X(0)-L,ph/2);
+  ctx.fillStyle=axis; ctx.textAlign="left";
+  ctx.fillText("主力攻擊區・LEADING", X(0)+12, T+22); ctx.textAlign="left"; ctx.fillText("資金停泊區・HOLDING", L+8, T+22);
+  ctx.textAlign="right"; ctx.fillText("觀望區・STANDBY", L+8, T+ph-12); ctx.textAlign="right"; ctx.fillText("小型突擊區・SNIPER", L+pw-8, T+ph-12);
+  ctx.strokeStyle=dark?"rgba(168,159,208,.3)":"rgba(107,99,144,.3)";
+  ctx.textAlign="center";
+  for (let i=0;i<=4;i++){const v=xmin+(xmax-xmin)*i/4,x=X(v);
+    ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,T+ph);ctx.stroke();
+    ctx.fillStyle=axis;ctx.fillText(signed(v,1)+"%",x,H-28);}
+  ctx.textAlign="right";
+  for (let i=0;i<=4;i++){const lv=ymin+(ymax-ymin)*i/4,y=T+(ymax-lv)/(ymax-ymin)*ph;
+    ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+pw,y);ctx.stroke();
+    ctx.fillStyle=axis;ctx.fillText(fmt(Math.pow(10,lv),0)+"億",L-8,y+5);}
+  ctx.strokeStyle=axis;ctx.beginPath();ctx.moveTo(X(0),T);ctx.lineTo(X(0),T+ph);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(L,T+ph/2);ctx.lineTo(L+pw,T+ph/2);ctx.stroke();
+  const tmax=Math.max(...inds.map(a=>a.turnover));
+  [...inds].sort((a,b)=>b.turnover-a.turnover).forEach(a=>{
+    const r=12+44*Math.sqrt(a.turnover/tmax);
+    ctx.beginPath();ctx.arc(X(a.changePct),Y(a.turnover),r,0,Math.PI*2);
+    ctx.fillStyle=a.changePct>=0?"rgba(217,43,58,.40)":"rgba(22,163,74,.40)";
+    ctx.fill();ctx.strokeStyle=a.changePct>=0?"#d92b3a":"#16a34a";ctx.stroke();
+    ctx.fillStyle=dark?"#efeaff":"#241b4d";ctx.textAlign="center";
+    ctx.font=(r>30?"bold 16px":"13px")+" sans-serif";
+    ctx.fillText(a.name.replace(/業$/,""),X(a.changePct),Y(a.turnover)+5);
+    ctx.font="15px sans-serif";
+  });
+}
+function renderAstroFlow(el) {
+  el = el || $("#astro-flow-body"); if (!el) return;
+  if (!KLINE) { el.innerHTML = `<div class="panel">${astroHead("SCAN 02","細產業資金流向排行","")}<p class="hint">前一交易日成交值載入中…</p></div>`; return; }
+  const prevTurn = new Map(); let prevTotal = 0;
+  astroStocks().forEach(x => {
+    const arr = (KLINE.series || {})[x.code] || [];
+    const prev = arr.length >= 2 ? arr[arr.length-2] : null;
+    if (!prev || !isNum(prev[3]) || !isNum(prev[4])) return;
+    const v = prev[4]*prev[3]/100000;
+    prevTurn.set(x.industry,(prevTurn.get(x.industry)||0)+v); prevTotal += v;
+  });
+  const inds = astroIndustries();
+  const total = inds.reduce((a,x)=>a+x.turnover,0);
+  const rows = inds.map(a => {
+    const share = total ? a.turnover/total*100 : 0;
+    const pshare = prevTotal ? (prevTurn.get(a.name)||0)/prevTotal*100 : 0;
+    return {...a, share, pp: share-pshare};
+  }).sort((a,b)=>b.pp-a.pp);
+  const max = Math.max(.01, ...rows.map(a=>Math.abs(a.pp)));
+  el.innerHTML = `<div class="panel">${astroHead("SCAN 02","細產業資金流向排行",
+      `成交占比變化（pp，紅流入、綠流出）・${astroDateLabel()}`)}
+    ${rows.map(a => `<div class="flow-row"><span class="flow-name">${esc(a.name)}</span>
+      <span class="flow-track"><i class="${a.pp>=0?"pos":"neg"}" style="width:${Math.abs(a.pp)/max*50}%;${a.pp>=0?"left:50%":"right:50%"}"></i></span>
+      <b class="${cls(a.pp)}">${signed(a.pp,2)} pp</b>
+      <span class="flow-meta">占比 ${fmt(a.share,2)}%・${fmt(a.turnover,0)}億・${pctHtml(a.changePct)}</span></div>`).join("")}</div>`;
+}
+function renderAstroLeaders(el) {
+  el = el || $("#astro-leaders-body"); if (!el) return;
+  const allInd = astroIndustries(); const totTurn = allInd.reduce((a,x)=>a+x.turnover,0);
+  const top = [...allInd].sort((a,b)=>b.changePct-a.changePct).slice(0,5);
+  el.innerHTML = `<div class="panel">${astroHead("SCAN 03","今日領漲產業",
+      `上市＋上櫃產業依成交值加權漲幅前五・${astroDateLabel()}`)}
+    <div class="table-wrap"><table class="astro-table"><thead><tr><th>#</th><th>產業</th>
+      <th>漲跌家數</th><th>漲跌%</th><th>成交值（億）</th><th>占比</th><th>領頭股</th><th>領頭股漲幅</th></tr></thead><tbody>
+      ${top.map((a,i)=>`<tr><td class="as-rank">${String(i+1).padStart(2,"0")}</td>
+        <td class="as-name"><b>${esc(a.name)}</b></td>
+        <td><span class="up">${a.up}</span> / <span class="down">${a.down}</span> / ${a.count-a.up-a.down}</td>
+        <td>${pctHtml(a.changePct)}</td><td>${fmt(a.turnover,2)}</td>
+        <td>${totTurn?fmt(a.turnover/totTurn*100,2):"—"}%</td>
+        <td>${a.leader?`<button class="stock-link" data-stock="${esc(a.leader.code)}">${esc(a.leader.code)} ${esc(a.leader.name)}</button>`:"—"}</td>
+        <td>${a.leader?pctHtml(a.leader.changePct):"—"}</td></tr>`).join("")}
+      </tbody></table></div></div>`;
+}
+function astroChartHtml(prefix) {
+  return `<div class="panel">${astroHead("CHART","盤後看盤","日 K 線＋均線（5／10／20 日）、成交量、KD、RSI。預設顯示加權指數，可搜尋任一檔個股。")}
+    <div class="astro-search">
+      <input id="${prefix}-search" class="cal-search" type="search" list="astro-stock-list" placeholder="輸入代號或名稱，例：2330、台積電" autocomplete="off">
+      <datalist id="astro-stock-list"></datalist>
+      <button type="button" class="btn-primary" id="${prefix}-go">查詢</button>
+      <button type="button" class="btn-ghost" id="${prefix}-index">加權指數</button>
+      <span class="chip-tabs range-tabs">${[[66,"3個月"],[130,"6個月"],[9999,"全部"]].map(r =>
+        `<button type="button" class="${ASTRO_CHART_RANGE===r[0]?"active":""}" data-chart-range="${r[0]}">${r[1]}</button>`).join("")}</span>
+    </div>
+    <div class="chart-info" id="${prefix}-info"></div>
+    <div class="chart-wrap"><canvas id="${prefix}-canvas" width="1180" height="720"></canvas></div></div>`;
+}
+function renderAstroHome() {
+  const el = $("#astro-home-body"); if (!el) return;
+  el.innerHTML = `<div id="home-battle"></div><div id="home-chart">${astroChartHtml("home-chart")}</div>
+    <div id="home-radar"></div><div id="home-flow"></div><div id="home-leaders"></div>`;
+  renderAstroBattle($("#home-battle"));
+  renderAstroRadar($("#home-radar"));
+  renderAstroFlow($("#home-flow"));
+  renderAstroLeaders($("#home-leaders"));
+  bindAstroChart("home-chart");
+  drawAstroChart("home-chart");
+}
+function bindAstroChart(prefix) {
+  const go = document.getElementById(prefix+"-go"), idx = document.getElementById(prefix+"-index");
+  const inp = document.getElementById(prefix+"-search");
+  if (idx) idx.onclick = () => { astroChartCode = ""; if (inp) inp.value = ""; drawAstroChart(prefix); };
+  const run = () => {
+    const q = (inp.value || "").trim();
+    if (!q) { astroChartCode = ""; drawAstroChart(prefix); return; }
+    const hit = STOCKS.find(x => x.code === q.split(/\s+/)[0]) ||
+                STOCKS.find(x => x.name === q) || STOCKS.find(x => x.name.includes(q));
+    if (!hit) { document.getElementById(prefix+"-info").textContent = "找不到這檔股票，請輸入股號或名稱。"; return; }
+    astroChartCode = hit.code; loadDetailData().then(() => drawAstroChart(prefix));
+  };
+  if (go) go.onclick = run;
+  if (inp) inp.onkeydown = e => { if (e.key === "Enter") run(); };
+  document.querySelectorAll("[data-chart-range]").forEach(b => b.onclick = () => {
+    ASTRO_CHART_RANGE = +b.dataset.chartRange; renderAstroAll(); });
+}
+function drawAstroChart(prefix) {
+  prefix = prefix || "astro-chart";
+  const cv = document.getElementById(prefix+"-canvas"); if (!cv || !MARKET) return;
+  const list = $("#astro-stock-list");
+  if (list && !list.options.length)
+    list.innerHTML = STOCKS.map(x => `<option value="${esc(x.code)} ${esc(x.name)}"></option>`).join("");
+  let {name, rows} = astroSeries();
+  rows = rows.slice(-ASTRO_CHART_RANGE);
+  const info = document.getElementById(prefix+"-info");
+  if (!rows.length) { if (info) info.textContent = "K線資料載入中…"; return; }
+  const last = rows.at(-1), prev = rows.at(-2);
+  const chg = prev && prev.close ? (last.close/prev.close-1)*100 : null;
+  const closes = rows.map(r=>r.close);
+  const ma5=astroMA(closes,5), ma10=astroMA(closes,10), ma20=astroMA(closes,20);
+  const kd=astroKD(rows), rsi6=astroRSI(closes,6), rsi12=astroRSI(closes,12);
+  if (info) info.innerHTML = `<b>${esc(name)}</b> ${last.date} 收 ${fmt(last.close)} ${isNum(chg)?pctHtml(chg):""}` +
+    `・MA5 ${fmt(ma5.at(-1))}・MA10 ${fmt(ma10.at(-1))}・MA20 ${fmt(ma20.at(-1))}` +
+    `・K ${fmt(kd.at(-1).k,1)}・D ${fmt(kd.at(-1).d,1)}・RSI6 ${fmt(rsi6.at(-1),1)}・RSI12 ${fmt(rsi12.at(-1),1)}` +
+    (isNum(last.volume)?`・量 ${fmtInt(last.volume)} 張`:"");
+  const ctx=cv.getContext("2d"), W=cv.width, H=cv.height;
+  const dark=document.body.classList.contains("astro-dark");
+  const axis=dark?"#a89fd0":"#6b6390", grid=dark?"rgba(168,159,208,.18)":"rgba(107,99,144,.22)";
+  ctx.clearRect(0,0,W,H); ctx.font="15px sans-serif";
+  const L=78,R=24,pw=W-L-R;
+  const panels=[{y:26,h:330,label:"K線＋MA5/10/20"},{y:386,h:92,label:"成交量"},
+                {y:506,h:82,label:"KD"},{y:616,h:82,label:"RSI 6/12"}];
+  const X=i=>L+(rows.length===1?pw/2:i/(rows.length-1)*pw);
+  const drawPanel=(p,min,max,fmtY)=>{
+    ctx.strokeStyle=grid;ctx.fillStyle=axis;ctx.textAlign="left";
+    ctx.fillText(p.label,L,p.y-6);
+    [0,.5,1].forEach(t=>{const y=p.y+p.h*t;
+      ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+pw,y);ctx.stroke();
+      ctx.textAlign="right";ctx.fillText(fmtY(max-(max-min)*t),L-8,y+5);ctx.textAlign="left";});
+    return v=>p.y+(max-v)/((max-min)||1)*p.h;
+  };
+  let hi=Math.max(...rows.map(r=>r.high)), lo=Math.min(...rows.map(r=>r.low));
+  const pad=(hi-lo)*.06||1; hi+=pad; lo-=pad;
+  const Y=drawPanel(panels[0],lo,hi,v=>fmt(v,0));
+  const bw=Math.max(1.5,pw/rows.length*.62);
+  rows.forEach((r,i)=>{
+    const up=r.close>=r.open,c=up?"#d92b3a":"#16a34a";
+    ctx.strokeStyle=c;ctx.fillStyle=c;
+    ctx.beginPath();ctx.moveTo(X(i),Y(r.high));ctx.lineTo(X(i),Y(r.low));ctx.stroke();
+    const y1=Y(Math.max(r.open,r.close)),y2=Y(Math.min(r.open,r.close));
+    ctx.fillRect(X(i)-bw/2,y1,bw,Math.max(1.5,y2-y1));
+  });
+  [[ma5,"#f59e0b"],[ma10,"#0284c7"],[ma20,"#7c3aed"]].forEach(([ma,c])=>{
+    ctx.strokeStyle=c;ctx.lineWidth=1.8;ctx.beginPath();let st=false;
+    ma.forEach((v,i)=>{if(!isNum(v))return;
+      if(!st){ctx.moveTo(X(i),Y(v));st=true;}else ctx.lineTo(X(i),Y(v));});
+    ctx.stroke();ctx.lineWidth=1;
+  });
+  const vols=rows.map(r=>r.volume||0),vmax=Math.max(1,...vols);
+  const Yv=drawPanel(panels[1],0,vmax,v=>fmtInt(v));
+  rows.forEach((r,i)=>{if(!r.volume)return;
+    ctx.fillStyle=r.close>=r.open?"rgba(217,43,58,.75)":"rgba(22,163,74,.75)";
+    ctx.fillRect(X(i)-bw/2,Yv(r.volume),bw,panels[1].y+panels[1].h-Yv(r.volume));});
+  const line=(vals,p,min,max,c)=>{
+    const Yp=drawPanel(p,min,max,v=>fmt(v,0));
+    ctx.strokeStyle=c;ctx.lineWidth=1.8;ctx.beginPath();let st=false;
+    vals.forEach((v,i)=>{if(!isNum(v))return;
+      if(!st){ctx.moveTo(X(i),Yp(v));st=true;}else ctx.lineTo(X(i),Yp(v));});
+    ctx.stroke();ctx.lineWidth=1;
+  };
+  const overlay=(vals,p,c)=>{
+    const Yp=v=>p.y+(100-v)/100*p.h;
+    ctx.strokeStyle=c;ctx.lineWidth=1.8;ctx.beginPath();let st=false;
+    vals.forEach((v,i)=>{if(!isNum(v))return;
+      if(!st){ctx.moveTo(X(i),Yp(v));st=true;}else ctx.lineTo(X(i),Yp(v));});
+    ctx.stroke();ctx.lineWidth=1;
+  };
+  line(kd.map(x=>x.k),panels[2],0,100,"#0284c7");
+  overlay(kd.map(x=>x.d),panels[2],"#f59e0b");
+  line(rsi6,panels[3],0,100,"#d92b3a");
+  overlay(rsi12,panels[3],"#0e7c86");
+  ctx.fillStyle=axis;ctx.textAlign="center";
+  [0,Math.floor(rows.length/2),rows.length-1].forEach(i=>
+    ctx.fillText(rows[i].date.slice(5).replace("-","/"),X(i),H-6));
+}
 
 /* ================= 分頁切換（雙專區） ================= */
 function enterZone(zone) {
@@ -5178,6 +5884,10 @@ function showView(name) {
   if (name !== "detail") stopStockIntraday();
   currentView = name;
   currentZone = zoneOf(name);
+  document.body.classList.toggle("in-astro", currentZone === "astro");
+  $$(".theme-toggle").forEach(b => { b.textContent = currentZone === "astro"
+    ? (document.body.classList.contains("astro-dark") ? "☀ 淺色" : "☾ 深色")
+    : (currentTheme() === "dark" ? "淡色系" : "深色系"); });
   ALL_VIEWS.forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
   $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   applyPerms();

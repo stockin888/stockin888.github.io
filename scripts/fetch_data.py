@@ -654,6 +654,77 @@ def fetch_margin(stocks, data_date=None):
         break
 
 
+
+def _margin_totals_day(day):
+    """單日全市場融資融券合計（上市 MI_MARGN＋上櫃 margin/balance），回傳 dict 或 None。"""
+    tot = {"marginChange": 0, "marginBalance": 0, "shortChange": 0, "shortBalance": 0}
+    got = 0
+    def curl_json(url):
+        import subprocess
+        out = subprocess.run(["curl", "-s", "--http1.1", "--max-time", "25",
+                              "-A", UA["User-Agent"], url],
+                             capture_output=True, timeout=30)
+        return json.loads(out.stdout.decode("utf-8-sig", "replace"))
+    try:
+        data = curl_json("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN"
+                         f"?date={day:%Y%m%d}&selectType=ALL&response=json")
+        for table in data.get("tables", []):
+            fields = table.get("fields") or []
+            if "融資" not in (" ".join(map(str, fields)) + str(table.get("title") or "")) or "代號" not in fields:
+                continue
+            for row in table.get("data") or []:
+                if len(row) < 13: continue
+                m_prev, m_now, s_prev, s_now = num(row[5]), num(row[6]), num(row[11]), num(row[12])
+                if None in (m_prev, m_now, s_prev, s_now): continue
+                tot["marginChange"] += m_now - m_prev; tot["marginBalance"] += m_now
+                tot["shortChange"] += s_now - s_prev; tot["shortBalance"] += s_now; got += 1
+            break
+    except Exception:
+        pass
+    try:
+        data = curl_json(
+            "https://www.tpex.org.tw/www/zh-tw/margin/balance"
+            f"?date={day.year}/{day.month:02d}/{day.day:02d}&response=json")
+        for table in data.get("tables", []):
+            fields = table.get("fields") or []; idx = {f: i for i, f in enumerate(fields)}
+            if "資餘額" not in idx: continue
+            for row in table.get("data") or []:
+                def g(name):
+                    return num(row[idx[name]]) if name in idx and idx[name] < len(row) else None
+                m_prev, m_now = g("前資餘額(張)"), g("資餘額")
+                s_prev, s_now = g("前券餘額(張)"), g("券餘額")
+                if None in (m_prev, m_now, s_prev, s_now): continue
+                tot["marginChange"] += m_now - m_prev; tot["marginBalance"] += m_now
+                tot["shortChange"] += s_now - s_prev; tot["shortBalance"] += s_now; got += 1
+    except Exception:
+        pass
+    if got < 500:
+        return None
+    return {k: int(round(v)) for k, v in tot.items()}
+
+
+def update_margin_history(stocks, data_date):
+    """累積全市場融資融券每日合計（data/margin_history.json），缺漏往回補近 30 個交易日。"""
+    hist = load_json("margin_history.json", {"days": []})
+    by = {d["date"]: d for d in hist.get("days") or [] if d.get("date")}
+    cur = parse_iso_date(data_date)
+    if cur:
+        want, d = [], cur
+        while len(want) < 30 and (cur - d).days < 60:
+            if d.weekday() < 5: want.append(d)
+            d -= timedelta(days=1)
+        fetched = 0
+        for day in want:
+            if day.isoformat() in by: continue
+            if fetched >= 10: break
+            fetched += 1
+            tot = _margin_totals_day(day)
+            if tot:
+                by[day.isoformat()] = {"date": day.isoformat(), **tot}
+                print(f"[ok] 融資融券合計歷史 {day}")
+    days = [by[d] for d in sorted(by)][-90:]
+    save_json_compact("margin_history.json", {"days": days})
+
 def fetch_monthly_revenue(stocks):
     """上市＋上櫃公司月營收（同 t187ap05 格式；產業別一併補齊，
     上櫃產業別供太空人產業資金雷達/流向/領漲彙總）。"""
@@ -938,16 +1009,22 @@ def parse_tdcc_csv(text):
         if not is_stock_or_etf(code) or level is None or ratio is None:
             continue
         entry = out.setdefault(code, {"bigHolder400Ratio": 0.0,
-                                      "bigHolder1000Ratio": 0.0, "holderDate": None})
+                                      "bigHolder1000Ratio": 0.0, "holderDate": None,
+                                      "smallHolder10Ratio": 0.0, "shareholderCount": None})
         if int(level) in TDCC_BIG400_LEVELS:
             entry["bigHolder400Ratio"] += ratio
         if int(level) in TDCC_BIG1000_LEVELS:
             entry["bigHolder1000Ratio"] += ratio
+        if int(level) in (1, 2, 3):  # 10張以下（1~10,000股）
+            entry["smallHolder10Ratio"] += ratio
+        if int(level) == 17:  # 合計人數
+            entry["shareholderCount"] = int(num(r[3])) if num(r[3]) is not None else None
         if len(date_raw) == 8 and date_raw.isdigit():
             entry["holderDate"] = f"{date_raw[:4]}-{date_raw[4:6]}-{date_raw[6:8]}"
     for entry in out.values():
         entry["bigHolder400Ratio"] = round(entry["bigHolder400Ratio"], 2)
         entry["bigHolder1000Ratio"] = round(entry["bigHolder1000Ratio"], 2)
+        entry["smallHolder10Ratio"] = round(entry["smallHolder10Ratio"], 2)
     if not out:
         raise ValueError("集保股權分散表無可用資料列")
     return out
@@ -1099,7 +1176,8 @@ def record_holdings_snapshot(stocks, history, data_date):
             foreign[code] = s["foreignHoldingRatio"]
             foreign_date = s.get("foreignHoldingDate") or foreign_date
         if s.get("bigHolder400Ratio") is not None:
-            holders[code] = [s["bigHolder400Ratio"], s.get("bigHolder1000Ratio")]
+            holders[code] = [s["bigHolder400Ratio"], s.get("bigHolder1000Ratio"),
+                             s.get("smallHolder10Ratio"), s.get("shareholderCount")]
             holder_date = s.get("holderDate") or holder_date
     if len(foreign) >= SNAPSHOT_MIN_CODES:
         history.setdefault("foreign", {})[foreign_date or data_date] = foreign
@@ -1231,6 +1309,23 @@ def apply_holdings_comparison(stocks, history):
                     and s.get("bigHolder1000PrevRatio") is not None):
                 s["bigHolder1000ChangePp"] = round(
                     s["bigHolder1000Ratio"] - s["bigHolder1000PrevRatio"], 2)
+            # 週增減：取上一期集保快照（間隔>=3天、最近一期）
+            cur_d = parse_iso_date(s.get("holderDate") or "")
+            if cur_d:
+                cands = [(d, snap) for d, snap in (history.get("holders") or {}).items()
+                         if parse_iso_date(d) and 3 <= (cur_d - parse_iso_date(d)).days <= 21]
+                if cands:
+                    wd, wsnap = max(cands, key=lambda x: x[0])
+                    if code in wsnap:
+                        w = wsnap[code]; s["holderWeekPrevDate"] = wd
+                        if w[0] is not None:
+                            s["bigHolder400WeekChangePp"] = round(s["bigHolder400Ratio"] - w[0], 2)
+                        if len(w) > 1 and w[1] is not None and s.get("bigHolder1000Ratio") is not None:
+                            s["bigHolder1000WeekChangePp"] = round(s["bigHolder1000Ratio"] - w[1], 2)
+                        if len(w) > 2 and w[2] is not None and s.get("smallHolder10Ratio") is not None:
+                            s["smallHolder10WeekChangePp"] = round(s["smallHolder10Ratio"] - w[2], 2)
+                        if len(w) > 3 and w[3] is not None and s.get("shareholderCount") is not None:
+                            s["shareholderCountChange"] = s["shareholderCount"] - w[3]
 
 
 # ---------------- 買賣家數差／分點主力（手動維護＋歷史累積） ----------------
@@ -3116,6 +3211,10 @@ def main():
         "instDate": max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
         "instDateMin": min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
     }
+    try:
+        update_margin_history(stocks, data_date)
+    except Exception as e:
+        print(f"[warn] 融資融券合計歷史失敗：{e}", file=sys.stderr)
     save_json("stocks.json", {"meta": meta,
                               "stocks": sorted(stocks.values(), key=lambda x: x["code"])})
 

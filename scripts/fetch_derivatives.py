@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """期貨多空／選擇權籌碼：期交所 OpenAPI 三大法人期貨契約、選擇權買賣權分計、Put/Call比。
 每日盤後由 update-data workflow 執行，累積近120日到 data/derivatives.json（只進不退）。"""
-import json, os, sys, urllib.request
+import csv, io, json, os, sys, urllib.request
+from datetime import date as _date
 from datetime import datetime, timezone, timedelta
 TAIPEI = timezone(timedelta(hours=8))
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
@@ -59,7 +60,8 @@ def main():
             contract = str(pick(r, "ContractCode", "Contract") or "TXO").strip()
             if not date or ("TXO" not in contract and "臺指" not in contract): continue
             cp = str(pick(r, "CallPut", "Call/Put", "PutCall") or "")
-            cp = "買權 Call" if ("買" in cp or "Call" in cp) else "賣權 Put" if ("賣" in cp or "Put" in cp) else cp
+            cpu = cp.upper()
+            cp = "買權 Call" if ("買" in cp or "CALL" in cpu) else "賣權 Put" if ("賣" in cp or "PUT" in cpu) else cp
             day = by_date.setdefault(date, {"date": date, "futures": [], "options": [], "putCall": None})
             item = str(pick(r, "Item") or "")
             day["options"] = [x for x in day["options"] if not (x["callPut"] == cp and x["item"] == item)]
@@ -81,6 +83,72 @@ def main():
                 "callOi": num(pick(r, "CallOI")), "oiRatio": num(pick(r, "PutCallOIRatio%"))}
             got.append(date)
     except Exception as e: print(f"[warn] PutCallRatio 失敗保留既有：{e}", file=sys.stderr)
+
+    # 選擇權大額交易人（臺指 TXO，前十大買方/賣方；999912=所有到期別合計）
+    try:
+        rows = get("OpenInterestOfLargeTradersOptions")
+        for r in rows or []:
+            if str(r.get("Contract")) != "TXO" or str(r.get("SettlementMonth")) != "999912":
+                continue
+            date = norm_date(r.get("Date"))
+            if not date: continue
+            day = by_date.setdefault(date, {"date": date, "futures": [], "options": [], "putCall": None})
+            large = day.setdefault("largeOpt", {})
+            side = "call" if "買" in str(r.get("CallPut")) else "put"
+            key = side if str(r.get("TypeOfTraders")) == "0" else side + "Spec"
+            large[key] = {"top10Buy": num(r.get("Top10Buy")), "top10Sell": num(r.get("Top10Sell")),
+                          "top5Buy": num(r.get("Top5Buy")), "top5Sell": num(r.get("Top5Sell")),
+                          "oi": num(r.get("OIOfMarket"))}
+            got.append(date)
+    except Exception as e: print(f"[warn] 選擇權大額交易人失敗保留既有：{e}", file=sys.stderr)
+    # 期貨三大法人歷史回補（期交所下載 CSV，Big5；TXF/MXF/TMF 近 120 日）
+    try:
+        end = _date.today()
+        while end.weekday() >= 5: end -= timedelta(days=1)
+        cmap = {"TXF": "TX", "MXF": "MTX", "TMF": "TMF"}
+        for cid, code in cmap.items():
+         for back in (0, 30):
+            start = end - timedelta(days=back + 29); chunk_end = end - timedelta(days=back)
+            url = ("https://www.taifex.com.tw/cht/3/futContractsDateDown"
+                   f"?queryStartDate={start:%Y/%m/%d}&queryEndDate={chunk_end:%Y/%m/%d}&commodityId={cid}")
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            text = urllib.request.urlopen(req, timeout=60).read().decode("big5", "replace")
+            for row in list(csv.reader(io.StringIO(text)))[1:]:
+                if len(row) < 14: continue
+                date = row[0].strip().replace("/", "-"); item = row[2].strip()
+                if not date or not item: continue
+                day = by_date.setdefault(date, {"date": date, "futures": [], "options": [], "putCall": None})
+                day["futures"] = [x for x in day["futures"]
+                                  if not (x["contract"] == code and x["item"] == item)]
+                day["futures"].append({"contract": code, "item": item,
+                    "oiNet": num(row[13]), "tradeNet": num(row[7]),
+                    "oiLong": num(row[9]), "oiShort": num(row[11])})
+                got.append(date)
+    except Exception as e: print(f"[warn] 期貨法人歷史回補失敗保留既有：{e}", file=sys.stderr)
+    # 期貨總未平倉（散戶多空比分母）＋台指期近月收盤：每日行情下載 CSV
+    try:
+        end = _date.today()
+        while end.weekday() >= 5: end -= timedelta(days=1)
+        for cid in ["TX", "MTX", "TMF"]:
+         for back in (0, 30):
+            start = end - timedelta(days=back + 29); chunk_end = end - timedelta(days=back)
+            url = ("https://www.taifex.com.tw/cht/3/futDataDown?down_type=1"
+                   f"&commodity_id={cid}&queryStartDate={start:%Y/%m/%d}&queryEndDate={chunk_end:%Y/%m/%d}")
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            text = urllib.request.urlopen(req, timeout=60).read().decode("big5", "replace")
+            best = {}; seen_oi = set()
+            for row in list(csv.reader(io.StringIO(text)))[1:]:
+                if len(row) < 18 or row[17].strip() != "一般": continue
+                date = row[0].strip().replace("/", "-"); oi = num(row[11]); vol = num(row[9]) or 0
+                if not date or oi is None: continue
+                day = by_date.setdefault(date, {"date": date, "futures": [], "options": [], "putCall": None})
+                if (date, cid) not in seen_oi:
+                    seen_oi.add((date, cid)); day.setdefault("futOi", {})[cid] = 0
+                day["futOi"][cid] += oi
+                if cid == "TX" and vol >= best.get(date, -1):
+                    best[date] = vol; day["txfClose"] = num(row[6])
+                got.append(date)
+    except Exception as e: print(f"[warn] 期貨總未平倉回補失敗保留既有：{e}", file=sys.stderr)
     days = [by_date[d] for d in sorted(by_date)][-120:]
     out = {"days": days, "updatedAt": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")}
     with open(out_path, "w", encoding="utf-8") as f:
