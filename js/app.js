@@ -5656,7 +5656,7 @@ function renderAstroBigHolder() {
     .sort((a,b) => tab[3] * (tab[2](b) - tab[2](a))).slice(0, 40);
   const date = ord.map(s => s.holderDate).filter(Boolean).sort().at(-1) || "";
   const prev = ord.map(s => s.holderWeekPrevDate).filter(Boolean).sort().at(-1) || "";
-  el.innerHTML = `<div class="panel">${astroHead("CHIP 03","大戶持股比例",
+  el.innerHTML = `<div class="panel">${astroHead("CHIP 03","大戶持股",
       `集保股權分散表每週更新・最新一期 ${esc(date)}${prev ? `，與上一期 ${esc(prev)} 比較` : "（週比較累積中）"}`)}
     <div class="chip-tabs">${tabs.map(t =>
       `<button type="button" class="${t[0]===ASTRO_HOLDER_TAB?"active":""}" data-holder-tab="${t[0]}">${t[1]}</button>`).join("")}</div>
@@ -5746,6 +5746,7 @@ function renderAstroChipScreen() {
     <div class="cond-grid">${ASTRO_SCREEN_CONDS.map(c =>
       `<label class="as-check cond-chip ${ASTRO_SCREEN.conds[c[0]]?"on":""}">
         <input type="checkbox" data-screen-cond="${c[0]}" ${ASTRO_SCREEN.conds[c[0]]?"checked":""}> ${c[1]}</label>`).join("")}</div>
+    <p class="astro-foot">條件預設：外資連買 ≥3 天、投信連買 ≥2 天、外資 5 日買超 ≥1000 張、投信 5 日買超 ≥100 張、融資 5 日減少 ≥100 張、券資比 ≥10%、大戶持股週增 ≥0.5pp、400張以上大戶持股 ≥60%、成交量 ≥1000 張。</p>
     <div class="astro-controls">
       <label>排序 <select id="screen-sort">
         ${[["turnoverValue","成交值"],["changePct","漲跌%"],["foreignNet","外資買超"],["trustNet","投信買超"],["volume","成交量"]]
@@ -5889,7 +5890,7 @@ async function renderAstroDerivatives() {
       const rM = retail(fLast,"MTX"), rMPrev = fPrev ? retail(fPrev,"MTX") : null;
       const rT = retail(fLast,"TMF"), rTPrev = fPrev ? retail(fPrev,"TMF") : null;
       const last20 = futDays.slice(-20);
-      futEl.innerHTML = `<div class="panel">${astroHead("CHIP 02","外資期貨淨多空單＋散戶多空比",
+      futEl.innerHTML = `<div class="panel">${astroHead("CHIP 02","期貨多空",
           `${esc(fLast.date)} 盤後・散戶多空比＝－三大法人淨未平倉÷總未平倉`)}
         <div class="astro-statgrid chip-stats">
           <div class="astro-stat"><span>外資台指期淨未平倉</span><b class="${cls(fx)}">${signed(fx,0)}<small> 口</small></b>
@@ -6148,6 +6149,8 @@ function renderAstroBattle(el) {
   el.innerHTML = `<div class="panel">${astroHead("SCAN 00","大盤戰況",
       `上市＋上櫃普通股漲跌分布，先看今天是全面進攻還是局部突襲・資料時間 ${astroDateLabel()} 盤後`)}
     <div class="astro-statgrid chip-stats">
+      ${(MARKET.indices || []).map(i => `<div class="astro-stat"><span>${esc(i.name)}</span>
+        <b>${fmt(i.value)}</b><span class="stat-sub ${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）</span></div>`).join("")}
       <div class="astro-stat"><span>全市場成交值</span><b>${fmt(turn,0)}<small> 億</small></b></div>
       <div class="astro-stat"><span>上漲家數</span><b><span class="up">${up}</span><small> ${fmt(up/total*100,1)}%</small></b></div>
       <div class="astro-stat"><span>下跌家數</span><b><span class="down">${down}</span><small> ${fmt(down/total*100,1)}%</small></b></div>
@@ -6321,8 +6324,8 @@ function astroChartHtml(prefix) {
     <div class="astro-search">
       <input id="${prefix}-search" class="cal-search" type="search" list="astro-stock-list" placeholder="輸入代號或名稱，例：2330、台積電" autocomplete="off">
       <datalist id="astro-stock-list"></datalist>
-      <button type="button" class="btn-primary" id="${prefix}-go">查詢</button>
-      <button type="button" class="btn-ghost" id="${prefix}-index">加權指數</button>
+      <button type="button" class="astro-btn" id="${prefix}-go">查詢</button>
+      <button type="button" class="astro-btn" id="${prefix}-index">加權指數</button>
       <span class="chip-tabs range-tabs">${[[66,"3個月"],[130,"6個月"],[9999,"全部"]].map(r =>
         `<button type="button" class="${ASTRO_CHART_RANGE===r[0]?"active":""}" data-chart-range="${r[0]}">${r[1]}</button>`).join("")}</span>
     </div>
@@ -6357,44 +6360,55 @@ function bindAstroChart(prefix) {
   document.querySelectorAll("[data-chart-range]").forEach(b => b.onclick = () => {
     ASTRO_CHART_RANGE = +b.dataset.chartRange; renderAstroAll(); });
 }
-function drawAstroChart(prefix) {
+function drawAstroChart(prefix, hoverIdx) {
   prefix = prefix || "astro-chart";
   const cv = document.getElementById(prefix+"-canvas"); if (!cv || !MARKET) return;
   const list = $("#astro-stock-list");
   if (list && !list.options.length)
-    list.innerHTML = STOCKS.map(x => `<option value="${esc(x.code)} ${esc(x.name)}"></option>`).join("");
+    list.innerHTML = STOCKS.map(x => `<option value="${esc(x.code)} ${esc(x.name)} ${esc(x.market || "")}"></option>`).join("");
   let {name, rows} = astroSeries();
   rows = rows.slice(-ASTRO_CHART_RANGE);
   const info = document.getElementById(prefix+"-info");
   if (!rows.length) { if (info) info.textContent = "K線資料載入中…"; return; }
+  const stock = astroChartCode ? STOCKS.find(x => x.code === astroChartCode) : null;
   const last = rows.at(-1), prev = rows.at(-2);
+  const chgAmt = prev ? last.close - prev.close : null;
   const chg = prev && prev.close ? (last.close/prev.close-1)*100 : null;
   const closes = rows.map(r=>r.close);
   const ma5=astroMA(closes,5), ma10=astroMA(closes,10), ma20=astroMA(closes,20);
   const kd=astroKD(rows), rsi6=astroRSI(closes,6), rsi12=astroRSI(closes,12);
-  if (info) info.innerHTML = `<b>${esc(name)}</b> ${last.date} 收 ${fmt(last.close)} ${isNum(chg)?pctHtml(chg):""}` +
-    `・MA5 ${fmt(ma5.at(-1))}・MA10 ${fmt(ma10.at(-1))}・MA20 ${fmt(ma20.at(-1))}` +
-    `・K ${fmt(kd.at(-1).k,1)}・D ${fmt(kd.at(-1).d,1)}・RSI6 ${fmt(rsi6.at(-1),1)}・RSI12 ${fmt(rsi12.at(-1),1)}` +
-    (isNum(last.volume)?`・量 ${fmtInt(last.volume)} 張`:"");
+  const hi0 = isNum(hoverIdx) ? Math.max(0, Math.min(rows.length-1, hoverIdx)) : rows.length-1;
+  const hr = rows[hi0];
+  if (info) info.innerHTML =
+    `<div class="chart-title-row"><span class="chart-stock-name">${esc(stock ? stock.name : name)}</span>` +
+    (stock ? `<span class="hint">${esc(stock.code)}・${esc(stock.market || "")}</span>` : "") +
+    `<span class="chart-last-price ${cls(chg)}">${fmt(last.close)}</span>` +
+    `<span class="${cls(chg)}">${isNum(chgAmt) ? (chgAmt > 0 ? "▲" : chgAmt < 0 ? "▼" : "") + fmt(Math.abs(chgAmt)) : ""} (${isNum(chg) ? signed(chg) + "%" : "—"})</span>` +
+    (stock ? `<button type="button" class="astro-btn chart-report-btn" data-chart-report="${esc(stock.code)}">盤後報告</button>` : "") +
+    `</div><div class="chart-ohlc">${esc(hr.date.replaceAll("-", "/"))}　開 ${fmt(hr.open)}　高 ${fmt(hr.high)}　低 ${fmt(hr.low)}　` +
+    `<span class="${cls(hr.close - hr.open)}">收 ${fmt(hr.close)}</span>　` +
+    `<span style="color:#f59e0b">MA5 ${fmt(ma5[hi0])}</span>　` +
+    `<span style="color:#7c3aed">MA10 ${fmt(ma10[hi0])}</span>　` +
+    `<span style="color:#3b82f6">MA20 ${fmt(ma20[hi0])}</span></div>`;
+  const rb = info && info.querySelector("[data-chart-report]");
+  if (rb) rb.onclick = () => showStockReport(rb.dataset.chartReport);
   const ctx=cv.getContext("2d"), W=cv.width, H=cv.height;
   const dark=document.body.classList.contains("astro-dark");
-  const axis=dark?"#a89fd0":"#6b6390", grid=dark?"rgba(168,159,208,.18)":"rgba(107,99,144,.22)";
-  ctx.clearRect(0,0,W,H); ctx.font="15px sans-serif";
-  const L=78,R=24,pw=W-L-R;
-  const panels=[{y:26,h:330,label:"K線＋MA5/10/20"},{y:386,h:92,label:"成交量"},
-                {y:506,h:82,label:"KD"},{y:616,h:82,label:"RSI 6/12"}];
+  const axis=dark?"#a89fd0":"#6b6390", grid=dark?"rgba(168,159,208,.18)":"rgba(107,99,144,.18)";
+  ctx.clearRect(0,0,W,H); ctx.font="14px sans-serif";
+  const L=16,R=86,pw=W-L-R;
+  const panels=[{y:16,h:330},{y:392,h:92},{y:530,h:82},{y:640,h:64}];
   const X=i=>L+(rows.length===1?pw/2:i/(rows.length-1)*pw);
-  const drawPanel=(p,min,max,fmtY)=>{
+  const axisRight=(p,min,max,fmtY,steps)=>{
     ctx.strokeStyle=grid;ctx.fillStyle=axis;ctx.textAlign="left";
-    ctx.fillText(p.label,L,p.y-6);
-    [0,.5,1].forEach(t=>{const y=p.y+p.h*t;
+    for (let i=0;i<=steps;i++){const t=i/steps,y=p.y+p.h*t;
       ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+pw,y);ctx.stroke();
-      ctx.textAlign="right";ctx.fillText(fmtY(max-(max-min)*t),L-8,y+5);ctx.textAlign="left";});
+      ctx.fillText(fmtY(max-(max-min)*t),L+pw+8,y+5);}
     return v=>p.y+(max-v)/((max-min)||1)*p.h;
   };
   let hi=Math.max(...rows.map(r=>r.high)), lo=Math.min(...rows.map(r=>r.low));
   const pad=(hi-lo)*.06||1; hi+=pad; lo-=pad;
-  const Y=drawPanel(panels[0],lo,hi,v=>fmt(v,0));
+  const Y=axisRight(panels[0],lo,hi,v=>fmt(v),5);
   const bw=Math.max(1.5,pw/rows.length*.62);
   rows.forEach((r,i)=>{
     const up=r.close>=r.open,c=up?"#d92b3a":"#16a34a";
@@ -6403,38 +6417,73 @@ function drawAstroChart(prefix) {
     const y1=Y(Math.max(r.open,r.close)),y2=Y(Math.min(r.open,r.close));
     ctx.fillRect(X(i)-bw/2,y1,bw,Math.max(1.5,y2-y1));
   });
-  [[ma5,"#f59e0b"],[ma10,"#0284c7"],[ma20,"#7c3aed"]].forEach(([ma,c])=>{
+  [[ma5,"#f59e0b"],[ma10,"#7c3aed"],[ma20,"#3b82f6"]].forEach(([ma,c])=>{
     ctx.strokeStyle=c;ctx.lineWidth=1.8;ctx.beginPath();let st=false;
     ma.forEach((v,i)=>{if(!isNum(v))return;
       if(!st){ctx.moveTo(X(i),Y(v));st=true;}else ctx.lineTo(X(i),Y(v));});
     ctx.stroke();ctx.lineWidth=1;
   });
+  // 最後價格虛線＋標籤
+  const lastUp = !prev || last.close >= prev.close;
+  ctx.strokeStyle=lastUp?"#d92b3a":"#16a34a";ctx.setLineDash([2,4]);
+  ctx.beginPath();ctx.moveTo(L,Y(last.close));ctx.lineTo(L+pw,Y(last.close));ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle=lastUp?"#d92b3a":"#16a34a";
+  ctx.fillRect(L+pw+2,Y(last.close)-11,R-6,22);
+  ctx.fillStyle="#fff";ctx.textAlign="center";
+  ctx.fillText(fmt(last.close),L+pw+R/2-2,Y(last.close)+5);
   const vols=rows.map(r=>r.volume||0),vmax=Math.max(1,...vols);
-  const Yv=drawPanel(panels[1],0,vmax,v=>fmtInt(v));
+  ctx.fillStyle=axis;ctx.textAlign="left";
+  ctx.fillText(`成交量 ${fmtInt(hr.volume)} 張`,L,panels[1].y-8);
+  const Yv=axisRight(panels[1],0,vmax,v=>v>=1000?fmt(v/1000,0)+"K":fmtInt(v),2);
   rows.forEach((r,i)=>{if(!r.volume)return;
     ctx.fillStyle=r.close>=r.open?"rgba(217,43,58,.75)":"rgba(22,163,74,.75)";
     ctx.fillRect(X(i)-bw/2,Yv(r.volume),bw,panels[1].y+panels[1].h-Yv(r.volume));});
   const line=(vals,p,min,max,c)=>{
-    const Yp=drawPanel(p,min,max,v=>fmt(v,0));
+    const Yp=v=>p.y+(max-v)/((max-min)||1)*p.h;
     ctx.strokeStyle=c;ctx.lineWidth=1.8;ctx.beginPath();let st=false;
     vals.forEach((v,i)=>{if(!isNum(v))return;
       if(!st){ctx.moveTo(X(i),Yp(v));st=true;}else ctx.lineTo(X(i),Yp(v));});
     ctx.stroke();ctx.lineWidth=1;
   };
-  const overlay=(vals,p,c)=>{
-    const Yp=v=>p.y+(100-v)/100*p.h;
-    ctx.strokeStyle=c;ctx.lineWidth=1.8;ctx.beginPath();let st=false;
-    vals.forEach((v,i)=>{if(!isNum(v))return;
-      if(!st){ctx.moveTo(X(i),Yp(v));st=true;}else ctx.lineTo(X(i),Yp(v));});
-    ctx.stroke();ctx.lineWidth=1;
-  };
-  line(kd.map(x=>x.k),panels[2],0,100,"#0284c7");
-  overlay(kd.map(x=>x.d),panels[2],"#f59e0b");
+  ctx.fillStyle=axis;ctx.textAlign="left";
+  ctx.fillText("KD(9,3,3)",L,panels[2].y-8);
+  ctx.fillStyle="#3b82f6";ctx.fillText(`K ${fmt(kd[hi0].k)}`,L+86,panels[2].y-8);
+  ctx.fillStyle="#f59e0b";ctx.fillText(`D ${fmt(kd[hi0].d)}`,L+168,panels[2].y-8);
+  axisRight(panels[2],0,100,v=>fmt(v,0),2);
+  line(kd.map(x=>x.k),panels[2],0,100,"#3b82f6");
+  line(kd.map(x=>x.d),panels[2],0,100,"#f59e0b");
+  ctx.fillStyle=axis;ctx.textAlign="left";
+  ctx.fillText("RSI(6,12)",L,panels[3].y-8);
+  ctx.fillStyle="#d92b3a";ctx.fillText(`RSI6 ${fmt(rsi6[hi0],1)}`,L+80,panels[3].y-8);
+  ctx.fillStyle="#0e7c86";ctx.fillText(`RSI12 ${fmt(rsi12[hi0],1)}`,L+170,panels[3].y-8);
+  axisRight(panels[3],0,100,v=>fmt(v,0),2);
   line(rsi6,panels[3],0,100,"#d92b3a");
-  overlay(rsi12,panels[3],"#0e7c86");
+  line(rsi12,panels[3],0,100,"#0e7c86");
+  // 十字線＋黑標籤
+  if (isNum(hoverIdx)) {
+    ctx.strokeStyle=axis;ctx.setLineDash([5,5]);
+    ctx.beginPath();ctx.moveTo(X(hi0),panels[0].y);ctx.lineTo(X(hi0),panels[3].y+panels[3].h);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(L,Y(hr.close));ctx.lineTo(L+pw,Y(hr.close));ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle="#111827";ctx.fillRect(L+pw+2,Y(hr.close)-11,R-6,22);
+    ctx.fillStyle="#fff";ctx.textAlign="center";
+    ctx.fillText(fmt(hr.close),L+pw+R/2-2,Y(hr.close)+5);
+    ctx.fillStyle="#111827";ctx.fillRect(L+pw+2,Yv(hr.volume||0)-11,R-6,22);
+    ctx.fillStyle="#fff";
+    ctx.fillText(hr.volume>=1000?fmt(hr.volume/1000,2)+"K":fmtInt(hr.volume),
+      L+pw+R/2-2,Yv(hr.volume||0)+5);
+  }
   ctx.fillStyle=axis;ctx.textAlign="center";
   [0,Math.floor(rows.length/2),rows.length-1].forEach(i=>
-    ctx.fillText(rows[i].date.slice(5).replace("-","/"),X(i),H-6));
+    ctx.fillText(rows[i].date.slice(5).replace("-","/"),X(i),H-4));
+  cv.onmousemove = e => {
+    const rect=cv.getBoundingClientRect();
+    const mx=(e.clientX-rect.left)*W/rect.width;
+    const idx=Math.round((mx-L)/pw*(rows.length-1));
+    if (idx>=0 && idx<rows.length && idx!==hoverIdx) drawAstroChart(prefix, idx);
+  };
+  cv.onmouseleave = () => drawAstroChart(prefix);
 }
 
 /* ================= 分頁切換（雙專區） ================= */

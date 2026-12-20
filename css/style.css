@@ -1412,3 +1412,14 @@ body.in-astro #tabs button{border-radius:5px}
 
 .opt-stock-row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
   padding:16px 4px;color:#334155}
+
+/* 盤後看盤照參考站 */
+.chart-title-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0 4px}
+.chart-stock-name{font-size:26px;font-weight:800}
+.chart-last-price{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.chart-report-btn{margin-left:auto}
+.chart-ohlc{color:var(--muted);font-variant-numeric:tabular-nums;margin-bottom:8px}
+.astro-search input{border:2px solid #7c3aed;border-radius:3px;background:#f3efff;min-width:340px}
+.astro-search .astro-btn{border-radius:3px}
+.astro-search .range-tabs button{border-radius:3px}
+.astro-search .range-tabs button.active{background:#e9e2ff;color:#241b4d;border-color:#b7a8e8}
