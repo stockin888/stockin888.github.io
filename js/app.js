@@ -6373,6 +6373,17 @@ function drawAstroChart(prefix, hoverIdx) {
     list.innerHTML = STOCKS.map(x => `<option value="${esc(x.code)} ${esc(x.name)} ${esc(x.market || "")}"></option>`).join("");
   let {name, rows} = astroSeries();
   rows = rows.slice(-ASTRO_CHART_RANGE);
+  if (!astroChartCode && KLINE && KLINE.dates && KLINE.series) {
+    // 加權指數成交量＝全市場個股成交量合計（張）
+    const volByDate = {};
+    for (const code in KLINE.series) {
+      const arr = KLINE.series[code] || [];
+      arr.forEach((k, i) => {
+        if (k && isNum(k[4])) volByDate[KLINE.dates[i]] = (volByDate[KLINE.dates[i]] || 0) + k[4];
+      });
+    }
+    rows.forEach(r => { if (!isNum(r.volume)) r.volume = volByDate[r.date] || null; });
+  }
   const info = document.getElementById(prefix+"-info");
   if (!rows.length) { if (info) info.textContent = "K線資料載入中…"; return; }
   const stock = astroChartCode ? STOCKS.find(x => x.code === astroChartCode) : null;
