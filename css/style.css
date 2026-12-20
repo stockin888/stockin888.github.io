@@ -1307,3 +1307,7 @@ body.in-astro .userbox{order:4}
 body.in-astro .astro-brand-text{font-size:21px;flex-direction:row;align-items:center}
 body.in-astro .astro-mark{font-size:26px}
 body.in-astro #tabs button{padding:8px 14px;font-size:15px}
+
+body.in-astro .fontsize-box{display:inline-flex}
+body.in-astro #sync-status{display:inline}
+body.in-astro .userbox{display:flex;align-items:center;gap:8px}
