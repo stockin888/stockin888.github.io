@@ -5108,6 +5108,21 @@ function renderDetailFin(s) {
   }
   const pctTxt = v => isNum(v)
     ? `<b class="${cls(v)}">${v >= 0 ? "+" : ""}${fmt(v)}%</b>` : "—";
+  const revOfMonths = ms => {
+    let tot = 0, any = false;
+    ms.forEach(m => {
+      const j = months.indexOf(m), v = j >= 0 && e.rev[j] ? e.rev[j][0] : null;
+      if (isNum(v)) { tot += v; any = true; }
+    });
+    return any ? Math.round(tot * 100) / 100 : null;
+  };
+  const labelRev = lb => {
+    const qm = String(lb).match(/(\d{4})Q([1-4])/);
+    if (qm) return revOfMonths([1, 2, 3].map(k =>
+      `${qm[1]}-${String((+qm[2] - 1) * 3 + k).padStart(2, "0")}`));
+    const ym = String(lb).match(/(\d{4})/);
+    return ym ? revOfMonths(months.filter(m => m.startsWith(ym[1] + "-"))) : null;
+  };
   const qClose = (y, q) => {  // 季末收盤：該季最後一個有資料的月收盤
     for (let m = q * 3; m > q * 3 - 3; m--) {
       const v = monthClose[`${y}-${String(m).padStart(2, "0")}`];
@@ -5236,13 +5251,16 @@ function renderDetailFin(s) {
   const ratesHead = `<div class="fin-toggle"><span>三率顯示</span>` +
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button></div>`;
-  html += finChart({title: `三率（${yearly ? "年，近6年平均" : "季，近8季單季"}，%）`,
+  html += finChart({title: `三率 VS 營收（${yearly ? "年，近6年" : "季，近8季單季"}）`,
     head: ratesHead, labels: gm.labels, toggleKey: "rates",
     series: [
+      {name: yearly ? "年營收" : "季營收", color: "#fbbf24", type: "bar", axis: 1,
+       values: gm.labels.map(labelRev), fmt: yi},
       {name: "毛利率", color: "#38bdf8", type: "line", values: gm.values, fmt: pct},
       {name: "營業利益率", color: "#f59e0b", type: "line", values: om.values, fmt: pct},
       {name: "淨利率", color: "#34d399", type: "line", values: nm.values, fmt: pct}],
-    note: yearly ? "年三率為該年各季平均。" : ""});
+    note: (yearly ? "年三率為該年各季平均；" : "") +
+      `黃柱為${yearly ? "年" : "季"}營收（右軸，億元），三線為三率（左軸，%）；營收由月營收加總。`});
   const roe = pick(e.roe, "avg"), roa = pick(e.roa, "avg");
   const roeHead = `<div class="fin-toggle"><span>ROE/ROA 顯示</span>` +
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
@@ -5262,21 +5280,7 @@ function renderDetailFin(s) {
     `<button type="button" data-fin-inv="q" class="${invYearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-inv="y" class="${invYearly ? "on" : ""}">年（近6年）</button></div>`;
   // 營收（季：該季三個月加總；年：該年各月加總）與存銷比（存貨 ÷ 營收）
-  const revOfMonths = ms => {
-    let tot = 0, any = false;
-    ms.forEach(m => {
-      const j = months.indexOf(m), v = j >= 0 && e.rev[j] ? e.rev[j][0] : null;
-      if (isNum(v)) { tot += v; any = true; }
-    });
-    return any ? Math.round(tot * 100) / 100 : null;
-  };
-  const invRev = inv.labels.map(lb => {
-    const qm = String(lb).match(/(\d{4})Q([1-4])/);
-    if (qm) return revOfMonths([1, 2, 3].map(k =>
-      `${qm[1]}-${String((+qm[2] - 1) * 3 + k).padStart(2, "0")}`));
-    const ym = String(lb).match(/(\d{4})/);
-    return ym ? revOfMonths(months.filter(m => m.startsWith(ym[1] + "-"))) : null;
-  });
+  const invRev = inv.labels.map(labelRev);
   const invRatio = inv.values.map((v, i) =>
     isNum(v) && isNum(invRev[i]) && invRev[i] ? Math.round(v / invRev[i] * 100) / 100 : null);
   const invRatioExtra = invRatio.map(r => isNum(r)
