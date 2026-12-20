@@ -7251,7 +7251,8 @@ async function openStock(code) {
     (isEtfStock(s)
       ? `・殖利率 ${isNum(s.dividendYieldCalc) ? fmt(s.dividendYieldCalc) + "%" : isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}` +
         (isNum(s.etfPremium) ? `・折溢價 ${s.etfPremium >= 0 ? "+" : ""}${fmt(s.etfPremium)}%` : "")
-      : `・本益比 ${fmt(s.pe)}・殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}`) + `</div>`;
+      : `・本益比 ${fmt(s.pe)}・殖利率 ${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}`) + `</div>` +
+    (isEtfStock(s) ? "" : digestChipTableHtml(s));
   $("#detail-hint").textContent = "載入中…";
   renderBigSmall(s);
   await loadDetailData();

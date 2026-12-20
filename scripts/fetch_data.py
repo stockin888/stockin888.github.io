@@ -2428,7 +2428,7 @@ def backfill_holdings_monthly(stocks, history, data_date):
             if code not in snap:
                 return False
         return True
-    budget = _cap("HOLDINGS_BACKFILL_STOCKS", 60, 300)
+    budget = _cap("HOLDINGS_BACKFILL_STOCKS", 60, 1200)
     ranked = sorted(stocks.values(),
                     key=lambda x: -(x.get("turnoverValue") or x.get("volume") or 0))
     priority = [c.strip() for c in os.environ.get("HOLDINGS_BACKFILL_CODES", "").split(",") if c.strip()]
@@ -2470,7 +2470,7 @@ def backfill_holdings_monthly(stocks, history, data_date):
                         got_h += holders[dkey][code] is not None
         return got_d, got_h
     # 每輪時間上限，避免回補拖住盤後資料更新排程；未補完下輪續補
-    cap = _cap("HOLDINGS_BACKFILL_SECONDS", 120, 480)
+    cap = _cap("HOLDINGS_BACKFILL_SECONDS", 120, 2700)
     started = _time.time(); done = 0
     results = []
     with ThreadPoolExecutor(max_workers=16) as ex:
@@ -2843,6 +2843,27 @@ def _yahoo_closes_10y(code, market):
     return out
 
 
+
+def _yahoo_div_events(code, market):
+    """Yahoo chart events=div：近10年除息日/金額（上櫃歷史除息備援）。"""
+    suffix = ".TWO" if market in ("otc", "上櫃") else ".TW"
+    try:
+        data = fetch_json(
+            f"https://query1.finance.yahoo.com/v8/finance/chart/{code}{suffix}"
+            "?range=10y&interval=1d&events=div", timeout=40)
+    except Exception:
+        return []
+    res = ((data.get("chart") or {}).get("result") or [None])[0]
+    divs = ((res or {}).get("events") or {}).get("dividends") or {}
+    out = []
+    for v in divs.values():
+        try:
+            ex = datetime.fromtimestamp(v["date"], TPE).date().isoformat()
+            out.append([ex, None, round(float(v["amount"]), 4)])
+        except Exception:
+            continue
+    return sorted(out)
+
 def _fill_from_closes(events_code, closes, today):
     """每年最後一次除息的填息天數：[[year, exDate, cash, days|null], ...] 近10年。"""
     out = []
@@ -3057,20 +3078,24 @@ def fetch_fin_charts(stocks, history, data_date):
         if ev[-1][0] > got:  # 新除息事件在上次計算之後
             return True
         return (today - parse_iso_date(got)).days > 45
-    todo_fill = [c for c in events if c in stocks and _fill_stale(c)]
+    # 無除息事件者（多為上櫃，官方無歷史批次檔）也列入，以 Yahoo 除息事件備援
+    todo_fill = [c for c in stocks
+                 if _fill_stale(c) or (c not in events and c not in fill_cache)]
     todo_fill.sort(key=lambda c: -(stocks[c].get("turnoverValue") or 0))
-    todo_fill = todo_fill[:_cap("FILL_CAP", 60, 600)]
+    todo_fill = todo_fill[:_cap("FILL_CAP", 60, 1500)]
     if todo_fill:
         def _one_fill(code):
             closes = _yahoo_closes_10y(code, stocks[code].get("market"))
             if len(closes) < 50:  # 上市/上櫃標記有誤時換後綴再試
                 alt = "twse" if stocks[code].get("market") in ("otc", "上櫃") else "otc"
                 closes = _yahoo_closes_10y(code, alt)
-            return code, _fill_from_closes(events.get(code), closes, today)
+            ev = events.get(code) or _yahoo_div_events(
+                code, stocks[code].get("market"))
+            return code, _fill_from_closes(ev, closes, today)
         got_fill = 0
         from concurrent.futures import as_completed as _ac
         with ThreadPoolExecutor(max_workers=8) as ex:
-            _fill_deadline = _time.time() + _cap("FILL_SECONDS", 120, 900)
+            _fill_deadline = _time.time() + _cap("FILL_SECONDS", 120, 1800)
             for fut in _ac([ex.submit(_one_fill, c) for c in todo_fill]):
                 if _time.time() > _fill_deadline:
                     print("[warn] 填息天數補算達本輪時間上限，其餘下輪續補", file=sys.stderr)
