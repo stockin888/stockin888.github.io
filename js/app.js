@@ -2062,25 +2062,25 @@ function watchAnalysis(s) {
   const chip = chipParts.length ? chipParts.join("、") + "。" + chipJudge : "籌碼資料未提供，不推估。";
   /* 綜合版白話整理：把四面訊號合併成一段結論（優點／風險／觀察重點） */
   const good = [], risk = [];
-  if (isNum(s.changePct) && isNum(peerAvg) && s.changePct > peerAvg) good.push("產業相對強勢");
-  else if (isNum(s.changePct) && isNum(peerAvg)) risk.push("產業表現未突出");
-  if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0 && isNum(s.epsYoY) && s.epsYoY > 0) good.push("營收與 EPS 同步成長");
-  else if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY <= 0) risk.push("營收動能偏弱");
+  if (isNum(s.changePct) && isNum(peerAvg) && s.changePct > peerAvg) good.push("跟同產業比，股價表現比較好");
+  else if (isNum(s.changePct) && isNum(peerAvg)) risk.push("跟同產業比，沒有特別突出");
+  if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0 && isNum(s.epsYoY) && s.epsYoY > 0) good.push("營收和賺錢（EPS）都在成長");
+  else if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY <= 0) risk.push("營收成長慢下來了");
   const maVals = [maOf(5, s.ma5), maOf(20, s.ma20), maOf(60, s.ma60), maOf(120, s.ma120), maOf(240, s.ma240)].filter(isNum);
   const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
-  if (maVals.length && aboveMa >= Math.ceil(maVals.length * 0.6)) good.push(`股價站上 ${aboveMa}/${maVals.length} 條均線`);
-  else if (maVals.length) risk.push(`股價僅站上 ${aboveMa}/${maVals.length} 條均線，趨勢還沒轉強`);
-  if (isNum(s.rsi) && s.rsi > 90) risk.push("RSI 超過 90，短線過熱");
-  if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet > 0 && s.foreignNet > 0) good.push("主力與外資同邊買超");
-  else if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet < 0 && s.foreignNet < 0) risk.push("主力與外資同邊賣超");
-  else risk.push("籌碼方向不一致");
-  if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0) good.push("家數差為負、籌碼集中");
-  const verdict = good.length >= 3 && good.length > risk.length ? "綜合偏多"
-    : risk.length >= 3 && risk.length > good.length ? "綜合偏保守" : "綜合中性、好壞參半";
-  const composite = `${esc(s.name)}目前${verdict}。` +
-    (good.length ? `加分的地方：${good.join("、")}。` : "目前沒有明顯加分訊號。") +
-    (risk.length ? `要留意：${risk.join("、")}。` : "暫無明顯風險訊號。") +
-    `接下來觀察：營收與 EPS 能否延續、股價能否守住月線（${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) : "—"}）、主力與外資是否連續同方向，訊號轉強再積極、轉弱先保守。`;
+  if (maVals.length && aboveMa >= Math.ceil(maVals.length * 0.6)) good.push(`股價站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，方向比較一致`);
+  else if (maVals.length) risk.push(`股價只站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，還沒真正轉強，要再等等`);
+  if (isNum(s.rsi) && s.rsi > 90) risk.push("短線漲太快（RSI 超過 90），容易回檔");
+  if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet > 0 && s.foreignNet > 0) good.push("主力跟外資都在買");
+  else if (isNum(s.brokerMainNet) && isNum(s.foreignNet) && s.brokerMainNet < 0 && s.foreignNet < 0) risk.push("主力跟外資都在賣");
+  else risk.push("主力跟外資方向不一樣，還看不出誰在主導");
+  if (isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0) good.push("籌碼集中在大戶手上");
+  const verdict = good.length >= 3 && good.length > risk.length ? "整體看起來偏多"
+    : risk.length >= 3 && risk.length > good.length ? "整體先保守看待" : "好壞都有，先不要急著下結論";
+  const composite = `${esc(s.name)}${verdict}。` +
+    (good.length ? `好的地方是：${good.join("；")}。` : "目前還看不到明顯的好消息。") +
+    (risk.length ? `要注意的是：${risk.join("；")}。` : "目前沒有明顯的壞消息。") +
+    `接下來看三件事：營收和獲利能不能繼續成長、股價能不能守住月線（${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : "—"}）、主力跟外資是不是連續幾天都站在同一邊。訊號變強再積極一點，變弱就先保守。`;
   const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
   return `<div class="watch-analysis-in-card">
     <div class="watch-group-title">分析（產業面／基本面／技術面／籌碼面）</div>
@@ -5013,13 +5013,15 @@ document.addEventListener("pointerdown", e => {
 });
 
 /* 財報圖表顯示狀態：季（預設近兩年共8季）/年；法人買賣超天數 */
-const FIN_VIEW = {mode: "q", instDays: 20, stock: null, revHiddenYears: new Set()};
+const FIN_VIEW = {mode: "q", invMode: "q", instDays: 20, stock: null, revHiddenYears: new Set()};
 document.addEventListener("click", e => {
   const mb = e.target.closest && e.target.closest("[data-fin-mode]");
   const ib = e.target.closest && e.target.closest("[data-fin-inst]");
   const yb = e.target.closest && e.target.closest("[data-rev-year]");
-  if (!mb && !ib && !yb) return;
+  const vb = e.target.closest && e.target.closest("[data-fin-inv]");
+  if (!mb && !ib && !yb && !vb) return;
   if (mb) FIN_VIEW.mode = mb.dataset.finMode;
+  if (vb) FIN_VIEW.invMode = vb.dataset.finInv;
   if (ib) FIN_VIEW.instDays = Number(ib.dataset.finInst);
   if (yb) {
     const y = yb.dataset.revYear;
@@ -5080,12 +5082,50 @@ function renderDetailFin(s) {
     `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
     `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button>` +
     `</div>`;
+  // 股價（月收盤）：KLINE 日資料彙總每月最後交易日收盤，供 EPS/月營收/法人圖共用
+  const monthClose = {};
+  const dayClose = {};
+  if (typeof KLINE !== "undefined" && KLINE && KLINE.dates && KLINE.series) {
+    const karr = KLINE.series[s.code] || [];
+    KLINE.dates.forEach((d, di) => {
+      const c = karr[di] && karr[di][3];
+      if (isNum(c)) { monthClose[d.slice(0, 7)] = c; dayClose[d] = c; }
+    });
+  }
+  const pctTxt = v => isNum(v)
+    ? `<b class="${cls(v)}">${v >= 0 ? "+" : ""}${fmt(v)}%</b>` : "—";
+  const qClose = (y, q) => {  // 季末收盤：該季最後一個有資料的月收盤
+    for (let m = q * 3; m > q * 3 - 3; m--) {
+      const v = monthClose[`${y}-${String(m).padStart(2, "0")}`];
+      if (isNum(v)) return v;
+    }
+    return null;
+  };
   const eps = pick(e.eps, "sum");
-  html += finChart({title: yearly ? "每股盈餘 EPS（年，元）" : "每股盈餘 EPS（單季，元）",
-    labels: eps.labels,
-    series: [{name: "EPS", color: "#f59e0b", type: "bar", values: eps.values,
-              colorBySign: true, fmt: v => fmt(v) + " 元"}],
-    note: yearly ? "年 EPS 為該年各季加總；未滿四季的年度標示前幾季。" : ""});
+  const epsPrice = eps.labels.map(lb => {
+    const qm = String(lb).match(/(\d{4})Q([1-4])/);
+    if (qm) return qClose(+qm[1], +qm[2]);
+    const ym = String(lb).match(/(\d{4})/);
+    return ym ? qClose(+ym[1], 4) : null;
+  });
+  const epsPriceExtra = eps.labels.map((lb, i) => {
+    const qm = String(lb).match(/(\d{4})Q([1-4])/);
+    let prev = null;
+    if (qm) { const y = +qm[1], q = +qm[2]; prev = q === 1 ? qClose(y - 1, 4) : qClose(y, q - 1); }
+    else { const ym = String(lb).match(/(\d{4})/); if (ym) prev = qClose(+ym[1] - 1, 4); }
+    const cur = epsPrice[i];
+    const chg = isNum(cur) && isNum(prev) && prev ? (cur / prev - 1) * 100 : null;
+    return `股價${yearly ? "年" : "季"}增減 ${pctTxt(chg)}`;
+  });
+  const epsSeries = [{name: "EPS", color: "#f59e0b", type: "bar", values: eps.values,
+              colorBySign: true, fmt: v => fmt(v) + " 元"}];
+  if (epsPrice.some(isNum))
+    epsSeries.push({name: yearly ? "股價（年末收盤）" : "股價（季末收盤）",
+      color: "#a78bfa", type: "line", axis: 2, fmt: v => fmt(v) + " 元",
+      values: epsPrice, extra: epsPriceExtra});
+  html += finChart({title: yearly ? "每股盈餘 EPS VS 股價（年，元）" : "每股盈餘 EPS VS 股價（單季，元）",
+    labels: eps.labels, series: epsSeries,
+    note: yearly ? "年 EPS 為該年各季加總；未滿四季的年度標示前幾季。紫線為年末股價。" : "紫線為季末股價，點選看股價季增減。"});
   // 月營收三圖（近 5 年，不受年/季切換影響）
   const revByMonth = {};
   months.forEach((m, i) => { revByMonth[m] = e.rev[i] || [null, null, null, null]; });
@@ -5132,8 +5172,6 @@ function renderDetailFin(s) {
     `　累計年增率 <b class="${cls(lastRev[3])}">${isNum(lastRev[3]) ? fmt(lastRev[3]) + "%" : "—"}</b></p>`;
   const showM = months.slice(-24);
   const revOffset = e.rev.length - showM.length;
-  const pctTxt = v => isNum(v)
-    ? `<b class="${cls(v)}">${v >= 0 ? "+" : ""}${fmt(v)}%</b>` : "—";
   const revExtra = showM.map((m, i) => {
     const r = e.rev[revOffset + i] || [];
     let mom = r[2];
@@ -5161,15 +5199,6 @@ function renderDetailFin(s) {
     }
     return `月增減 ${pctTxt(mom)}<br>年增減 ${pctTxt(r[1])}<br>累積營收增減 ${pctTxt(cum)}`;
   });
-  // 股價變化：每月最後交易日收盤價（KLINE 日資料彙總），獨立隱藏刻度，數值框顯示實際股價與月漲跌
-  const monthClose = {};
-  if (typeof KLINE !== "undefined" && KLINE && KLINE.dates && KLINE.series) {
-    const karr = KLINE.series[s.code] || [];
-    KLINE.dates.forEach((d, di) => {
-      const c = karr[di] && karr[di][3];
-      if (isNum(c)) monthClose[d.slice(0, 7)] = c;
-    });
-  }
   const priceVals = showM.map(m => isNum(monthClose[m]) ? monthClose[m] : null);
   const priceExtra = showM.map((m, i) => {
     const [yy, mm] = m.split("-").map(Number);
@@ -5210,11 +5239,18 @@ function renderDetailFin(s) {
       {name: "ROE", color: "#a78bfa", type: "line", values: roe.values, fmt: pct},
       {name: "ROA", color: "#38bdf8", type: "line", values: roa.values, fmt: pct}],
     note: "單季淨利×4 年化 ÷ 期末權益（資產）計算" + (yearly ? "；年為各季平均。" : "。")});
-  const inv = pick(e.inv, "last");
-  html += finChart({title: `存貨（${yearly ? "年末" : "季末"}，億元）`, labels: inv.labels,
+  const invYearly = FIN_VIEW.invMode === "y";
+  const inv = invYearly ? finAggYear(qAll, e.inv, "last")
+    : {labels: qAll.slice(-8), values: e.inv.slice(-8)};
+  const invExtra = invYearly ? finChangeExtra(inv.values, "上年")
+    : finChangeExtra(e.inv, "上季").slice(-8);
+  const invHead = `<div class="fin-toggle"><span>存貨顯示</span>` +
+    `<button type="button" data-fin-inv="q" class="${invYearly ? "" : "on"}">季（近8季）</button>` +
+    `<button type="button" data-fin-inv="y" class="${invYearly ? "on" : ""}">年（近6年）</button></div>`;
+  html += finChart({title: `存貨（${invYearly ? "年末" : "季末"}，億元）`, head: invHead, labels: inv.labels,
     series: [{name: "存貨", color: "#38bdf8", type: "bar", values: inv.values, fmt: yi,
-              extra: pickExtra(e.inv, "last")}],
-    note: `點選看本${yearly ? "年" : "季"}較上${yearly ? "年" : "季"}增減率；逐季回補中，缺季顯示空白。`});
+              extra: invExtra}],
+    note: `點選看本${invYearly ? "年" : "季"}較上${invYearly ? "年" : "季"}增減率；逐季回補中，缺季顯示空白。`});
   const cl = pick(e.cl, "last");
   html += finChart({title: `合約負債（${yearly ? "年末" : "季末"}，億元）`, labels: cl.labels,
     series: [{name: "合約負債", color: "#34d399", type: "bar", values: cl.values, fmt: yi,
@@ -5234,13 +5270,28 @@ function renderDetailFin(s) {
     instNames.map((nm2, k) =>
       `${nm2} <b class="${cls(cum[k])}">${cum[k] >= 0 ? "+" : ""}${fmtInt(cum[k])} 張</b>`).join("　") +
     `</p>`;
-  html += finChart({title: `法人每日買賣超（近${days}日，張）`, height: 280, head: instHead,
-    labels: instDates.slice(-days).map(d => d.slice(5)),
-    series: instNames.map((nm2, k) => ({
+  const instDayList = instDates.slice(-days);
+  const instPrice = instDayList.map(d => isNum(dayClose[d]) ? dayClose[d] : null);
+  const kDates = (typeof KLINE !== "undefined" && KLINE && KLINE.dates) || [];
+  const instPriceExtra = instDayList.map(d => {
+    const di = kDates.indexOf(d);
+    let prev = null;
+    for (let j = di - 1; j >= 0; j--) if (isNum(dayClose[kDates[j]])) { prev = dayClose[kDates[j]]; break; }
+    const cur = dayClose[d];
+    const chg = isNum(cur) && isNum(prev) && prev ? (cur / prev - 1) * 100 : null;
+    return `股價日增減 ${pctTxt(chg)}`;
+  });
+  const instSeries = instNames.map((nm2, k) => ({
       name: nm2, color: ["#e11d48", "#f59e0b", "#38bdf8"][k], type: "bar",
       fmt: v => fmtInt(v) + " 張",
-      values: instSlice.map(r => r ? r[k] : null)})),
-    note: "柱在零軸上方＝買超、下方＝賣超；自營商含自行＋避險。"});
+      values: instSlice.map(r => r ? r[k] : null)}));
+  if (instPrice.some(isNum))
+    instSeries.push({name: "股價（收盤）", color: "#a78bfa", type: "line", axis: 2,
+      fmt: v => fmt(v) + " 元", values: instPrice, extra: instPriceExtra});
+  html += finChart({title: `法人每日買賣超 VS 股價（近${days}日，張）`, height: 280, head: instHead,
+    labels: instDayList.map(d => d.slice(5)),
+    series: instSeries,
+    note: "柱在零軸上方＝買超、下方＝賣超；自營商含自行＋避險。紫線為每日收盤價，點選看股價日增減。"});
   const fill = (e.fill || []).slice(-10);
   const fillDone = fill.filter(r => isNum(r[3]));
   const fillAvg = fillDone.length
