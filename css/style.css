@@ -1454,7 +1454,7 @@ body.in-astro .stock-link:hover{text-decoration:none}
 .sig-tag{padding:3px 10px;border-radius:999px;font-size:.9em;border:1px solid var(--border);color:var(--muted)}
 .sig-tag.on{background:#e11d48;color:#fff;border-color:#e11d48;font-weight:700}
 
-/* 手機版：致富軌跡888機器人與首頁/太空人/A+/致富軌跡同一排；點品牌回首頁 */
+/* 手機版：致富軌跡888機器人(=首頁)與太空人/A+/致富軌跡同一排；點品牌回首頁 */
 .brand-btn{cursor:pointer}
 @media(max-width:760px){
   .topbar,body.in-astro .topbar{flex-wrap:wrap;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
@@ -1466,7 +1466,7 @@ body.in-astro .stock-link:hover{text-decoration:none}
   .topbar .zone-switch,body.in-astro .topbar .zone-switch{order:2;flex:1 1 0;min-width:0;width:auto;
     flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;gap:3px;padding:3px;scrollbar-width:none}
   .topbar .zone-switch::-webkit-scrollbar{display:none}
-  .topbar .zone-switch button,body.in-astro .topbar .zone-switch button{flex:0 0 auto;padding:5px 6px;font-size:12px;white-space:nowrap}
+  .topbar .zone-switch button,body.in-astro .topbar .zone-switch button{flex:0 0 auto;padding:5px 8px;font-size:12.5px;white-space:nowrap}
   .topbar #tabs,body.in-astro .topbar #tabs{order:3;flex:1 1 100%;min-width:0}
   .topbar #tabs:not(:has(button:not([hidden]))){display:none}
   .topbar .userbox,body.in-astro .topbar .userbox{order:4;flex:1 1 100%;margin-left:0}
