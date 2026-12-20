@@ -423,6 +423,21 @@ function enterApp() {
   applyPerms();
   initCloudSync();
   loadData();
+  // 重新整理停在當下頁面，不跳回首頁
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("tidebot-view") || "null");
+    if (saved && saved.view && saved.view !== "home" && canView(saved.view)) {
+      if (saved.zone) currentZone = saved.zone;
+      if (saved.view === "detail" && saved.code) {
+        const wait = setInterval(() => {
+          if (STOCKS && STOCKS.length) { clearInterval(wait); openStock(saved.code); }
+        }, 300);
+        setTimeout(() => clearInterval(wait), 15000);
+      } else {
+        showView(saved.view);
+      }
+    }
+  } catch (e) {}
 }
 
 async function checkApproval(user) {
@@ -6282,6 +6297,8 @@ function showView(name) {
   if (name !== "detail") stopStockIntraday();
   currentView = name;
   currentZone = zoneOf(name);
+  try { sessionStorage.setItem("tidebot-view",
+    JSON.stringify({view: name, zone: currentZone, code: name === "detail" ? detailCode : ""})); } catch (e) {}
   document.body.classList.toggle("in-astro", currentZone === "astro");
   $$(".theme-toggle").forEach(b => { b.textContent = currentZone === "astro"
     ? (document.body.classList.contains("astro-dark") ? "☀ 淺色" : "☾ 深色")
