@@ -93,7 +93,7 @@ canvas{width:100%;height:auto}
 .flow-bar{position:absolute;top:0;height:100%;border-radius:6px}
 .flow-row .amt{width:110px;text-align:right;font-weight:700}
 .breadth-bar{display:flex;height:26px;border-radius:8px;overflow:hidden;font-size:13px}
-.breadth-bar div{display:flex;align-items:center;justify-content:center;min-width:0}
+.breadth-bar div{display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap;overflow:hidden;font-size:12px;color:#fff}
 
 .heatmap{display:flex;flex-wrap:wrap;gap:6px}
 .heat-cell{border-radius:10px;padding:12px 10px;min-height:74px;display:flex;
@@ -316,7 +316,7 @@ table.chip-table .interp-row td{white-space:normal;text-align:left;word-break:br
 .dc-grid{stroke:var(--line);stroke-width:1}
 .dc-prev-line{stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 6;opacity:.75}
 /* 彙整盤勢：左邊當天K線放大，右邊漲跌家數在產業強弱上方 */
-.digest-market-charts{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(300px,.85fr);
+.digest-market-charts{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,.85fr);
   gap:22px;align-items:start}
 .digest-market-side{display:grid;gap:20px;min-width:0}
 .digest-taiex-chart{min-width:0}
@@ -1170,7 +1170,7 @@ body.in-astro .chip-head h2{margin:4px 0 6px}
 .dist-bar i{display:block;height:100%}
 .dist-legend{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:14px}
 .dist-legend i{display:inline-block;width:12px;height:12px;margin-right:6px}
-.flow-row{display:grid;grid-template-columns:150px 1fr 110px 240px;gap:14px;align-items:center;
+body.in-astro .flow-row{display:grid;grid-template-columns:150px 1fr 110px 240px;gap:14px;align-items:center;
   padding:9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .flow-name{font-weight:800}
 .flow-track{position:relative;height:16px;background:var(--panel2)}
@@ -1215,7 +1215,7 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
 .black-input::placeholder{color:#8fa3b8}
 .opt-stock-box{margin-top:14px;color:var(--muted);line-height:1.9}
 @media(max-width:900px){.opt-grid{grid-template-columns:1fr}.chip-stats{grid-template-columns:repeat(2,1fr)!important}
-  .flow-row{grid-template-columns:110px 1fr 96px}.flow-meta{display:none}}
+  body.in-astro .flow-row{grid-template-columns:110px 1fr 96px}.flow-meta{display:none}}
 
 /* 產業資金雷達：成分公司彈窗＋概念股總覽 */
 #astro-member-modal[hidden]{display:none}
