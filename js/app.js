@@ -7560,6 +7560,16 @@ function finChangeExtra(values, periodLabel) {
   });
 }
 /* ===== 完整分析報告：公司簡介→營運→未來→籌碼→技術→估值同業→結論（白話） ===== */
+function instTotal(x) {
+  const e = (typeof FIN !== "undefined" && FIN && FIN.stocks) ? FIN.stocks[x.code] : null;
+  if (e && e.inst && e.inst.length) {
+    let sum = 0, any = false;
+    e.inst.slice(-5).forEach(r => { if (r) r.forEach(v => { if (isNum(v)) { sum += v; any = true; } }); });
+    if (any) return sum;
+  }
+  const v = [x.foreignNet, x.trustNet, x.dealerNet].filter(isNum);
+  return v.length ? v.reduce((a,b) => a+b, 0) : null;
+}
 function renderFullReport(s, e) {
   const last = a => { if (!a) return null; for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; };
   const prev = a => { if (!a) return null; let seen = 0; for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i]) && ++seen === 2) return a[i]; return null; };
@@ -7639,14 +7649,16 @@ function renderFullReport(s, e) {
     .map(x => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td>${isNum(x.close) ? fmt(x.close) : "—"}</td>` +
       `<td>${isNum(x.pe) ? fmt(x.pe, 1) : "—"}</td><td>${isNum(x.grossMargin) ? fmt(x.grossMargin) + "%" : "—"}</td>` +
       `<td>${isNum(x.revenueMonthYoY) ? fmt(x.revenueMonthYoY) + "%" : "—"}</td>` +
-      `<td>${isNum(x.dividendYield) ? fmt(x.dividendYield) + "%" : "—"}</td></tr>`).join("");
+      `<td>${isNum(x.dividendYield) ? fmt(x.dividendYield) + "%" : "—"}</td>` +
+      `<td class="${cls(instTotal(x))}">${isNum(instTotal(x)) ? signed(instTotal(x),0) : "—"}</td></tr>`).join("");
   const peerTable = peerRows
     ? `<div class="fin-box"><h4>同業比較（${esc(s.industry || "")}，依成交值）</h4>` +
-      `<table class="peer-table"><thead><tr><th>公司</th><th>股價</th><th>本益比</th><th>毛利率</th><th>月營收年增</th><th>殖利率</th></tr></thead>` +
+      `<table class="peer-table"><thead><tr><th>公司</th><th>股價</th><th>本益比</th><th>毛利率</th><th>月營收年增</th><th>殖利率</th><th>法人買賣超近五日（張）</th></tr></thead>` +
       `<tbody><tr class="peer-self"><td>${esc(s.code)} ${esc(s.name)}</td><td>${isNum(s.close) ? fmt(s.close) : "—"}</td>` +
       `<td>${isNum(s.pe) ? fmt(s.pe, 1) : "—"}</td><td>${isNum(last(e.gm)) ? fmt(last(e.gm)) + "%" : "—"}</td>` +
       `<td>${isNum(s.revenueMonthYoY) ? fmt(s.revenueMonthYoY) + "%" : "—"}</td>` +
-      `<td>${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</td></tr>${peerRows}</tbody></table></div>`
+      `<td>${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</td>` +
+      `<td class="${cls(instTotal(s))}">${isNum(instTotal(s)) ? signed(instTotal(s),0) : "—"}</td></tr>${peerRows}</tbody></table></div>`
     : "";
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析</div>` +
     `<div class="watch-analysis-grid">${sec("公司簡介", intro)}${sec("最近營運", ops)}` +
