@@ -502,6 +502,56 @@ function bindSubShot() {
   });
 }
 
+
+/* 先提供資料再登入：課程+截圖先存本機，登入後自動寫入申請文件 */
+let preShots = [];
+function bindPreApply() {
+  const input = $("#pre-shot"); if (!input || input.dataset.bound) return;
+  input.dataset.bound = "1";
+  input.addEventListener("change", async () => {
+    const files = [...(input.files || [])].slice(0, 3);
+    preShots = [];
+    for (const file of files) {
+      const dataUrl = await new Promise(res => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, 900 / img.width);
+          const cv = document.createElement("canvas");
+          cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          res(cv.toDataURL("image/jpeg", 0.72));
+        };
+        img.src = URL.createObjectURL(file);
+      });
+      preShots.push(dataUrl);
+    }
+    try { localStorage.setItem("pre-apply", JSON.stringify({shots: preShots})); } catch (e) {}
+    const msg = $("#pre-shot-msg");
+    if (msg) msg.textContent = preShots.length
+      ? "已選 " + preShots.length + " 張截圖，勾選課程後按下方 Google 登入送出申請。" : "";
+  });
+  document.querySelectorAll(".pre-course").forEach(cb =>
+    cb.addEventListener("change", () => {
+      const picked = [...document.querySelectorAll(".pre-course:checked")].map(x => x.value);
+      try {
+        const cur = JSON.parse(localStorage.getItem("pre-apply") || "{}");
+        cur.course = picked.join("、"); cur.shots = preShots.length ? preShots : (cur.shots || []);
+        localStorage.setItem("pre-apply", JSON.stringify(cur));
+      } catch (e) {}
+    }));
+}
+async function applyPreData(user) {
+  try {
+    const cur = JSON.parse(localStorage.getItem("pre-apply") || "null");
+    if (!cur || (!cur.course && !(cur.shots || []).length)) return;
+    const data = {};
+    if (cur.course) data.subCourse = cur.course;
+    if ((cur.shots || []).length) { data.subShot = cur.shots[0]; data.subShots = cur.shots; }
+    await db.collection("users").doc(user.uid).update(data);
+    localStorage.removeItem("pre-apply");
+  } catch (e) {}
+}
+
 async function checkApproval(user) {
   isOwner = !!(user.email && window.OWNER_EMAIL &&
     user.email.toLowerCase() === String(window.OWNER_EMAIL).toLowerCase());
@@ -517,7 +567,7 @@ async function checkApproval(user) {
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     $("#pending-email").textContent = user.email;
-    showGate("pending"); bindSubShot();
+    showGate("pending"); bindSubShot(); applyPreData(user);
     return;
   }
   const applyDoc = (data) => {
@@ -555,7 +605,7 @@ async function checkApproval(user) {
     showGate("rejected");
   } else {
     $("#pending-email").textContent = user.email;
-    showGate("pending"); bindSubShot();
+    showGate("pending"); bindSubShot(); applyPreData(user);
   }
 }
 
@@ -565,7 +615,7 @@ function initAuth() {
     $("#demo-note").hidden = false;
     $("#btn-google").disabled = true;
     $("#btn-google").style.opacity = .45;
-    showGate("login");
+    showGate("login"); bindPreApply();
     return;
   }
   firebase.initializeApp(window.FIREBASE_CONFIG);
@@ -574,11 +624,11 @@ function initAuth() {
   auth.onAuthStateChanged(async (user) => {
     currentUser = user;
     const err0 = $("#gate-error");
-    if (!user) { showGate("login"); return; }
+    if (!user) { showGate("login"); bindPreApply(); return; }
     err0.hidden = false; err0.textContent = "已登入，正在確認審核狀態…";
     try { await checkApproval(user); }
     catch (e) {
-      showGate("login");
+      showGate("login"); bindPreApply();
       const err = $("#gate-error");
       err.hidden = false;
       err.textContent = "讀取審核狀態失敗：" + e.message + "（請確認 Firestore 已建立且規則已發布）";
@@ -609,7 +659,7 @@ $("#btn-google").addEventListener("click", async () => {
 });
 $("#btn-demo").addEventListener("click", () => { demoMode = true; enterApp(); });
 $("#btn-recheck").addEventListener("click", () => { if (currentUser) checkApproval(currentUser); });
-const doLogout = () => { stopCloudSync(); currentPerms = null; currentZone = "home"; currentView = "home"; if (auth) auth.signOut(); demoMode = false; showGate("login"); };
+const doLogout = () => { stopCloudSync(); currentPerms = null; currentZone = "home"; currentView = "home"; if (auth) auth.signOut(); demoMode = false; showGate("login"); bindPreApply(); };
 const syncStatusEl = $("#sync-status");
 if (syncStatusEl) syncStatusEl.addEventListener("click", () => initCloudSync(true));
 $("#btn-logout").addEventListener("click", doLogout);
