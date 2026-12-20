@@ -1215,3 +1215,26 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
 .opt-stock-box{margin-top:14px;color:var(--muted);line-height:1.9}
 @media(max-width:900px){.opt-grid{grid-template-columns:1fr}.chip-stats{grid-template-columns:repeat(2,1fr)!important}
   .flow-row{grid-template-columns:110px 1fr 96px}.flow-meta{display:none}}
+
+/* 產業資金雷達：成分公司彈窗＋概念股總覽 */
+#astro-member-modal[hidden]{display:none}
+.astro-modal-backdrop{position:fixed;inset:0;background:rgba(20,12,50,.55);z-index:90}
+.astro-modal{position:fixed;z-index:91;left:50%;top:4vh;transform:translateX(-50%);
+  width:min(920px,94vw);max-height:92vh;overflow:auto;background:var(--panel);color:var(--text);
+  border:1px solid var(--line);border-radius:6px;padding:22px 24px;box-shadow:0 18px 60px rgba(0,0,0,.35)}
+.astro-modal-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:14px}
+.astro-modal-head h3{margin:0 0 6px;font-size:26px}
+.astro-modal-head p{margin:0;color:var(--muted);line-height:1.6}
+.astro-modal-table{max-height:66vh;overflow:auto}
+.concept-search{display:flex;gap:10px;margin:12px 0 18px}
+.concept-search input{flex:1;padding:13px 15px;border:1px solid var(--line);border-radius:4px;
+  background:var(--panel2);color:var(--text);font-size:16px;min-width:0}
+.concept-cat-title{color:var(--accent);font-size:20px;margin:20px 0 8px}
+.concept-cat-title span{color:var(--muted);font-size:15px}
+.concept-cat,.concept-item{border-bottom:1px dashed var(--line);padding:10px 2px}
+.concept-cat>summary,.concept-item>summary{cursor:pointer;font-size:17px;list-style:none}
+.concept-cat>summary span,.concept-item>summary span{color:var(--muted);font-size:14px}
+.concept-item{margin-left:18px}
+.concept-item .table-wrap{margin-top:10px}
+@media(max-width:640px){.astro-modal{padding:16px}.astro-modal-head h3{font-size:21px}
+  .concept-item{margin-left:6px}}

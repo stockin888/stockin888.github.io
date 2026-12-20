@@ -4634,7 +4634,8 @@ function astroIndustries() {
   const map = new Map();
   astroStocks().forEach(x => {
     if (!isNum(x.turnoverValue) || x.turnoverValue <= 0) return;
-    const a = map.get(x.industry) || {name:x.industry, turnover:0, wsum:0, count:0, up:0, down:0, leader:null};
+    const a = map.get(x.industry) || {name:x.industry, turnover:0, wsum:0, count:0, up:0, down:0, leader:null, members:[]};
+    a.members.push(x);
     a.turnover += x.turnoverValue; a.wsum += x.turnoverValue * x.changePct; a.count++;
     if (x.changePct > 0) a.up++; else if (x.changePct < 0) a.down++;
     if (!a.leader || x.changePct > a.leader.changePct) a.leader = x;
@@ -5082,7 +5083,7 @@ function renderAstroRadar() {
   el.innerHTML = `<div class="panel"><h3><span class="astro-kicker">RADAR</span>產業資金雷達 <span class="hint">橫軸＝成交值加權漲跌幅，縱軸＝資金規模（億，對數），泡泡越大資金越多・${astroDateLabel()}</span></h3>
     <div class="chart-wrap"><canvas id="astro-bubble" width="1180" height="620"></canvas></div>
     <div class="table-wrap"><table class="astro-table"><thead><tr><th>產業</th><th>漲跌家數</th><th>漲跌%</th><th>成交值（億）</th><th>占比</th><th>領頭股</th><th>領頭股漲幅</th></tr></thead>
-    <tbody>${inds.map(a => `<tr><td>${esc(a.name)}</td><td>${pctHtml(a.changePct)}</td><td>${fmt(a.turnover,0)}</td>
+    <tbody>${inds.map((a,i) => `<tr><td><button class="stock-link" data-members="${i}"><b>${esc(a.name)}</b></button>${a.category?` <span class="hint">${esc(a.category)}</span>`:""}</td><td>${pctHtml(a.changePct)}</td><td>${fmt(a.turnover,0)}</td>
       <td><span class="up">${a.up}</span> / <span class="down">${a.down}</span></td>
       <td>${a.leader ? `<button class="stock-link" data-stock="${esc(a.leader.code)}">${esc(a.leader.name)}</button> ${pctHtml(a.leader.changePct)}` : "—"}</td></tr>`).join("")}</tbody></table></div></div>`;
   const cv = $("#astro-bubble"); if (!cv || !inds.length) return;
@@ -5553,35 +5554,187 @@ async function renderAstroDerivatives() {
 /* ---- 太空人首頁 SCAN 00~03 ---- */
 let ASTRO_RADAR_TAB = "industry", ASTRO_CHART_RANGE = 130;
 const ASTRO_GROUPS = [
-  ["台塑集團", ["台塑","南亞","台化","台塑化"]], ["鴻海集團", ["鴻海","鴻準","臻鼎","群創"]],
-  ["國泰集團", ["國泰"]], ["富邦集團", ["富邦"]], ["中信集團", ["中信"]],
-  ["統一集團", ["統一"]], ["遠東集團", ["遠東","遠傳","亞泥"]], ["長榮集團", ["長榮"]],
-  ["台積電集團", ["台積電","創意"]], ["聯電集團", ["聯電","聯詠"]],
-  ["台達電集團", ["台達電"]], ["華碩集團", ["華碩","和碩"]],
+  ["台塑集團",["台塑","南亞","台化"]],["鴻海集團",["鴻海","鴻準","臻鼎","群創","樺漢"]],
+  ["國泰集團",["國泰"]],["富邦集團",["富邦"]],["中信集團",["中信"]],["兆豐集團",["兆豐"]],
+  ["統一集團",["統一"]],["遠東集團",["遠東","遠傳","亞泥","裕民"]],["長榮集團",["長榮"]],
+  ["台積電集團",["台積電","創意","采鈺"]],["聯電集團",["聯電","聯詠","聯陽","智原"]],
+  ["台達電集團",["台達電","乾坤"]],["華碩集團",["華碩","和碩"]],["廣達集團",["廣達","廣明","達明"]],
+  ["緯創集團",["緯創","緯穎","啟碁"]],["英業達集團",["英業達","英華達"]],["仁寶集團",["仁寶","金寶"]],
+  ["宏碁集團",["宏碁","緯軟","智聯"]],["微星集團",["微星"]],["技嘉集團",["技嘉","技鋼"]],
+  ["華新集團",["華新","華邦","瀚宇","彩晶"]],["中鋼集團",["中鋼","中鴻","中宇"]],
+  ["台泥集團",["台泥","信昌","和平"]],["和泰集團",["和泰","和潤","車美仕"]],
+  ["裕隆集團",["裕隆","中華","裕日"]],["光寶集團",["光寶"]],["日月光集團",["日月光","環旭"]],
+  ["聯發科集團",["聯發科","達發","立錡"]],["友達集團",["友達","達運","隆達"]],
+  ["群光集團",["群光","群電"]],["寶成集團",["寶成","豐泰"]],["新光集團",["新光","台新"]],
+  ["元大集團",["元大"]],["凱基金控集團",["凱基","開發金"]],["永豐集團",["永豐"]],
+  ["玉山集團",["玉山"]],["第一金集團",["第一金","一銀"]],["華南集團",["華南"]],
+  ["合庫集團",["合庫"]],["彰銀集團",["彰銀"]],["臺企銀集團",["臺企銀","台企銀"]],
 ];
+/* 概念股：[分類, 概念名, 產業別[], 名稱關鍵字[]]，本站自訂歸類 */
 const ASTRO_CONCEPTS = [
-  ["AI伺服器鏈", ["電腦及週邊設備業","電子零組件業"]], ["半導體鏈", ["半導體業"]],
-  ["面板光電", ["光電業"]], ["生技醫療", ["生技醫療業"]], ["金融", ["金融保險業"]],
-  ["航運", ["航運業"]], ["綠能環保", ["綠能環保"]], ["電動車零組件", ["汽車工業","電機機械"]],
-  ["通訊網路", ["通信網路業"]], ["營建資產", ["建材營造"]],
+  ["IC設計","數位IC",["半導體業"],["聯發","聯詠","瑞昱","創意","世芯","智原","力旺"]],
+  ["IC設計","類比IC",["半導體業"],["立錡","致新","矽力","茂達","通嘉"]],
+  ["IC設計","記憶體控制IC",["半導體業"],["群聯","慧榮","威剛","創見"]],
+  ["IC設計","網通晶片",["半導體業"],["瑞昱","立積","鈺太","達發"]],
+  ["IC設計","驅動IC",["半導體業"],["聯詠","天鈺","敦泰","矽創","奕力"]],
+  ["IC設計","ASIC/矽智財",["半導體業"],["創意","世芯","智原","力旺","晶心","M31","愛普"]],
+  ["半導體製造","晶圓代工",["半導體業"],["台積電","聯電","世界","力積電"]],
+  ["半導體製造","記憶體製造",["半導體業"],["南亞科","華邦","旺宏","力積電"]],
+  ["封裝技術","先進封裝/CoWoS",["半導體業"],["日月光","力成","京元","矽格","頎邦","欣銓","台星科"]],
+  ["封裝技術","封測",["半導體業"],["日月光","力成","京元","矽格","南茂","超豐"]],
+  ["半導體設備","半導體設備",[],["弘塑","家登","帆宣","京鼎","辛耘","萬潤","均華","志聖"]],
+  ["半導體設備","廠務工程",[],["漢唐","帆宣","亞翔","聖暉","洋基"]],
+  ["先進材料","半導體材料",[],["家登","勝一","台特化","三福化","晶呈","中砂"]],
+  ["功率半導體","功率半導體",[],["漢磊","朋程","強茂","台半","茂矽","富鼎"]],
+  ["工業電源","電源供應器",["電子零組件業"],["台達電","光寶","群電","全漢","康舒","海韻"]],
+  ["伺服器系統","AI伺服器代工",["電腦及週邊設備業"],["廣達","緯創","緯穎","英業達","鴻海","技嘉","華碩"]],
+  ["伺服器系統","散熱",["電子零組件業"],["奇鋐","雙鴻","建準","力致","超眾","泰碩"]],
+  ["伺服器系統","機殼/滑軌",["電子零組件業"],["勤誠","川湖","晟銘電","營邦","振發"]],
+  ["伺服器系統","BBU/備援電池",[],["順達","加百裕","新盛力","系統電","AES"]],
+  ["光通訊技術","CPO/矽光子",[],["上詮","波若威","聯亞","華星光","光聖","眾達","前鼎"]],
+  ["光通訊技術","光通訊元件",[],["聯亞","華星光","光聖","波若威","上詮","統新"]],
+  ["印刷電路板","HDI/高階PCB",["電子零組件業"],["欣興","景碩","南電","華通","健鼎","金像電","台光電"]],
+  ["印刷電路板","IC載板",["電子零組件業"],["欣興","景碩","南電"]],
+  ["印刷電路板","銅箔基板CCL",["電子零組件業"],["台光電","聯茂","台燿","騰輝"]],
+  ["電子零組件","被動元件",["電子零組件業"],["國巨","華新科","信昌電","禾伸堂","奇力新","美桀"]],
+  ["電子零組件","連接器",["電子零組件業"],["嘉澤","正崴","宣德","貿聯","信邦","詮欣"]],
+  ["電子零組件","石英元件",[],["晶技","希華","台嘉碩","加高"]],
+  ["終端運算設備","AI PC/筆電代工",["電腦及週邊設備業"],["廣達","仁寶","緯創","英業達","和碩","華碩","宏碁","微星","技嘉"]],
+  ["終端運算設備","電競",[],["微星","技嘉","華碩","曜越","圓剛","麗臺"]],
+  ["穿戴與空間運算","AR/VR",[],["宏達電","玉晶光","揚明光","達邁"]],
+  ["光電面板","面板",["光電業"],["友達","群創","彩晶","瀚宇彩晶"]],
+  ["光學元件","光學鏡頭",["光電業"],["大立光","玉晶光","亞光","先進光","揚明光"]],
+  ["光電面板","Mini/Micro LED",["光電業"],["富采","錼創","惠特","榮創","隆達"]],
+  ["衛星通訊","低軌衛星",[],["啟碁","昇達科","華通","同欣電","台揚","仲琦"]],
+  ["衛星通訊","網通設備",["通信網路業"],["智邦","中磊","啟碁","合勤","明泰","神準","智易"]],
+  ["自動化與機器人","智慧機器人/自動化",["電機機械"],["上銀","亞德客","所羅門","廣明","達明","和椿","盟立"]],
+  ["汽車零組件","車用電子",["汽車工業"],["同致","為升","怡利電","啟碁","胡連","乙盛"]],
+  ["汽車零組件","電動車零組件",["汽車工業","電機機械"],["貿聯","胡連","和大","東陽","堤維西","帝寶"]],
+  ["車用動力電池","電池/儲能",[],["台達電","順達","加百裕","新盛力","康普","美琪瑪","聚和"]],
+  ["汽車製造","整車製造",["汽車工業"],["裕隆","中華","和泰","三陽","汎德"]],
+  ["太陽能發電","太陽能",["綠能環保"],["元晶","茂迪","聯合再生","中美晶","國碩","安集"]],
+  ["綠能環保","風電/綠能",["綠能環保"],["世紀鋼","上緯","永冠","森崴","雲豹","泓德"]],
+  ["水資源管理","水資源",[],["中宇","國統","千附","山林水"]],
+  ["生技製藥","生技新藥",["生技醫療業"],["藥華藥","中裕","浩鼎","智擎","台康","生華科"]],
+  ["再生醫療","再生醫療",["生技醫療業"],["長聖","訊聯","三顧","向榮","基亞"]],
+  ["保健與美容","保健食品/美容",[],["葡萄王","大江","杏輝","佐登","康那香"]],
+  ["金融控股","金融控股",["金融保險業"],["富邦金","國泰金","中信金","兆豐金","玉山金","元大金","凱基金","台新新光"]],
+  ["金融科技 (FinTech)","金融科技",[],["精誠","關貿","華經","凌群","資通"]],
+  ["系統整合","系統整合",["資訊服務業"],["精誠","凌群","敦陽科","邁達特","華經"]],
+  ["數位雲端","雲端/資安",["數位雲端"],["零壹","精誠","關貿","安碁","中華資安","倍力"]],
+  ["電子代工 (EMS)","電子代工EMS",["其他電子業","電腦及週邊設備業"],["鴻海","和碩","緯創","廣達","仁寶","英業達","金寶"]],
+  ["美洲近岸外包","美洲近岸外包",[],["鴻海","緯創","英業達","仁寶","和碩","廣達"]],
+  ["航運","貨櫃航運",["航運業"],["長榮","陽明","萬海"]],
+  ["航運","散裝航運",["航運業"],["裕民","慧洋","新興","中航","四維航"]],
+  ["航運","航空",["航運業"],["華航","長榮航","星宇","台灣虎航"]],
+  ["建材營造","營建資產",["建材營造"],["國建","興富發","遠雄","華固","潤隆","皇翔"]],
+  ["鋼鐵","鋼鐵",["鋼鐵工業"],["中鋼","中鴻","大成鋼","燁輝","新光鋼"]],
+  ["塑膠石化","石化原料",["塑膠工業","化學工業"],["台塑","南亞","台化","台塑化","東聯","長春"]],
+  ["紡織","紡織成衣",["紡織纖維"],["儒鴻","聚陽","遠東新","力麗","南緯"]],
+  ["食品","食品",["食品工業"],["統一","味全","卜蜂","大成","佳格"]],
+  ["觀光餐旅","觀光餐旅",["觀光餐旅"],["雄獅","鳳凰","晶華","雲品","王品","瓦城"]],
+  ["運動休閒","運動休閒",["運動休閒"],["巨大","美利達","豐泰","寶成","來億","鈺齊"]],
+  ["貿易百貨","百貨零售",["貿易百貨"],["統一超","全家","寶雅","特力","高林"]],
+  ["電機機械","重電/電線電纜",["電器電纜","電機機械"],["華城","士電","中興電","亞力","大亞","華新","宏泰"]],
+  ["居家生活","居家生活",["居家生活"],["櫻花","特力","和成","凱撒衛"]],
 ];
+function astroAgg(name, list, category) {
+  const rows = list.filter(x => isNum(x.turnoverValue) && x.turnoverValue > 0);
+  const turn = rows.reduce((a,x) => a+x.turnoverValue, 0);
+  if (!turn) return null;
+  return {name, category: category || "", turnover: turn, count: rows.length,
+    members: [...rows].sort((a,b)=>b.turnoverValue-a.turnoverValue),
+    changePct: rows.reduce((a,x) => a+x.turnoverValue*x.changePct,0)/turn,
+    up: rows.filter(x=>x.changePct>0).length, down: rows.filter(x=>x.changePct<0).length,
+    leader: [...rows].sort((a,b)=>b.changePct-a.changePct)[0]};
+}
+function astroConceptMembers(c) {
+  const [, , inds, keys] = c;
+  return STOCKS.filter(x => !String(x.code).startsWith("00") && isNum(x.changePct) &&
+    (inds.includes(x.industry) || keys.some(k => x.name.includes(k))));
+}
 function astroGroupRows(tab) {
-  const rows = astroStocks().filter(x => isNum(x.turnoverValue) && x.turnoverValue > 0);
-  const agg = (name, list) => {
-    const turn = list.reduce((a,x) => a+x.turnoverValue, 0);
-    if (!turn) return null;
-    return {name, turnover: turn, count: list.length,
-      changePct: list.reduce((a,x) => a+x.turnoverValue*x.changePct,0)/turn,
-      up: list.filter(x=>x.changePct>0).length, down: list.filter(x=>x.changePct<0).length,
-      leader: [...list].sort((a,b)=>b.changePct-a.changePct)[0]};
-  };
   if (tab === "group") return ASTRO_GROUPS.map(([n,keys]) =>
-    agg(n, rows.filter(x => keys.some(k => x.name.startsWith(k))))).filter(Boolean)
-    .sort((a,b)=>b.turnover-a.turnover);
-  if (tab === "concept") return ASTRO_CONCEPTS.map(([n,inds]) =>
-    agg(n, rows.filter(x => inds.includes(x.industry)))).filter(Boolean)
+    astroAgg(n, STOCKS.filter(x => isNum(x.changePct) && keys.some(k => x.name.startsWith(k))), "集團股"))
+    .filter(Boolean).sort((a,b)=>b.turnover-a.turnover);
+  if (tab === "sub" || tab === "concept") return ASTRO_CONCEPTS.map(c =>
+    astroAgg(c[1], astroConceptMembers(c), c[0])).filter(Boolean)
     .sort((a,b)=>b.turnover-a.turnover);
   return astroIndustries();
+}
+/* 點泡泡／產業列 → 跳出成分公司清單 */
+function showAstroMembers(title, members, meta) {
+  let box = document.getElementById("astro-member-modal");
+  if (!box) { box = document.createElement("div"); box.id = "astro-member-modal"; document.body.appendChild(box); }
+  const rows = [...(members||[])].sort((a,b)=>(b.turnoverValue||0)-(a.turnoverValue||0));
+  box.innerHTML = `<div class="astro-modal-backdrop" data-close-members></div>
+    <div class="astro-modal" role="dialog" aria-label="${esc(title)}成分公司">
+      <div class="astro-modal-head"><div><h3>${esc(title)}</h3>
+        <p>${esc(meta||"")}・共 ${rows.length} 檔，依成交值排序，點公司看個股頁</p></div>
+        <button type="button" class="astro-btn" data-close-members>× 關閉</button></div>
+      <div class="table-wrap astro-modal-table"><table class="astro-table"><thead><tr>
+        <th>#</th><th>代號</th><th>公司</th><th>收盤</th><th>漲跌%</th><th>成交量（張）</th><th>成交值（億）</th>
+        </tr></thead><tbody>
+        ${rows.map((x,i)=>`<tr><td>${i+1}</td>
+          <td><button class="stock-link" data-stock="${esc(x.code)}">${esc(x.code)}</button></td>
+          <td><button class="stock-link" data-stock="${esc(x.code)}"><b>${esc(x.name)}</b></button></td>
+          <td>${fmt(x.close)}</td><td>${pctHtml(x.changePct)}</td>
+          <td>${fmtInt(x.volume)}</td><td>${fmt(x.turnoverValue,2)}</td></tr>`).join("")}
+      </tbody></table></div></div>`;
+  box.hidden = false;
+  box.querySelectorAll("[data-close-members]").forEach(b => b.onclick = () => { box.hidden = true; });
+}
+/* 概念股總覽：搜尋＋依產業分類展開 */
+function showAstroConceptOverview() {
+  let box = document.getElementById("astro-member-modal");
+  if (!box) { box = document.createElement("div"); box.id = "astro-member-modal"; document.body.appendChild(box); }
+  const concepts = ASTRO_CONCEPTS.map(c => ({cat:c[0], name:c[1], members:astroConceptMembers(c)}))
+    .filter(c => c.members.length);
+  const groups = astroGroupRows("group");
+  const cats = [...new Set(concepts.map(c => c.cat))];
+  const memberTable = rows => `<div class="table-wrap"><table class="astro-table"><thead><tr>
+      <th>代號</th><th>公司</th><th>收盤</th><th>漲跌%</th><th>成交量（張）</th><th>成交值（億）</th></tr></thead><tbody>
+    ${[...rows].sort((a,b)=>(b.turnoverValue||0)-(a.turnoverValue||0)).map(x=>`<tr>
+      <td><button class="stock-link" data-stock="${esc(x.code)}">${esc(x.code)}</button></td>
+      <td><button class="stock-link" data-stock="${esc(x.code)}"><b>${esc(x.name)}</b></button></td>
+      <td>${fmt(x.close)}</td><td>${pctHtml(x.changePct)}</td><td>${fmtInt(x.volume)}</td>
+      <td>${fmt(x.turnoverValue,2)}</td></tr>`).join("")}</tbody></table></div>`;
+  const render = q => {
+    q = (q||"").trim();
+    const hitConcept = c => !q || c.name.includes(q) || c.cat.includes(q) ||
+      c.members.some(x => x.code === q || x.name.includes(q));
+    const hitGroup = g => !q || g.name.includes(q) ||
+      g.members.some(x => x.code === q || x.name.includes(q));
+    const shownCats = cats.map(cat => [cat, concepts.filter(c => c.cat===cat && hitConcept(c))])
+      .filter(([,list]) => list.length);
+    const shownGroups = groups.filter(hitGroup);
+    box.querySelector("#concept-overview-body").innerHTML = `
+      <h4 class="concept-cat-title">概念股 <span>依產業分類，點開查看</span></h4>
+      ${shownCats.length ? shownCats.map(([cat,list]) => `<details class="concept-cat" ${q?"open":""}>
+        <summary>▶ <b>${esc(cat)}</b> <span>概念股・${list.length} 個概念</span></summary>
+        ${list.map(c => `<details class="concept-item" ${q && (c.name.includes(q)||c.members.some(x=>x.code===q||x.name.includes(q)))?"open":""}>
+          <summary><b>${esc(c.name)}</b> <span>${c.members.length} 檔</span></summary>
+          ${memberTable(c.members)}</details>`).join("")}</details>`).join("")
+        : '<p class="hint">找不到符合的概念。</p>'}
+      <h4 class="concept-cat-title">集團股 <span>點開查看成分公司</span></h4>
+      ${shownGroups.length ? shownGroups.map(g => `<details class="concept-item" ${q?"open":""}>
+        <summary><b>${esc(g.name)}</b> <span>${g.count} 檔・成交值 ${fmt(g.turnover,0)} 億</span></summary>
+        ${memberTable(g.members)}</details>`).join("") : '<p class="hint">找不到符合的集團。</p>'}`;
+  };
+  box.innerHTML = `<div class="astro-modal-backdrop" data-close-members></div>
+    <div class="astro-modal" role="dialog" aria-label="概念股總覽">
+      <div class="astro-modal-head"><div><h3>概念股總覽</h3>
+        <p>共 ${concepts.length} 個概念、${groups.length} 個集團（本站自訂歸類）。可輸入股票代號／名稱或概念名稱搜尋。</p></div>
+        <button type="button" class="astro-btn" data-close-members>× 關閉</button></div>
+      <div class="concept-search"><input id="concept-q" type="search" autocomplete="off"
+        placeholder="例：2330、台積電、散熱、CoWoS"><button type="button" class="astro-btn" id="concept-go">搜尋</button></div>
+      <div id="concept-overview-body" class="astro-modal-table"></div></div>`;
+  box.hidden = false;
+  box.querySelectorAll("[data-close-members]").forEach(b => b.onclick = () => { box.hidden = true; });
+  render("");
+  const inp = box.querySelector("#concept-q");
+  inp.oninput = () => render(inp.value);
+  box.querySelector("#concept-go").onclick = () => render(inp.value);
 }
 function renderAstroBattle(el) {
   el = el || $("#astro-battle-body"); if (!el) return;
@@ -5614,21 +5767,28 @@ function renderAstroBattle(el) {
 }
 function renderAstroRadar(el) {
   el = el || $("#astro-radar-body"); if (!el) return;
-  const tabs = [["industry","大產業"],["sub","細產業"],["group","集團股"],["concept","概念股總覽"]];
-  const inds = astroGroupRows(ASTRO_RADAR_TAB === "sub" ? "industry" : ASTRO_RADAR_TAB);
+  const tabs = [["industry","大產業"],["sub","細產業"],["group","集團股"]];
+  const inds = astroGroupRows(ASTRO_RADAR_TAB);
   el.innerHTML = `<div class="panel">${astroHead("SCAN 01","產業資金雷達",
-      `橫軸＝成交值加權漲跌幅，縱軸＝資金規模（億，對數），泡泡越大資金越多・${astroDateLabel()}${ASTRO_RADAR_TAB==="group"||ASTRO_RADAR_TAB==="concept"?"・本站自訂歸類":""}`)}
+      `橫軸＝成交值加權漲跌幅，縱軸＝資金規模（億，對數），泡泡越大資金越多・${astroDateLabel()}${ASTRO_RADAR_TAB!=="industry"?"・本站自訂歸類":""}・點泡泡看成分公司`)}
     <div class="chip-tabs">${tabs.map(t =>
-      `<button type="button" class="${t[0]===ASTRO_RADAR_TAB?"active":""}" data-radar-tab="${t[0]}">${t[1]}</button>`).join("")}</div>
+      `<button type="button" class="${t[0]===ASTRO_RADAR_TAB?"active":""}" data-radar-tab="${t[0]}">${t[1]}</button>`).join("")}
+      <button type="button" data-concept-overview>概念股總覽</button></div>
     <div class="chart-wrap"><canvas class="astro-bubble-cv" width="1180" height="600"></canvas></div>
     <div class="table-wrap"><table class="astro-table"><thead><tr><th>名稱</th><th>加權漲跌幅</th>
       <th>成交值（億）</th><th>漲/跌家數</th><th>領頭股</th></tr></thead><tbody>
-      ${inds.map(a => `<tr><td>${esc(a.name)}</td><td>${pctHtml(a.changePct)}</td><td>${fmt(a.turnover,0)}</td>
+      ${inds.map((a,i) => `<tr><td><button class="stock-link" data-members="${i}"><b>${esc(a.name)}</b></button>${a.category?` <span class="hint">${esc(a.category)}</span>`:""}</td><td>${pctHtml(a.changePct)}</td><td>${fmt(a.turnover,0)}</td>
         <td><span class="up">${a.up}</span> / <span class="down">${a.down}</span></td>
         <td>${a.leader ? `<button class="stock-link" data-stock="${esc(a.leader.code)}">${esc(a.leader.name)}</button> ${pctHtml(a.leader.changePct)}` : "—"}</td></tr>`).join("")}
       </tbody></table></div></div>`;
   el.querySelectorAll("[data-radar-tab]").forEach(b => b.onclick = () => {
     ASTRO_RADAR_TAB = b.dataset.radarTab; renderAstroAll(); });
+  const ov = el.querySelector("[data-concept-overview]");
+  if (ov) ov.onclick = showAstroConceptOverview;
+  el.querySelectorAll("[data-members]").forEach(b => b.onclick = () => {
+    const a = inds[+b.dataset.members];
+    showAstroMembers(a.name, a.members, `${a.category?a.category+"・":""}加權漲跌 ${signed(a.changePct)}%・成交值 ${fmt(a.turnover,0)} 億`);
+  });
   const cv = el.querySelector(".astro-bubble-cv"); if (!cv || !inds.length) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
   const dark = document.body.classList.contains("astro-dark");
@@ -5660,8 +5820,10 @@ function renderAstroRadar(el) {
   ctx.strokeStyle=axis;ctx.beginPath();ctx.moveTo(X(0),T);ctx.lineTo(X(0),T+ph);ctx.stroke();
   ctx.beginPath();ctx.moveTo(L,T+ph/2);ctx.lineTo(L+pw,T+ph/2);ctx.stroke();
   const tmax=Math.max(...inds.map(a=>a.turnover));
+  const bubbles=[];
   [...inds].sort((a,b)=>b.turnover-a.turnover).forEach(a=>{
     const r=12+44*Math.sqrt(a.turnover/tmax);
+    bubbles.push({a,x:X(a.changePct),y:Y(a.turnover),r});
     ctx.beginPath();ctx.arc(X(a.changePct),Y(a.turnover),r,0,Math.PI*2);
     ctx.fillStyle=a.changePct>=0?"rgba(217,43,58,.40)":"rgba(22,163,74,.40)";
     ctx.fill();ctx.strokeStyle=a.changePct>=0?"#d92b3a":"#16a34a";ctx.stroke();
@@ -5670,6 +5832,16 @@ function renderAstroRadar(el) {
     ctx.fillText(a.name.replace(/業$/,""),X(a.changePct),Y(a.turnover)+5);
     ctx.font="15px sans-serif";
   });
+  cv.style.cursor="pointer"; cv.title="點泡泡看成分公司";
+  const pick = e => {
+    const rect=cv.getBoundingClientRect();
+    const mx=(e.clientX-rect.left)*W/rect.width, my=(e.clientY-rect.top)*H/rect.height;
+    return [...bubbles].reverse().find(b=>Math.hypot(mx-b.x,my-b.y)<=Math.max(b.r,18));
+  };
+  cv.onclick = e => { const hit=pick(e); if (!hit) return;
+    showAstroMembers(hit.a.name, hit.a.members,
+      `${hit.a.category?hit.a.category+"・":""}加權漲跌 ${signed(hit.a.changePct)}%・成交值 ${fmt(hit.a.turnover,0)} 億`); };
+  cv.onmousemove = e => { cv.style.cursor = pick(e) ? "pointer" : "default"; };
 }
 function renderAstroFlow(el) {
   el = el || $("#astro-flow-body"); if (!el) return;
@@ -5692,10 +5864,14 @@ function renderAstroFlow(el) {
   const max = Math.max(.01, ...rows.map(a=>Math.abs(a.pp)));
   el.innerHTML = `<div class="panel">${astroHead("SCAN 02","細產業資金流向排行",
       `成交占比變化（pp，紅流入、綠流出）・${astroDateLabel()}`)}
-    ${rows.map(a => `<div class="flow-row"><span class="flow-name">${esc(a.name)}</span>
+    ${rows.map((a,i) => `<div class="flow-row" data-flow-members="${i}" title="點看成分公司" style="cursor:pointer"><span class="flow-name">${esc(a.name)}</span>
       <span class="flow-track"><i class="${a.pp>=0?"pos":"neg"}" style="width:${Math.abs(a.pp)/max*50}%;${a.pp>=0?"left:50%":"right:50%"}"></i></span>
       <b class="${cls(a.pp)}">${signed(a.pp,2)} pp</b>
       <span class="flow-meta">占比 ${fmt(a.share,2)}%・${fmt(a.turnover,0)}億・${pctHtml(a.changePct)}</span></div>`).join("")}</div>`;
+  el.querySelectorAll("[data-flow-members]").forEach(r => r.onclick = () => {
+    const a = rows[+r.dataset.flowMembers];
+    showAstroMembers(a.name, a.members, `成交占比變化 ${signed(a.pp,2)} pp・成交值 ${fmt(a.turnover,0)} 億`);
+  });
 }
 function renderAstroLeaders(el) {
   el = el || $("#astro-leaders-body"); if (!el) return;
