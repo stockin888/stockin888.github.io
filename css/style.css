@@ -1239,3 +1239,11 @@ body.astro-dark .opt-title h2{color:#2dd4bf}
 .concept-item .table-wrap{margin-top:10px}
 @media(max-width:640px){.astro-modal{padding:16px}.astro-modal-head h3{font-size:21px}
   .concept-item{margin-left:6px}}
+
+.admin-stat{cursor:pointer;text-align:left;font:inherit;color:inherit}
+.admin-stat:hover{border-color:var(--accent)}
+.admin-stat.active{border-color:var(--accent);background:var(--panel2);box-shadow:0 0 0 2px var(--accent) inset}
+
+.admin-subtabs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.admin-subtab{font:inherit;font-weight:800;font-size:17px;padding:9px 18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.admin-subtab.active{color:var(--accent);border-color:var(--accent);background:var(--panel2)}

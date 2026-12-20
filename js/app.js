@@ -3865,8 +3865,11 @@ function permBoxHtml(u, disabled) {
       </select>
       <button type="button" class="btn" data-apply-template ${disabled ? "disabled" : ""}>套用範本到勾選</button>
       <span class="hint">套用後記得按儲存</span></div>
+    <div data-perm-checks ${u.permTemplate ? 'style="display:none"' : ""}>
     ${group("astro","🚀 太空人",ASTRO_FEATURES)}
     ${group("aplus","A+",APLUS_FEATURES)}
+    </div>
+    <p class="hint" data-perm-tpl-note ${u.permTemplate ? "" : 'style="display:none"'}>已用範本「${esc(u.permTemplate || "")}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。</p>
   </div>`;
 }
 async function renderAdmin() {
@@ -3890,15 +3893,17 @@ async function renderAdmin() {
       expiring: users.filter(u => { const d = expiresDateStr(u.expiresAt); return d && d >= today && d <= soon; }).length,
       expired: users.filter(u => isExpiredUser(u)).length
     };
+    const statCard = (key, label2, n) => `<button type="button" class="admin-stat" data-stat-filter="${key}" title="點一下只看${label2}"><span>${label2}</span><b>${n}</b></button>`;
     const statsHtml = `<div class="admin-stats">
-      <div class="admin-stat"><span>總使用者</span><b>${stats.total}</b></div>
-      <div class="admin-stat"><span>已核准</span><b>${stats.approved}</b></div>
-      <div class="admin-stat"><span>待審核</span><b>${stats.pending}</b></div>
-      <div class="admin-stat"><span>已拒絕</span><b>${stats.rejected}</b></div>
-      <div class="admin-stat"><span>管理員</span><b>${stats.admins}</b></div>
-      <div class="admin-stat"><span>30天內到期</span><b>${stats.expiring}</b></div>
-      <div class="admin-stat"><span>已到期</span><b>${stats.expired}</b></div>
+      ${statCard("all", "總使用者", stats.total)}
+      ${statCard("approved", "已核准", stats.approved)}
+      ${statCard("pending", "待審核", stats.pending)}
+      ${statCard("rejected", "已拒絕", stats.rejected)}
+      ${statCard("admin", "管理員", stats.admins)}
+      ${statCard("expiring", "30天內到期", stats.expiring)}
+      ${statCard("expired", "已到期", stats.expired)}
     </div>
+    <p class="hint" data-stat-note style="display:none"></p>
     <p class="hint">${isOwner ? "站長可指定/取消管理員與刪除帳號。" : "管理員可核准/拒絕、編輯備註與到期日；指定管理員與刪除僅限站長。"}到期日空白＝不限期，到期當天仍可使用，隔天起無法進入。</p>`;
     // 會員範本（可自訂名稱與權限，存 Firestore config/permTemplates）
     try {
@@ -3923,13 +3928,21 @@ async function renderAdmin() {
         <button type="button" class="btn" id="tpl-add">＋ 新增範本</button>
         <button type="button" class="btn btn-approve" id="tpl-save">儲存全部範本</button>
       </div>` : "") + `</div>`;
-    box.innerHTML = statsHtml + tplEditor + users.map(u => {
+    const tplBox = $("#admin-templates");
+    if (tplBox) tplBox.innerHTML = tplEditor;
+    document.querySelectorAll("[data-admin-tab]").forEach(tab => tab.onclick = () => {
+      document.querySelectorAll("[data-admin-tab]").forEach(t => t.classList.toggle("active", t === tab));
+      $("#admin-users-pane").hidden = tab.dataset.adminTab !== "users";
+      $("#admin-templates-pane").hidden = tab.dataset.adminTab !== "templates";
+    });
+    box.innerHTML = statsHtml + users.map(u => {
       const when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleString("zh-TW") : "";
       const exp = expiresDateStr(u.expiresAt);
       const expired = isExpiredUser(u);
       const isSelfRow = currentUser && u.id === currentUser.uid;
       const isOwnerRow = (u.email || "").toLowerCase() === String(window.OWNER_EMAIL || "").toLowerCase();
-      return `<div class="admin-row" data-row="${u.id}">
+      const expiring = exp && exp >= today && exp <= soon;
+      return `<div class="admin-row" data-row="${u.id}" data-status="${u.status}" data-role="${u.role || "user"}" data-expired="${expired ? 1 : 0}" data-expiring="${expiring ? 1 : 0}">
         <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
         <div class="meta">申請時間：${when}${u.role === "admin" ? '・<b class="admin-badge">管理員</b>' : ""}${exp ? `・到期日：${exp}${expired ? "（已到期）" : ""}` : "・不限期"}</div></div>
         <span class="status ${expired ? "rejected" : u.status}">${expired ? "已到期" : (label[u.status] || u.status)}</span>
@@ -3964,10 +3977,35 @@ async function renderAdmin() {
         alert("更新失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（管理員權限/備註/到期日/功能權限）。");
       }
     };
-    const tplSave = box.querySelector("#tpl-save");
+    box.querySelectorAll("[data-stat-filter]").forEach(card => card.addEventListener("click", () => {
+      const key = card.dataset.statFilter;
+      const wasActive = card.classList.contains("active");
+      box.querySelectorAll("[data-stat-filter]").forEach(c => c.classList.remove("active"));
+      const match = row => key === "all" ? true
+        : key === "admin" ? row.dataset.role === "admin"
+        : key === "expired" ? row.dataset.expired === "1"
+        : key === "expiring" ? row.dataset.expiring === "1"
+        : row.dataset.status === key;
+      let shown = 0;
+      box.querySelectorAll(".admin-row").forEach(row => {
+        const show = wasActive || match(row);
+        row.style.display = show ? "" : "none";
+        if (show) shown++;
+      });
+      const note = box.querySelector("[data-stat-note]");
+      if (wasActive) { if (note) note.style.display = "none"; }
+      else {
+        card.classList.add("active");
+        if (note) {
+          note.style.display = "";
+          note.textContent = `目前只顯示「${card.querySelector("span").textContent}」共 ${shown} 個帳號，再點一次卡片顯示全部。`;
+        }
+      }
+    }));
+    const tplSave = (tplBox || box).querySelector("#tpl-save");
     if (tplSave) tplSave.addEventListener("click", async () => {
       const templates = {};
-      box.querySelectorAll("[data-tpl-row]").forEach(row => {
+      (tplBox || box).querySelectorAll("[data-tpl-row]").forEach(row => {
         const name = row.querySelector("[data-tpl-name]").value.trim();
         if (!name) return;
         templates[name] = {
@@ -3986,7 +4024,7 @@ async function renderAdmin() {
         alert("儲存範本失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（含 config 範本權限）。");
       }
     });
-    const tplAdd = box.querySelector("#tpl-add");
+    const tplAdd = (tplBox || box).querySelector("#tpl-add");
     if (tplAdd) tplAdd.addEventListener("click", async () => {
       PERM_TEMPLATES["新範本" + (Object.keys(PERM_TEMPLATES).length + 1)] = {astro: [], aplus: []};
       try {
@@ -3994,7 +4032,7 @@ async function renderAdmin() {
       } catch (e) { alert("新增失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（含 config 範本權限）。"); }
       renderAdmin();
     });
-    box.querySelectorAll("[data-tpl-delete]").forEach(b => b.addEventListener("click", async () => {
+    (tplBox || box).querySelectorAll("[data-tpl-delete]").forEach(b => b.addEventListener("click", async () => {
       const row = b.closest("[data-tpl-row]");
       const name = row.querySelector("[data-tpl-name]").value.trim();
       if (!confirm(`確定刪除範本「${name}」？已套用此範本的會員權限不會被改動。`)) return;
@@ -4006,6 +4044,22 @@ async function renderAdmin() {
     }));
     box.querySelectorAll("[data-approve]").forEach(b => b.addEventListener("click", () => upd(b.dataset.approve, {status: "approved"}, b)));
     box.querySelectorAll("[data-reject]").forEach(b => b.addEventListener("click", () => upd(b.dataset.reject, {status: "rejected"}, b)));
+    box.querySelectorAll("[data-perm-template]").forEach(sel => sel.addEventListener("change", () => {
+      const row = sel.closest("[data-row]");
+      const checks = row.querySelector("[data-perm-checks]");
+      const note = row.querySelector("[data-perm-tpl-note]");
+      const tpl = PERM_TEMPLATES[sel.value];
+      if (tpl) {
+        row.querySelectorAll('[data-perm-zone]').forEach(cb => {
+          cb.checked = (tpl[cb.dataset.permZone] || []).includes(cb.value);
+        });
+        if (checks) checks.style.display = "none";
+        if (note) { note.style.display = ""; note.textContent = `已用範本「${sel.value}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。記得按儲存。`; }
+      } else {
+        if (checks) checks.style.display = "";
+        if (note) note.style.display = "none";
+      }
+    }));
     box.querySelectorAll("[data-apply-template]").forEach(b => b.addEventListener("click", () => {
       const row = b.closest("[data-row]");
       const name = row.querySelector('[data-perm-template]').value;
