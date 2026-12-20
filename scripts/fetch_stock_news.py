@@ -50,7 +50,16 @@ def fetch_one(stock):
     cutoff = datetime.now(TPE) - timedelta(days=90)
     items, seen = [], set()
     for it in [i for root in roots for i in root.iter("item")]:
-        title = clean_title(it.findtext("title"))
+        raw_title = it.findtext("title") or ""
+        src = it.findtext("source") or ""
+        NEWS_SRC = ("經濟日報","工商時報","自由時報","自由財經","聯合新聞網","udn","中央社",
+          "鉅亨","MoneyDJ","財訊","今周刊","商業周刊","天下","鏡週刊","中時新聞網","旺得富",
+          "Yahoo","ETtoday","三立","TVBS","東森","民視","非凡","年代","風傳媒","新頭殼",
+          "科技新報","TechNews","digitimes","電子時報","財經新報","Anue","cnyes","時報資訊",
+          "工商","經濟","聯合報","中國時報","蘋果新聞網","壹蘋","太報","上報","信傳媒")
+        if not any(k in src or k in raw_title for k in NEWS_SRC):
+            continue
+        title = clean_title(raw_title)
         link = (it.findtext("link") or "").strip()
         if not title or not link.startswith("http"):
             continue

@@ -4238,7 +4238,8 @@ async function renderCalendarNews() {
     ((STOCK_NEWS.news[b][0] || {}).publishedAt || "").localeCompare((STOCK_NEWS.news[a][0] || {}).publishedAt || "")).slice(0, 5);
   const blocks = codes.map(c => {
     const s = STOCKS.find(x => x.code === c) || {code: c, name: c};
-    const items = (STOCK_NEWS.news[c] || []).filter(n => (n.publishedAt || "") >= sinceStr);
+    const items = (STOCK_NEWS.news[c] || []).filter(n => (n.publishedAt || "") >= sinceStr
+      && !/同學會|cmoney/i.test((n.title || "") + " " + (n.link || "")));
     return items.length ? `<div class="news-block">${newsRowsHtml(s, items, q ? 40 : 5)}</div>` : "";
   }).filter(Boolean);
   box.innerHTML = blocks.length ? blocks.join("")
