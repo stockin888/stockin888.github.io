@@ -130,6 +130,13 @@ def main():
         targets = pick_stocks(stocks, limit)
     old = load("stock_news.json", {})
     news = old.get("news") or {}
+    # 只留新聞媒體：清掉舊累積的論壇/部落格文章（同學會等），不讓它靠合併一直留著
+    NON_NEWS = re.compile(r"同學會|cmoney|方格子|vocus|ptt|dcard|mobile01", re.I)
+    for _code in list(news):
+        news[_code] = [x for x in news[_code]
+                       if not NON_NEWS.search((x.get("title") or "") + " " + (x.get("link") or ""))]
+        if not news[_code]:
+            del news[_code]
     ok = fail = 0
     with ThreadPoolExecutor(max_workers=8) as ex:
         for code, items, err in ex.map(fetch_one, targets):

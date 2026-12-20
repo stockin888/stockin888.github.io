@@ -1449,3 +1449,7 @@ body.in-astro .stock-link:hover{text-decoration:none}
 .inv-note-field{grid-column:1/-1}
 .inv-note-field textarea{width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
 .inv-note-text{white-space:pre-wrap;word-break:break-word;margin:6px 0;color:var(--muted)}
+
+.sig-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.sig-tag{padding:3px 10px;border-radius:999px;font-size:.9em;border:1px solid var(--border);color:var(--muted)}
+.sig-tag.on{background:#e11d48;color:#fff;border-color:#e11d48;font-weight:700}

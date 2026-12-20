@@ -3667,6 +3667,26 @@ function digestVideoHtml() {
   return `<div class="digest-video"><h3>🎬 今日重點短片</h3>${body}</div>`;
 }
 
+
+function digestVolUp(st) {
+  let volUp = null;
+  const kArr = (typeof KLINE !== "undefined" && KLINE && KLINE.series) ? KLINE.series[st.code] : null;
+  if (kArr && kArr.length >= 2) {
+    const vols = kArr.filter(k => k && isNum(k[4])).map(k => k[4]);
+    if (vols.length >= 2) volUp = vols[vols.length-1] > vols[vols.length-2];
+  }
+  if (volUp === null && isNum(st.volume) && isNum(st.prevVolume))
+    volUp = st.volume > st.prevVolume;
+  return volUp;
+}
+function digestSignalHtml(st) {
+  const volUp = digestVolUp(st);
+  const item = (ok, label) => `<span class="sig-tag ${ok ? "on" : "off"}">${ok ? "✓" : "✗"} ${label}</span>`;
+  return `<div class="sig-row">` +
+    item(st.breakMa20 === true, "剛突破20日均價") +
+    item(isNum(st.rsi1) && st.rsi1 > 65, `RSI ${isNum(st.rsi1) ? fmt(st.rsi1,1) : "—"}（>65）`) +
+    item(volUp === true, "量能比前一日高") + `</div>`;
+}
 function renderDigest() {
   const box = $("#digest-body");
   if (!box) return;
@@ -3775,7 +3795,10 @@ function renderDigest() {
     <div class="panel">
       <h3>${esc(g.name)}（${g.total} 檔） <span class="hint">${esc(g.desc || "")}</span></h3>
       ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
-      ${(g.stocks || []).length ? g.stocks.map(snap => {
+      ${(() => { const f = (g.stocks || []).filter(snap => {
+          const st = STOCKS.find(x => x.code === snap.code) || snap;
+          return st.breakMa20 === true && isNum(st.rsi1) && st.rsi1 > 65 && digestVolUp(st) === true;
+        }); return f.length ? f.map(snap => {
         const live = STOCKS.find(x => x.code === snap.code);
         const st = live || snap;
         return `<article class="strategy-stock">
@@ -3783,8 +3806,8 @@ function renderDigest() {
             <span class="hint">${esc(st.code)}</span></span>
             <span class="s-price">${fmt(st.close)} 元
               ${isNum(st.changePct) ? pctHtml(st.changePct) : ""}</span>
-          </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
-      }).join("") : `<p class="hint">今日無符合「${esc(g.name)}」條件的股票。</p>`}
+          </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestSignalHtml(st)}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
+      }).join("") : `<p class="hint">今日無同時符合突破20日均價、RSI>65、量能比前一日高的股票。</p>`; })()}
       ${g.total > (g.stocks || []).length
         ? `<p class="hint">共 ${g.total} 檔符合，僅列前 ${(g.stocks || []).length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
     </div>`).join("");
@@ -4207,6 +4230,8 @@ function changeOverDays(code, days) {
   const last = closes.at(-1), base = closes.at(-1 - days);
   return base ? (last / base - 1) * 100 : null;
 }
+const NON_NEWS_RE = /同學會|cmoney|方格子|vocus|ptt|dcard|mobile01/i;
+const onlyNews = items => (items || []).filter(n => !NON_NEWS_RE.test((n.title || "") + " " + (n.link || "")));
 function newsRowsHtml(s, items, limit = 30) {
   const c15 = changeOverDays(s.code, 15), c3m = changeOverDays(s.code, 66);
   const head = `<div class="news-head"><span>15日漲跌 ${pctHtml(c15)}</span>` +
@@ -4238,8 +4263,7 @@ async function renderCalendarNews() {
     ((STOCK_NEWS.news[b][0] || {}).publishedAt || "").localeCompare((STOCK_NEWS.news[a][0] || {}).publishedAt || "")).slice(0, 5);
   const blocks = codes.map(c => {
     const s = STOCKS.find(x => x.code === c) || {code: c, name: c};
-    const items = (STOCK_NEWS.news[c] || []).filter(n => (n.publishedAt || "") >= sinceStr
-      && !/同學會|cmoney/i.test((n.title || "") + " " + (n.link || "")));
+    const items = onlyNews(STOCK_NEWS.news[c]).filter(n => (n.publishedAt || "") >= sinceStr);
     return items.length ? `<div class="news-block">${newsRowsHtml(s, items, q ? 40 : 5)}</div>` : "";
   }).filter(Boolean);
   box.innerHTML = blocks.length ? blocks.join("")
@@ -4331,7 +4355,7 @@ function renderIntel(s, items) {
 async function renderDetailNews(s) {
   const box = $("#detail-news"); if (!box) return;
   await loadStockNews();
-  const items = (STOCK_NEWS && STOCK_NEWS.news && STOCK_NEWS.news[s.code]) || [];
+  const items = onlyNews(STOCK_NEWS && STOCK_NEWS.news && STOCK_NEWS.news[s.code]);
   box.innerHTML = items.length ? newsRowsHtml(s, items, 3)
     : `<p class="hint">${esc(s.code)} 近3個月尚無累積新聞（排程輪替抓取中，熱門與策略股優先；更新 ${esc((STOCK_NEWS || {}).updatedAt || "")}）。</p>`;
   renderIntel(s, items);
