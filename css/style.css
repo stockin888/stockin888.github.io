@@ -1501,3 +1501,12 @@ body.in-astro .stock-link:hover{text-decoration:none}
   .admin-row .who{min-width:0;width:100%}
   .sub-shot-thumb{max-width:100%!important;width:100%}
 }
+
+/* 登入頁科技感 */
+.gate-card{background:linear-gradient(160deg,#0b1026,#141b3d 55%,#1d1450);color:#e8ecff;border:1px solid #3b4a8f;box-shadow:0 0 32px rgba(80,110,255,.35),inset 0 0 60px rgba(90,60,255,.15);border-radius:18px}
+.gate-card h1{background:linear-gradient(90deg,#7dd3fc,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.gate-card .gate-sub,.gate-card p{color:#c7d2fe}
+.gate-card label{display:inline-flex;align-items:center;gap:6px;margin:4px;padding:8px 14px;border:1px solid #4f63c9;border-radius:999px;background:rgba(59,74,143,.25);cursor:pointer}
+.gate-card label:has(input:checked){background:linear-gradient(90deg,#2563eb,#7c3aed);border-color:#93c5fd;box-shadow:0 0 14px rgba(124,58,237,.7)}
+.gate-card input[type=file]{color:#c7d2fe}
+.btn-google{background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff;border:none;box-shadow:0 0 18px rgba(124,58,237,.65)}

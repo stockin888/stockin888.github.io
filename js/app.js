@@ -526,9 +526,7 @@ function bindPreApply() {
       preShots.push(dataUrl);
     }
     try { localStorage.setItem("pre-apply", JSON.stringify({shots: preShots})); } catch (e) {}
-    const msg = $("#pre-shot-msg");
-    if (msg) msg.textContent = preShots.length
-      ? "已選 " + preShots.length + " 張截圖，勾選課程後按下方 Google 登入送出申請。" : "";
+    refreshGoogleBtn();
   });
   document.querySelectorAll(".pre-course").forEach(cb =>
     cb.addEventListener("change", () => {
@@ -538,7 +536,34 @@ function bindPreApply() {
         cur.course = picked.join("、"); cur.shots = preShots.length ? preShots : (cur.shots || []);
         localStorage.setItem("pre-apply", JSON.stringify(cur));
       } catch (e) {}
+      refreshGoogleBtn();
     }));
+  refreshGoogleBtn();
+  const approved = $("#btn-approved-login");
+  if (approved && !approved.dataset.bound) {
+    approved.dataset.bound = "1";
+    approved.addEventListener("click", e => {
+      e.preventDefault();
+      const btn = $("#btn-google"); if (btn) btn.style.display = "";
+      approved.style.display = "none";
+    });
+  }
+}
+
+function refreshGoogleBtn() {
+  const btn = $("#btn-google"); if (!btn) return;
+  const picked = document.querySelectorAll(".pre-course:checked").length;
+  let shots = preShots.length;
+  if (!shots) {
+    try { shots = (JSON.parse(localStorage.getItem("pre-apply") || "{}").shots || []).length; } catch (e) {}
+  }
+  const ok = picked > 0 && shots >= picked;
+  btn.style.display = ok ? "" : "none";
+  const msg = $("#pre-shot-msg");
+  if (msg && !ok) msg.textContent = picked === 0
+    ? "請先勾選訂閱課程並上傳訂閱紀錄截圖，完成後才會出現 Google 登入按鈕。"
+    : "已勾 " + picked + " 個課程，請上傳 " + picked + " 張訂閱紀錄截圖，完成後才會出現 Google 登入按鈕。";
+  if (msg && ok) msg.textContent = "資料齊全，請按下方 Google 登入送出申請。";
 }
 async function applyPreData(user) {
   try {
