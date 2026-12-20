@@ -7816,13 +7816,23 @@ function renderDetailFin(s) {
       {name: "ROE", color: "#a78bfa", type: "line", values: roe.values, fmt: pct},
       {name: "ROA", color: "#38bdf8", type: "line", values: roa.values, fmt: pct}],
     note: "單季淨利×4 年化 ÷ 期末權益（資產）計算" + (yearly ? "；年為各季平均。" : "。")});
-  const ocfP = pick(e.ocf || [], "sum"), icfP = pick(e.icf || [], "sum");
-  html += finChart({title: `現金流（${yearly ? "年" : "單季"}，億元）`,
+  const ocfP = pick(e.ocf || [], "sum"), epsP = pick(e.eps || [], "sum");
+  const perShare = v => isNum(v) && isNum(s.sharesOutstanding) && s.sharesOutstanding > 0
+    ? v * 1e5 / s.sharesOutstanding : null;
+  const ocfPs = ocfP.values.map(perShare);
+  html += finChart({title: `${esc(s.name)} - 稅後淨利VS營業現金流（${yearly ? "年" : "季"}）`,
     labels: ocfP.labels, toggleKey: "cf",
     series: [
-      {name: "營業現金流", color: "#34d399", type: "bar", values: ocfP.values, fmt: yi, colorBySign: false},
-      {name: "投資現金流", color: "#f59e0b", type: "bar", values: icfP.values, fmt: yi}],
-    note: "營業現金流為正＝賺的錢有進帳；投資現金流為負多半是擴產/買設備。"});
+      {name: "每股盈餘", color: "#f59e0b", type: "bar", values: epsP.values,
+       fmt: v => fmt(v) + " 元", colorBySign: false},
+      {name: "每股營業現金流", color: "#34d399", type: "bar", values: ocfPs,
+       fmt: v => fmt(v) + " 元", colorBySign: false}],
+    note: "綠柱比橘柱高＝賺的錢有實際進帳；綠柱明顯低於橘柱，要留意獲利品質。"});
+  html += `<div class="table-wrap"><table class="astro-table"><thead><tr><th></th>${
+    ocfP.labels.map(l => `<th>${esc(l)}</th>`).join("")}</tr></thead><tbody>
+    <tr><td>每股盈餘（元）</td>${epsP.values.map(v => `<td>${isNum(v) ? fmt(v) : "—"}</td>`).join("")}</tr>
+    <tr><td>每股營業現金流（元）</td>${ocfPs.map(v => `<td>${isNum(v) ? fmt(v) : "—"}</td>`).join("")}</tr>
+    </tbody></table></div>`;
   const debtP = pick(e.debtR || [], "last"), currP = pick(e.currR || [], "last");
   html += finChart({title: `財務體質（${yearly ? "年末" : "季末"}）`,
     labels: debtP.labels, toggleKey: "bs",
