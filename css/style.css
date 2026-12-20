@@ -1311,3 +1311,21 @@ body.in-astro #tabs button{padding:8px 14px;font-size:15px}
 body.in-astro .fontsize-box{display:inline-flex}
 body.in-astro #sync-status{display:inline}
 body.in-astro .userbox{display:flex;align-items:center;gap:8px}
+
+/* 太空人頂欄一排（桌機）；手機照 A+ 排法換行 */
+body.in-astro .topbar{flex-wrap:nowrap;gap:10px;padding:8px 16px;max-width:none}
+body.in-astro .brand{flex:0 0 auto}
+body.in-astro .astro-brand-text{font-size:18px;white-space:nowrap}
+body.in-astro .astro-mark{font-size:22px}
+body.in-astro .zone-switch{flex:0 0 auto;flex-wrap:nowrap}
+body.in-astro .zone-switch button{padding:6px 10px;font-size:13px;white-space:nowrap}
+body.in-astro #tabs{flex:1 1 auto;min-width:0}
+body.in-astro #tabs button{padding:7px 10px;font-size:14px}
+body.in-astro .userbox{flex:0 0 auto;flex-wrap:nowrap;margin-left:0}
+body.in-astro .userbox .btn-ghost{padding:6px 10px;font-size:13px;white-space:nowrap}
+body.in-astro .fontsize-box button{padding:5px 8px}
+@media(max-width:900px){
+  body.in-astro .topbar{flex-wrap:wrap;gap:8px 10px;padding:10px 14px}
+  body.in-astro #tabs{flex:1 1 100%;order:5}
+  body.in-astro .userbox{margin-left:auto}
+}
