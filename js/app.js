@@ -7260,17 +7260,13 @@ const FIN_TIPS = {};
 let finTipSeq = 0;
 function finChart(o) {
   // o: {title, labels, series:[{name,color,type,values,axis,fmt}], note, height, toggleKey}
-  const toggleRow = o.toggleKey
-    ? `<div class="fin-toggle"><span>顯示指標（點選留下/隱藏）</span>` +
-      o.series.map(s2 => `<button type="button" data-fin-series="${o.toggleKey}:${esc(s2.name)}" ` +
-        `class="${FIN_VIEW.hiddenSeries.has(o.toggleKey + ":" + s2.name) ? "" : "on"}" ` +
-        `style="border-color:${s2.color}">${esc(s2.name)}</button>`).join("") + `</div>`
-    : "";
+  const toggleRow = "";
+  const allSeries = o.series;
   if (o.toggleKey)
     o = {...o, series: o.series.filter(s2 => !FIN_VIEW.hiddenSeries.has(o.toggleKey + ":" + s2.name))};
   const has = o.series.some(s => s.values.some(v => isNum(v)));
   if (!has) return `<div class="fin-box"><h4>${o.title}</h4>${o.head || ""}${toggleRow}` +
-    `<p class="hint">${o.foot ? (o.note || "") : o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "指標已全部隱藏，點上方指標顯示。"}</p>` +
+    `<p class="hint">${o.foot ? (o.note || "") : o.series.length ? "資料回補中，每日自動更新；查不到不編造。" : "指標已全部隱藏，點上方圖例顯示。"}</p>` +
     (o.foot || "") + `</div>`;
   const W = 720, H = o.height || 260, L = 52, R = W - (o.series.some(s => s.axis === 1) ? 52 : 14),
         T = 36, B = H - (o.xAll ? 54 : 32), n = o.labels.length;
@@ -7290,9 +7286,13 @@ function finChart(o) {
   let svg = `<svg viewBox="0 0 ${W} ${H}" class="div-chart fin-chart" data-fin-tip="${id}" role="img" aria-label="${esc(o.title)}">`;
   // 圖例
   let lx = L;
-  o.series.forEach(s => {
-    svg += `<circle cx="${lx + 6}" cy="14" r="6" fill="${s.color}"/>` +
-      `<text x="${lx + 18}" y="19" class="div-legend">${esc(s.name)}</text>`;
+  allSeries.forEach(s => {
+    const hidden = o.toggleKey && FIN_VIEW.hiddenSeries.has(o.toggleKey + ":" + s.name);
+    const click = o.toggleKey
+      ? ` data-fin-series="${o.toggleKey}:${esc(s.name)}" style="cursor:pointer"` : "";
+    svg += `<g${click} opacity="${hidden ? .35 : 1}">` +
+      `<circle cx="${lx + 6}" cy="14" r="6" fill="${s.color}"/>` +
+      `<text x="${lx + 18}" y="19" class="div-legend">${esc(s.name)}</text></g>`;
     lx += 30 + s.name.length * 15;
   });
   for (let g = 0; g <= 4; g++) {
