@@ -188,10 +188,13 @@ const CONDITIONS = [
   {group: "技術", id: "rsi_65", label: "1日RSI > {v}", param: {def: 65, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
   {group: "技術", id: "rsi_70", label: "1日RSI > {v}", param: {def: 70, step: 1}, test: (s, v) => isNum(s.rsi1) && s.rsi1 > v},
   {group: "技術", id: "break_ma20", label: "股價站上 20 日均線（今日突破）", test: s => s.breakMa20 === true},
-  {group: "技術", id: "above_ma20", label: "股價在 20 日均價以上",
+  {group: "技術", id: "above_ma20", label: "股價在 20 日均價以上", hidden: true,
     test: s => isNum(s.close) && isNum(s.ma20) && s.close > s.ma20},
-  {group: "技術", id: "vol_prev_or_limitup", label: "成交量比前一天大（漲停可省略）",
+  {group: "技術", id: "vol_prev_or_limitup", label: "成交量比前一天大（漲停可省略）", hidden: true,
     test: s => (isNum(s.changePct) && s.changePct >= 9.5) || digestVolUp(s) === true},
+  // 隱藏篩選用 RSI5（Wilder），不用 1 日 RSI——1 日 RSI 漲日必然 100。
+  {group: "技術", id: "rsi5_65", label: "RSI5 > 65", hidden: true,
+    test: s => { const v = stockRsi5(s); return isNum(v) && v > 65; }},
   {group: "技術", id: "ma_bull", label: "均線多頭排列（5>20>60）", test: s => s.maBull === true},
   {group: "技術", id: "volume_up", label: "量增價漲（量 > 5 日均量 {v} 倍且上漲）", param: {def: 1.5, step: 0.1},
     test: (s, v) => isNum(s.volumeRatio) && s.volumeRatio > v && isNum(s.changePct) && s.changePct > 0},
@@ -232,19 +235,19 @@ function condValue(c) {
 /* Chia 的五個預設策略 */
 const PRESETS = [
   {name: "熱門籌碼",
-   rules: ["1天的周轉率大於10%以上", "1日RSI大於70", "股價大於20日均線", "成交量比前一天大（漲停可省略）"],
-   conds: ["turnover_10", "rsi_70", "above_ma20", "vol_prev_or_limitup"]},
+   rules: ["1天的周轉率大於10%以上", "1日RSI大於70"],
+   conds: ["turnover_10", "rsi_70", "above_ma20", "rsi5_65", "vol_prev_or_limitup"]},
   {name: "轉折策略",
-   rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票", "股價大於20日均線", "成交量比前一天大（漲停可省略）"],
-   conds: ["rsi_65", "chip_conc_20", "break_ma20", "above_ma20", "vol_prev_or_limitup"]},
+   rules: ["1日RSI大於65", "近1天的籌碼集中度大於20%", "最近1天內的股價有突破20日均線", "只選所有股票"],
+   conds: ["rsi_65", "chip_conc_20", "break_ma20", "above_ma20", "rsi5_65", "vol_prev_or_limitup"]},
   {name: "營收成長+法人佈局",
    rules: ["3個月平均營收大於12個月平均營收0%以上",
            "近1季EPS的YoY都大於100%以上",
            "連續1季三率三升",
            "最近1季的毛利YoY都大於0%",
            "最近1季的毛利QoQ都大於0%",
-           "1日RSI大於65", "股價大於20日均線", "成交量比前一天大（漲停可省略）"],
-   conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_65", "above_ma20", "vol_prev_or_limitup"]},
+           "1日RSI大於65"],
+   conds: ["rev_3m_gt_12m", "eps_yoy_100", "three_rates_up", "gross_yoy_pos", "gross_qoq_pos", "rsi_65", "above_ma20", "rsi5_65", "vol_prev_or_limitup"]},
   {name: "毛利率連續增加兩季",
    rules: "毛利率連續增加兩季",
    conds: ["gross_margin_up_2q"]},
@@ -1530,11 +1533,13 @@ function renderPresets() {
     };
   }
 }
+let HIDDEN_ACTIVE_CONDS = [];
 function renderConditions() {
-  const groups = [...new Set(CONDITIONS.map(c => c.group))];
+  const visible = CONDITIONS.filter(c => !c.hidden);
+  const groups = [...new Set(visible.map(c => c.group))];
   $("#condition-groups").innerHTML = groups.map(g => `
     <div class="cond-group"><h4>${g}</h4><div class="cond-list">
-      ${CONDITIONS.filter(c => c.group === g).map(c => {
+      ${visible.filter(c => c.group === g).map(c => {
         const label = c.param
           ? c.label.replace("{v}", `<input type="number" class="cond-num" data-cond-num="${c.id}"
               value="${condValue(c)}" step="${c.param.step}" title="可調整數字，改了即依新數字篩選">`)
@@ -1559,14 +1564,17 @@ function renderConditions() {
   });
 }
 function setCheckedConds(ids) {
+  HIDDEN_ACTIVE_CONDS = ids.filter(id => COND_BY_ID[id] && COND_BY_ID[id].hidden);
   $$("#condition-groups input[type=checkbox]").forEach(cb => {
     cb.checked = ids.includes(cb.value);
     cb.closest(".cond").classList.toggle("checked", cb.checked);
   });
 }
 function checkedConds() {
-  return $$("#condition-groups input[type=checkbox]:checked")
-    .map(cb => COND_BY_ID[cb.value]).filter(Boolean)
+  const visible = $$("#condition-groups input[type=checkbox]:checked")
+    .map(cb => COND_BY_ID[cb.value]).filter(Boolean);
+  const hidden = HIDDEN_ACTIVE_CONDS.map(id => COND_BY_ID[id]).filter(Boolean);
+  return [...visible, ...hidden]
     .map(c => ({...c, test: s => c.test(s, condValue(c))}));
 }
 function resetCondValues() { // 預設策略用原始數字
@@ -1592,7 +1600,7 @@ function runScreen(label) {
   const hits = STOCKS.filter(s => conds.every(c => c.test(s))
     && !(isPreset && String(s.code).startsWith("00"))); // 預設策略只選個股，ETF 不入選（自訂條件可含）
   $("#screen-summary").textContent =
-    `${label}：共 ${conds.length} 個條件，從 ${STOCKS.length} 檔中篩出 ${hits.length} 檔` +
+    `${label}：從 ${STOCKS.length} 檔中篩出 ${hits.length} 檔` +
     (META.dataDate ? `（資料日期 ${META.dataDate}）` : "");
   lastScreen = {rows: hits, label};
   chipSort = label && label.includes("轉折策略")
@@ -3672,6 +3680,22 @@ function digestVideoHtml() {
 }
 
 
+const RSI5_CACHE = new Map();
+function stockRsi5(st) {
+  if (isNum(st.rsi5)) return st.rsi5;
+  if (RSI5_CACHE.has(st.code)) return RSI5_CACHE.get(st.code);
+  let v = null;
+  const kArr = (typeof KLINE !== "undefined" && KLINE && KLINE.series) ? KLINE.series[st.code] : null;
+  if (kArr && kArr.length) {
+    const closes = kArr.map(k => k && k[3]).filter(isNum);
+    const kLast = (KLINE.dates || [])[(KLINE.dates || []).length - 1] || "";
+    const dataDate = (typeof META !== "undefined" && META && META.dataDate) || "";
+    if (kLast && dataDate && kLast < dataDate && isNum(st.close)) closes.push(st.close);
+    v = rsiSeries(closes, 5).at(-1);
+  }
+  RSI5_CACHE.set(st.code, v);
+  return v;
+}
 function digestVolUp(st) {
   // 量能比前一日高：必須用「資料日當天量 vs 前一交易日量」。
   // KLINE 常落後 stocks 一天（例：stocks 12/18、KLINE 只到 12/17），
@@ -3696,18 +3720,12 @@ function digestVolUp(st) {
   return vols.length >= 2 ? vols[vols.length-1] > vols[vols.length-2] : null;
 }
 function digestSignalOk(st) {
-  // Chia 2026-12-20：股價>20日、RSI>65、量>前日（當天漲停量條件可省略）
+  // 隱藏篩選（不顯示）：股價>20日、RSI5>65、量>前日（漲停可省略）。
+  // RSI5 用 Wilder 公式（盟立 12/17=66.9、12/18=77.3），不用 1 日 rsi1（漲日必然 100）。
+  const r5 = stockRsi5(st);
   return isNum(st.close) && isNum(st.ma20) && st.close > st.ma20
-    && isNum(st.rsi1) && st.rsi1 > 65
+    && isNum(r5) && r5 > 65
     && ((isNum(st.changePct) && st.changePct >= 9.5) || digestVolUp(st) === true);
-}
-function digestSignalHtml(st) {
-  const volUp = digestVolUp(st);
-  const item = (ok, label) => `<span class="sig-tag ${ok ? "on" : "off"}">${ok ? "✓" : "✗"} ${label}</span>`;
-  return `<div class="sig-row">` +
-    item(isNum(st.close) && isNum(st.ma20) && st.close > st.ma20, "在20日均價以上") +
-    item(isNum(st.rsi1) && st.rsi1 > 65, `RSI ${isNum(st.rsi1) ? fmt(st.rsi1,1) : "—"}（>65）`) +
-    item(volUp === true || (isNum(st.changePct) && st.changePct >= 9.5), "量比前日大（漲停可省略）") + `</div>`;
 }
 function renderDigest() {
   const box = $("#digest-body");
@@ -3823,7 +3841,7 @@ function renderDigest() {
     const shown = filtered.slice(0, 10);
     return `
     <div class="panel">
-      <h3>${esc(g.name)}（${isThree ? "符合三條件 " : ""}${filtered.length} 檔） <span class="hint">${esc(g.desc || "")}・再篩：股價大於20日均線、RSI>65、成交量比前一天大（漲停可省略）</span></h3>
+      <h3>${esc(g.name)}（${filtered.length} 檔） <span class="hint">${esc((g.desc || "").split("・").filter(x => !/股價大於20日均線|成交量比前一天大/.test(x)).join("・"))}</span></h3>
       ${g.intro ? `<p class="digest-intro">${esc(g.intro)}</p>` : ""}
       ${(() => { const f = shown; return f.length ? f.map(snap => {
         const live = STOCKS.find(x => x.code === snap.code);
@@ -3833,10 +3851,10 @@ function renderDigest() {
             <span class="hint">${esc(st.code)}</span></span>
             <span class="s-price">${fmt(st.close)} 元
               ${isNum(st.changePct) ? pctHtml(st.changePct) : ""}</span>
-          </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestSignalHtml(st)}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
-      }).join("") : `<p class="hint">今日無同時符合股價大於20日均線、RSI>65、成交量比前一天大（漲停可省略）的股票。</p>`; })()}
+          </div>${stockHeadMetaHtml(st, s.dataDate || d.date || "")}${digestChipTableHtml(st)}${interpretStock(st, g.peers || g.stocks)}${digestStockChartsHtml(st)}</article>`;
+      }).join("") : `<p class="hint">今日無符合的股票。</p>`; })()}
       ${filtered.length > shown.length
-        ? `<p class="hint">共 ${filtered.length} 檔同時符合三條件，僅列前 ${shown.length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
+        ? `<p class="hint">共 ${filtered.length} 檔，僅列前 ${shown.length} 檔；完整名單可在選股器套用對應策略查看。</p>` : ""}
     </div>`; }).join("");
   box.innerHTML = `
     <div class="panel">

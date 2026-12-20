@@ -1067,6 +1067,22 @@ def rsi(closes, period=14):
     return round(100 - 100 / (1 + avg_g / avg_l), 1)
 
 
+def rsi_wilder(closes, period=5):
+    """Wilder RSI（台股看盤軟體口徑）：盟立 2026-12-17 RSI5=66.9 核對一致。"""
+    closes = [c for c in closes if c is not None]
+    if len(closes) < period + 1:
+        return None
+    gains = [max(b - a, 0) for a, b in zip(closes, closes[1:])]
+    losses = [max(a - b, 0) for a, b in zip(closes, closes[1:])]
+    avg_g, avg_l = statistics.mean(gains[:period]), statistics.mean(losses[:period])
+    for g, l in zip(gains[period:], losses[period:]):
+        avg_g = (avg_g * (period - 1) + g) / period
+        avg_l = (avg_l * (period - 1) + l) / period
+    if avg_l == 0:
+        return 100.0 if avg_g > 0 else 50.0
+    return round(100 - 100 / (1 + avg_g / avg_l), 1)
+
+
 def kd_series(hist, period=9):
     """KD(9,3,3)：需歷史最高/最低價；回傳 [(K,D), ...]，資料不足回傳空清單。"""
     rows = [h for h in hist if None not in (h.get("close"), h.get("high"), h.get("low"))]
@@ -1118,6 +1134,7 @@ def compute_indicators(stocks, history, data_date):
         vols = [h["volume"] for h in hist if h.get("volume")]
         s["rsi"] = rsi(closes)
         s["rsi1"] = rsi(closes, 1)
+        s["rsi5"] = rsi_wilder(closes, 5)
         # 興櫃轉上市等新掛牌：近 5 筆內有 >=10 天斷檔（如耐特 8058
         # 12/03 興櫃 75.7 -> 12/17 上市 62.2），均線只用新段計算，
         # 否則混入興櫃價使 MA20 失真、突破判斷錯誤（同挖土機口徑）。

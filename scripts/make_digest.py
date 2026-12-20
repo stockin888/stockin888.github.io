@@ -346,7 +346,7 @@ SNAPSHOT_FIELDS = [
     "foreignHoldingRatio", "foreignHoldingPrevRatio",
     "foreignHoldingChangePp", "bigHolder400Ratio",
     "bigHolder400PrevRatio", "bigHolder400ChangePp", "holderDate",
-    "ma5", "ma20", "ma60", "ma240", "rsi1", "prevVolume",
+    "ma5", "ma20", "ma60", "ma240", "rsi", "rsi1", "rsi5", "prevVolume",
     "activeEtfBuyLots", "activeEtfAdjLots", "activeEtfDetail", "activeEtfDate",
 ]
 
@@ -487,7 +487,7 @@ def _strategy_groups(stocks, data_date=None):
         ("營收成長+法人佈局",
          "3個月平均營收大於12個月平均營收0%以上・近1季EPS的YoY都大於100%以上・"
          "連續1季三率三升・最近1季的毛利YoY都大於0%・最近1季的毛利QoQ都大於0%・"
-         "1日RSI大於65・股價大於20日均線・成交量比前一天大（漲停可省略）", growth, by_main),
+         "1日RSI大於65", growth, by_main),
         ("毛利率連續增加兩季", "毛利率連續增加兩季", gm2q, by_main),
         ("成長股類型", "近三季營收逐季上升＋近月營收年增＋毛利率連續兩季上揚",
          grow_type, by_main),
@@ -527,7 +527,16 @@ def _strategy_groups(stocks, data_date=None):
     k_dates = kline.get("dates") or []
     k_last = k_dates[-1] if k_dates else ""
     prev_vol = {}
+    rsi5_map = {}
     for code, arr in (kline.get("series") or {}).items():
+        closes = [k[3] for k in (arr or []) if k and is_num(k[3])]
+        if len(closes) >= 6:
+            gains = [max(b - a, 0) for a, b in zip(closes, closes[1:])]
+            losses = [max(a - b, 0) for a, b in zip(closes, closes[1:])]
+            ag, al = sum(gains[:5]) / 5, sum(losses[:5]) / 5
+            for g_, l_ in zip(gains[5:], losses[5:]):
+                ag, al = (ag * 4 + g_) / 5, (al * 4 + l_) / 5
+            rsi5_map[code] = 100.0 if al == 0 and ag > 0 else 50.0 if al == 0 else round(100 - 100 / (1 + ag / al), 1)
         vols = [k[4] for k in (arr or []) if k and is_num(k[4])]
         if not vols:
             continue
@@ -543,7 +552,8 @@ def _strategy_groups(stocks, data_date=None):
         limit_up = is_num(s.get("changePct")) and s["changePct"] >= 9.5
         return (is_num(s.get("close")) and is_num(s.get("ma20"))
                 and s["close"] > s["ma20"]
-                and is_num(s.get("rsi1")) and s["rsi1"] > 65
+                and is_num(s.get("rsi5") if is_num(s.get("rsi5")) else rsi5_map.get(s.get("code")))
+                and (s["rsi5"] if is_num(s.get("rsi5")) else rsi5_map[s["code"]]) > 65
                 and (limit_up or (is_num(s.get("volume")) and is_num(pv)
                                   and s["volume"] > pv)))
 
@@ -560,6 +570,7 @@ def _strategy_groups(stocks, data_date=None):
             "rawTotal": len(hits),
             "intro": intros.get(name, ""),
             "stocks": [{**{k: s.get(k) for k in SNAPSHOT_FIELDS},
+                        "rsi5": (s.get("rsi5") if is_num(s.get("rsi5")) else rsi5_map.get(s.get("code"))),
                         "prevVolume": (s.get("prevVolume")
                                        if is_num(s.get("prevVolume"))
                                        else prev_vol.get(s.get("code")))}

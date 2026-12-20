@@ -283,13 +283,27 @@ def _signal_filtered_groups(digest):
                 prev_vol[code] = vols[-2]
         elif k_last and (not data_date or k_last < data_date):
             prev_vol[code] = vols[-1]
+    def _rsi5(code, st):
+        if isinstance(st.get("rsi5"), (int, float)):
+            return st["rsi5"]
+        arr = (kline.get("series") or {}).get(code) or []
+        closes = [k[3] for k in arr if k and isinstance(k[3], (int, float))]
+        if len(closes) < 6:
+            return None
+        gains = [max(b - a, 0) for a, b in zip(closes, closes[1:])]
+        losses = [max(a - b, 0) for a, b in zip(closes, closes[1:])]
+        ag, al = sum(gains[:5]) / 5, sum(losses[:5]) / 5
+        for g_, l_ in zip(gains[5:], losses[5:]):
+            ag, al = (ag * 4 + g_) / 5, (al * 4 + l_) / 5
+        return 100.0 if al == 0 and ag > 0 else 50.0 if al == 0 else round(100 - 100 / (1 + ag / al), 1)
     def ok(snap):
         st = stocks.get(snap.get("code")) or snap
         pv = prev_vol.get(st.get("code"))
+        r5 = _rsi5(st.get("code"), st)
         return (isinstance(st.get("close"), (int, float))
                 and isinstance(st.get("ma20"), (int, float))
                 and st["close"] > st["ma20"]
-                and isinstance(st.get("rsi1"), (int, float)) and st["rsi1"] > 65
+                and isinstance(r5, (int, float)) and r5 > 65
                 and ((isinstance(st.get("changePct"), (int, float))
                       and st["changePct"] >= 9.5)
                      or (isinstance(st.get("volume"), (int, float))
