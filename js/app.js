@@ -4322,26 +4322,17 @@ function renderIntel(s, items) {
     `<div><span class="hint">月營收年增</span> <b>${isNum(s.revenueMonthYoY) ? signed(s.revenueMonthYoY, 1) + "%" : "資料不足"}${s.revenueMonthLabel ? "（" + esc(s.revenueMonthLabel) + "）" : ""}</b></div>` +
     `<div><span class="hint">季毛利率</span> <b>${isNum(s.grossMargin) ? fmt(s.grossMargin, 1) + "%" : "資料不足"}${s.quarterLabel ? "（" + esc(s.quarterLabel) + "）" : ""}</b></div>` +
     `<div><span class="hint">季 EPS</span> <b>${isNum(s.epsQuarter) ? fmt(s.epsQuarter) + " 元" : "資料不足"}</b></div></div>`);
-  for (const [cat, kws] of INTEL_CATS) {
-    const hits = items.filter(n => kws.some(k => n.title.includes(k))).slice(0, 3);
-    const fb = hits.length ? null : intelFallback(s, cat, peers);
-    cards.push(`<div class="intel-card"><h4>${cat}</h4>` + (hits.length
-      ? hits.map(n => `<p>${n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)} <span class="hint">${esc((n.publishedAt || "").slice(0, 10))}</span></p>`).join("")
-      : fb || `<p class="hint">近3個月新聞與公開數據皆未提及，資料不足，不推測。</p>`) + `</div>`);
-  }
   cards.push(`<div class="intel-card"><h4>觀察重點</h4><p>月營收年增、季毛利率與 EPS 是否延續；法人買賣超與籌碼集中度；RSI 是否過熱（目前 ${isNum(s.rsi) ? fmt(s.rsi, 1) : "資料不足"}${isNum(s.rsi) && s.rsi > 90 ? "，超過90風險高" : ""}）。</p></div>`);
   cards.push(`<div class="intel-card"><h4>相關公司／同業競爭</h4>` + (peers.length
     ? peers.map(p => `<p><button class="cal-name" data-stock="${esc(p.code)}">${esc(p.code)} ${esc(p.name)}</button> <span class="hint">收盤 ${fmt(p.close)}・漲幅 ${isNum(p.changePct) ? signed(p.changePct) + "%" : "—"}</span></p>`).join("")
     : `<p class="hint">同產業資料不足。</p>`) + `</div>`);
-  cards.push(`<div class="intel-card"><h4>護城河／供購分析／銷售地區</h4><p class="hint">公開財報與新聞未提供可驗證的市占、客戶結構與銷售地區拆分，資料不足，不編造；可由上方接單、產能與毛利率新聞交叉觀察。</p></div>`);
-  cards.push(`<div class="intel-card"><h4>名詞解釋</h4><p class="hint">本益比＝股價÷每股盈餘；毛利率＝毛利÷營收；籌碼集中度＝主力買賣超÷成交量；家數差＝買進券商家數－賣出券商家數（負值偏集中）；RSI＝相對強弱指標，超過90短線過熱。</p></div>`);
   box.innerHTML = `<div class="intel-grid">${cards.join("")}</div>`;
 }
 async function renderDetailNews(s) {
   const box = $("#detail-news"); if (!box) return;
   await loadStockNews();
   const items = (STOCK_NEWS && STOCK_NEWS.news && STOCK_NEWS.news[s.code]) || [];
-  box.innerHTML = items.length ? newsRowsHtml(s, items, 30)
+  box.innerHTML = items.length ? newsRowsHtml(s, items, 3)
     : `<p class="hint">${esc(s.code)} 近3個月尚無累積新聞（排程輪替抓取中，熱門與策略股優先；更新 ${esc((STOCK_NEWS || {}).updatedAt || "")}）。</p>`;
   renderIntel(s, items);
 }
