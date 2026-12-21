@@ -1,0 +1,56 @@
+name: 三大法人快速更新
+
+# 法人快速通道（台灣時間週一至五 15:00-16:05 每5分鐘）：
+# 只抓三大法人金額（BFI82U）＋個股法人（T86/上櫃），約1分鐘 commit，
+# 公布即進站。原每5分鐘跑完整管線（分點續抓上限20分鐘、commit在最後、
+# concurrency串行排隊），法人公布了也要等整輪跑完——這是法人慢進站的根因。
+on:
+  schedule:
+    - cron: "0,5,10,15,20,25,30,35,40,45,50,55 7 * * 1-5"  # 台北15:00-15:55
+    - cron: "0,5 8 * * 1-5"  # 台北16:00、16:05（16:10完整管線接手）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: inst-update
+  cancel-in-progress: true
+
+jobs:
+  inst-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FETCH_MODE: inst
+    steps:
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 只抓三大法人並 commit（無新資料不 commit）
+        run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          for i in 1 2 3; do
+            python3 scripts/fetch_data.py
+            git add data/stocks.json data/market.json
+            if git diff --cached --quiet; then
+              echo "法人無新資料，略過 commit"
+              exit 0
+            fi
+            git commit -m "data: 三大法人快速更新 $(TZ=Asia/Taipei date +%F)"
+            if git pull --rebase && git push; then
+              exit 0
+            fi
+            echo "push 衝突（完整管線同時 commit），以最新版重抓法人再推"
+            git rebase --abort || true
+            git fetch origin
+            git reset --hard origin/main
+          done
+          echo "法人快速更新 push 三次皆失敗" >&2
+          exit 1

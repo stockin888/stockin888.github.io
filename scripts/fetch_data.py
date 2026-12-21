@@ -56,6 +56,7 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
+INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit
 
 def _cap(name, daily, backfill):
     """每輪上限：環境變數有指定就用指定值，否則依 daily/backfill 模式。"""
@@ -3354,6 +3355,67 @@ def fetch_etf_profile(stocks):
     except Exception as e:
         print(f"[warn] ETF預估淨值失敗：{e}", file=sys.stderr)
 
+INST_FIELDS = ("foreignNet", "trustNet", "dealerNet", "dealerHedgeNet", "instNet", "instDate")
+
+def main_inst():
+    """法人快速通道（15:00-15:55 每5分鐘）：只更新三大法人金額與個股法人欄位。
+    根因修復：原每5分鐘排程跑的是完整管線（分點續抓上限20分鐘＋多個回補步驟，
+    commit 在最後），且 concurrency 串行排隊，法人公布了也要等整輪跑完才進站。
+    本模式讀既有 data/*.json 只改法人欄位，公布即進；無變化不寫檔、不 commit。"""
+    store = load_json("stocks.json", {})
+    rows = store.get("stocks") or []
+    if not rows:
+        print("inst 模式：stocks.json 無資料，略過", file=sys.stderr)
+        return 1
+    stocks = {s["code"]: s for s in rows}
+    meta = store.get("meta") or {}
+    data_date = max(meta.get("dataDate") or "", datetime.now(TPE).strftime("%Y-%m-%d"))
+    before = {c: tuple(s.get(k) for k in INST_FIELDS) for c, s in stocks.items()}
+    for name, fn in [("三大法人（上市）", lambda: fetch_institutional(stocks, data_date)),
+                     ("三大法人（上櫃）", lambda: fetch_tpex_institutional(stocks, data_date))]:
+        try:
+            fn(); print(f"[ok] {name}")
+        except Exception as e:
+            print(f"[warn] {name} 失敗：{e}", file=sys.stderr)
+    # 日期只進不退：抓到較舊日期不得覆蓋較新法人欄位
+    for c, s in stocks.items():
+        old = before[c]
+        if old[5] and (not s.get("instDate") or s["instDate"] < old[5]):
+            for k, v in zip(INST_FIELDS, old):
+                s[k] = v
+    changed = sum(1 for c, s in stocks.items()
+                  if tuple(s.get(k) for k in INST_FIELDS) != before[c])
+    flows, flows_date = [], None
+    try:
+        flows, flows_date = fetch_institutional_amount(data_date)
+        print(f"[ok] 法人金額 {flows_date}")
+    except Exception as e:
+        print(f"[warn] 法人金額失敗：{e}", file=sys.stderr)
+    market = load_json("market.json", {})
+    flows_changed = bool(flows and flows_date and flows_date >= (market.get("institutionalDate") or "")
+                         and (flows != market.get("institutional")
+                              or flows_date != market.get("institutionalDate")))
+    if not changed and not flows_changed:
+        print("inst 模式：法人無新資料，不寫檔")
+        return 0
+    now = datetime.now(TPE).strftime("%Y-%m-%d %H:%M") + " (Asia/Taipei)"
+    meta["instDate"] = max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None)
+    meta["instDateMin"] = min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None)
+    meta["updatedAt"] = now
+    store["meta"] = meta
+    save_json("stocks.json", store)
+    if flows_changed:
+        market["institutional"] = flows
+        market["institutionalDate"] = flows_date
+    if isinstance(market.get("meta"), dict):
+        market["meta"]["instDate"] = meta["instDate"]
+        market["meta"]["instDateMin"] = meta["instDateMin"]
+        market["meta"]["updatedAt"] = now
+    save_json("market.json", market)
+    print(f"inst 模式完成：個股法人變更 {changed} 檔，金額日期 {flows_date if flows_changed else '未變'}")
+    return 0
+
+
 def main():
     stocks = {}
     errors = []
@@ -3576,4 +3638,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main_inst() if INST_MODE else main())
