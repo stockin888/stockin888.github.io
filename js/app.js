@@ -1263,14 +1263,14 @@ function renderActiveEtf() {
     <p class="hint">加碼金額與張數＝可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔主動ETF持股增減（金額以股數增減 × ${esc(META.dataDate || "")} 收盤價、張數為淨增減張數）；` +
     `另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、無前一揭露日可比（只進持有明細），${fmtInt(d.missing.length)} 檔尚未取得持股` +
     (d.missingNames.length ? `（${esc(d.missingNames.join("、"))}，官方揭露入口已接、管線每輪試抓）` : "") + `，` +
-    `所以排行金額是已取得檔數的低估值，不等於全部 26 檔合計。點任一檔看持有它的 ETF 明細。</p>
+    `所以排行金額是已取得檔數的低估值，不等於全部 26 檔合計。點個股名稱進個股分析，點卡片其他地方看持有它的 ETF 明細。</p>
     <div class="detail-periods">` + modes.map(([v, label]) =>
       `<button type="button" data-ae-mode="${v}" class="${ACTIVE_ETF_MODE === v ? "active" : ""}">${label}</button>`).join("") + `</div>
     <div class="ae-list">` + (shown.length ? shown.map((r, i) => `
       <div class="ae-row ${ACTIVE_ETF_OPEN === r.code ? "open" : ""}">
-        <button type="button" class="ae-row-head" data-ae-open="${esc(r.code)}">
+        <div class="ae-row-head" data-ae-open="${esc(r.code)}" title="點卡片看持有明細">
           <span class="ae-rank">${i + 1}</span>
-          <span class="ae-row-main"><b>${esc(r.name)}</b> <span class="hint">${esc(r.code)}</span> ${pctHtml(r.changePct)}<br>
+          <span class="ae-row-main"><button type="button" class="stock-link ae-name" data-stock="${esc(r.code)}" title="進個股分析">${esc(r.name)}</button> <span class="hint">${esc(r.code)}</span> ${pctHtml(r.changePct)}<br>
             <span class="hint">${fmtInt(r.holderCount)} 檔持有・今日 ${fmtInt(r.addCount)} 加碼` +
             (r.cutCount ? `・${fmtInt(r.cutCount)} 減碼` : "") + `</span></span>
           <span class="ae-row-value ${cls(ACTIVE_ETF_MODE === "hold" ? 0 : r.netAddValue)}">` +
@@ -1279,7 +1279,7 @@ function renderActiveEtf() {
             (ACTIVE_ETF_MODE === "hold" ? "持有 " + aeLots(r.totalLots)
               : ACTIVE_ETF_MODE === "cut" ? "淨減碼 " + aeLots(r.netDiffLots, true)
               : "淨加碼 " + aeLots(r.netDiffLots, true)) + `</span></span>
-        </button>` +
+        </div>` +
         (ACTIVE_ETF_OPEN === r.code
           ? `<div class="ae-detail">${activeEtfDetailHtml(r)}
                <button type="button" class="btn-primary ae-go" data-stock="${esc(r.code)}">前往個股 →</button></div>`
@@ -1309,6 +1309,7 @@ function renderDetailActiveEtf(s) {
 document.addEventListener("click", e => {
   const mode = e.target.closest && e.target.closest("[data-ae-mode]");
   if (mode) { ACTIVE_ETF_MODE = mode.dataset.aeMode; renderActiveEtf(); return; }
+  if (e.target.closest && e.target.closest("[data-stock]")) return; // 點名稱跳個股分析，不展開明細
   const open = e.target.closest && e.target.closest("[data-ae-open]");
   if (open) {
     ACTIVE_ETF_OPEN = ACTIVE_ETF_OPEN === open.dataset.aeOpen ? "" : open.dataset.aeOpen;

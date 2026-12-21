@@ -1778,8 +1778,9 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
 .ae-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .ae-row{border:1px solid var(--line);border-radius:14px;background:var(--panel2);overflow:hidden}
 .ae-row.open{border-color:var(--accent)}
-.ae-row-head{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;
-  background:transparent;border:none;color:var(--text);text-align:left;font-size:16px}
+.ae-row-head{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;box-sizing:border-box;
+  background:transparent;border:none;color:var(--text);text-align:left;font-size:16px;cursor:pointer}
+.ae-name{font-size:17px}
 .ae-rank{font-weight:800;color:var(--warn);min-width:28px;text-align:center;font-size:18px}
 .ae-row-main{flex:1;min-width:0;line-height:1.5}
 .ae-row-value{font-weight:800;font-size:19px;white-space:nowrap;text-align:right;line-height:1.35}
