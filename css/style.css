@@ -1761,3 +1761,9 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   .topbar .tabs-row .userbox,body.in-astro .topbar .tabs-row .userbox{
     background:transparent;border:0;padding:0}
 }
+
+/* PWA App 模式：避開瀏海/底部手勢區 */
+@media (display-mode: standalone){
+  .topbar{padding-top:calc(14px + env(safe-area-inset-top))}
+  body{padding-bottom:env(safe-area-inset-bottom)}
+}

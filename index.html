@@ -2,18 +2,26 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>/* 版本檢查：手機快取舊版時自動強制刷新一次 */
-(function(){var V="20261221bp";try{
+(function(){var V="20261221bq";try{
 fetch("index.html?vc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(h){
 var m=h.match(/app\.js\?v=(\d{8}[a-z]+)/);
 if(m&&m[1]>V&&sessionStorage.getItem("vc-"+m[1])!=="1"){
 sessionStorage.setItem("vc-"+m[1],"1");
 location.replace(location.pathname+"?fresh="+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
+<meta name="theme-color" content="#0b1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="888機器人">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon-180.png">
 <title>致富軌跡888機器人 · 台股選股站</title>
 <script>/* 主題：淡色系/深色系，記在 localStorage（tidebot-theme），載入 CSS 前先套用避免閃爍 */
 try{document.documentElement.dataset.theme=
@@ -22,7 +30,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261221bp">
+<link rel="stylesheet" href="css/style.css?v=20261221bq">
 </head>
 <body>
 
@@ -129,6 +137,7 @@ try{document.documentElement.dataset.theme=
       <span id="sync-status" class="hint"></span>
       <span id="current-account" class="current-account" title="目前登入帳號"></span>
       <button id="btn-switch-account" class="btn-ghost small" type="button">切換帳號</button>
+      <button id="btn-install" class="btn-ghost small" type="button" hidden>📱 安裝App</button>
       <button id="btn-logout" class="btn-ghost small">登出</button>
     </div>
     </div>
@@ -437,8 +446,9 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261221bp"></script>
-<script src="js/changelog.js?v=20261221bp"></script>
-<script src="js/app.js?v=20261221bp"></script>
+<script src="js/firebase-config.js?v=20261221bq"></script>
+<script src="js/changelog.js?v=20261221bq"></script>
+<script src="js/app.js?v=20261221bq"></script>
+<script src="js/pwa.js?v=20261221bq"></script>
 </body>
 </html>
