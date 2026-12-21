@@ -2072,6 +2072,68 @@ OVERNIGHT_BRANCHES = {"凱基台北", "凱基松山", "富邦建國", "元大土
 def _is_overnight_branch(name):
     return name in OVERNIGHT_BRANCHES or name.endswith(("嘉義", "虎尾"))
 
+
+def _branch_buy_history(entry):
+    """分點買超榜歷史（近7個揭露日）：由已存歷史＋前一日榜＋當日榜組裝。
+    格式 [[日期, [[分點, 買超張數], ...]], ...]，只進不退、去重。"""
+    hist = {}
+    for item in entry.get("branchBuyHistory") or []:
+        if isinstance(item, (list, tuple)) and len(item) == 2 and item[0]:
+            hist[item[0]] = item[1] or []
+    if entry.get("prevBranchTopDate") and entry.get("prevBranchBuyTop"):
+        hist[entry["prevBranchTopDate"]] = entry["prevBranchBuyTop"]
+    if entry.get("branchTopDate") and entry.get("branchBuyTop"):
+        hist[entry["branchTopDate"]] = entry["branchBuyTop"]
+    return [[d, hist[d]] for d in sorted(hist)[-7:]]
+
+def _accumulation(entry, shares_outstanding, krows):
+    """主力囤貨分點偵測：非隔日沖分點連續交易日進買超榜（前15名）且
+    累計買超達門檻（>=200張或>=股本0.2%）。連續以實際交易日曆核對，
+    缺榜日即中斷、不推估榜外買賣。估計均價以各日收盤價按張數加權，
+    非實際成交均價；缺收盤價就不給均價。回傳最多3個分點。"""
+    hist = _branch_buy_history(entry)
+    if len(hist) < 2 or hist[-1][0] != entry.get("branchTopDate"):
+        return []
+    closes = {h.get("date"): h.get("close") for h in (krows or [])}
+    trading = sorted({d for d in closes if d and d <= hist[-1][0]}
+                     | {d for d, _ in hist})
+    # 只保留到當日為止的交易日序列，連續日必須相鄰
+    pos = {d: i for i, d in enumerate(trading)}
+    by_date = {d: {n: net for n, net in rows if net and net > 0}
+               for d, rows in hist}
+    out = []
+    for name, today_net in by_date[hist[-1][0]].items():
+        if _is_overnight_branch(name):
+            continue
+        days, cum, weighted, priced = 0, 0, 0.0, 0
+        i = pos[hist[-1][0]]
+        while i >= 0:
+            d = trading[i]
+            net = (by_date.get(d) or {}).get(name)
+            if not net:
+                break
+            days += 1; cum += net
+            if isinstance(closes.get(d), (int, float)):
+                weighted += closes[d] * net; priced += net
+            i -= 1
+        if days < 2:
+            continue
+        share_pct = (cum / shares_outstanding * 100
+                     if shares_outstanding else None)
+        if cum < 200 and not (share_pct is not None and share_pct >= 0.2):
+            continue
+        item = {"n": name, "days": days, "net": cum,
+                "todayNet": today_net,
+                "from": trading[pos[hist[-1][0]] - days + 1],
+                "to": hist[-1][0]}
+        if share_pct is not None:
+            item["sharePct"] = round(share_pct, 2)
+        if priced == cum and cum:
+            item["avgPrice"] = round(weighted / cum, 2)
+        out.append(item)
+    out.sort(key=lambda x: (-x["days"], -x["net"]))
+    return out[:3]
+
 def _yahoo_main(code, market):
     suffix = ".TW" if market == "上市" else ".TWO"
     text = _fetch_retry(f"https://tw.stock.yahoo.com/quote/{code}{suffix}/broker-trading",
@@ -2276,9 +2338,11 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                             and entry["branchTopDate"] < ym["brokerDate"]):
                         entry["prevBranchBuyTop"] = entry.get("branchBuyTop")
                         entry["prevBranchTopDate"] = entry["branchTopDate"]
-                    entry["branchBuyTop"] = ym["_branchBuy"][:8]
-                    entry["branchSellTop"] = ym["_branchSell"][:8]
+                    entry["branchBuyTop"] = ym["_branchBuy"][:15]
+                    entry["branchSellTop"] = ym["_branchSell"][:15]
                     entry["branchTopDate"] = ym["brokerDate"]
+                    # 囤貨偵測用：保存近7個揭露日買超榜（含舊前一日榜種子）
+                    entry["branchBuyHistory"] = _branch_buy_history(entry)
             except Exception as e:
                 fm = 1
                 print(f"[warn] 主力 {code} 失敗：{e}", file=sys.stderr)
@@ -2352,6 +2416,16 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                 s["odFlipPrevDate"] = entry.get("prevBranchTopDate")
             else:
                 s.pop("odFlip", None); s.pop("odFlipPrevDate", None)
+            # 主力囤貨分點：連續買超累積（已囤張數＋估計均價）
+            acc = _accumulation(entry, s.get("sharesOutstanding"),
+                                (history or {}).get(s["code"]))
+            if acc:
+                s["accBuy"] = acc
+            else:
+                s.pop("accBuy", None)
+            # 快取補歷史種子，下一輪起累積連續日
+            if entry.get("branchBuyTop"):
+                entry["branchBuyHistory"] = _branch_buy_history(entry)
         if s.get("brokerMainNet") is not None:
             # 分母用主力資料日當天成交量（今日量或歷史量），禁止跨日相除
             bvol = s.get("volume") if (s.get("brokerDate") or data_date) == data_date else None

@@ -1002,7 +1002,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221de";
+const APP_VERSION = "20261221dg";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3617,18 +3617,37 @@ function holdWord(cur, prev, changePp) {
    前一交易日買超分點今日轉賣超（隔日反手模式），誠實標示判斷依據 */
 function overnightNote(s) {
   const parts = [];
+  const branchDate = s.branchTopDate || "";
+  const dataDate = (typeof META !== "undefined" && META && META.dataDate) || "";
+  const isToday = branchDate && (!dataDate || branchDate === dataDate);
+  const dayLabel = branchDate
+    ? (isToday ? `當日（${esc(branchDate)}）` : `${esc(branchDate)}（分點資料尚未更新到 ${esc(dataDate)}）`)
+    : "";
   if (Array.isArray(s.odBuy) && s.odBuy.length && isNum(s.odBuyNet) && s.odBuyNet > 0) {
     const names = s.odBuy.map(x => `${esc(x.n)}買超 ${fmtInt(x.net)} 張`).join("、");
     const share = isNum(s.odShare) ? `，合計占成交量 ${fmt(s.odShare, 1)}%` : "";
     const risk = isNum(s.odShare) && s.odShare >= 10
       ? "占比不低，這批買盤很可能隔天就走，追高要小心隔日賣壓"
-      : "這類分點常隔天反手賣出，明天要留意賣壓";
-    parts.push(`買盤裡有隔日沖分點：${names}${share}（${esc(s.branchTopDate || s.brokerDate || "")} 分點資料；隔日沖為市場慣稱、無官方名單），${risk}。`);
+      : "這類分點常隔天反手賣出，隔天要留意賣壓";
+    parts.push(`${dayLabel}買盤有隔日沖分點：${names}${share}（隔日沖為市場慣稱、無官方名單，僅供風險提示），${risk}。`);
+  } else if (branchDate) {
+    parts.push(`${dayLabel}買超榜分點未見已知隔日沖分點，隔日沖賣壓相對低（隔日沖為市場慣稱、無官方名單；買超榜外無法判斷）。`);
+  } else {
+    parts.push(`${dataDate ? esc(dataDate) + " " : ""}分點資料尚未取得，無法判斷當日買盤是否為隔日沖分點。`);
+  }
+  if (Array.isArray(s.accBuy) && s.accBuy.length) {
+    const names = s.accBuy.map(x =>
+      `${esc(x.n)}連續 ${fmtInt(x.days)} 個交易日買超、已囤貨 ${fmtInt(x.net)} 張` +
+      (isNum(x.avgPrice) ? `（估計均價約 ${fmt(x.avgPrice)} 元，以各日收盤價加權、非實際成交均價）` : "") +
+      (isNum(x.sharePct) ? `，約占股本 ${fmt(x.sharePct)}%` : "") +
+      `（${esc(x.from || "")}～${esc(x.to || branchDate)}，當日再買 ${fmtInt(x.todayNet)} 張）`).join("、");
+    const strong = s.accBuy.some(x => x.days >= 3);
+    parts.push(`${strong ? "主力囤貨提醒" : "初步囤貨跡象"}：${names}。同一分點持續收籌碼、不是一日買盤，後續看是否續買；分點不等於單一主力，轉賣超時要留意。`);
   }
   if (Array.isArray(s.odFlip) && s.odFlip.length) {
     const names = s.odFlip.map(x =>
-      `${esc(x.n)}（${esc(s.odFlipPrevDate || "前一交易日")}買超 ${fmtInt(x.prevNet)} 張、今日賣超 ${fmtInt(Math.abs(x.sellNet))} 張）`).join("、");
-    parts.push(`隔日反手跡象：${names}，昨天進場的短線買盤今天在出貨，籌碼穩定度要打折看。`);
+      `${esc(x.n)}（${esc(s.odFlipPrevDate || "前一交易日")}買超 ${fmtInt(x.prevNet)} 張、${esc(branchDate || "當日")}賣超 ${fmtInt(Math.abs(x.sellNet))} 張）`).join("、");
+    parts.push(`隔日反手跡象：${names}，前一交易日進場的短線買盤當日在出貨，籌碼穩定度要打折看。`);
   }
   return parts.join("");
 }
