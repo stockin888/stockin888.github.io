@@ -1772,3 +1772,24 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   .topbar{padding-top:calc(14px + env(safe-area-inset-top))}
   body{padding-bottom:env(safe-area-inset-bottom)}
 }
+
+/* 主動ETF加碼排行/持有明細 */
+.ae-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.ae-row{border:1px solid var(--line);border-radius:14px;background:var(--panel2);overflow:hidden}
+.ae-row.open{border-color:var(--accent)}
+.ae-row-head{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;
+  background:transparent;border:none;color:var(--text);text-align:left;font-size:16px}
+.ae-rank{font-weight:800;color:var(--warn);min-width:28px;text-align:center;font-size:18px}
+.ae-row-main{flex:1;min-width:0;line-height:1.5}
+.ae-row-value{font-weight:800;font-size:19px;white-space:nowrap}
+.ae-detail{padding:4px 16px 16px;border-top:1px solid var(--line)}
+.ae-summary{margin:12px 0}
+.ae-gold{color:var(--warn)}
+.ae-holders{display:flex;flex-direction:column;gap:8px}
+.ae-holder{display:flex;align-items:center;gap:14px;border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px;background:var(--panel)}
+.ae-holder-main{flex:1;min-width:0;line-height:1.55}
+.ae-holder-value{text-align:right;white-space:nowrap}
+.ae-go{width:100%;margin-top:14px}
+@media(max-width:560px){.ae-row-head,.ae-holder{gap:10px;padding:12px}
+  .ae-row-value{font-size:17px}.ae-holder-value b{font-size:15px}}

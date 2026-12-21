@@ -120,13 +120,13 @@ const ASTRO_FEATURES = [
 const TRACK_FEATURES = [["digest","每日彙整"]];
 const APLUS_FEATURES = [
   ["overview","市場總覽"],["preopen","開盤前重點"],["digest","每日彙整"],["mainforce","主力買賣"],["screener","選股器"],
-  ["ranking","個股排行"],["watchlist","我的自選股"],["inventory","現有庫存"],["calendar","重訊"],
+  ["activeetf","主動ETF"],["ranking","個股排行"],["watchlist","我的自選股"],["inventory","現有庫存"],["calendar","重訊"],
   ["detail","個股頁（含財務圖表）"]];
 const ALL_VIEWS = ["home",...ASTRO_FEATURES.map(x=>x[0]),...APLUS_FEATURES.map(x=>x[0]),"admin","changelog"];
 let PERM_TEMPLATES = {
-  "一般會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","preopen","digest","ranking","watchlist","calendar","detail"]},
+  "一般會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","preopen","digest","activeetf","ranking","watchlist","calendar","detail"]},
   "進階會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:APLUS_FEATURES.map(x=>x[0])},
-  "試用會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","preopen","digest","calendar"]},
+  "試用會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","preopen","digest","activeetf","calendar"]},
   "僅太空人": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:[]},
   "僅A+": {astro:[], aplus:APLUS_FEATURES.map(x=>x[0])},
   "全部關閉": {astro:[], aplus:[]}
@@ -1067,7 +1067,7 @@ function renderPreopen() {
   const seed1218 = {date: "2026-12-18", strategyGroups: [
     {name: "熱門籌碼", total: 9, stocks: [["2464","盟立"],["4540","全球傳動"],["3105","穩懋"],["4916","事欣科"],["3029","零壹"],["3147","大綜"],["7714","創泓科技"],["6416","瑞祺電通"],["3379","彬台"]].map(x => ({code: x[0], name: x[1]}))},
     {name: "轉折策略", total: 7, stocks: [["4912","聯德控股-KY"],["2348","海悅"],["2731","雄獅"],["2317","鴻海"],["1227","佳格"],["6535","順藥"],["1580","新麥"]].map(x => ({code: x[0], name: x[1]}))},
-    {name: "營收成長+法人佈局", total: 12, stocks: [["2352","佳世達"],["2049","上銀"],["4576","大銀微系統"],["4916","事欣科"],["4561","健椿"],["6609","瀧澤科"],["8996","高力"],["4912","聯德控股-KY"],["6416","瑞祺電通"],["3467","台灣精材"]].map(x => ({code: x[0], name: x[1]}))},
+    {name: "營收成長+法人佈局", total: 12, stocks: [["2352","佳世達"],["2049","上銀"],["4576","大銀微系統"],["4916","事欣科"],["4561","健椿"],["6609","瀧澤科"],["8996","高力"],["4912","聯德控股-KY"],["6416","瑞祺電通"],["3467","台灣精材"],["5460","同協"],["5508","永信建"]].map(x => ({code: x[0], name: x[1]}))},
   ]};
   const candidates = [
     ...((DIGEST && DIGEST.archive) || []).filter(a => a.strategyGroups && a.strategyGroups.length),
@@ -1128,6 +1128,184 @@ function renderPreopen() {
     </div>`;
   renderPreopenTxf();
 }
+
+
+/* ===== 主動ETF今日加碼排行＋個股持有明細（Chia 2026-12-21 截圖） =====
+   資料：data/active_etf_history.json（各投信官網每日持股快照，盤後管線自動更新）。
+   加碼金額＝可比對 ETF（有最新＋前一揭露日）持股股數增減 × 最新收盤價加總；
+   持有明細含只有最新快照的 ETF。覆蓋不全誠實標示，金額為已取得檔數的低估值。 */
+let ACTIVE_ETF_HIST = null, ACTIVE_ETF_MODE = "add", ACTIVE_ETF_OPEN = "";
+async function loadActiveEtf() {
+  if (!ACTIVE_ETF_HIST) {
+    try {
+      const r = await fetch("data/active_etf_history.json", {cache: "no-cache"});
+      if (r.ok) ACTIVE_ETF_HIST = await r.json();
+    } catch (e) { /* 缺檔時頁面誠實標示 */ }
+  }
+  renderActiveEtf();
+  const cur = STOCKS.find(x => x.code === detailCode);
+  if (cur && currentView === "detail") renderDetailActiveEtf(cur);
+}
+function computeActiveEtf() {
+  const hist = ACTIVE_ETF_HIST || {};
+  const cov = META.activeEtfCoverage || {};
+  const names = cov.names || {};
+  const stockMap = new Map(STOCKS.map(s => [s.code, s]));
+  const per = new Map(), etfRows = [];
+  for (const [etf, snaps] of Object.entries(hist)) {
+    const dates = Object.keys(snaps || {}).sort();
+    if (!dates.length) continue;
+    const cur = snaps[dates.at(-1)], prev = dates.length > 1 ? snaps[dates.at(-2)] : null;
+    etfRows.push({etf, name: names[etf] || etf, date: cur.date || dates.at(-1),
+      prevDate: prev ? (prev.date || dates.at(-2)) : null, comparable: !!prev});
+    const codes = new Set([...Object.keys(cur.holdings || {}),
+      ...Object.keys((prev && prev.holdings) || {})]);
+    for (const code of codes) {
+      const s = stockMap.get(code);
+      if (!s || isEtfStock(s)) continue; // 排行只留個股，不含ETF
+      const shares = (cur.holdings || {})[code] || 0;
+      const prevShares = prev ? ((prev.holdings || {})[code] || 0) : null;
+      const diff = prev ? shares - prevShares : null;
+      if (!shares && !diff) continue;
+      const price = isNum(s.close) ? s.close : null;
+      const outShares = isNum(s.sharesOutstanding) && s.sharesOutstanding > 0
+        ? s.sharesOutstanding * 1000 : null; // sharesOutstanding 單位：千股
+      let row = per.get(code);
+      if (!row) { row = {code, name: s.name, close: price, changePct: s.changePct,
+        holders: [], totalShares: 0, totalValue: 0, addCount: 0, cutCount: 0,
+        netDiffShares: 0, netAddValue: 0, grossAddValue: 0, comparableHolders: 0,
+        outShares}; per.set(code, row); }
+      if (shares > 0) {
+        const value = price ? shares * price : null;
+        row.holders.push({etf, name: names[etf] || etf, date: cur.date || dates.at(-1),
+          prevDate: prev ? (prev.date || dates.at(-2)) : null, shares,
+          lots: shares / 1000, value,
+          pctShares: outShares ? shares / outShares * 100 : null,
+          diffShares: diff, diffLots: diff === null ? null : diff / 1000,
+          diffValue: diff === null || !price ? null : diff * price});
+        row.totalShares += shares;
+        if (value) row.totalValue += value;
+      }
+      if (diff !== null && diff !== 0) {
+        row.comparableHolders++;
+        row.netDiffShares += diff;
+        if (price) {
+          row.netAddValue += diff * price;
+          if (diff > 0) row.grossAddValue += diff * price;
+        }
+        if (diff > 0) row.addCount++; else row.cutCount++;
+      }
+    }
+  }
+  const rows = [...per.values()].map(r => ({...r,
+    holderCount: r.holders.length, totalLots: r.totalShares / 1000,
+    pctShares: r.outShares ? r.totalShares / r.outShares * 100 : null,
+    holders: r.holders.sort((a, b) => (b.value || 0) - (a.value || 0))}));
+  const comparable = etfRows.filter(x => x.comparable);
+  return {rows, etfRows, comparable,
+    total: cov.total || 26,
+    missing: cov.missingEtfs || [],
+    noPrev: cov.noPrevEtfs || etfRows.filter(x => !x.comparable).map(x => x.etf),
+    dates: [...new Set(etfRows.map(x => x.date))].sort(),
+    compDates: [...new Set(comparable.map(x => x.date))].sort()};
+}
+const aeYi = v => isNum(v) ? signed(v / 1e8) + " 億" : "—";
+function activeEtfDetailHtml(r) {
+  if (!r || !r.holders.length)
+    return `<p class="hint">已取得持股的主動ETF目前沒有持有這檔（覆蓋未含全部 26 檔，見上方標示）。</p>`;
+  return `<div class="cards preopen-cards ae-summary">
+      <div class="card"><div class="label">持有 ETF（已取得快照）</div>
+        <div class="value">${fmtInt(r.holderCount)} 檔</div></div>
+      <div class="card"><div class="label">建倉數</div>
+        <div class="value">${fmtInt(r.totalLots)} 張</div></div>
+      <div class="card"><div class="label">持有市值</div>
+        <div class="value ae-gold">${fmt(r.totalValue / 1e8)} 億</div>
+        <div class="sub hint">${isNum(r.pctShares) ? "（佔股本 " + fmt(r.pctShares, 1) + "%）" : ""}</div></div>
+    </div>
+    <p class="hint">持有此股的 ETF・依市值排序（市值以 ${esc(META.dataDate || "")} 收盤價計算）</p>
+    <div class="ae-holders">` + r.holders.map((h, i) => `
+      <div class="ae-holder">
+        <span class="ae-rank">${i + 1}</span>
+        <span class="ae-holder-main"><b>${esc(h.name)}</b> <span class="hint">${esc(h.etf)}・${esc(h.date)}</span><br>
+          <span class="hint">持有 ${fmt(h.lots, 3)} 張${isNum(h.pctShares) ? "・占股份 " + fmt(h.pctShares) + "%" : ""}` +
+          (isNum(h.diffLots) ? `・較前一揭露日 <span class="${cls(h.diffLots)}">${signed(h.diffLots, h.diffLots % 1 ? 1 : 0)} 張（${aeYi(h.diffValue)}）</span>`
+            : "・無前一揭露日可比") + `</span></span>
+        <span class="ae-holder-value"><b class="ae-gold">${isNum(h.value) ? fmt(h.value / 1e8) + " 億" : "—"}</b><br>
+          <span class="hint">持倉市值</span></span>
+      </div>`).join("") + `</div>`;
+}
+function renderActiveEtf() {
+  const box = $("#activeetf-body");
+  if (!box) return;
+  if (!ACTIVE_ETF_HIST) {
+    box.innerHTML = `<div class="panel"><h3>主動ETF今日加碼排行</h3>
+      <p class="hint">持股快照載入中或尚未產生（盤後自動更新，抓不到不編造）。</p></div>`;
+    return;
+  }
+  const d = computeActiveEtf();
+  const modes = [["add", "今日加碼"], ["cut", "今日減碼"], ["hold", "持有市值"]];
+  let list = d.rows.filter(r => ACTIVE_ETF_MODE === "add" ? r.netAddValue > 0
+    : ACTIVE_ETF_MODE === "cut" ? r.netAddValue < 0 : r.totalValue > 0);
+  list.sort((a, b) => ACTIVE_ETF_MODE === "cut"
+    ? a.netAddValue - b.netAddValue
+    : ACTIVE_ETF_MODE === "hold" ? b.totalValue - a.totalValue
+    : b.netAddValue - a.netAddValue);
+  const shown = list.slice(0, 50);
+  const dateTxt = d.compDates.length
+    ? (d.compDates.length === 1 ? d.compDates[0]
+      : d.compDates[0] + "～" + d.compDates.at(-1)) : "—";
+  box.innerHTML = `<div class="panel">
+    <h3>主動ETF今日加碼排行 <span class="hint">最新揭露日 ${esc(dateTxt)}・主要主動式基金最新揭露</span></h3>
+    <p class="hint">加碼金額＝可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔主動ETF持股股數增減 × ${esc(META.dataDate || "")} 收盤價；` +
+    `另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、無前一揭露日可比（只進持有明細），${fmtInt(d.missing.length)} 檔尚未取得持股，` +
+    `所以排行金額是已取得檔數的低估值，不等於全部 26 檔合計。點任一檔看持有它的 ETF 明細。</p>
+    <div class="detail-periods">` + modes.map(([v, label]) =>
+      `<button type="button" data-ae-mode="${v}" class="${ACTIVE_ETF_MODE === v ? "active" : ""}">${label}</button>`).join("") + `</div>
+    <div class="ae-list">` + (shown.length ? shown.map((r, i) => `
+      <div class="ae-row ${ACTIVE_ETF_OPEN === r.code ? "open" : ""}">
+        <button type="button" class="ae-row-head" data-ae-open="${esc(r.code)}">
+          <span class="ae-rank">${i + 1}</span>
+          <span class="ae-row-main"><b>${esc(r.name)}</b> <span class="hint">${esc(r.code)}</span> ${pctHtml(r.changePct)}<br>
+            <span class="hint">${fmtInt(r.holderCount)} 檔持有・今日 ${fmtInt(r.addCount)} 加碼` +
+            (r.cutCount ? `・${fmtInt(r.cutCount)} 減碼` : "") + `</span></span>
+          <span class="ae-row-value ${cls(ACTIVE_ETF_MODE === "hold" ? 0 : r.netAddValue)}">` +
+            (ACTIVE_ETF_MODE === "hold" ? fmt(r.totalValue / 1e8) + " 億" : aeYi(r.netAddValue)) + `</span>
+        </button>` +
+        (ACTIVE_ETF_OPEN === r.code
+          ? `<div class="ae-detail">${activeEtfDetailHtml(r)}
+               <button type="button" class="btn-primary ae-go" data-stock="${esc(r.code)}">前往個股 →</button></div>`
+          : "") + `
+      </div>`).join("")
+      : `<p class="hint">目前沒有符合的加減碼資料（揭露日更新後自動顯示）。</p>`) + `</div>
+    ${list.length > shown.length ? `<p class="hint">共 ${fmtInt(list.length)} 檔，顯示前 ${fmtInt(shown.length)} 檔。</p>` : ""}
+  </div>`;
+}
+function renderDetailActiveEtf(s) {
+  const box = $("#detail-activeetf");
+  if (!box || !s) return;
+  if (isEtfStock(s)) {
+    box.innerHTML = `<p class="hint">這檔本身是 ETF；主動ETF加碼排行在 A+「主動ETF」頁，成分股見上方 ETF 完整分析。</p>`;
+    return;
+  }
+  if (!ACTIVE_ETF_HIST) {
+    box.innerHTML = `<p class="hint">主動ETF持有明細載入中…</p>`;
+    loadActiveEtf();
+    return;
+  }
+  const d = computeActiveEtf();
+  const r = d.rows.find(x => x.code === s.code);
+  box.innerHTML = `<p class="hint">可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔、另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、${fmtInt(d.missing.length)} 檔尚未取得；以下為已取得快照的持有明細，總數為低估值。</p>` +
+    activeEtfDetailHtml(r);
+}
+document.addEventListener("click", e => {
+  const mode = e.target.closest && e.target.closest("[data-ae-mode]");
+  if (mode) { ACTIVE_ETF_MODE = mode.dataset.aeMode; renderActiveEtf(); return; }
+  const open = e.target.closest && e.target.closest("[data-ae-open]");
+  if (open) {
+    ACTIVE_ETF_OPEN = ACTIVE_ETF_OPEN === open.dataset.aeOpen ? "" : open.dataset.aeOpen;
+    renderActiveEtf();
+  }
+});
 
 /* ================= 市場總覽 ================= */
 
@@ -8334,6 +8512,7 @@ function showView(name) {
   if (name === "calendar") loadCalendar();
   if (name === "preopen") { loadPreopen(); loadTxf();
     loadCalendar().then(() => { if (currentView === "preopen") renderPreopen(); }); }
+  if (name === "activeetf") loadActiveEtf();
   if (name === "inventory") renderInventory();
   if (name === "watchlist") { renderWatchlist(); }
   if (name === "inventory" || name === "watchlist" || name === "detail") { ensureLiveQuoteTimer(); refreshLiveQuotes(); }
@@ -8377,6 +8556,7 @@ async function openStock(code) {
   loadStockIntraday(s);
   drawDetailChart();
   renderDetailHoldings(s);
+  renderDetailActiveEtf(s);
   renderDetailFin(s);
   renderDetailDividend(s);
   $("#detail-interp").innerHTML = interpretStock(s);
