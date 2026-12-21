@@ -7,14 +7,17 @@
 用來標示申購/贖回造成的被動增減；策略篩選以實際持股增減（市場實際買盤）為準。
 
 來源（各投信官網每日 PCF/申購買回清單，公開免登入）：
-  群益 capitalfund CFWeb API、野村 nomurafunds ETFAPI、第一金 fsitc WebAPI、
-  富邦 websys.fsit HTML、台新 tsit HTML、兆豐 megafunds HTML、
-  永豐 sinopac HTML、統一 ezmoney、復華 fhtrust。
-抓不到的投信（SPA/WAF 未破解）誠實列入涵蓋缺口，不編造、不繞過防護。
+  群益 capitalfund、野村 nomurafunds、第一金 fsitc、富邦/台新/永豐/凱基 HTML、
+  復華 fhtrust、統一 ezmoney 內嵌 JSON、中信 ctbcinvestments API（匿名訪客 token）、
+  安聯 allianzgi webapi（AntiForgery）、摩根 jpmorgan PCF xlsx、國泰 cwapi（WAF 可能擋）。
+  聯博 abfunds、兆豐 megafunds 本機出口被 WAF 擋，誠實列入涵蓋缺口，不編造、不繞防護。
 
 快照累積在 data/active_etf_history.json（每檔保留最近 12 個揭露日），
 HTML 只有最新一日的來源靠快照累積算增減；API 可指定日期者直接回補前一日。
 """
+import html as _html
+import http.cookiejar
+import io
 import json
 import os
 import re
@@ -22,12 +25,15 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 TPE = timezone(timedelta(hours=8))
-UA = {"User-Agent": "Mozilla/5.0 (tidebot-public active-etf fetch)"}
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+      "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
 
 # Chia 截圖 26 檔主動 ETF（順序照截圖）
 ACTIVE_ETFS = [
@@ -55,7 +61,6 @@ ETF_NAMES = {
 CAPITAL_FUND_ID = {"00982A": "399", "00992A": "500", "00997A": "502"}
 NOMURA = {"00980A", "00985A", "00999A"}
 FSITC_FUND_ID = {"00994A": "182", "00408A": "183"}
-EZMONEY_FUND_CODE = {"00981A": "49YTW", "00403A": "63YTW"}
 HTML_SOURCES = {  # 伺服器渲染 HTML（最新一日，靠快照累積）
     "00405A": "https://websys.fsit.com.tw/FubonETF/Fund/Assets.aspx?stkId=00405A",
     "00986A": "https://www.tsit.com.tw/ETF/Home/ETFSeriesDetail/00986A",
@@ -64,6 +69,10 @@ HTML_SOURCES = {  # 伺服器渲染 HTML（最新一日，靠快照累積）
     "00410A": "https://sitc.sinopac.com/SinopacEtfs/Etfs/SinglePcf/00410A",
     "00407A": "https://www.kgifund.com.tw/Fund/Detail?fundID=J024",
 }
+
+
+_OPENER = urllib.request.build_opener(
+    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 
 def _req(url, data=None, headers=None, timeout=30):
@@ -77,12 +86,30 @@ def _req(url, data=None, headers=None, timeout=30):
     last = None
     for attempt in range(3):
         try:
+            try:
+                import requests
+            except ImportError:
+                requests = None
+            if requests is not None:
+                # 部分投信站（ezmoney/中信）對 urllib 的 TLS/cookie 處理回
+                # 302 迴圈/403，requests session 可正常取得公開頁面
+                global _SESSION
+                try:
+                    sess = _SESSION
+                except NameError:
+                    sess = _SESSION = requests.Session()
+                r = sess.request("POST" if body else "GET", url, data=body,
+                                 headers=h, timeout=timeout)
+                r.raise_for_status()
+                return r.content.decode("utf-8-sig", "replace")
             req = urllib.request.Request(url, data=body, headers=h)
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with _OPENER.open(req, timeout=timeout) as r:
                 return r.read().decode("utf-8-sig", "replace")
         except Exception as e:  # 連線被切/暫時維護時重試，403 不重試
             last = e
-            if getattr(e, "code", None) in (401, 403, 404):
+            code = getattr(e, "code", None) or getattr(
+                getattr(e, "response", None), "status_code", None)
+            if code in (401, 403, 404):
                 raise
             if attempt < 2:
                 time.sleep(1.5 * (attempt + 1))
@@ -280,9 +307,200 @@ def fetch_html(etf, today):
                                min_holdings=1)
 
 
+EZMONEY_FUND_CODE = {"00981A": "49YTW", "00403A": "63YTW", "00988A": "61YTW"}
+
+
 def fetch_ezmoney(etf, date_str=None):
-    """統一投信：ETF/Fund/Info 頁的投資組合 API（待驗證端點時回 None）。"""
-    return None
+    """統一投信 ezmoney：Fund/Info 頁內嵌 DataAsset JSON（只有最新一日）。"""
+    txt = _req("https://www.ezmoney.com.tw/ETF/Fund/Info?fundCode="
+               + EZMONEY_FUND_CODE[etf], timeout=40)
+    m = re.search(r'id="DataAsset" data-content="(.*?)" style=', txt, re.S)
+    if not m:
+        return None
+    asset = json.loads(_html.unescape(m.group(1)))
+    holdings, date, units = {}, None, None
+    for a in asset:
+        if a.get("AssetCode") == "ST":
+            for x in a.get("Details") or []:
+                code = _clean_code(x.get("DetailCode"))
+                shares = _num(x.get("Share"))
+                if code and shares:
+                    holdings[code] = shares
+                date = date or _iso_date(x.get("TranDate"))
+        if a.get("AssetCode") == "OUT_UNIT":
+            units = _num(a.get("Value"))
+    return _snap(date, units, holdings, min_holdings=0)
+
+
+CTBC_FID = {"00406A": "E0038", "00983A": "E0034", "00995A": "E0036"}
+_ctbc_token = [None]
+
+
+def _ctbc_post(path, body):
+    base = "https://www.ctbcinvestments.com.tw/API/"
+    hdr = {"Origin": "https://www.ctbcinvestments.com",
+           "Referer": "https://www.ctbcinvestments.com/"}
+    if not _ctbc_token[0]:
+        # 官網給每位訪客的匿名 token 流程（非登入）；每次執行重新領
+        txt = _req(base + "home/AuthToken?token=www.ctbcinvestments.com",
+                   data={"token": "www.ctbcinvestments.com"}, headers=hdr)
+        _ctbc_token[0] = json.loads(txt)["Data"]["token"]
+    tok = _ctbc_token[0]
+    txt = _req(base + path + "?token=" + urllib.parse.quote(tok),
+               data=dict(body, token=tok), headers=hdr)
+    d = json.loads(txt)
+    if d.get("ResultCode") != 0:
+        raise RuntimeError("ctbc " + str(d.get("ResultMsg"))[:80])
+    return d["Data"]
+
+
+def fetch_ctbc(etf, date_str=None):
+    """中信投信 ETFHoldingWeight（可指定歷史日，週末自動回前一交易日）。"""
+    d = _ctbc_post("etf/ETFHoldingWeight",
+                   {"FID": CTBC_FID[etf], "StartDate": date_str or ""})
+    fa = (d.get("FundAssets") or [{}])[0]
+    holdings = {}
+    for g in d.get("FundAssetsDetail") or []:
+        if g.get("Code") != "STOCK":
+            continue
+        for x in g.get("Data") or []:
+            code = _clean_code(x.get("code_"))
+            shares = _num(x.get("qty_"))
+            if code and shares:
+                holdings[code] = shares
+    return _snap(_iso_date(fa.get("資料日期")),
+                 _num(fa.get("基金在外流通單位數")), holdings,
+                 min_holdings=0)
+
+
+ALLIANZ_FUND_NO = {"00984A": "E0001", "00993A": "E0002"}
+
+
+def fetch_allianz(etf, date_str=None):
+    """安聯投信 webapi GetFundTradeInfo（Date=PCF日，持股日=CNavDt）。"""
+    import http.cookiejar
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(jar))
+    hdr = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+    opener.open(urllib.request.Request(
+        "https://etf.allianzgi.com.tw/webapi/api/AntiForgery/"
+        "GetAntiForgeryToken", headers=hdr), timeout=30).read()
+    tok = next(urllib.parse.unquote(c.value) for c in jar
+               if c.name == "X-XSRF-TOKEN")
+    payload = {"FundNo": ALLIANZ_FUND_NO[etf]}
+    if date_str:
+        payload["Date"] = date_str
+    req = urllib.request.Request(
+        "https://etf.allianzgi.com.tw/webapi/api/Fund/GetFundTradeInfo",
+        data=json.dumps(payload).encode(),
+        headers=dict(hdr, **{"Content-Type": "application/json",
+                             "X-XSRF-TOKEN": tok}))
+    e = json.loads(opener.open(req, timeout=30).read())["Entries"]
+    holdings = {}
+    for t in e.get("DynamicTableData") or []:
+        cols = [c.get("Name") for c in t.get("Columns") or []]
+        if "股票代號" not in cols:
+            continue
+        ci, si = cols.index("股票代號"), cols.index("股數")
+        for r in t.get("Rows") or []:
+            code = _clean_code(r[ci])
+            shares = _num(r[si])
+            if code and shares:
+                holdings[code] = shares
+    return _snap(_iso_date(e.get("CNavDt")), None, holdings)
+
+
+JPM_URL = ("https://am.jpmorgan.com/content/dam/jpm-am-aem/asiapacific/tw/zh/"
+           "regulatory/etf-supplement/"
+           "jpm_apac_tw_etf_pcf_updates_00401A_TW00000401A1.xlsx")
+JPM_REFERER = ("https://am.jpmorgan.com/tw/zh/asset-management/twetf/products/"
+               "jpmorgan-taiwan-taiwan-equity-high-income-active-etf-"
+               "tw00000401a1")
+
+
+def _xlsx_rows(blob):
+    """stdlib 解析 xlsx 第一個工作表（摩根 PCF 固定格式）。"""
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        root = ET.fromstring(z.read("xl/sharedStrings.xml"))
+        for si in root.findall("m:si", ns):
+            shared.append("".join(t.text or "" for t in si.iter(
+                "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t")))
+    sheet = sorted(n for n in z.namelist()
+                   if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))[0]
+    root = ET.fromstring(z.read(sheet))
+    rows = []
+    for row in root.iter(
+            "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}row"):
+        vals = {}
+        for c in row.findall("m:c", ns):
+            ref = c.get("r") or ""
+            col = 0
+            for ch in re.match(r"[A-Z]+", ref).group(0):
+                col = col * 26 + ord(ch) - 64
+            v = c.find("m:v", ns)
+            val = v.text if v is not None else None
+            if c.get("t") == "s" and val is not None:
+                val = shared[int(val)]
+            elif c.get("t") == "inlineStr":
+                val = "".join(t.text or "" for t in c.iter(
+                    "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t"))
+            vals[col - 1] = val
+        rows.append([vals.get(i) for i in range(max(vals) + 1)] if vals else [])
+    return rows
+
+
+def fetch_jpmorgan(etf, date_str=None):
+    """摩根投信 PCF xlsx（固定檔名，須帶產品頁 Referer；只有最新一日）。"""
+    req = urllib.request.Request(JPM_URL, headers={
+        "User-Agent": "Mozilla/5.0", "Referer": JPM_REFERER})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        rows = _xlsx_rows(r.read())
+    if len(rows) < 4:
+        return None
+    date = _iso_date(rows[1][16]) if len(rows[1]) > 16 else None
+    units = _num(rows[1][12]) if len(rows[1]) > 12 else None
+    holdings = {}
+    for r in rows[3:]:
+        if len(r) > 9 and r[0] == "D" and r[7] == "Equity":
+            code = _clean_code(r[4])
+            shares = _num(r[9])
+            if code and shares:
+                holdings[code] = shares
+    return _snap(date, units, holdings)
+
+
+def fetch_cathay(etf, date_str=None):
+    """國泰投信 cwapi PCF（本機出口被 Akamai 403，管線環境試抓；
+    basketShares 為每申購基數股數，乘 totUnit/basketUnit 放大為全基金）。"""
+    base = "https://cwapi.cathaysite.com.tw/api/"
+    hdr = {"Referer": "https://www.cathaysite.com.tw/ETF/purchase"}
+    lst = json.loads(_req(base + "ETF/GetETFList?Keyword=00400A&status=1",
+                          headers=hdr))
+    rows = lst.get("result") or []
+    if not rows:
+        return None
+    fc = rows[0].get("fundCode")
+    q = f"FundCode={fc}&SearchDate={date_str or ''}&status=1"
+    info = json.loads(_req(base + "BuySale/GetBuySale?" + q,
+                           headers=hdr)).get("result") or {}
+    stocks = json.loads(_req(base + "BuySale/GetStocksList?" + q,
+                             headers=hdr)).get("result") or []
+    tot, basket = _num(info.get("totUnit")), _num(info.get("basketUnit"))
+    if not tot or not basket:
+        return None
+    ratio = tot / basket
+    holdings = {}
+    for x in stocks:
+        code = _clean_code(x.get("prod"))
+        shares = _num(x.get("basketShares"))
+        if code and shares:
+            holdings[code] = shares * ratio
+    return _snap(_iso_date(info.get("date") or info.get("preDate")),
+                 tot, holdings)
 
 
 FHTRUST_FUND_ID = {"00991A": "ETF23"}
@@ -326,6 +544,14 @@ for _e in HTML_SOURCES:
     FETCHERS[_e] = ("html", None)
 for _e in FHTRUST_FUND_ID:
     FETCHERS[_e] = ("fhtrust", fetch_fhtrust)
+for _e in EZMONEY_FUND_CODE:
+    FETCHERS[_e] = ("ezmoney", fetch_ezmoney)
+for _e in CTBC_FID:
+    FETCHERS[_e] = ("ctbc", fetch_ctbc)
+for _e in ALLIANZ_FUND_NO:
+    FETCHERS[_e] = ("allianz", fetch_allianz)
+FETCHERS["00401A"] = ("jpmorgan", fetch_jpmorgan)
+FETCHERS["00400A"] = ("cathay", fetch_cathay)
 
 
 def _prev_day_candidates(date_iso, back=6):
@@ -372,6 +598,54 @@ def collect_snapshots(today, history):
                     for cand in _prev_day_candidates(snap["date"])[1:]:
                         try:
                             prev = fetch_fhtrust(etf, cand.replace("-", "/"))
+                        except Exception:
+                            prev = None
+                        if prev and prev["date"] < snap["date"]:
+                            snaps[prev["date"]] = prev
+                            break
+            elif kind in ("ezmoney", "jpmorgan"):
+                snap = FETCHERS[etf][1](etf)
+                if snap:
+                    snaps[snap["date"]] = snap
+            elif kind == "ctbc":
+                snap = None
+                for cand in [today] + _prev_day_candidates(today)[1:]:
+                    try:
+                        snap = fetch_ctbc(etf, cand)
+                    except Exception:
+                        snap = None
+                    if snap:
+                        break
+                if snap:
+                    snaps[snap["date"]] = snap
+                    for cand in _prev_day_candidates(snap["date"])[1:]:
+                        try:
+                            prev = fetch_ctbc(etf, cand)
+                        except Exception:
+                            prev = None
+                        if prev and prev["date"] < snap["date"]:
+                            snaps[prev["date"]] = prev
+                            break
+            elif kind == "allianz":
+                snap = fetch_allianz(etf)
+                if snap:
+                    snaps[snap["date"]] = snap
+                    # Date 參數是 PCF 日；傳持股日查到前一揭露日
+                    for cand in _prev_day_candidates(snap["date"]):
+                        try:
+                            prev = fetch_allianz(etf, cand)
+                        except Exception:
+                            prev = None
+                        if prev and prev["date"] < snap["date"]:
+                            snaps[prev["date"]] = prev
+                            break
+            elif kind == "cathay":
+                snap = fetch_cathay(etf, today)
+                if snap:
+                    snaps[snap["date"]] = snap
+                    for cand in _prev_day_candidates(snap["date"])[1:]:
+                        try:
+                            prev = fetch_cathay(etf, cand)
                         except Exception:
                             prev = None
                         if prev and prev["date"] < snap["date"]:

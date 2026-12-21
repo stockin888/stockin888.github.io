@@ -1124,7 +1124,7 @@ function renderPreopen() {
           (/^https?:\/\//.test(n.link || "")
             ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>`
             : esc(n.title)) +
-          ` <span class="hint">${esc(n.source || "")} ${esc(n.publishedAt || "")}</span></span></li>`).join("") + `</ul>` : ""}
+          ` <span class="hint">${esc(n.publishedAt || "")}</span></span></li>`).join("") + `</ul>` : ""}
     </div>`;
   renderPreopenTxf();
 }
@@ -1204,8 +1204,10 @@ function computeActiveEtf() {
   const comparable = etfRows.filter(x => x.comparable);
   return {rows, etfRows, comparable,
     total: cov.total || 26,
-    missing: cov.missingEtfs || [],
-    noPrev: cov.noPrevEtfs || etfRows.filter(x => !x.comparable).map(x => x.etf),
+    // 以快照實際覆蓋為準（meta 可能是上一輪管線的舊計數）
+    missing: (cov.names ? Object.keys(cov.names) : [])
+      .filter(e => !etfRows.some(x => x.etf === e)),
+    noPrev: etfRows.filter(x => !x.comparable).map(x => x.etf),
     dates: [...new Set(etfRows.map(x => x.date))].sort(),
     compDates: [...new Set(comparable.map(x => x.date))].sort()};
 }
@@ -3840,21 +3842,18 @@ function renderMainForce() {
    公開資料規則產生（data/digest.json 的 article）；舊格式彙整走備援版面。 */
 function digestNewsHtml(d) {
   const newsCats = Object.keys(d.news || {});
-  const sourcesHtml = (d.sources || []).map(src =>
-    `<span class="tag">${esc(src.name)}：${src.ok ? `✓ ${src.count} 則` : "✗ " + esc(src.note || "未取得")}</span>`
-  ).join(" ");
   const cats = newsCats.map(cat => {
     const items = d.news[cat] || [];
     return `<div class="panel"><h3>${esc(cat)}</h3>` + (items.length
       ? '<ul class="news-list">' + items.map(n => `<li>
           <a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>
-          <span class="hint">${esc(n.source || "")}${n.publishedAt ? "・" + esc(n.publishedAt) : ""}</span>
+          <span class="hint">${esc(n.publishedAt || "")}</span>
         </li>`).join("") + "</ul>"
       : '<p class="hint">本類本次無新聞。</p>') + "</div>";
   }).join("");
   return `<div class="panel"><h3>重要金融與產業新聞
       <span class="hint">過去一天精選，標題與連結，點開看原文（版權屬原媒體）</span></h3>
-      <p>${sourcesHtml}</p></div>
+      </div>
     <div class="mf-grid">${cats}</div>`;
 }
 function digestArchiveHtml(d) {

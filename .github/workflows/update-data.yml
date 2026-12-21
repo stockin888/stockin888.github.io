@@ -60,6 +60,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 安裝抓取套件（部分投信官網需 requests session）
+        run: pip install --quiet requests
+
       - name: 抓取證交所／櫃買中心公開資料並產生 JSON
         run: python3 scripts/fetch_data.py
 
