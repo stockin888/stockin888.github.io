@@ -2166,22 +2166,62 @@ def _yahoo_main(code, market):
             "_branchBuy": _branches("買超券商|買進|賣出|買超張數", "賣超券商"),
             "_branchSell": _branches("賣超券商|買進|賣出|賣超張數", "我的自選股")}
 
-def _cmoney_diff(code):
-    text = _fetch_retry(f"https://api.cmoney.tw/forum/stock/{code}?s=main-force",
+_CMONEY_KEY = None
+def _cmoney_key():
+    """籌碼K線公開頁的 cmkey（頁型金鑰、與個股無關）：每輪管線抓一次
+    公開頁取得，不寫死，避免金鑰輪替後整批失敗。"""
+    global _CMONEY_KEY
+    if _CMONEY_KEY:
+        return _CMONEY_KEY
+    text = _fetch_retry("https://www.cmoney.tw/finance/2330/stockmainkline",
                         timeout=25, tries=2)
-    plain = re.sub(r"\s+", "", re.sub(r"<[^>]+>", "|", text))
-    plain = re.sub(r"\|+", "|", plain)
-    # 表格列：日期|收盤價|買賣超|家數差|5日集中|20日集中
-    rows = re.findall(r"(\d{4}/\d{2}/\d{2})\|([\d,.]+)\|(-?[\d,]+)\|(-?[\d,]+)\|", plain)
-    if not rows:
+    m = re.search(r"primary-navi-now'><a[^>]*cmkey='([^']+)'", text)
+    if not m:
+        raise ValueError("CMoney 籌碼K線 cmkey 找不到")
+    _CMONEY_KEY = m.group(1)
+    return _CMONEY_KEY
+
+def _cmoney_diff(code):
+    """家數差＝買家數－賣家數（CMoney 籌碼K線 tradersum，與股票挖土機
+    同定義；2026-12-21 台積電 -16 經 Chia 確認）。舊版誤用論壇
+    main-force 頁：公布晚一天，造成全市場家數差停在前一交易日
+    （2026-12-22 早上仍停在 12/18，僅手動補值 46 檔為 12/21）。同一回應的主力買賣超另抓 mainforceoverbuy 同步。"""
+    import urllib.parse
+    key = _cmoney_key()
+    def _get(action):
+        q = urllib.parse.urlencode({"action": action, "stockId": code,
+                                    "days": 10, "cmkey": key})
+        text = _fetch_retry(
+            "https://www.cmoney.tw/finance/ashx/MainPage.ashx?" + q,
+            timeout=25, tries=2,
+            headers={"Referer": f"https://www.cmoney.tw/finance/{code}/stockmainkline"})
+        rows = json.loads(text)
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(f"CMoney {action} 無資料")
+        return sorted(rows, key=lambda r: r.get("Date") or "")
+    rows = _get("tradersum")
+    last = rows[-1]
+    diff = last.get("TraderSum")
+    buyer, seller = last.get("BuyerCount"), last.get("SellerCount")
+    if not isinstance(diff, (int, float)):
         raise ValueError("CMoney 家數差找不到")
-    rows.sort(key=lambda r: r[0], reverse=True)
-    date_s, _close, _main, diff = rows[0]
-    diffs = [int(r[3].replace(",", "")) for r in rows[:5]]
-    return {"brokerBuySellDiff": int(diff.replace(",", "")),
-            "brokerDiffDate": date_s.replace("/", "-"),
-            "brokerDiff5d": sum(diffs), "brokerDiffDays": len(diffs),
-            "_cmoneyMain": int(_main.replace(",", ""))}
+    if isinstance(buyer, (int, float)) and isinstance(seller, (int, float)) \
+            and int(buyer) - int(seller) != int(diff):
+        raise ValueError("CMoney 家數差買賣家數不符")
+    date_s = str(last.get("Date") or "")
+    diffs = [int(r["TraderSum"]) for r in rows[-5:]
+             if isinstance(r.get("TraderSum"), (int, float))]
+    out = {"brokerBuySellDiff": int(diff),
+           "brokerDiffDate": f"{date_s[:4]}-{date_s[4:6]}-{date_s[6:8]}",
+           "brokerDiff5d": sum(diffs), "brokerDiffDays": len(diffs)}
+    try:
+        mrows = _get("mainforceoverbuy")
+        if mrows and str(mrows[-1].get("Date")) == date_s \
+                and isinstance(mrows[-1].get("OverBuy"), (int, float)):
+            out["_cmoneyMain"] = int(mrows[-1]["OverBuy"])
+    except Exception:
+        pass  # 主力有 Yahoo 來源，抓不到不擋家數差
+    return out
 
 def _preset_codes(stocks):
     """五個預設策略目前選出的股票（與前端 js/app.js PRESETS 同定義），
