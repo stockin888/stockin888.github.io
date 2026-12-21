@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>/* 版本檢查：手機快取舊版時自動強制刷新一次 */
-(function(){var V="20261221bx";try{
+(function(){var V="20261221bz";try{
 fetch("index.html?vc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(h){
 var m=h.match(/app\.js\?v=(\d{8}[a-z]+)/);
 if(m&&m[1]>V&&sessionStorage.getItem("vc-"+m[1])!=="1"){
@@ -30,7 +30,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261221bx">
+<link rel="stylesheet" href="css/style.css?v=20261221bz">
 </head>
 <body>
 
@@ -266,7 +266,7 @@ try{document.documentElement.dataset.theme=
 
     <section id="view-digest" class="view" hidden>
       <div id="digest-body">
-        <p class="hint">每日彙整載入中…（每日台灣時間 20:00 由 GitHub Actions 產生：《籌碼放大鏡》版式盤勢彙整＋策略個股＋重要財經／產業新聞）</p>
+        <p class="hint">每日彙整載入中…（每日台灣時間 20:00 由 GitHub Actions 產生：《籌碼放大鏡》版式盤勢彙整＋策略個股）</p>
       </div>
     </section>
 
@@ -374,11 +374,6 @@ try{document.documentElement.dataset.theme=
         <div id="cal-exdiv"><p class="hint">載入中…</p></div>
       </div>
       <div class="panel">
-        <h3>個股新聞摘要 <span class="hint" id="cal-news-updated"></span></h3>
-        <p class="hint">搜尋代號或名稱，顯示近3個月新聞標題摘要（點標題看原文）</p>
-        <div id="cal-news"><p class="hint">載入中…</p></div>
-      </div>
-      <div class="panel">
         <h3>重大訊息</h3>
         <p class="hint">上市櫃公司即時重大訊息</p>
         <div id="cal-ann"><p class="hint">載入中…</p></div>
@@ -441,10 +436,8 @@ try{document.documentElement.dataset.theme=
         <h3 id="detail-dividend-title">股息政策</h3>
         <div id="detail-dividend"><p class="hint">載入中…</p></div>
         <div id="detail-interp"></div>
-        <h3>個股新聞摘要</h3>
-        <div id="detail-news"><p class="hint">載入中…</p></div>
         <h3 id="detail-intel-title">公司營運重點</h3>
-        <div id="detail-intel"><p class="hint">依公開資料、新聞與財報自動整理，缺資料誠實標示。</p></div>
+        <div id="detail-intel"><p class="hint">依公開資料與財報自動整理，缺資料誠實標示。</p></div>
       </div>
     </section>
   </main>
@@ -460,9 +453,9 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261221bx"></script>
-<script src="js/changelog.js?v=20261221bx"></script>
-<script src="js/app.js?v=20261221bx"></script>
-<script src="js/pwa.js?v=20261221bx"></script>
+<script src="js/firebase-config.js?v=20261221bz"></script>
+<script src="js/changelog.js?v=20261221bz"></script>
+<script src="js/app.js?v=20261221bz"></script>
+<script src="js/pwa.js?v=20261221bz"></script>
 </body>
 </html>

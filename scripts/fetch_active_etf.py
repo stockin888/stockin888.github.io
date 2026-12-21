@@ -9,8 +9,12 @@
 來源（各投信官網每日 PCF/申購買回清單，公開免登入）：
   群益 capitalfund、野村 nomurafunds、第一金 fsitc、富邦/台新/永豐/凱基 HTML、
   復華 fhtrust、統一 ezmoney 內嵌 JSON、中信 ctbcinvestments API（匿名訪客 token）、
-  安聯 allianzgi webapi（AntiForgery）、摩根 jpmorgan PCF xlsx、國泰 cwapi（WAF 可能擋）。
-  聯博 abfunds、兆豐 megafunds 本機出口被 WAF 擋，誠實列入涵蓋缺口，不編造、不繞防護。
+  安聯 allianzgi webapi（AntiForgery）、摩根 jpmorgan PCF xlsx、國泰 cwapi、
+  聯博 abfunds 官方 PCF 頁、兆豐 megafunds 官方 PCF 頁（trade_pcf）。
+  國泰/聯博/兆豐本機出口被 WAF 擋（403/連線中斷），管線環境每輪試抓官方入口，
+  抓到自動進快照；抓不到誠實列入涵蓋缺口，不編造、不繞防護。
+  清單核對（2026-12-21 Chia 提供證交所主動式ETF列表頁）：26 檔代號/名稱與
+  證券名稱逐檔一致；證交所頁另有較新掛牌主動ETF不在此 26 檔策略定義內。
 
 快照累積在 data/active_etf_history.json（每檔保留最近 12 個揭露日），
 HTML 只有最新一日的來源靠快照累積算增減；API 可指定日期者直接回補前一日。
@@ -65,7 +69,9 @@ HTML_SOURCES = {  # 伺服器渲染 HTML（最新一日，靠快照累積）
     "00405A": "https://websys.fsit.com.tw/FubonETF/Fund/Assets.aspx?stkId=00405A",
     "00986A": "https://www.tsit.com.tw/ETF/Home/ETFSeriesDetail/00986A",
     "00987A": "https://www.tsit.com.tw/ETF/Home/ETFSeriesDetail/00987A",
-    "00996A": "https://www.megafunds.com.tw/MEGA/etf/etf_product.aspx?id=23",
+    # 兆豐官方申購買回清單（PCF）頁；聯博官方 PCF 頁（ISIN TW00000404A5）
+    "00996A": "https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx",
+    "00404A": "https://www.abfunds.com.tw/zh-tw/etfs/pcf.TW00000404A5.html",
     "00410A": "https://sitc.sinopac.com/SinopacEtfs/Etfs/SinglePcf/00410A",
     "00407A": "https://www.kgifund.com.tw/Fund/Detail?fundID=J024",
 }

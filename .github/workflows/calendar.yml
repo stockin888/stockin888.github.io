@@ -1,7 +1,7 @@
 name: 重訊行事曆更新
 
 # 每天（含週末/假日）全天每 15 分鐘更新重大訊息與除權息預告，盤後與深夜公告不漏。
-# GitHub 排程可能延遲/跳過，錯開整點降低壅塞；個股新聞與彙整重產每小時一次。
+# GitHub 排程可能延遲/跳過，錯開整點降低壅塞；彙整重產每小時一次。
 on:
   schedule:
     - cron: "7,22,37,52 * * * *"
@@ -23,10 +23,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 scripts/fetch_calendar.py
-      # 個股新聞與彙整重產較重，每小時一次（台北時間 :07 那輪）；重訊每15分鐘
+      # 彙整重產較重，每小時一次（台北時間 :07 那輪）；重訊每15分鐘
       - run: |
           if [ "$(TZ=Asia/Taipei date +%M)" -lt 20 ]; then
-            python3 scripts/fetch_stock_news.py --limit 240 || true
             python3 scripts/make_digest.py || true
           else
             echo "本輪只更新重訊"
@@ -34,5 +33,5 @@ jobs:
       - run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add data/calendar.json data/stock_news.json data/digest.json
+          git add data/calendar.json data/digest.json
           if git diff --cached --quiet; then echo "重訊無變動"; else git commit -m "data: 重訊行事曆更新" && git pull --rebase && git push; fi

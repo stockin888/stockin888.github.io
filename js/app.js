@@ -1089,8 +1089,6 @@ function renderPreopen() {
   const today = taipeiDateStr();
   const exdiv = ((typeof CALENDAR !== "undefined" && CALENDAR && CALENDAR.exdiv) || [])
     .filter(x => x.date === today);
-  const newsCats = (DIGEST && DIGEST.news) || {};
-  const news = [...(newsCats["總經政策"] || []), ...(newsCats["AI半導體"] || [])].slice(0, 5);
 
   box.innerHTML = `
     <div class="panel">
@@ -1119,12 +1117,6 @@ function renderPreopen() {
         : `<h4 class="preopen-sub">策略關注股</h4><p class="hint">前一交易日選股名單累積中（每日盤後自動保存，下一交易日顯示表現）。</p>`}
       ${exdiv.length ? `<h4 class="preopen-sub">今日除權息</h4><p class="preopen-group">` +
         exdiv.map(x => `<button class="stock-link" data-stock="${esc(x.code)}">${esc(x.name)}</button> <span class="hint">${esc(x.desc || "")}</span>`).join("、") + `</p>` : ""}
-      ${news.length ? `<h4 class="preopen-sub">重要新聞</h4><ul class="watch-list">` +
-        news.map(n => `<li><span class="watch-num">・</span><span>` +
-          (/^https?:\/\//.test(n.link || "")
-            ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>`
-            : esc(n.title)) +
-          ` <span class="hint">${esc(n.publishedAt || "")}</span></span></li>`).join("") + `</ul>` : ""}
     </div>`;
   renderPreopenTxf();
 }
@@ -1207,6 +1199,9 @@ function computeActiveEtf() {
     // 以快照實際覆蓋為準（meta 可能是上一輪管線的舊計數）
     missing: (cov.names ? Object.keys(cov.names) : [])
       .filter(e => !etfRows.some(x => x.etf === e)),
+    missingNames: (cov.names ? Object.keys(cov.names) : [])
+      .filter(e => !etfRows.some(x => x.etf === e))
+      .map(e => (names[e] || e) + " " + e),
     noPrev: etfRows.filter(x => !x.comparable).map(x => x.etf),
     dates: [...new Set(etfRows.map(x => x.date))].sort(),
     compDates: [...new Set(comparable.map(x => x.date))].sort()};
@@ -1259,7 +1254,8 @@ function renderActiveEtf() {
   box.innerHTML = `<div class="panel">
     <h3>主動ETF今日加碼排行 <span class="hint">最新揭露日 ${esc(dateTxt)}・主要主動式基金最新揭露</span></h3>
     <p class="hint">加碼金額＝可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔主動ETF持股股數增減 × ${esc(META.dataDate || "")} 收盤價；` +
-    `另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、無前一揭露日可比（只進持有明細），${fmtInt(d.missing.length)} 檔尚未取得持股，` +
+    `另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、無前一揭露日可比（只進持有明細），${fmtInt(d.missing.length)} 檔尚未取得持股` +
+    (d.missingNames.length ? `（${esc(d.missingNames.join("、"))}，官方揭露入口已接、管線每輪試抓）` : "") + `，` +
     `所以排行金額是已取得檔數的低估值，不等於全部 26 檔合計。點任一檔看持有它的 ETF 明細。</p>
     <div class="detail-periods">` + modes.map(([v, label]) =>
       `<button type="button" data-ae-mode="${v}" class="${ACTIVE_ETF_MODE === v ? "active" : ""}">${label}</button>`).join("") + `</div>
@@ -3835,27 +3831,11 @@ function renderMainForce() {
 
 /* ================= 每日彙整（籌碼放大鏡版式） =================
    標題「MMDD籌碼放大鏡」＋一句話標題、開頭總結、四段盤勢（台股大盤／
-   台指期與夜盤／外資、主力與內資籌碼動向／美股、全球宏觀經濟與利率
-   消息，各帶數字小標、數據段與白話判讀）、今晚與明日三大觀察重點、
-   三策略分組（熱門籌碼／轉折策略／營收成長及法人佈局，逐檔籌碼白話
-   分析）、重要金融與產業新聞。文章由 scripts/make_digest.py 依當日
+   台指期與夜盤／外資、主力與內資籌碼動向／美股與國際市場，各帶數字
+   小標、數據段與白話判讀）、今晚與明日三大觀察重點、三策略分組
+   （熱門籌碼／轉折策略／營收成長及法人佈局，逐檔籌碼白話分析）。
+   文章由 scripts/make_digest.py 依當日
    公開資料規則產生（data/digest.json 的 article）；舊格式彙整走備援版面。 */
-function digestNewsHtml(d) {
-  const newsCats = Object.keys(d.news || {});
-  const cats = newsCats.map(cat => {
-    const items = d.news[cat] || [];
-    return `<div class="panel"><h3>${esc(cat)}</h3>` + (items.length
-      ? '<ul class="news-list">' + items.map(n => `<li>
-          <a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>
-          <span class="hint">${esc(n.publishedAt || "")}</span>
-        </li>`).join("") + "</ul>"
-      : '<p class="hint">本類本次無新聞。</p>') + "</div>";
-  }).join("");
-  return `<div class="panel"><h3>重要金融與產業新聞
-      <span class="hint">過去一天精選，標題與連結，點開看原文（版權屬原媒體）</span></h3>
-      </div>
-    <div class="mf-grid">${cats}</div>`;
-}
 function digestArchiveHtml(d) {
   const archiveHtml = (d.archive || []).length
     ? '<ul class="news-list">' + d.archive.map(a => `<li>
@@ -4354,9 +4334,9 @@ function digestStockChartsHtml(st) {
 }
 /* ================= 每日彙整：手寫市場筆記圖（4 頁） =================
    依當天彙整重點自動產生 4 頁筆記本風格圖片（canvas），可逐頁下載 PNG：
-   (1/4) 台股盤勢與週線 (2/4) 國際利率與事件 (3/4) 外資與法人籌碼
+   (1/4) 台股盤勢與週線 (2/4) 國際市場與事件 (3/4) 外資與法人籌碼
    (4/4) 展望與投資策略。內容只取當日彙整/站內資料，數字與彙整內文同口徑；
-   沒有的資料（日銀決策等）不編造，新聞只引用抓到的標題。 */
+   沒有的資料不編造，只用抓到的盤勢與國際市場數據。 */
 function noteLineText(line) {
   return (line.parts || []).map(x => x[0]).join("");
 }
@@ -4437,19 +4417,9 @@ function digestNotePages() {
   const page1 = {title: `${md} 市場筆記（1/4）：台股${isNum(s.turnover) && s.turnover >= 10000 ? "爆兆元天量" : "盤勢重點"}${weekly ? "與週線" + (num(weeklyPct) >= 0 ? "反彈" : "整理") : ""}`,
                  lines: p1};
 
-  /* ---- (2/4) 國際利率與事件 ---- */
+  /* ---- (2/4) 國際市場與事件 ---- */
   const p2 = [], usedTitles = new Set();
-  const focus = grab(/焦點標題：「([^」]+)」/, sec("global").subtitle || "") ||
-                grab(/總經標題是「([^」]+)」/, globalText);
-  if (focus) { usedTitles.add(focus); p2.push(L([["國際焦點：", null], [focus, "yellow"]], "clock")); }
   const quad = /四巫日/.test(allText);
-  const kw = /央行|升息|降息|利率|日銀|BOJ|聯準會|Fed|四巫日|美股|費半|新台幣|匯率|通膨|CPI/;
-  const macroNews = ((d.news || {})["總經政策"] || [])
-    .map(x => x.title).filter(t => t && kw.test(t) && !usedTitles.has(t));
-  for (const t of macroNews.slice(0, quad ? 1 : 2)) {
-    usedTitles.add(t);
-    p2.push(L([[t, p2.length % 2 ? "blue" : "green"]], "star"));
-  }
   if (quad) p2.push(L([
     ["今晚迎美股", null], ["「四巫日」終極結算", "yellow"],
     ["（期貨、選擇權同日到期）", null]], "warn"));
@@ -4466,7 +4436,7 @@ function digestNotePages() {
     ["台指期：", null], [sec("futures").subtitle, "blue"]], "chart"));
   if (p2.length < 3 && sec("global").verdict) p2.push(L([
     ["利率與匯率一變調，", null], ["外資腳步最先跟著換", "pink"]], "warn"));
-  const page2 = {title: `${md} 市場筆記（2/4）：${quad ? "國際利率與四巫日結算" : "國際利率與事件焦點"}`,
+  const page2 = {title: `${md} 市場筆記（2/4）：${quad ? "國際市場與四巫日結算" : "國際市場與事件焦點"}`,
                  lines: p2.slice(0, 5)};
 
   /* ---- (3/4) 外資與法人籌碼 ---- */
@@ -4949,8 +4919,8 @@ function renderDigest() {
   if (!box) return;
   if (!DIGEST || !DIGEST.summary) {
     box.innerHTML = digestVideoHtml() + '<p class="hint">每日彙整尚未產生。正式站由 GitHub Actions ' +
-      '每日台灣時間 20:00 自動產生 data/digest.json（籌碼放大鏡版式盤勢彙整＋策略個股＋財經新聞），' +
-      '也可到 Actions 手動執行「每日彙整（盤勢＋新聞）」立即產生。</p>';
+      '每日台灣時間 20:00 自動產生 data/digest.json（籌碼放大鏡版式盤勢彙整＋策略個股），' +
+      '也可到 Actions 手動執行「每日彙整（盤勢＋策略）」立即產生。</p>';
     return;
   }
   if (!DIGEST.article) { renderDigestLegacy(box); return; }
@@ -5105,7 +5075,6 @@ function renderDigest() {
       .filter(i => !placedNotes.has(i)).map(i => digestNotePageHtml(i)).join("")}</div>
     ${groupsHtml}
     <p class="hint chip-note">策略個股的主力（分點前15名）、買賣家數差與籌碼集中度自動更新並標示日期，未抓到者於白話分析中註明未提供。</p>
-    ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
   updateDigestTaiexChart();
   drawDigestNotes();
@@ -5180,7 +5149,6 @@ function renderDigestLegacy(box) {
     </div>
     ${digestChartsHtml(s)}
     ${digestNotePageHtml(1)}
-    ${digestNewsHtml(d)}
     ${digestArchiveHtml(d)}`;
   updateDigestTaiexChart();
   drawDigestNotes();
@@ -5492,131 +5460,8 @@ async function renderAdmin() {
 }
 
 
-/* ================= 個股新聞摘要＋產業情報小助理 =================
-   新聞由排程 scripts/fetch_stock_news.py 累積近90天（熱門/策略/重訊股
-   優先＋輪替涵蓋全市場）；未累積到的個股誠實標示，不編造。
-   產業情報依新聞標題關鍵字分類＋財報數字整理，缺資料標「資料不足」。 */
-let STOCK_NEWS = null, stockNewsLoadedAt = 0;
-async function loadStockNews(force = false) {
-  if (!force && STOCK_NEWS && Date.now() - stockNewsLoadedAt < 10 * 60 * 1000) return STOCK_NEWS;
-  try {
-    const r = await fetch("data/stock_news.json", {cache: "no-cache"});
-    STOCK_NEWS = r.ok ? await r.json() : null;
-    stockNewsLoadedAt = Date.now();
-  } catch (e) { STOCK_NEWS = STOCK_NEWS || null; }
-  return STOCK_NEWS;
-}
-function changeOverDays(code, days) {
-  const dates = (KLINE && KLINE.dates) || [], arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
-  const closes = dates.map((d, i) => arr[i] && isNum(arr[i][3]) ? arr[i][3] : null).filter(isNum);
-  if (closes.length <= days) return null;
-  const last = closes.at(-1), base = closes.at(-1 - days);
-  return base ? (last / base - 1) * 100 : null;
-}
-const NON_NEWS_RE = /同學會|cmoney|方格子|vocus|ptt|dcard|mobile01/i;
-const onlyNews = items => (items || []).filter(n => !NON_NEWS_RE.test((n.title || "") + " " + (n.link || "")));
-function newsRowsHtml(s, items, limit = 30) {
-  const c15 = changeOverDays(s.code, 15), c3m = changeOverDays(s.code, 66);
-  const head = `<div class="news-head"><span>15日漲跌 ${pctHtml(c15)}</span>` +
-    `<span>3月漲跌 ${pctHtml(c3m)}</span>` +
-    `<button class="cal-name" data-stock="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}</button>` +
-    (s.industry ? `<span class="cal-market">${esc(s.industry)}</span>` : "") + `</div>`;
-  return head + items.slice(0, limit).map(n =>
-    `<div class="news-row"><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>` +
-    `<span class="cal-date">${esc((n.publishedAt || "").slice(5))}</span></div>`).join("");
-}
-async function renderCalendarNews() {
-  const box = $("#cal-news"); if (!box) return;
-  await Promise.all([loadStockNews(), loadDetailData()]);
-  const upd = $("#cal-news-updated");
-  if (upd) upd.textContent = STOCK_NEWS && STOCK_NEWS.updatedAt ? "更新 " + STOCK_NEWS.updatedAt : "";
-  const q = ($("#cal-search").value || "").trim().toLowerCase();
-  if (!STOCK_NEWS || !STOCK_NEWS.news) {
-    box.innerHTML = '<p class="hint">新聞資料尚未產生，排程自動更新中。</p>'; return;
-  }
-  const months = calMonths || 3;
-  const since = new Date(); since.setMonth(since.getMonth() - months);
-  const sinceStr = since.toISOString().slice(0, 10);
-  let codes = Object.keys(STOCK_NEWS.news);
-  if (q) codes = codes.filter(c => {
-    const s = STOCKS.find(x => x.code === c);
-    return c.toLowerCase().includes(q) || (s && s.name.toLowerCase().includes(q));
-  });
-  else codes = codes.sort((a, b) =>
-    ((STOCK_NEWS.news[b][0] || {}).publishedAt || "").localeCompare((STOCK_NEWS.news[a][0] || {}).publishedAt || "")).slice(0, 5);
-  const blocks = codes.map(c => {
-    const s = STOCKS.find(x => x.code === c) || {code: c, name: c};
-    const items = onlyNews(STOCK_NEWS.news[c]).filter(n => (n.publishedAt || "") >= sinceStr);
-    return items.length ? `<div class="news-block">${newsRowsHtml(s, items, q ? 40 : 5)}</div>` : "";
-  }).filter(Boolean);
-  box.innerHTML = blocks.length ? blocks.join("")
-    : `<p class="hint">${q ? esc(q) + " 近" + months + "個月尚無累積新聞（排程輪替抓取中，熱門與策略股優先）" : "尚無新聞資料"}（更新 ${esc(STOCK_NEWS.updatedAt || "")}）。</p>`;
-}
-const INTEL_CATS = [
-  ["近況發展", ["法說", "營收", "財報", "獲利", "EPS", "訂單", "擴產", "投產", "新廠", "漲停", "目標價", "重訊", "公告", "股利", "除息"]],
-  ["產業趨勢", ["產業", "需求", "市場", "成長", "趨勢", "商機", "題材", "電力", "AI", "半導體", "電網", "景氣", "循環"]],
-  ["產品線分析", ["產品", "變壓器", "伺服器", "晶片", "模組", "設備", "系統", "零組件", "充電", "材料", "零組", "機台", "解決方案"]],
-  ["長短期展望", ["展望", "明年", "後年", "2027", "2028", "2030", "能見度", "成長", "爆發", "預估", "目標"]],
-  ["供需分析", ["供需", "缺貨", "產能", "滿載", "交期", "排隊", "供應", "庫存", "缺料", "漲價"]],
-  ["接單狀況", ["訂單", "接單", "滿手", "能見度", "客戶", "下單", "合約", "得標", "出貨"]],
-  ["資本支出", ["資本支出", "擴產", "新廠", "投資", "設廠", "產能增", "購置", "廠房", "設備投資"]],
-  ["新產品", ["新產品", "新品", "推出", "發表", "上市", "量產", "認證", "通過"]],
-  ["時間表", ["2027", "2028", "2029", "2030", "明年", "後年", "Q1", "Q2", "Q3", "Q4", "投產", "上半年", "下半年"]],
-  ["利多因素", ["成長", "創高", "訂單", "擴產", "買進", "調升", "看好", "爆發", "滿載", "獲利", "配息"]],
-  ["利空因素", ["下修", "調降", "砍", "衰退", "下滑", "風險", "瓶頸", "放緩", "虧損", "減損", "訴訟"]],
-];
-/* 無新聞命中時，用公司財務/產業數據生成有依據的內容（標明依據，不編造） */
-function intelFallback(s, cat, peers) {
-  if (isEtfStock(s)) return null; /* ETF 無營收/EPS/法說/同業 */
-  const pct = v => isNum(v) ? signed(v, 1) + "%" : null;
-  const rev = pct(s.revenueMonthYoY), revCum = pct(s.revenueCumYoY);
-  const gm = isNum(s.grossMargin) ? fmt(s.grossMargin, 1) + "%" : null;
-  const eps = isNum(s.epsQuarter) ? fmt(s.epsQuarter) + " 元" : null;
-  const peerChg = peers.length
-    ? peers.reduce((a, p) => a + (isNum(p.changePct) ? p.changePct : 0), 0) / peers.length : null;
-  const basis = t => `<p>${t}</p><p class="hint">依據：公開財報/月營收/產業分類數據整理，近3個月新聞未直接提及。</p>`;
-  switch (cat) {
-    case "近況發展":
-      return (rev || eps) ? basis(`${esc(s.revenueMonthLabel || "最新月")}營收年增 ${rev || "—"}、累計年增 ${revCum || "—"}；${esc(s.quarterLabel || "最新季")} EPS ${eps || "—"}、毛利率 ${gm || "—"}。`) : null;
-    case "產業趨勢":
-      return s.industry ? basis(`屬${esc(s.industry)}產業，同業主要公司今日平均漲跌 ${isNum(peerChg) ? signed(peerChg, 2) + "%" : "—"}，可對照同業清單看資金是否往此產業集中。`) : null;
-    case "產品線分析":
-      return s.industry ? basis(`公司歸類為${esc(s.industry)}，產品細節以公司年報/法說為準；毛利率 ${gm || "—"}${s.grossMarginUp2Q ? "且連續兩季上升，產品組合有改善跡象" : ""}。`) : null;
-    case "長短期展望":
-      return (rev || s.threeRatesUp != null) ? basis(`營收累計年增 ${revCum || "—"}${s.threeRatesUp ? "、三率三升" : ""}${s.grossMarginUp2Q ? "、毛利率連兩季上升" : ""}，趨勢延續與否看下月營收與季報。`) : null;
-    case "供需分析":
-      return isNum(s.inventoryQoQ) ? basis(`存貨季增減 ${signed(s.inventoryQoQ, 1)}%${s.inventoryQoQ > 0 ? "，備貨增加，可能因應訂單或需求放緩，需對照營收判讀" : "，庫存去化中"}；毛利率 ${gm || "—"}。`) : null;
-    case "接單狀況":
-      return rev ? basis(`無公開訂單金額時以營收為出貨指標：月營收年增 ${rev}、月增 ${pct(s.revenueMonthMoM) || "—"}，3個月平均營收${isNum(s.rev3mAvg) && isNum(s.rev12mAvg) ? (s.rev3mAvg > s.rev12mAvg ? "高於" : "低於") + "12個月平均" : "—"}。`) : null;
-    case "資本支出":
-      return isNum(s.inventoryQoQ) || gm ? basis(`公開資料未揭露資本支出計畫時，先看存貨季增減 ${isNum(s.inventoryQoQ) ? signed(s.inventoryQoQ, 1) + "%" : "—"} 與毛利率 ${gm || "—"}，擴產消息以重訊/法說公告為準。`) : null;
-    case "新產品":
-      return gm ? basis(`新產品資訊以公司公告為準；目前毛利率 ${gm}${s.grossMarginUp2Q ? "連續兩季上升" : ""}，可留意法說會對新產品貢獻的說明。`) : null;
-    case "時間表":
-      return basis(`已知時程：${esc(s.revenueMonthLabel || "月營收")}已公布、${esc(s.quarterLabel || "季報")}已公布${s.exDividendDate ? "、除息日 " + esc(s.exDividendDate) : ""}；未來投產/新品時程以公司公告為準。`);
-    case "利多因素": {
-      const pros = [];
-      if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 0) pros.push(`營收年增 ${rev}`);
-      if (s.grossMarginUp2Q) pros.push("毛利率連兩季上升");
-      if (s.threeRatesUp) pros.push("三率三升");
-      if (isNum(s.instNet) && s.instNet > 0) pros.push("三大法人買超");
-      if (isNum(s.dividendYield) && s.dividendYield >= 4) pros.push(`殖利率 ${fmt(s.dividendYield, 1)}%`);
-      return pros.length ? basis(pros.join("、") + "。") : null;
-    }
-    case "利空因素": {
-      const cons = [];
-      if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY < 0) cons.push(`營收年減 ${rev}`);
-      if (isNum(s.epsYoY) && s.epsYoY < 0) cons.push(`EPS 年增 ${pct(s.epsYoY)}`);
-      if (isNum(s.instNet) && s.instNet < 0) cons.push("三大法人賣超");
-      if (isNum(s.rsi) && s.rsi > 90) cons.push(`RSI ${fmt(s.rsi, 1)} 過熱`);
-      if (isNum(s.pe) && s.pe > 40) cons.push(`本益比 ${fmt(s.pe, 1)} 偏高`);
-      return cons.length ? basis(cons.join("、") + "。")
-        : basis("目前財務數據未見明顯利空訊號（營收/EPS/法人/RSI/本益比檢查），仍需留意產業景氣變化。");
-    }
-  }
-  return null;
-}
-function renderIntel(s, items) {
+/* ================= 公司營運重點（公開資料＋財報整理） ================= */
+function renderIntel(s) {
   const box = $("#detail-intel"); if (!box) return;
   const peers = STOCKS.filter(x => x.industry && x.industry === s.industry && x.code !== s.code)
     .sort((a, b) => (b.turnoverValue || 0) - (a.turnoverValue || 0)).slice(0, 6);
@@ -5665,15 +5510,6 @@ function renderIntel(s, items) {
     : `<p class="hint">同產業資料不足。</p>`) + `</div>`);
   box.innerHTML = `<div class="intel-grid">${cards.join("")}</div>`;
 }
-async function renderDetailNews(s) {
-  const box = $("#detail-news"); if (!box) return;
-  await loadStockNews();
-  const items = onlyNews(STOCK_NEWS && STOCK_NEWS.news && STOCK_NEWS.news[s.code]);
-  box.innerHTML = items.length ? newsRowsHtml(s, items, 3)
-    : `<p class="hint">${esc(s.code)} 近3個月尚無累積新聞（排程輪替抓取中，熱門與策略股優先；更新 ${esc((STOCK_NEWS || {}).updatedAt || "")}）。</p>`;
-  renderIntel(s, items);
-}
-
 /* ================= 重訊行事曆：除權息預告＋重大訊息 ================= */
 let CALENDAR = null, calendarLoadedAt = 0, calMonths = 3; // 預設3個月內，0=全部
 const calOpen = new Set(); // 已展開全文的重訊（自動重抓時保持展開）
@@ -5736,7 +5572,6 @@ function renderCalendar() {
     `</div>`;
   }).join("")
     : `<p class="hint">${q?esc(q)+' 近3個月沒有重大訊息紀錄':'查無符合的重大訊息'}（資料更新 ${esc(CALENDAR.updatedAt||'')}，每日自動累積）。</p>`;
-  renderCalendarNews();
 }
 $("#cal-search").addEventListener("input", renderCalendar);
 $("#cal-ann").addEventListener("click", (e) => {
@@ -8532,7 +8367,7 @@ async function openStock(code) {
   setTitle("#detail-dividend-title", "配息紀錄", "股息政策");
   setTitle("#detail-intel-title", "ETF 營運重點", "公司營運重點");
   const intelBox = $("#detail-intel");
-  if (intelBox) intelBox.innerHTML = `<p class="hint">${etf ? "依公開資料與新聞自動整理，缺資料誠實標示。" : "依公開資料、新聞與財報自動整理，缺資料誠實標示。"}</p>`;
+  if (intelBox) intelBox.innerHTML = `<p class="hint">${etf ? "依公開資料自動整理，缺資料誠實標示。" : "依公開資料與財報自動整理，缺資料誠實標示。"}</p>`;
   stopStockIntraday(); STOCK_INTRADAY = null;
   currentZone = "aplus";
   showView("detail");
@@ -8559,7 +8394,7 @@ async function openStock(code) {
   renderDetailFin(s);
   renderDetailDividend(s);
   $("#detail-interp").innerHTML = interpretStock(s);
-  renderDetailNews(s);
+  renderIntel(s);
   ensureLiveQuoteTimer(); refreshLiveQuotes();
 }
 

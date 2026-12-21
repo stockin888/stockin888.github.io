@@ -4,7 +4,7 @@
 台北時間 22:00 由 GitHub Actions 執行（.github/workflows/daily-video.yml）。
 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json manifest。
 休市日產週末回顧版：本週 vs 上週變化＋週五最新三大策略名單回顧＋
-週五收盤後國際重點與重大新聞（講重點＋「A+ 的想法」判讀，不照念），
+週五收盤後國際市場重點（講重點＋「A+ 的想法」判讀，不照念），
 不重述週五盤勢細節。每天 22:00 都有新影片。
 容量清理：每次執行刪除超過 7 天的舊影片（自動版 <YYYYMMDD>-digest.mp4
 與管理員自製版 custom-<YYYYMMDD>.mp4），只保留最近 7 天（含當日），
@@ -403,9 +403,9 @@ def build_scenes(digest, edition_date=None, weekend=False):
 
 
 
-# ---------------- 週末回顧：本週 vs 上週＋週五收盤後國際新聞 ----------------
+# ---------------- 週末回顧：本週 vs 上週＋週五收盤後國際市場 ----------------
 # Chia 定義：週末回顧不是再講一次星期五的事情。內容以整週變化與
-# 週五收盤後新消息為主，不重述週五盤勢細節。
+# 週五收盤後國際市場為主，不重述週五盤勢細節。
 
 def _load(name, default):
     try:
@@ -568,74 +568,6 @@ def fetch_global(edition_date):
     return out
 
 
-NEWS_SOURCES = [
-    ("中央社產經", "https://feeds.feedburner.com/rsscna/finance"),
-    ("中央社科技", "https://feeds.feedburner.com/rsscna/technology"),
-    ("Yahoo股市", "https://tw.stock.yahoo.com/rss?category=news"),
-    ("自由時報財經", "https://news.ltn.com.tw/rss/business.xml"),
-]
-NEWS_KEYS = ["出口管制", "黑名單", "美股", "道瓊", "那斯達克", "費半", "聯準會",
-             "Fed", "升息", "降息", "利率", "美元", "匯率", "油價", "黃金",
-             "關稅", "輝達", "NVIDIA", "歐股", "日股", "港股", "陸股", "IMF",
-             "通膨", "CPI", "非農", "央行", "晶片", "半導體", "AI", "智邦",
-             "台積電", "比特幣", "加密貨幣", "貿易", "制裁"]
-NEWS_EXCLUDE = ["今彩", "大樂透", "威力彩", "房市", "房價", "速食", "醬"]
-
-
-def fetch_weekend_news(friday, edition_date):
-    """週五台股收盤（13:30）後到產片當日 22:00 的國際重大新聞標題。
-    只引用 RSS 標題原文並標明來源與時間，不編造。"""
-    start = datetime.combine(date.fromisoformat(friday), time(13, 30), TAIPEI)
-    end = datetime.combine(date.fromisoformat(edition_date), time(22, 0), TAIPEI)
-    items = []
-    for source, url in NEWS_SOURCES:
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=15) as r:
-                root = ET.fromstring(r.read())
-        except Exception as e:
-            print(f"[warn] 新聞來源 {source} 失敗：{e}", file=sys.stderr)
-            continue
-        for it in root.iter("item"):
-            title = re.sub(r"\s+", " ", (it.findtext("title") or "")).strip()
-            if not title or any(x in title for x in NEWS_EXCLUDE):
-                continue
-            try:
-                pub = parsedate_to_datetime(it.findtext("pubDate")).astimezone(TAIPEI)
-            except Exception:
-                continue
-            if not (start < pub <= end):
-                continue
-            hits = [k for k in NEWS_KEYS if k.lower() in title.lower()]
-            if not hits:
-                continue
-            score = len(hits) + (3 if any(k in title for k in
-                     ("出口管制", "黑名單", "聯準會", "升息", "降息", "關稅")) else 0) \
-                + (2 if any(k in title for k in ("美股", "費半", "輝達", "智邦")) else 0)
-            items.append({"title": title, "source": source,
-                          "publishedAt": pub.strftime("%m/%d %H:%M"), "score": score})
-    items.sort(key=lambda x: (-x["score"], x["publishedAt"]), reverse=False)
-    picked, seen, topics = [], [], collections.Counter()
-    for it in sorted(items, key=lambda x: -x["score"]):
-        # 同一事件多家標題只留一則；同主題（如出口管制）最多兩則
-        words = set(re.findall(r"[\u4e00-\u9fff]{2,}", it["title"]))
-        if any(len(words & w) >= 3 for w in seen):
-            continue
-        topic = ("出口管制" if any(k in it["title"] for k in
-                 ("出口管制", "黑名單", "智邦", "管制名單")) else
-                 next((k for k in ("輝達", "聯準會") if k in it["title"]), None))
-        if topic and topics[topic] >= 2:
-            continue
-        if topic:
-            topics[topic] += 1
-        seen.append(words)
-        picked.append(it)
-        if len(picked) >= 5:
-            break
-    picked.sort(key=lambda x: x["publishedAt"])
-    return picked
-
-
 def _global_read(glob):
     """國際市場重點＋A+ 判讀：不逐項照念數字，講方向與對台股的意涵。"""
     by = {g["name"]: g.get("changePct") for g in glob}
@@ -694,49 +626,8 @@ def _global_read(glob):
     return point, "；".join(rate_bits + comm), opinion
 
 
-NEWS_THEMES = [
-    ("出口管制", ("出口管制", "黑名單", "管制名單", "制裁", "智邦"),
-     "出口管制名單牽動台廠",
-     "這類消息先衝擊的是情緒與供應鏈想像，實際影響要看公司澄清與曝險程度；"
-     "下週先看相關個股開盤量價，恐慌性賣壓若沒有法人跟進，通常是短線震盪而不是趨勢改變。"),
-    ("輝達與AI", ("輝達", "NVIDIA", "AI", "晶片"),
-     "AI 與輝達動向仍是市場焦點",
-     "AI 題材的消息面還在主導資金方向，台廠供應鏈的訂單能見度是關鍵；"
-     "消息利多但股價不漲的，要小心利多出盡，反而是法人默默布局的才值得追蹤。"),
-    ("聯準會與利率", ("聯準會", "Fed", "升息", "降息", "利率", "通膨", "CPI", "非農"),
-     "利率路徑仍是資金面主軸",
-     "利率預期一變，成長股評價就跟著重估；下週看美債殖利率與美元是否延續，"
-     "兩者同向走強時，高本益比個股的壓力會先出現。"),
-    ("美股走勢", ("美股", "道瓊", "那斯達克", "費半"),
-     "美股走勢牽動下週開盤氣氛",
-     "美股方向決定台股開盤的情緒溫度，但台股自己的籌碼結構決定能走多遠；"
-     "開盤跳空之後，量能與外資買賣才是真正的答案。"),
-    ("關稅貿易", ("關稅", "貿易", "川普"),
-     "關稅與貿易政策出現新變數",
-     "政策消息的影響通常先反映在供應鏈移轉受惠股，實際訂單要等財報驗證；"
-     "短線跟著消息跑可以，但部位要留給基本面跟得上的公司。"),
-]
-
-
-def _news_read(news):
-    """重大新聞重點＋A+ 判讀：歸納主題講重點，不逐則照念標題。"""
-    hits = []
-    for theme, keys, point, opinion in NEWS_THEMES:
-        matched = [n for n in news if any(k in n["title"] for k in keys)]
-        if matched:
-            hits.append((theme, point, opinion, matched))
-    if not hits:
-        return ("週五收盤後沒有單一主導市場的大消息", "",
-                "消息面平靜時，行情回到籌碼與基本面，下週照原本的策略名單追蹤就好。")
-    points = "；".join(h[1] for h in hits[:3])
-    opinion = hits[0][2]
-    if len(hits) > 1:
-        opinion += "整體來看，消息面多空交雜，下週開盤先看市場選哪一邊反應，不要預設立場。"
-    return points, hits, opinion
-
-
 def build_weekend_scenes(digest, edition_date):
-    """週末回顧場景：整週變化＋週五收盤後國際新聞，不重述週五盤勢。"""
+    """週末回顧場景：整週變化＋週五收盤後國際市場，不重述週五盤勢。"""
     ws = weekly_stats(digest)
     if not ws:
         return None, None, None
@@ -771,7 +662,7 @@ def build_weekend_scenes(digest, edition_date):
                    f"上週 {prev['turnoverAvg']:,.0f} 億（{pct(turn_chg)}）", YELLOW)],
         "dialogue": "週末回顧，看整週不看單日",
         "narration": (f"{title}。週末回顧不重講星期五的盤勢，阿嘉帶你看整週變化，"
-                      f"還有週五收盤之後國際市場的新消息。先講結論，上週加權指數"
+                      f"還有週五收盤之後的國際市場。先講結論，上週加權指數"
                       f"{pct(prev['indexRet'])}，本週{('反彈' if (this['indexRet'] or 0) > 0 else '續跌')}"
                       f"{pct(this['indexRet'])}，一來一回，市場情緒完全翻面。"),
     })
@@ -915,31 +806,17 @@ def build_weekend_scenes(digest, edition_date):
                           + (f"{rate_point}。" if rate_point else "")
                           + f"A+ 的想法是，{opinion}"),
         })
-    news = fetch_weekend_news(this["end"], edition_date)
-    if news:
-        points, hits, opinion = _news_read(news)
-        scenes.append({
-            "tag": "⑦ 週五收盤後重大新聞", "pill": title,
-            "title": [(title, WHITE), ("重大新聞重點", YELLOW), ("A+ 的想法", PINK)],
-            "cards": [(f"{n['publishedAt']}・{n['source']}", n["title"][:30], "", CYAN)
-                      for n in sorted(news, key=lambda x: -x["score"])[:2]]
-                     + [("A+ 的想法", opinion.split("，")[0][:16], "判讀在旁白", PINK)],
-            "dialogue": "新聞講重點，再講 A+ 的想法",
-            "narration": (f"週五收盤後的重大新聞，重點是：{points}。"
-                          f"消息來源與時間都在畫面上。A+ 的想法是，{opinion}"),
-        })
     scenes.append({
-        "tag": "⑧ 下週觀察", "pill": title,
+        "tag": "⑦ 下週觀察", "pill": title,
         "title": [(title, WHITE), ("下週先看三件事", YELLOW), ("阿嘉的想法", PINK)],
         "cards": [("法人方向", "、".join(flip) or "外資整週買賣超延續性", "", CYAN),
-                  ("國際消息反應", (_news_read(news)[0][:24] if news else "美股與費半走勢"), "", YELLOW),
+                  ("國際市場反應", "美股與費半走勢", "", YELLOW),
                   ("量能", f"日均 {this['turnoverAvg']:,.0f} 億能否維持", "", PINK)],
         "dialogue": "阿嘉的想法是，下週看三件事",
         "narration": ("阿嘉的想法是，下週先看三件事。第一，"
                       + ("、".join(flip) + "之後，法人買盤能不能延續" if flip
                          else "法人整週方向能不能延續")
-                      + "。第二，週五收盤後的國際消息，台股開盤怎麼反應"
-                      + ("，特別是消息面主題的開盤反應" if news else "")
+                      + "。第二，週五收盤後的國際市場，台股開盤怎麼反應"
                       + f"。第三，本週日均成交值{this['turnoverAvg']:,.0f}億元的量能，"
                         "下週還在不在。量在，行情才走得遠。"),
     })
@@ -955,7 +832,7 @@ def build_weekend_scenes(digest, edition_date):
                        "turnoverAvgThis": round(this["turnoverAvg"]),
                        "turnoverAvgPrev": round(prev["turnoverAvg"]),
                        "instLotsThis": this["instLots"], "instLotsPrev": prev["instLots"]},
-            "global": glob, "news": news}
+            "global": glob}
     return scenes, title, info
 
 

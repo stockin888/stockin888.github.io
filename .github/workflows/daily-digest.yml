@@ -1,8 +1,7 @@
-name: 每日彙整（盤勢＋新聞）
+name: 每日彙整（盤勢＋策略）
 
 # 台灣時間每日 20:00（UTC 12:00）執行，產生 data/digest.json；也可手動觸發
 # 盤勢彙總讀 15:45 盤後更新的 data/market.json + data/stocks.json，
-# 新聞抓公開 RSS／公開 JSON（單一來源失敗不中斷，狀態會寫進 digest.json）
 on:
   schedule:
     - cron: "0 12 * * *"

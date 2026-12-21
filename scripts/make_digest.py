@@ -1,74 +1,25 @@
 #!/usr/bin/env python3
 """每日彙整：產生 data/digest.json（GitHub Actions 每日台灣時間 20:00 執行）。
 
-內容：
-  0. 《籌碼放大鏡》版式文章（article）：標題「MMDD籌碼放大鏡」＋一句話
-     標題、開頭總結、四段盤勢（台股大盤／台指期與夜盤／外資、主力與
-     內資籌碼動向／美股、全球宏觀經濟與利率消息，各帶數字小標、數據段
-     與白話判讀）、今晚與明日三大觀察重點、三策略分組（熱門籌碼／轉折
-     策略／營收成長+法人佈局，逐檔快照供前端籌碼白話分析）。
-     依當日公開資料規則產生，不編造數字；新聞段只引用已抓到的標題。
-  1. 今日盤勢彙總：由 data/market.json + data/stocks.json（15:45 盤後更新的結果）
-     彙整指數、成交金額、漲跌家數、三大法人、融資融券合計、產業強弱、
-     領漲／成交值／主力買超個股，並依當日資料規則產生「明日觀察」要點。
-  2. 重要財經／產業新聞標題＋來源連結：抓公開 RSS（中央社、Yahoo股市、
-     自由時報財經）與鉅亨網公開新聞 JSON，依關鍵字分為
-     總經政策／AI半導體／台股市場／金融產業四類。
-     每個來源獨立 try/except：失敗只記錄在 sources 狀態，不中斷產生，
-     前端會誠實顯示哪些來源本次未取得。
-  3. 歷史彙整保留最近 30 天（archive，只存盤勢摘要，不含新聞全文）。
-
-只用 Python 標準函式庫。新聞只取標題與連結，不轉載內文。
-離線測試：python3 scripts/make_digest.py --no-news（不抓新聞，只驗證彙總邏輯）。
+內容：《籌碼放大鏡》版式文章（標題「MMDD籌碼放大鏡」＋一句話標題、
+開頭總結、四段盤勢：台股大盤／台指期與夜盤／外資、主力與內資籌碼
+動向／美股與國際市場，各帶數字小標、數據段與白話判讀）、今晚與明日
+三大觀察重點、三策略分組（熱門籌碼／轉折策略／營收成長+法人佈局，
+逐檔快照供前端籌碼白話分析）；今日盤勢彙總與明日觀察依當日公開
+資料規則產生，不編造數字。歷史彙整保留最近 30 天（archive，只存
+盤勢摘要與前日策略名單）。只用 Python 標準函式庫。
 """
 import json
 import os
 import re
 import sys
-import urllib.request
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
-from email.utils import parsedate_to_datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 TPE = timezone(timedelta(hours=8))
 UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily digest)"}
 ARCHIVE_CAP = 30
-NEWS_PER_CATEGORY = 8
-
-# 新聞來源：公開 RSS / 公開 JSON。任一來源失效只影響該來源，前端會標示。
-NEWS_SOURCES = [
-    {"name": "中央社產經", "type": "rss",
-     "url": "https://feeds.feedburner.com/rsscna/finance"},
-    {"name": "中央社科技", "type": "rss",
-     "url": "https://feeds.feedburner.com/rsscna/technology"},
-    {"name": "Yahoo股市", "type": "rss",
-     "url": "https://tw.stock.yahoo.com/rss?category=news"},
-    {"name": "自由時報財經", "type": "rss",
-     "url": "https://news.ltn.com.tw/rss/business.xml"},
-    {"name": "鉅亨網台股", "type": "cnyes",
-     "url": "https://api.cnyes.com/media/api/v1/newslist/category/tw_stock?page=1&limit=30"},
-]
-
-CATEGORIES = [
-    ("總經政策", ["央行", "升息", "降息", "利率", "通膨", "CPI", "PPI", "GDP",
-                  "聯準會", "Fed", "關稅", "匯率", "台幣", "美元", "景氣",
-                  "出口", "外銷訂單", "失業", "油價", "國安基金", "金管會",
-                  "政策", "預算", "稅", "貿易", "G20", "峰會"]),
-    ("AI半導體", ["AI", "人工智慧", "半導體", "晶片", "台積電", "輝達", "NVIDIA",
-                  "伺服器", "CoWoS", "先進封裝", "HBM", "記憶體", "DRAM",
-                  "晶圓", "聯發科", "ASIC", "GPU", "資料中心", "機器人",
-                  "光通訊", "CPO", "散熱", "PCB", "載板"]),
-    ("金融產業", ["銀行", "金控", "保險", "證券", "投信", "ETF", "股利",
-                  "配息", "壽險", "房貸", "信用卡", "金融股", "殖利率"]),
-    ("台股市場", ["台股", "加權指數", "櫃買", "外資", "投信買", "法人", "漲停",
-                  "跌停", "成交量", "融資", "融券", "期貨", "選擇權",
-                  "除權息", "法說", "營收", "財報", "EPS", "目標價"]),
-]
-DEFAULT_CATEGORY = "台股市場"
-
-
 def load_json(name, default):
     try:
         with open(os.path.join(DATA, name), encoding="utf-8") as f:
@@ -229,110 +180,15 @@ def tomorrow_watch(summary, stocks):
     if len(hot) >= 10:
         watch.append(f"RSI 過熱（≥75）個股 {len(hot)} 檔，短線追高風險升高")
     if not watch:
-        watch.append("當日資料不足以產生觀察要點，請以盤勢彙總與新聞為準")
+        watch.append("當日資料不足以產生觀察要點，請以盤勢彙總為準")
     return watch
-
-
-# ---------------- 新聞 ----------------
-
-def fetch_url(url, timeout=20):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
-
-
-def parse_rss(raw, source_name):
-    root = ET.fromstring(raw)
-    items = []
-    for item in root.iter("item"):
-        title = (item.findtext("title") or "").strip()
-        link = (item.findtext("link") or "").strip()
-        if not title or not link.startswith("http"):
-            continue
-        published = None
-        pub = item.findtext("pubDate")
-        if pub:
-            try:
-                published = parsedate_to_datetime(pub).astimezone(TPE) \
-                    .strftime("%Y-%m-%d %H:%M")
-            except Exception:
-                published = None
-        items.append({"title": title, "link": link,
-                      "source": source_name, "publishedAt": published})
-    if not items:
-        raise ValueError("RSS 無可用項目")
-    return items
-
-
-def parse_cnyes(raw, source_name):
-    data = json.loads(raw.decode("utf-8", "replace"))
-    items_raw = []
-    if isinstance(data, dict):
-        items_raw = data.get("items") or (data.get("data") or {}).get("items") or []
-    items = []
-    for it in items_raw:
-        if not isinstance(it, dict):
-            continue
-        title = str(it.get("title") or "").strip()
-        news_id = it.get("newsId") or it.get("id")
-        if not title or not news_id:
-            continue
-        published = None
-        ts = it.get("publishAt")
-        if is_num(ts):
-            published = datetime.fromtimestamp(ts, TPE).strftime("%Y-%m-%d %H:%M")
-        items.append({"title": title,
-                      "link": f"https://news.cnyes.com/news/id/{news_id}",
-                      "source": source_name, "publishedAt": published})
-    if not items:
-        raise ValueError("鉅亨網 JSON 無可用項目")
-    return items
-
-
-def categorize(title):
-    for category, keywords in CATEGORIES:
-        if any(kw.lower() in title.lower() for kw in keywords):
-            return category
-    return DEFAULT_CATEGORY
-
-
-def collect_news(no_news=False):
-    """回傳 (依分類的新聞 dict, 各來源狀態 list)。單一來源失敗不中斷。"""
-    by_category = {name: [] for name, _ in CATEGORIES}
-    statuses, seen_titles = [], set()
-    for src in NEWS_SOURCES:
-        if no_news:
-            statuses.append({"name": src["name"], "ok": False, "count": 0,
-                             "note": "本次未抓取（範例／離線模式；正式站每日 20:00 自動抓取）"})
-            continue
-        try:
-            raw = fetch_url(src["url"])
-            items = (parse_cnyes(raw, src["name"]) if src["type"] == "cnyes"
-                     else parse_rss(raw, src["name"]))
-            added = 0
-            for item in items:
-                key = re.sub(r"\s+", "", item["title"])
-                if key in seen_titles:
-                    continue
-                seen_titles.add(key)
-                by_category[categorize(item["title"])].append(item)
-                added += 1
-            statuses.append({"name": src["name"], "ok": True, "count": added})
-        except Exception as e:
-            statuses.append({"name": src["name"], "ok": False, "count": 0,
-                             "note": f"本次未取得（{type(e).__name__}）"})
-            print(f"[warn] 新聞來源 {src['name']} 失敗：{e}", file=sys.stderr)
-    for category in by_category:
-        by_category[category] = by_category[category][:NEWS_PER_CATEGORY]
-    return by_category, statuses
-
 
 
 # ---------------- 籌碼放大鏡版式文章 ----------------
 # 依當日公開資料規則產生（不使用 AI、不編造數字）：標題「MMDD籌碼放大鏡」
 # ＋一句話標題、開頭總結、四段盤勢（各帶數字小標、數據段、白話判讀）、
 # 今晚與明日三大觀察重點、三策略分組個股（快照欄位供前端籌碼白話分析）。
-# 美股/全球段只引用已抓到的新聞標題；無新聞時誠實標示未取得。
+# 美股/國際段只用隔夜美股收盤數據（data/preopen.json）。
 # 主力（分點前15名）/家數差/集中度無自動來源，快照僅帶手動維護值。
 
 SNAPSHOT_FIELDS = [
@@ -649,27 +505,6 @@ def _txf_day(date_str):
             "change": row["close"] - prev if is_num(prev) else None}
 
 
-def _macro_highlights(news):
-    """從已抓到的新聞標題挑利率/央行/美股關鍵標題（只引用標題原文）。"""
-    keys = ["日銀", "日本央行", "BOJ", "聯準會", "Fed", "升息", "降息",
-            "四巫", "央行", "利率", "CPI", "PPI", "非農", "美股", "費半"]
-    seen, hits = set(), []
-    for cat in ("總經政策", "台股市場", "AI半導體", "金融產業"):
-        for n in news.get(cat) or []:
-            title = str(n.get("title") or "")
-            if title and title not in seen and any(k in title for k in keys):
-                seen.add(title)
-                hits.append(n)
-    # 升息/降息/央行決策類標題優先當焦點（範例：日銀升息壓軸）
-    def score(n):
-        t = str(n.get("title") or "")
-        return (3 if any(k in t for k in ("升息", "降息")) else 0) + \
-               (2 if any(k in t for k in ("日銀", "聯準會", "Fed", "四巫")) else 0) + \
-               (1 if "央行" in t else 0)
-    hits.sort(key=score, reverse=True)
-    return hits
-
-
 def _quad_witching(date_str):
     """四巫日：3/6/9/12 月第三個週五（美股期權結算）。當日或隔日凌晨
     巫婆時刻影響下一交易日，回傳說明句，否則 None。行事曆推算，不編造。"""
@@ -691,7 +526,7 @@ def _quad_witching(date_str):
     return None
 
 
-def build_article(summary, stocks, news, sources, date_str):
+def build_article(summary, stocks, date_str):
     groups = _strategy_groups(stocks, summary.get("dataDate") or date_str)
     taiex, otc = _idx(summary, "加權"), _idx(summary, "櫃買")
     night = _futures_night(date_str) or _idx(summary, "台指期")
@@ -704,15 +539,13 @@ def build_article(summary, stocks, news, sources, date_str):
     mmdd = date_str[5:].replace("-", "") if len(date_str) >= 10 else date_str
 
     # 開頭總結：照 Chia 範例寫法——戲劇化開場先講盤中劇情（開高低收/
-    # 震盪幅度），再帶法人與國際標題焦點。數字只用抓到的資料，不編造事件；
-    # 新聞只引用標題原文。
+    # 震盪幅度），再帶法人動向。數字只用抓到的資料，不編造事件。
     chg0 = taiex.get("change") if taiex else None
     pct0 = (chg0 / (taiex["value"] - chg0) * 100
             if taiex and is_num(chg0) and is_num(taiex.get("value"))
             and taiex["value"] != chg0 else None)
     st = _taiex_structure(date_str)
     txf_day = _txf_day(date_str)
-    macro_hits = _macro_highlights(news)
     turnover = summary.get("turnover")
     big_volume = is_num(turnover) and turnover >= 10000
     swing_day = bool(st and is_num(st.get("swing")) and st["swing"] >= 600)
@@ -767,11 +600,7 @@ def build_article(summary, stocks, news, sources, date_str):
         intro += (f"籌碼面三大法人合計{_buy_sell_word(total)}"
                   + (f"，其中外資{_buy_sell_word(foreign)}、投信{_buy_sell_word(trust)}"
                      if is_num(foreign) and is_num(trust) else "") + "。")
-    if macro_hits:
-        intro += f"國際面焦點落在「{macro_hits[0]['title']}」，接下來看今晚美股與台指期夜盤如何接招。"
-    intro += diverge
-
-    # 一、台股大盤
+    # 一、台股大盤    # 一、台股大盤
     strong = "、".join(i["name"] for i in summary["sectorStrong"][:3])
     weak = "、".join(i["name"] for i in summary["sectorWeak"][:3])
     leaders = "、".join(
@@ -1068,42 +897,28 @@ def build_article(summary, stocks, news, sources, date_str):
     else:
         chips_verdict = diverge
 
-    # 四、美股、全球宏觀經濟與利率消息（只引用已抓到的新聞標題原文，
-    # 標題沒寫的數字/事件一律不補）
-    macro_items = (news.get("總經政策") or [])[:4]
-    any_news = any(news.get(c) for c in news)
-    if macro_hits or macro_items:
-        lead = macro_hits[0] if macro_hits else macro_items[0]
-        global_sub = f"焦點標題：「{lead['title']}」"
-        paras = [f"【國際焦點】過去一天最受矚目的總經標題是「{lead['title']}」"
-                 f"（{lead.get('source') or ''}）。"]
-        rest = [n for n in macro_hits[1:4] if n is not lead]
-        if rest:
-            paras.append("其他利率與國際相關標題包括：" +
-                         "；".join(f"「{n['title']}」（{n.get('source') or ''}）"
-                                   for n in rest) + "。")
-        if macro_items:
-            paras.append("總經政策類標題還包括：" +
-                         "；".join(f"「{n['title']}」（{n.get('source') or ''}）"
-                                   for n in macro_items
-                                   if n['title'] not in {lead['title']} | {x['title'] for x in rest}) +
-                         "。完整標題與連結見文末「重要金融與產業新聞」。")
-        global_paras = paras + (["【四巫日行事曆】" + quad] if quad else [])
-        global_verdict = ("國際消息就像派對現場的背景音樂，音量不大時不影響跳舞，"
-                          "但利率與匯率一變調，外資的腳步最先跟著換。"
-                          "本彙整只引用標題、不轉載內文、不做額外推論；"
-                          "今晚先看美股與台指期夜盤如何反應這些消息，"
-                          "隔日外資動向常先反映國際面變化。")
-    elif any_news:
-        global_sub = "過去一天無重大國際總經消息"
-        global_paras = ["本次抓到的新聞以國內產業與市場消息為主，"
-                        "總經政策類無符合標題，盤勢先以國內籌碼為主。"]
-        global_verdict = "沒有國際消息就不硬湊，今晚先看國內法人與夜盤方向。"
+    # 四、美股與國際市場（隔夜美股收盤數據，data/preopen.json）
+    pre = load_json("preopen.json", {}) or {}
+    us = [x for x in (pre.get("us") or []) if is_num(x.get("changePct"))]
+    if us:
+        us_date = max(str(x.get("date") or "") for x in us)
+        global_sub = ("・".join(f"{x['name']} {x['changePct']:+.2f}%"
+                                for x in us[:4])
+                      + (f"（{us_date}）" if us_date else ""))
+        global_paras = ["隔夜美股收盤：" + "；".join(
+            f"{x['name']} {x['close']:,.2f}（{x['changePct']:+.2f}%）"
+            if is_num(x.get("close")) else f"{x['name']} {x['changePct']:+.2f}%"
+            for x in us) + "。"]
+        if quad:
+            global_paras.append("【四巫日行事曆】" + quad)
+        global_verdict = ("美股方向先看費半與台積電 ADR 是否同向，"
+                          "隔日外資動向常先反映國際面變化；"
+                          "今晚再看台指期夜盤如何接招。")
     else:
-        global_sub = "新聞來源本次未取得"
-        global_paras = ["本次新聞來源未取得（見文末來源狀態），"
-                        "美股與全球宏觀段不以推估內容替代。"]
-        global_verdict = "國際面資訊缺漏時，先以國內盤勢與籌碼判讀為準。"
+        global_sub = "隔夜美股數據更新中"
+        global_paras = (["【四巫日行事曆】" + quad] if quad else
+                        ["隔夜美股數據尚未更新，盤勢先以國內籌碼為主。"])
+        global_verdict = "國際面數據缺漏時，先以國內盤勢與籌碼判讀為準。"
 
     # 五、重大訊息與除權息預告（讀重訊行事曆抓取結果）
     cal = load_json("calendar.json", {}) or {}
@@ -1143,7 +958,7 @@ def build_article(summary, stocks, news, sources, date_str):
         {"key": "chips", "title": "3. 外資、主力與內資籌碼動向",
          "subtitle": chips_sub, "paragraphs": chips_paras,
          "verdict": chips_verdict},
-        {"key": "global", "title": "4. 美股、全球宏觀經濟與利率消息",
+        {"key": "global", "title": "4. 美股與國際市場",
          "subtitle": global_sub, "paragraphs": global_paras,
          "verdict": global_verdict},
         cal_section,
@@ -1171,12 +986,6 @@ def build_article(summary, stocks, news, sources, date_str):
                     + f"，{st['high']:,.0f} 點上方套牢壓力不輕；"
                     f"下一個交易日需觀察能否守住 {st['low']:,.0f} 點（今日低點）"
                     "並溫和量縮整理，切忌在急拉時過度追高。"})
-    if macro_hits:
-        watch.append({
-            "title": "國際利率消息與選股不選市",
-            "body": f"焦點標題「{macro_hits[0]['title']}」；利率政策不確定性下，"
-                    "高負債、純題材股將面臨考驗，建議保持適度現金彈性，"
-                    "資金鎖定基本面強勁、具實質營收與獲利的標的。"})
     if is_num(foreign) and foreign > 0 and is_num(trust) and trust < 0:
         watch.append({
             "title": "外資回補延續性與月線挑戰",
@@ -1230,8 +1039,8 @@ def build_article(summary, stocks, news, sources, date_str):
         {"title": "策略個股延續性",
          "body": "明日觀察熱門籌碼／轉折策略／營收成長+法人佈局"
                  "三組個股的法人買賣超是否延續。"},
-        {"title": "國際消息",
-         "body": "今晚留意美股與利率相關新聞標題，"
+        {"title": "國際市場",
+         "body": "今晚留意美股與台指期夜盤方向，"
                  "隔日外資動向常先反映國際面變化。"},
     ]
     for fb in fallbacks:
@@ -1258,11 +1067,10 @@ def build_article(summary, stocks, news, sources, date_str):
 
 # ---------------- 主流程 ----------------
 
-def build_digest(no_news=False):
+def build_digest():
     market = load_json("market.json", {})
     stocks = (load_json("stocks.json", {}) or {}).get("stocks") or []
     summary = summarize_market(market, stocks)
-    news, statuses = collect_news(no_news=no_news)
     now = datetime.now(TPE)
     # 標題/彙整日期以盤勢資料日期為準：盤中資料還是前一交易日，
     # 開頭就寫前一天；盤後資料更新為當天後才用當天日期。
@@ -1272,15 +1080,11 @@ def build_digest(no_news=False):
         "date": data_date,
         "sample": summary["sample"],
         "summary": summary,
-        "article": build_article(summary, stocks, news, statuses,
-                                 data_date),
-        "news": news,
-        "sources": statuses,
-        "note": ("新聞僅取公開 RSS／公開 JSON 的標題與連結，版權屬原媒體；"
-                 "盤勢彙總與明日觀察依當日公開資料自動產生，僅供研究參考，"
+        "article": build_article(summary, stocks, data_date),
+        "note": ("盤勢彙總與明日觀察依當日公開資料自動產生，僅供研究參考，"
                  "非投資買賣建議。"),
     }
-    # 歷史彙整：保留先前日期的摘要（不含新聞），上限 30 天
+    # 歷史彙整：保留先前日期的摘要，上限 30 天
     previous = load_json("digest.json", {})
     archive = previous.get("archive") or []
     if previous.get("date") and previous["date"] != digest["date"] \
@@ -1308,14 +1112,11 @@ def build_digest(no_news=False):
 
 
 def main():
-    no_news = "--no-news" in sys.argv or os.environ.get("DIGEST_NO_NEWS") == "1"
-    digest = build_digest(no_news=no_news)
+    digest = build_digest()
     os.makedirs(DATA, exist_ok=True)
     with open(os.path.join(DATA, "digest.json"), "w", encoding="utf-8") as f:
         json.dump(digest, f, ensure_ascii=False, indent=1)
-    ok_sources = sum(1 for s in digest["sources"] if s["ok"])
     print(f"完成：data/digest.json（{digest['date']}），"
-          f"新聞來源成功 {ok_sources}/{len(digest['sources'])}，"
           f"歷史彙整 {len(digest['archive'])} 天")
     return 0
 
