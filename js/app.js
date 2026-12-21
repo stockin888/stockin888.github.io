@@ -1028,11 +1028,15 @@ function chartPalette() {
     ? {bg:"#ffffff", grid:"#dbe2f0", text:"#5b6785", cross:"rgba(23,32,58,.55)",
        up:"#d92344", down:"#07996a", upA:"rgba(217,35,68,.8)", downA:"rgba(7,153,106,.8)",
        ma:[[5,"#b45309"],[10,"#0369a1"],[20,"#ea580c"],[60,"#16a34a"],[120,"#7c3aed"],[240,"#db2777"]],
-       rsi5:"#b45309", rsi10:"#0369a1", dot:"#b45309", dotStroke:"#ffffff", trend:"#0284c7"}
+       rsi5:"#b45309", rsi10:"#0369a1", dot:"#b45309", dotStroke:"#ffffff", trend:"#0284c7",
+       boll:"#7c3aed", bollFill:"rgba(124,58,237,.10)", kdK:"#b45309", kdD:"#0369a1",
+       dif:"#b45309", macdSig:"#0369a1", wr:"#7c3aed"}
     : {bg:"#0d1117", grid:"#263041", text:"#94a3b8", cross:"rgba(226,232,240,.75)",
        up:"#f43f5e", down:"#22c55e", upA:"rgba(244,63,94,.8)", downA:"rgba(34,197,94,.8)",
        ma:[[5,"#facc15"],[10,"#38bdf8"],[20,"#fb923c"],[60,"#4ade80"],[120,"#a78bfa"],[240,"#f472b6"]],
-       rsi5:"#facc15", rsi10:"#38bdf8", dot:"#facc15", dotStroke:"#ffffff", trend:"#22d3ee"};
+       rsi5:"#facc15", rsi10:"#38bdf8", dot:"#facc15", dotStroke:"#ffffff", trend:"#22d3ee",
+       boll:"#a78bfa", bollFill:"rgba(167,139,250,.12)", kdK:"#facc15", kdD:"#38bdf8",
+       dif:"#facc15", macdSig:"#38bdf8", wr:"#a78bfa"};
 }
 const MA_DEFS = [[5],[10],[20],[60],[120],[240]];
 const MA_LABEL = {5:"MA5",10:"MA10",20:"月線 MA20",60:"季線 MA60",120:"半年線 MA120",240:"年線 MA240"};
@@ -1066,6 +1070,86 @@ function rsiSeries(closes, n) {
       loss = (loss*(n-1) + Math.max(-d,0)) / n;
       out[i] = loss === 0 ? 100 : 100 - 100/(1 + gain/loss);
     }
+  }
+  return out;
+}
+
+/* ===== 技術指標選擇：布林通道（主圖）＋KD/MACD/RSI/威廉%R/成交量（副圖）
+   可開關、記住選擇（localStorage），個股/加權/台指期 K 線共用同一組。 ===== */
+const IND_DEFS = [
+  {id: "boll", label: "布林通道"},
+  {id: "kd", label: "KD"},
+  {id: "macd", label: "MACD"},
+  {id: "rsi", label: "RSI"},
+  {id: "wr", label: "威廉%R"},
+  {id: "vol", label: "成交量"},
+];
+let IND_ON = new Set(["boll", "kd", "macd", "rsi", "vol"]);
+try {
+  const saved = JSON.parse(localStorage.getItem("tidebot-indicators") || "null");
+  if (Array.isArray(saved)) IND_ON = new Set(saved.filter(id => IND_DEFS.some(d => d.id === id)));
+} catch (e) {}
+function bollingerSeries(closes, n = 20, k = 2) {
+  const mid = maSeries(closes, n);
+  const up = new Array(closes.length).fill(null), dn = new Array(closes.length).fill(null);
+  for (let i = n - 1; i < closes.length; i++) {
+    if (!isNum(mid[i])) continue;
+    let ss = 0, ok = true;
+    for (let j = i - n + 1; j <= i; j++) {
+      if (!isNum(closes[j])) { ok = false; break; }
+      ss += (closes[j] - mid[i]) ** 2;
+    }
+    if (!ok) continue;
+    const sd = Math.sqrt(ss / n);
+    up[i] = mid[i] + k * sd; dn[i] = mid[i] - k * sd;
+  }
+  return {up, mid, dn};
+}
+function kdSeries(rows, n = 9) {
+  const K = new Array(rows.length).fill(null), D = new Array(rows.length).fill(null);
+  let k = 50, d = 50;
+  for (let i = n - 1; i < rows.length; i++) {
+    let hi = -Infinity, lo = Infinity, ok = true;
+    for (let j = i - n + 1; j <= i; j++) {
+      if (!isNum(rows[j].h) || !isNum(rows[j].l) || !isNum(rows[j].c)) { ok = false; break; }
+      hi = Math.max(hi, rows[j].h); lo = Math.min(lo, rows[j].l);
+    }
+    if (!ok) { k = 50; d = 50; continue; }
+    const rsv = hi === lo ? 50 : (rows[i].c - lo) / (hi - lo) * 100;
+    k = k * 2 / 3 + rsv / 3; d = d * 2 / 3 + k / 3;
+    K[i] = k; D[i] = d;
+  }
+  return {K, D};
+}
+function emaSeries(values, n) {
+  const a = 2 / (n + 1), out = new Array(values.length).fill(null);
+  let cur = null;
+  values.forEach((v, i) => {
+    if (!isNum(v)) { cur = null; return; }
+    cur = cur === null ? v : a * v + (1 - a) * cur;
+    out[i] = cur;
+  });
+  return out;
+}
+function macdSeries(closes, fast = 12, slow = 26, sig = 9) {
+  const ef = emaSeries(closes, fast), es = emaSeries(closes, slow);
+  const dif = closes.map((_, i) => isNum(ef[i]) && isNum(es[i]) ? ef[i] - es[i] : null);
+  const signal = emaSeries(dif, sig);
+  const hist = dif.map((v, i) => isNum(v) && isNum(signal[i]) ? v - signal[i] : null);
+  // 前段 EMA 尚未穩定，MACD 自 slow+sig 根後才顯示，避免假交叉
+  for (let i = 0; i < Math.min(dif.length, slow + sig - 1); i++)
+    dif[i] = signal[i] = hist[i] = null;
+  return {dif, signal, hist};
+}
+function wrSeries(rows, n = 14) {
+  const out = new Array(rows.length).fill(null);
+  for (let i = n - 1; i < rows.length; i++) {
+    let hi = -Infinity, lo = Infinity, ok = true;
+    for (let j = i - n + 1; j <= i; j++) {
+      if (!isNum(rows[j].h) || !isNum(rows[j].l)) { ok = false; break; }
+      hi = Math.max(hi, rows[j].h); lo = Math.min(lo, rows[j].l);
+    }
+    if (ok && hi > lo && isNum(rows[i].c)) out[i] = (hi - rows[i].c) / (hi - lo) * -100;
   }
   return out;
 }
@@ -1264,16 +1348,29 @@ function drawProChart(cv, rows, days, opts) {
   const closes = rows.map(r => r.c);
   const mas = {}; MA_DEFS.forEach(([n]) => mas[n] = maSeries(closes, n));
   const rsi5 = rsiSeries(closes, 5), rsi10 = rsiSeries(closes, 10);
-  const W = cv.width, H = cv.height;
-  const L = opts.profile ? 170 : 56, R = W - 76, T = 14;
-  const hasVol = rows.some(r => isNum(r.vol) && r.vol > 0);
-  const priceH = Math.round(H * (hasVol ? .56 : .68)), volT = T + priceH + 18,
-        volH = hasVol ? Math.round(H * .13) : 0;
-  const rsiT = volT + volH + 22, rsiH = H - rsiT - 30;
+  const boll = IND_ON.has("boll") ? bollingerSeries(closes) : null;
+  const kd = IND_ON.has("kd") ? kdSeries(rows) : null;
+  const macd = IND_ON.has("macd") ? macdSeries(closes) : null;
+  const wr = IND_ON.has("wr") ? wrSeries(rows) : null;
+  const hasVol = IND_ON.has("vol") && rows.some(r => isNum(r.vol) && r.vol > 0);
+  // 副圖依開啟的指標動態堆疊，畫布高度跟著增減（主圖高度固定不被擠壓）
+  const subKeys = ["vol", "kd", "macd", "rsi", "wr"]
+    .filter(k => k === "vol" ? hasVol : IND_ON.has(k));
+  const W = cv.width, T = 14, priceH = 308, subH = 84, subGap = 24;
+  const H = T + priceH + subKeys.length * (subGap + subH) + 34;
+  if (cv.height !== H) cv.height = H;
+  const L = opts.profile ? 170 : 56, R = W - 76;
+  const panels = {};
+  subKeys.forEach((k, idx) => {
+    panels[k] = {t: T + priceH + subGap + idx * (subGap + subH), h: subH};
+  });
+  const bottomY = subKeys.length ? panels[subKeys.at(-1)].t + subH : T + priceH;
   let hi = -Infinity, lo = Infinity;
   view.forEach(r => { hi = Math.max(hi, r.h); lo = Math.min(lo, r.l); });
   MA_DEFS.forEach(([n]) => { if (MA_HIDDEN.has(n)) return; mas[n].slice(off).forEach(v => {
     if (isNum(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } }); });
+  if (boll) [boll.up, boll.dn].forEach(s => s.slice(off).forEach(v => {
+    if (isNum(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } }));
   const pad = (hi - lo) * .06 || 1; hi += pad; lo -= pad;
   const step = (R - L) / Math.max(1, view.length);
   const X = i => L + step * (i + .5);
@@ -1321,6 +1418,30 @@ function drawProChart(cv, rows, days, opts) {
       mas[n].slice(off).forEach((v, i) => { if (!isNum(v)) { started = false; return; }
         started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true; });
       ctx.stroke(); });
+    // 布林通道（20 日、±2 標準差）：上下軌＋中軌＋通道填色
+    if (boll) {
+      const line = (s, col, width, dash) => {
+        ctx.strokeStyle = col; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+        ctx.beginPath(); let started = false;
+        s.slice(off).forEach((v, i) => { if (!isNum(v)) { started = false; return; }
+          started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true; });
+        ctx.stroke(); ctx.setLineDash([]);
+      };
+      ctx.fillStyle = P.bollFill; ctx.beginPath(); let started = false;
+      boll.up.slice(off).forEach((v, i) => { if (!isNum(v)) return;
+        started ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); started = true; });
+      for (let i = view.length - 1; i >= 0; i--) {
+        const v = boll.dn[off + i]; if (isNum(v)) ctx.lineTo(X(i), Y(v));
+      }
+      ctx.closePath(); ctx.fill();
+      line(boll.up, P.boll, 1.6); line(boll.dn, P.boll, 1.6);
+      line(boll.mid, P.boll, 1.2, [5, 4]);
+      const lb = off + view.length - 1;
+      ctx.fillStyle = P.boll;
+      ctx.fillText(`布林(20,2) 上 ${isNum(boll.up[lb]) ? fmt(boll.up[lb], dec) : "—"}` +
+        `　中 ${isNum(boll.mid[lb]) ? fmt(boll.mid[lb], dec) : "—"}` +
+        `　下 ${isNum(boll.dn[lb]) ? fmt(boll.dn[lb], dec) : "—"}`, L, T + 12);
+    }
     // 自畫趨勢線（日期＋價格錨定，超出目前期間的部分裁切）
     if (opts.trendKey) {
       const Xat = (pt) => { const gi = dateIdx.get(pt.d);
@@ -1375,38 +1496,84 @@ function drawProChart(cv, rows, days, opts) {
       }
       ctx.restore();
     }
-    // 成交量
-    const maxVol = Math.max(1, ...view.map(r => r.vol || 0));
-    if (hasVol) { ctx.fillStyle = P.text; ctx.fillText("成交量", L, volT - 5); }
-    view.forEach((r, i) => { const prevC = (off+i) > 0 ? closes[off+i-1] : r.c;
-      const o = isNum(r.o) ? r.o : prevC;
-      ctx.fillStyle = r.c >= o ? P.upA : P.downA;
-      const h = (r.vol || 0) / maxVol * volH;
-      ctx.fillRect(X(i) - bw/2, volT + volH - h, bw, Math.max(h, r.vol ? 1 : 0)); });
-    // RSI 子圖（90 以上紅色風險區）
-    const lastRsi5 = rsi5[off + view.length - 1], lastRsi10 = rsi10[off + view.length - 1];
-    const rsiRisk = (isNum(lastRsi5) && lastRsi5 > 90) || (isNum(lastRsi10) && lastRsi10 > 90);
-    ctx.fillStyle = "rgba(244,63,94,.14)";
-    ctx.fillRect(L, rsiT, R - L, rsiH * 0.10);
-    ctx.fillStyle = P.text;
-    ctx.fillText(`RSI5 ${isNum(lastRsi5) ? fmt(lastRsi5,1) : "—"}　RSI10 ${isNum(lastRsi10) ? fmt(lastRsi10,1) : "—"}`, L, rsiT - 5);
-    if (rsiRisk) { ctx.fillStyle = "#f43f5e"; ctx.font = "bold 13px sans-serif";
-      ctx.fillText("⚠ RSI 超過 90，短線過熱風險高，追高小心", L + 170, rsiT - 5);
-      ctx.font = "12px sans-serif"; }
-    ctx.strokeStyle = P.grid;
-    [30, 50, 70].forEach(v => { const y = rsiT + (100-v)/100*rsiH;
-      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
-      ctx.fillStyle = P.text; ctx.fillText(String(v), R + 8, y + 4); });
-    { const y90 = rsiT + 0.10 * rsiH;
-      ctx.strokeStyle = "#f43f5e"; ctx.setLineDash([5,4]);
-      ctx.beginPath(); ctx.moveTo(L, y90); ctx.lineTo(R, y90); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = "#f43f5e"; ctx.fillText("90", R + 8, y90 + 4); }
-    [[rsi5, P.rsi5], [rsi10, P.rsi10]].forEach(([s, col]) => {
+    // ===== 副圖面板（依開啟的指標堆疊） =====
+    const subLine = (s, col, yOf) => {
       ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); let started = false;
       s.slice(off).forEach((v, i) => { if (!isNum(v)) { started = false; return; }
-        const y = rsiT + (100-v)/100*rsiH;
-        started ? ctx.lineTo(X(i), y) : ctx.moveTo(X(i), y); started = true; });
-      ctx.stroke(); });
+        started ? ctx.lineTo(X(i), yOf(v)) : ctx.moveTo(X(i), yOf(v)); started = true; });
+      ctx.stroke();
+    };
+    const subGrid = (p, ticks, yOf, fmtTick) => {
+      ctx.strokeStyle = P.grid; ctx.lineWidth = 1;
+      ticks.forEach(v => { const y = yOf(v);
+        ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+        ctx.fillStyle = P.text; ctx.fillText(fmtTick ? fmtTick(v) : String(v), R + 8, y + 4); });
+    };
+    const lastGi = off + view.length - 1;
+    if (panels.vol) {
+      const p = panels.vol, maxVol = Math.max(1, ...view.map(r => r.vol || 0));
+      ctx.fillStyle = P.text; ctx.fillText("成交量", L, p.t - 5);
+      view.forEach((r, i) => { const prevC = (off+i) > 0 ? closes[off+i-1] : r.c;
+        const o = isNum(r.o) ? r.o : prevC;
+        ctx.fillStyle = r.c >= o ? P.upA : P.downA;
+        const h = (r.vol || 0) / maxVol * p.h;
+        ctx.fillRect(X(i) - bw/2, p.t + p.h - h, bw, Math.max(h, r.vol ? 1 : 0)); });
+    }
+    if (panels.kd && kd) {
+      const p = panels.kd, yOf = v => p.t + (100 - v) / 100 * p.h;
+      ctx.fillStyle = P.text;
+      ctx.fillText(`KD(9,3,3)　K ${isNum(kd.K[lastGi]) ? fmt(kd.K[lastGi],1) : "—"}` +
+        `　D ${isNum(kd.D[lastGi]) ? fmt(kd.D[lastGi],1) : "—"}` +
+        (isNum(kd.K[lastGi]) && kd.K[lastGi] > 80 ? "　K 超過 80，短線偏熱" :
+         isNum(kd.K[lastGi]) && kd.K[lastGi] < 20 ? "　K 低於 20，短線超跌" : ""), L, p.t - 5);
+      subGrid(p, [20, 50, 80], yOf);
+      subLine(kd.K, P.kdK, yOf); subLine(kd.D, P.kdD, yOf);
+    }
+    if (panels.macd && macd) {
+      const p = panels.macd;
+      let mHi = 0, mLo = 0;
+      [macd.dif, macd.signal, macd.hist].forEach(s => s.slice(off).forEach(v => {
+        if (isNum(v)) { mHi = Math.max(mHi, v); mLo = Math.min(mLo, v); } }));
+      const mPad = (mHi - mLo) * .08 || 1; mHi += mPad; mLo -= mPad;
+      const yOf = v => p.t + (mHi - v) / (mHi - mLo) * p.h;
+      ctx.fillStyle = P.text;
+      ctx.fillText(`MACD(12,26,9)　DIF ${isNum(macd.dif[lastGi]) ? fmt(macd.dif[lastGi],2) : "—"}` +
+        `　訊號 ${isNum(macd.signal[lastGi]) ? fmt(macd.signal[lastGi],2) : "—"}` +
+        `　柱 ${isNum(macd.hist[lastGi]) ? fmt(macd.hist[lastGi],2) : "—"}`, L, p.t - 5);
+      subGrid(p, [0], yOf);
+      macd.hist.slice(off).forEach((v, i) => { if (!isNum(v)) return;
+        ctx.fillStyle = v >= 0 ? P.upA : P.downA;
+        const y0 = yOf(0), y1 = yOf(v);
+        ctx.fillRect(X(i) - bw/2, Math.min(y0, y1), bw, Math.max(1, Math.abs(y1 - y0))); });
+      subLine(macd.dif, P.dif, yOf); subLine(macd.signal, P.macdSig, yOf);
+    }
+    if (panels.rsi) {
+      const p = panels.rsi, yOf = v => p.t + (100 - v) / 100 * p.h;
+      const lastRsi5 = rsi5[lastGi], lastRsi10 = rsi10[lastGi];
+      const rsiRisk = (isNum(lastRsi5) && lastRsi5 > 90) || (isNum(lastRsi10) && lastRsi10 > 90);
+      ctx.fillStyle = "rgba(244,63,94,.14)";
+      ctx.fillRect(L, p.t, R - L, p.h * 0.10);
+      ctx.fillStyle = P.text;
+      ctx.fillText(`RSI5 ${isNum(lastRsi5) ? fmt(lastRsi5,1) : "—"}　RSI10 ${isNum(lastRsi10) ? fmt(lastRsi10,1) : "—"}`, L, p.t - 5);
+      if (rsiRisk) { ctx.fillStyle = "#f43f5e"; ctx.font = "bold 13px sans-serif";
+        ctx.fillText("⚠ RSI 超過 90，短線過熱風險高，追高小心", L + 170, p.t - 5);
+        ctx.font = "12px sans-serif"; }
+      subGrid(p, [30, 50, 70], yOf);
+      const y90 = yOf(90);
+      ctx.strokeStyle = "#f43f5e"; ctx.setLineDash([5,4]);
+      ctx.beginPath(); ctx.moveTo(L, y90); ctx.lineTo(R, y90); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#f43f5e"; ctx.fillText("90", R + 8, y90 + 4);
+      subLine(rsi5, P.rsi5, yOf); subLine(rsi10, P.rsi10, yOf);
+    }
+    if (panels.wr && wr) {
+      const p = panels.wr, yOf = v => p.t + (0 - v) / 100 * p.h;
+      ctx.fillStyle = P.text;
+      ctx.fillText(`威廉%R(14)　${isNum(wr[lastGi]) ? fmt(wr[lastGi],1) : "—"}` +
+        (isNum(wr[lastGi]) && wr[lastGi] > -20 ? "　高於 -20，短線偏熱" :
+         isNum(wr[lastGi]) && wr[lastGi] < -80 ? "　低於 -80，短線超跌" : ""), L, p.t - 5);
+      subGrid(p, [-20, -50, -80], yOf);
+      subLine(wr, P.wr, yOf);
+    }
     // 日期軸
     ctx.fillStyle = P.text;
     const tickN = Math.min(6, view.length);
@@ -1416,7 +1583,7 @@ function drawProChart(cv, rows, days, opts) {
     // 十字線
     if (hover >= 0 && view[hover]) { const hx = X(hover), hy = Y(view[hover].c);
       ctx.strokeStyle = P.cross; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
-      ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, rsiT + rsiH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, bottomY); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(L, hy); ctx.lineTo(R, hy); ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = P.dot; ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI*2); ctx.fill();
@@ -1432,8 +1599,12 @@ function drawProChart(cv, rows, days, opts) {
       `<span class="${lc || cls(chg)}">${signed(chg, dec)}（${signed(pct)}%）</span>` +
       `　開 ${o}　高 ${fmt(r.h, dec)}　低 ${fmt(r.l, dec)}` +
       (isNum(r.vol) ? `　量 ${fmtInt(r.vol)} 張` : "") +
-      `　RSI5 ${isNum(rsi5[gi]) ? fmt(rsi5[gi],1) : "—"}　RSI10 ${isNum(rsi10[gi]) ? fmt(rsi10[gi],1) : "—"}` +
-      (((isNum(rsi5[gi]) && rsi5[gi] > 90) || (isNum(rsi10[gi]) && rsi10[gi] > 90))
+      (boll ? `　布林上 ${isNum(boll.up[gi]) ? fmt(boll.up[gi], dec) : "—"}／下 ${isNum(boll.dn[gi]) ? fmt(boll.dn[gi], dec) : "—"}` : "") +
+      (kd ? `　K ${isNum(kd.K[gi]) ? fmt(kd.K[gi],1) : "—"}／D ${isNum(kd.D[gi]) ? fmt(kd.D[gi],1) : "—"}` : "") +
+      (macd ? `　DIF ${isNum(macd.dif[gi]) ? fmt(macd.dif[gi],2) : "—"}／柱 ${isNum(macd.hist[gi]) ? fmt(macd.hist[gi],2) : "—"}` : "") +
+      (IND_ON.has("rsi") ? `　RSI5 ${isNum(rsi5[gi]) ? fmt(rsi5[gi],1) : "—"}　RSI10 ${isNum(rsi10[gi]) ? fmt(rsi10[gi],1) : "—"}` : "") +
+      (wr ? `　%R ${isNum(wr[gi]) ? fmt(wr[gi],1) : "—"}` : "") +
+      ((IND_ON.has("rsi") && ((isNum(rsi5[gi]) && rsi5[gi] > 90) || (isNum(rsi10[gi]) && rsi10[gi] > 90)))
         ? `　<span class="rsi-risk">⚠ RSI 超過 90，短線過熱風險高，追高小心</span>` : "");
   }
   function legendHTML(i) {
@@ -1448,6 +1619,10 @@ function drawProChart(cv, rows, days, opts) {
   paint(-1);
   if (opts.infoEl) opts.infoEl.innerHTML = infoHTML(last);
   if (opts.legendEl) opts.legendEl.innerHTML = legendHTML(last);
+  if (opts.indEl) opts.indEl.innerHTML =
+    `<span class="ind-label">技術指標</span>` + IND_DEFS.map(d =>
+      `<button type="button" class="ind-toggle${IND_ON.has(d.id) ? " active" : ""}" data-ind="${d.id}" ` +
+      `title="點選顯示/隱藏${d.label}">${d.label}</button>`).join("");
   return {
     geom: {L, R, T, priceH, hi, lo, step, view, left: opts.profile ? 8 : L},
     trendXY: (pt) => { const gi = dateIdx.get(pt.d);
@@ -1708,7 +1883,7 @@ function renderTxfHistory() {
     l:isNum(p.low)?p.low:p.close,c:p.close,vol:isNum(p.volume)?p.volume:null}));
   if (rows.length<2){ $("#txf-hist-hint").textContent="台指期歷史資料累積中（每日自動更新）。"; return; }
   TXF_STATE=drawProChart(cv,rows,txfDays,
-    {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),trendKey:"txf"});
+    {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),indEl:$("#txf-ind"),trendKey:"txf"});
   attachChartHover(cv,$("#txf-hist-tip"),()=>TXF_STATE);
   attachTrendDraw(cv,"txf"); refreshTrendUI("txf");
   const last=(TXF_HIST.rows||[]).at(-1);
@@ -1731,7 +1906,7 @@ function renderOverview() {
     c: p.close, vol: isNum(p.volume) ? p.volume : null}));
   if (rows.length >= 2) {
     TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
-      {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), trendKey: "taiex"});
+      {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex"});
     attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
     attachTrendDraw($("#taiex-chart"), "taiex"); refreshTrendUI("taiex");
     $("#taiex-hint").textContent =
@@ -7937,7 +8112,15 @@ async function loadStockIntraday(s) {
   try {
     const data = await fetchStockIntraday(code);
     if (detailCode !== code) return;
-    if (data) { data.prevClose = prevCloseOf(s, data.date); STOCK_INTRADAY = data; renderStockIntraday(); }
+    if (data) { data.prevClose = prevCloseOf(s, data.date);
+      const sig = data.date + "|" + data.points.at(-1).c + "|" + Math.round(data.totalVolume || 0);
+      const changed = !STOCK_INTRADAY || STOCK_INTRADAY._sig !== sig;
+      data._sig = sig; STOCK_INTRADAY = data; renderStockIntraday();
+      // 今日 K 跟著即時價更新（畫趨勢線/拖曳中不打斷）
+      const cv = $("#detail-chart");
+      if (changed && KLINE && !(cv && (cv.dataset.drawMode === "1" || cv.dataset.trendDragging)))
+        try { drawDetailChart(); } catch (err) {}
+    }
     else if (!STOCK_INTRADAY) {
       $("#stock-intraday-info").textContent = "當日即時分時資料尚未取得（非交易時間或該股暫無分時資料）。";
       $("#stock-intraday-hint").textContent = "盤中每 30 秒自動重試更新。";
@@ -8046,6 +8229,20 @@ function drawDetailChart() {
     .map(r => ({d: r.d, o: isNum(r.v[0]) ? r.v[0] : null,
       h: isNum(r.v[1]) ? r.v[1] : r.v[3], l: isNum(r.v[2]) ? r.v[2] : r.v[3],
       c: r.v[3], vol: isNum(r.v[4]) ? r.v[4] : null}));
+  // 今日 K 以即時分時合成覆蓋：盤後檔未公布前，kline 最後一列可能是
+  // 前一交易日數值被標成今日（收盤＝昨收、漲跌 0%），即時分時才是今天真值。
+  if (STOCK_INTRADAY && STOCK_INTRADAY.code === detailCode &&
+      STOCK_INTRADAY.points && STOCK_INTRADAY.points.length) {
+    const pts = STOCK_INTRADAY.points;
+    const todayRow = {d: STOCK_INTRADAY.date,
+      o: isNum(pts[0].o) ? pts[0].o : pts[0].c,
+      h: Math.max(...pts.map(p => isNum(p.h) ? p.h : p.c)),
+      l: Math.min(...pts.map(p => isNum(p.l) ? p.l : p.c)),
+      c: pts.at(-1).c,
+      vol: STOCK_INTRADAY.totalVolume > 0 ? Math.round(STOCK_INTRADAY.totalVolume) : null};
+    if (rows.length && rows.at(-1).d === todayRow.d) rows[rows.length - 1] = todayRow;
+    else if (!rows.length || rows.at(-1).d < todayRow.d) rows.push(todayRow);
+  }
   // 歷史有斷層時只畫最近連續區段，避免跨斷層巨柱與均線失真
   let segStart = 0;
   for (let i = 1; i < rows.length; i++) {
@@ -8054,7 +8251,7 @@ function drawDetailChart() {
   const seg = rows.slice(segStart);
   if (seg.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
   DETAIL_STATE = drawProChart($("#detail-chart"), seg, detailDays,
-    {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend"),
+    {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend"), indEl: $("#detail-ind"),
      trendKey: "stock:" + detailCode});
   attachChartHover($("#detail-chart"), $("#detail-tip"), () => DETAIL_STATE);
   attachTrendDraw($("#detail-chart"), "detail"); refreshTrendUI("detail");
@@ -9203,6 +9400,14 @@ document.addEventListener("click", e => {
   if (maBtn) { const n = Number(maBtn.dataset.ma);
     MA_HIDDEN.has(n) ? MA_HIDDEN.delete(n) : MA_HIDDEN.add(n);
     try { localStorage.setItem("tidebot-ma-hidden", JSON.stringify([...MA_HIDDEN])); } catch (err) {}
+    if (MARKET) renderOverview();
+    try { renderTxfHistory(); } catch (err) {}
+    try { if (detailCode) drawDetailChart(); } catch (err) {}
+    return; }
+  const indBtn = e.target.closest("[data-ind]");
+  if (indBtn) { const id = indBtn.dataset.ind;
+    IND_ON.has(id) ? IND_ON.delete(id) : IND_ON.add(id);
+    try { localStorage.setItem("tidebot-indicators", JSON.stringify([...IND_ON])); } catch (err) {}
     if (MARKET) renderOverview();
     try { renderTxfHistory(); } catch (err) {}
     try { if (detailCode) drawDetailChart(); } catch (err) {}

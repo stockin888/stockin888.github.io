@@ -1654,3 +1654,10 @@ table.inventory-table thead th:first-child{z-index:6;background:var(--sticky)!im
 @media(max-width:720px){
   .inv-summary-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 }
+
+/* 技術指標選擇列（布林/KD/MACD/RSI/威廉%R/成交量） */
+.ind-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}
+.ind-bar .ind-label{font-size:13px;opacity:.75}
+.ind-toggle{padding:6px 14px;border-radius:999px;border:1px solid var(--border,#334155);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px;opacity:.55}
+.ind-toggle:hover{background:var(--hover)}
+.ind-toggle.active{background:var(--accent,#2563eb);color:#fff;border-color:transparent;opacity:1}

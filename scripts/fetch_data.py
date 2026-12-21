@@ -199,6 +199,11 @@ def fetch_twse_stocks(stocks):
                 "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL"
                 f"?date={day:%Y%m%d}&response=json")
             rows = list(csv.DictReader(io.StringIO(text)))
+            # 來源忽略 date 參數、回最新已公布日；列日期與請求日不符就往前一天找，
+            # 避免盤中把前一交易日數值標成今日（收盤＝昨收、漲跌 0%）
+            roc = f"{day.year - 1911}{day:%m%d}"
+            if rows and str(rows[0].get("日期", "")).strip().strip('"') not in (roc, day.strftime("%Y%m%d")):
+                continue
             got = 0
             for r in rows:
                 code = str(r.get("證券代號", "")).strip().strip('"')
@@ -212,6 +217,7 @@ def fetch_twse_stocks(stocks):
                     "changePct": round(change / prev * 100, 2) if prev else None,
                     "volume": int(round((num(r.get("成交股數")) or 0) / 1000)),
                     "turnoverValue": round((num(r.get("成交金額")) or 0) / 1e8, 2),
+                    "open": num(r.get("開盤價")),
                     "high": num(r.get("最高價")), "low": num(r.get("最低價")),
                 })
                 got += 1
@@ -235,6 +241,7 @@ def fetch_twse_stocks(stocks):
             "changePct": round(change / prev * 100, 2) if prev else None,
             "volume": int(round((num(r.get("TradeVolume")) or 0) / 1000)),  # 張
             "turnoverValue": round((num(r.get("TradeValue")) or 0) / 1e8, 2),  # 億元
+            "open": num(r.get("OpeningPrice")),
             "high": num(r.get("HighestPrice")), "low": num(r.get("LowestPrice")),
         })
         date = roc_date_to_iso(r.get("Date")) or date
@@ -257,6 +264,8 @@ def fetch_tpex_stocks(stocks):
             data = json.loads(_fetch_retry(
                 "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
                 f"?date={day.year}/{day.month:02d}/{day.day:02d}&id=&response=json", timeout=40))
+            if str(data.get("date") or "") not in ("", day.strftime("%Y%m%d")):
+                continue
             got = 0
             for table in data.get("tables", []):
                 fields = table.get("fields") or []
@@ -276,6 +285,7 @@ def fetch_tpex_stocks(stocks):
                         "changePct": round(chg / prev * 100, 2) if prev else None,
                         "volume": int(round((num(row[idx["成交股數"]]) or 0) / 1000)) if "成交股數" in idx else 0,
                         "turnoverValue": round((num(row[idx["成交金額(元)"]]) or 0) / 1e8, 2) if "成交金額(元)" in idx else None,
+                        "open": num(row[idx["開盤"]]) if "開盤" in idx else None,
                         "high": num(row[idx["最高"]]) if "最高" in idx else None,
                         "low": num(row[idx["最低"]]) if "最低" in idx else None,
                     })
@@ -297,6 +307,7 @@ def fetch_tpex_stocks(stocks):
             "changePct": round(change / prev * 100, 2) if prev else None,
             "volume": int(round((num(r.get("TradingShares")) or 0) / 1000)),
             "turnoverValue": round((num(r.get("TransactionAmount")) or 0) / 1e8, 2),
+            "open": num(r.get("Open")),
             "high": num(r.get("High")), "low": num(r.get("Low")),
         })
 
@@ -1125,11 +1136,18 @@ def compute_indicators(stocks, history, data_date):
     """
     for code, s in stocks.items():
         hist = history.setdefault(code, [])
-        if s.get("close") is not None and (not hist or hist[-1]["date"] != data_date):
-            hist.append({"date": data_date, "close": s["close"], "open": s.get("open"),
-                         "high": s.get("high"), "low": s.get("low"),
-                         "volume": s.get("volume")})
-            del hist[:-500]
+        if s.get("close") is not None:
+            entry = {"date": data_date, "close": s["close"], "open": s.get("open"),
+                     "high": s.get("high"), "low": s.get("low"),
+                     "volume": s.get("volume")}
+            if hist and hist[-1]["date"] == data_date:
+                # 同日重跑以最新值覆蓋（盤後正確收盤覆蓋盤中占位列），缺值不洗掉舊值
+                for k, v in entry.items():
+                    if v is not None:
+                        hist[-1][k] = v
+            elif not hist or hist[-1]["date"] < data_date:
+                hist.append(entry)
+                del hist[:-500]
         closes = [h["close"] for h in hist if h.get("close") is not None]
         vols = [h["volume"] for h in hist if h.get("volume")]
         s["rsi"] = rsi(closes)
@@ -1958,6 +1976,8 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
             data = json.loads(_fetch_retry(
                 "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
                 f"?date={ymd}&type=ALLBUT0999&response=json", timeout=40))
+            if str(data.get("date") or "") not in ("", ymd):
+                raise RuntimeError(f"MI_INDEX 日期不符 {data.get('date')} != {ymd}")
             for table in data.get("tables", []):
                 fields = table.get("fields") or []
                 if "證券代號" not in fields or "收盤價" not in fields:
@@ -1978,6 +1998,8 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
             data = json.loads(_fetch_retry(
                 "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
                 f"?date={day.year}/{day.month:02d}/{day.day:02d}&id=&response=json", timeout=40))
+            if str(data.get("date") or "") not in ("", ymd):
+                raise RuntimeError(f"dailyQuotes 日期不符 {data.get('date')} != {ymd}")
             for table in data.get("tables", []):
                 fields = table.get("fields") or []
                 if "代號" not in fields or "收盤" not in fields:
