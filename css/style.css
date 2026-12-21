@@ -1667,3 +1667,37 @@ table.inventory-table thead th:first-child{z-index:6;background:var(--sticky)!im
 .changelog-ver{font-size:13px;font-weight:600;color:var(--muted)}
 .changelog-entry ul{margin:0;padding-left:20px}
 .changelog-entry li{margin:4px 0;line-height:1.6;overflow-wrap:anywhere}
+
+/* 長表表頭固定（Chia 2026-12-21：庫存往下滑看不到表頭，全站長表一併）
+   作法：表格容器改表內捲動（限高＋overflow auto），thead sticky 釘在容器頂端；
+   往下滑表頭不消失，往右滑庫存股欄維持左側固定。手機卡片化表格每格已有欄名，不受影響。 */
+.table-wrap.inventory-wrap{overflow:auto!important;
+  max-height:calc(100dvh - 200px)!important;-webkit-overflow-scrolling:touch}
+table.inventory-table thead th{position:sticky!important;top:0!important;z-index:5;
+  background:var(--panel)!important;box-shadow:0 1px 0 var(--line)}
+table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!important}
+@media(max-width:900px){
+  .table-wrap.inventory-wrap{max-height:calc(100dvh - 235px)!important;min-height:300px}
+}
+/* 其他長表：排行（mf）、股息表、每月大戶、策略持股，表內捲動＋表頭固定 */
+.mf-panel .table-wrap{overflow:auto;max-height:calc(100dvh - 220px);
+  -webkit-overflow-scrolling:touch}
+.div-table-wrap{overflow:auto;max-height:calc(100dvh - 220px);
+  -webkit-overflow-scrolling:touch}
+.div-table thead th{position:sticky;top:0;z-index:4;background:var(--panel)}
+.div-table thead th:first-child{left:0;z-index:5;background:var(--sticky)}
+.strategy-holdings-wrap{overflow:auto;max-height:calc(100dvh - 200px)}
+@media(max-width:900px){
+  .mf-panel .table-wrap{overflow:auto!important;max-height:calc(100dvh - 235px)!important}
+  table.mf-table thead th{position:sticky!important;top:0!important;z-index:5;
+    background:var(--panel)!important;box-shadow:0 1px 0 var(--line)}
+  .div-table-wrap{overflow:auto!important;max-height:calc(100dvh - 235px)!important}
+  .div-table-wrap thead th{position:sticky!important;top:0!important;z-index:4;
+    background:var(--panel)!important}
+  .div-table-wrap thead th:first-child{left:0!important;z-index:5;
+    background:var(--sticky)!important}
+  .table-wrap:has(>table.detail-holdings){overflow:auto!important;
+    max-height:calc(100dvh - 235px)!important}
+  table.detail-holdings thead th{position:sticky!important;top:0!important;z-index:5;
+    background:var(--panel2)!important}
+}
