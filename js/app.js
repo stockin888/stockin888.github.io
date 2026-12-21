@@ -2232,8 +2232,8 @@ function chipRowHtml(s, opts = {}) {
       ${opts.analysis ? `<button class="btn-analysis" data-analysis="${esc(s.code)}"
         aria-label="${open ? "收合" : "展開"} ${esc(s.code)} ${esc(s.name)} 籌碼白話分析">${open ? "收合" : "分析"}</button>` : ""}
       <div class="chip-code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}${s.dataAuditIssue ? ` <span class="down" title="${esc(s.dataAuditIssue)}">⚠</span>` : ""}</div></td>
-    <td><strong>${fmt(s.close)}</strong></td>
-    <td><strong>${pctHtml(s.changePct)}</strong></td>
+    <td data-live-close="${esc(s.code)}"><strong>${fmt(s.close)}</strong></td>
+    <td data-live-chg="${esc(s.code)}"><strong>${pctHtml(s.changePct)}</strong></td>
     <td>${isNum(s.volume) ? chipTag(fmtInt(s.volume) + "張", "flat") : '<span class="chip-missing">—</span>'}</td>
     <td>${buySellTag(s.brokerMainNet, s.volume, 0.10)}${dateSub(s.brokerDate)}</td>
     <td>${diffCell}</td>
@@ -2544,7 +2544,7 @@ function liveQuoteHint() {
 }
 async function refreshLiveQuotes() {
   if (liveQuoteBusy || !STOCKS.length) return;
-  const codes = [...new Set([...watchlist, ...Object.keys(HOLDINGS)])]
+  const codes = [...new Set([...watchlist, ...Object.keys(HOLDINGS), ...(detailCode ? [detailCode] : [])])]
     .filter(c => STOCKS.some(x => x.code === c));
   if (!codes.length) return;
   liveQuoteBusy = true;
@@ -2574,7 +2574,7 @@ async function refreshLiveQuotes() {
 function ensureLiveQuoteTimer() {
   if (liveQuoteTimer) return;
   liveQuoteTimer = setInterval(() => {
-    if (currentView === "inventory" || currentView === "watchlist") refreshLiveQuotes();
+    if (currentView === "inventory" || currentView === "watchlist" || currentView === "detail") refreshLiveQuotes();
   }, 30000);
 }
 function applyLiveQuotesToDom() {
@@ -2591,6 +2591,24 @@ function applyLiveQuotesToDom() {
   $$("[data-holding-result]").forEach(el => {
     const s = STOCKS.find(x => x.code === el.dataset.holdingResult);
     if (s) el.innerHTML = holdingResultHtml(s);
+  });
+  // 個股頁：標題即時價＋漲幅（盤中每 30 秒），標示行情日期時間，不冒充收盤
+  $$("[data-live-detail]").forEach(el => {
+    const s = STOCKS.find(x => x.code === el.dataset.liveDetail);
+    const q = s && liveQuoteOf(s);
+    if (!q) return;
+    el.className = "detail-price " + cls(liveChangePctOf(s));
+    el.innerHTML = `${fmt(q.price)} 元 ${pctHtml(liveChangePctOf(s))}`;
+    const dh = $("#detail-live-hint");
+    if (dh) dh.textContent = `即時價 ${q.date} ${q.time}（盤中每 30 秒自動更新，行情可能延遲；籌碼為盤後資料，日期標在各欄下方）`;
+  });
+  $$("[data-live-close]").forEach(el => {
+    const s = STOCKS.find(x => x.code === el.dataset.liveClose);
+    if (s && liveQuoteOf(s)) el.innerHTML = `<strong>${fmt(livePriceOf(s))}</strong>`;
+  });
+  $$("[data-live-chg]").forEach(el => {
+    const s = STOCKS.find(x => x.code === el.dataset.liveChg);
+    if (s && liveQuoteOf(s)) el.innerHTML = `<strong>${pctHtml(liveChangePctOf(s))}</strong>`;
   });
   const wh = $("#watch-live-hint");
   if (wh) wh.textContent = liveQuoteHint();
@@ -8015,7 +8033,7 @@ function showView(name) {
   if (name === "calendar") loadCalendar();
   if (name === "inventory") renderInventory();
   if (name === "watchlist") { renderWatchlist(); }
-  if (name === "inventory" || name === "watchlist") { ensureLiveQuoteTimer(); refreshLiveQuotes(); }
+  if (name === "inventory" || name === "watchlist" || name === "detail") { ensureLiveQuoteTimer(); refreshLiveQuotes(); }
   if (name.startsWith("astro-")) renderAstroAll();
   window.scrollTo(0, 0);
 }
@@ -8040,8 +8058,9 @@ async function openStock(code) {
   $("#detail-head").innerHTML = `
     <div class="detail-title">${stockStarHtml(s.code)}<span class="detail-name">${esc(s.name)}</span>
       <span class="detail-code">${esc(s.code)}</span>
-      <span class="detail-price ${cls(s.changePct)}">${fmt(s.close)} 元
-        ${isNum(s.changePct) ? pctHtml(s.changePct) : ""}</span></div>
+      <span class="detail-price ${cls(s.changePct)}" data-live-detail="${esc(s.code)}">${fmt(livePriceOf(s))} 元
+        ${pctHtml(liveChangePctOf(s))}</span></div>
+    <div class="hint" id="detail-live-hint"></div>
     ${stockHeadMetaHtml(s, META.dataDate || "")}
     <div class="hint">成交量 ${isNum(s.volume) ? fmtInt(s.volume) + " 張" : "—"}` +
     (isEtfStock(s)
@@ -8059,6 +8078,7 @@ async function openStock(code) {
   renderDetailDividend(s);
   $("#detail-interp").innerHTML = interpretStock(s);
   renderDetailNews(s);
+  ensureLiveQuoteTimer(); refreshLiveQuotes();
 }
 
 /* ===== 個股當日即時分時（1分鐘價格線＋均價線＋成交量，前端每30秒更新） ===== */

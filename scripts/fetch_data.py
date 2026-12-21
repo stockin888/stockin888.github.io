@@ -290,9 +290,10 @@ def fetch_tpex_stocks(stocks):
                         "low": num(row[idx["最低"]]) if "最低" in idx else None,
                     })
                     got += 1
-            if got:
+            if got > 500:
                 print(f"[ok] 上櫃個股（dailyQuotes {day}，{got} 檔）")
                 return
+            # 當日未公布（0 家/太少）不收，往前一天找，避免空表覆蓋
         rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes")
     for r in rows:
         code = str(r.get("SecuritiesCompanyCode", "")).strip()
