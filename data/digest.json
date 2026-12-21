@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-21 15:09 (Asia/Taipei)",
+ "generatedAt": "2026-12-21 16:07 (Asia/Taipei)",
  "date": "2026-12-21",
  "sample": false,
  "summary": {
@@ -25,19 +25,19 @@
   "institutional": [
    {
     "name": "自營商",
-    "amount": 29.38
+    "amount": 97.82
    },
    {
     "name": "投信",
-    "amount": -10.82
+    "amount": 32.91
    },
    {
     "name": "外資",
-    "amount": 207.71
+    "amount": 472.15
    },
    {
     "name": "合計",
-    "amount": 226.27
+    "amount": 602.88
    }
   ],
   "margin": {
@@ -108,7 +108,7 @@
     "close": 27.0,
     "changePct": 42.86,
     "turnoverValue": 0.17,
-    "instNet": 3
+    "instNet": 6
    },
    {
     "code": "4565",
@@ -116,7 +116,7 @@
     "close": 84.4,
     "changePct": 17.22,
     "turnoverValue": 1.03,
-    "instNet": 88
+    "instNet": 189
    },
    {
     "code": "7843",
@@ -140,7 +140,7 @@
     "close": 25.3,
     "changePct": 10.0,
     "turnoverValue": 0.33,
-    "instNet": 14
+    "instNet": -81
    }
   ],
   "leadingByTurnover": [
@@ -158,7 +158,7 @@
     "close": 586.0,
     "changePct": 0.17,
     "turnoverValue": 391.42,
-    "instNet": 9441
+    "instNet": -4804
    },
    {
     "code": "2454",
@@ -678,12 +678,12 @@
   "tomorrowWatch": [
    "漲跌家數接近（上漲 1258／下跌 571），盤面偏向個股表現，明日觀察資金集中族群",
    "漲停家數 57 檔，短線情緒偏熱，明日留意漲停股開盤承接與追高風險",
-   "外資買超 207.7 億、投信賣超 10.8 億，法人看法分歧，明日觀察資金流向",
+   "外資買超 472.1 億、投信買超 32.9 億，法人同步站在買方，明日觀察是否續買",
    "融資減少 52,483 張（涵蓋 2201 檔），浮額退場，明日觀察籌碼沉澱後的承接",
    "今日強勢產業：航運業、電機機械、電腦及週邊設備業，明日觀察是否續強或輪動",
    "RSI 過熱（≥75）個股 85 檔，短線追高風險升高"
   ],
-  "headline": "加權指數 39,520.69（▲1,083.31）；上漲 1258 檔／下跌 571 檔；三大法人買超 226.3 億元",
+  "headline": "加權指數 39,520.69（▲1,083.31）；上漲 1258 檔／下跌 571 檔；三大法人買超 602.9 億元",
   "futuresNight": {
    "value": 39949.0,
    "change": 76.0,
@@ -696,8 +696,8 @@
  },
  "article": {
   "title": "1221籌碼放大鏡",
-  "headline": "指數上漲 1,083 點，外資買超 207.7 億，法人站在買方",
-  "intro": "今天的市場演了一齣「多頭大反攻＋法人看法分歧」的重頭戲！台股加權指數上漲 1,083 點（+2.82%）、收在 39,520.69 點。成交金額 9,140.8 億元。更關鍵的是，盤後籌碼揭曉大反轉：外資認錯回補大買 207.7 億，投信小賣 10.8 億。國際面焦點落在「央行揭AI發展存5大風險　中國擴張非美市場恐排擠台廠訂單」，接下來看今晚美股與台指期夜盤如何接招。指數與外資方向一致，就像順風行船、帆跟槳一起出力，法人站在買方，籌碼沒有明顯背離；接下來看量能能不能跟上，不要只剩價格在跑。",
+  "headline": "指數上漲 1,083 點，外資買超 472.1 億，法人站在買方",
+  "intro": "今天的市場演了一齣「多頭大反攻＋法人站在買方」的重頭戲！台股加權指數上漲 1,083 點（+2.82%）、收在 39,520.69 點。成交金額 9,140.8 億元。籌碼面三大法人合計買超 602.9 億元，其中外資買超 472.1 億元、投信買超 32.9 億元。國際面焦點落在「央行揭AI發展存5大風險　中國擴張非美市場恐排擠台廠訂單」，接下來看今晚美股與台指期夜盤如何接招。指數與外資方向一致，就像順風行船、帆跟槳一起出力，法人站在買方，籌碼沒有明顯背離；接下來看量能能不能跟上，不要只剩價格在跑。",
   "sections": [
    {
     "key": "taiex",
@@ -722,9 +722,9 @@
    {
     "key": "chips",
     "title": "3. 外資、主力與內資籌碼動向",
-    "subtitle": "「三大法人合計買超 226.3 億元，外資買超 207.7 億元、投信賣超 10.8 億元」",
+    "subtitle": "「三大法人合計買超 602.9 億元，外資買超 472.1 億元、投信買超 32.9 億元」",
     "paragraphs": [
-     "【最新三大法人籌碼數據（12/21 盤後）】集中市場買賣超：外資買超 207.7 億元，投信賣超 10.8 億元，自營商買超 29.4 億元，三大法人合計買超 226.3 億元（上市金額）。",
+     "【最新三大法人籌碼數據（12/21 盤後）】集中市場買賣超：外資買超 472.1 億元，投信買超 32.9 億元，自營商買超 97.8 億元，三大法人合計買超 602.9 億元（上市金額）。",
      "外資買超前五（以張數計）：中信金（2891）+144,917 張、華南金（2880）+140,401 張、兆豐金（2886）+103,537 張、永豐金（2890）+37,736 張、京元電子（2449）+32,877 張。",
      "投信買超前五（以張數計）：台塑（1301）+122,739 張、聯電（2303）+28,888 張、台塑化（6505）+27,298 張、廣達（2382）+23,236 張、大聯大（3702）+18,608 張。",
      "【ETF 籌碼動態】已抓到 ETF 中，三大法人合計買超最多：元大台灣50正2（00631L，合計買超 +126,882 張，其中外資+20,447 張）；賣超最多則為主動中信台灣收益（00406A，合計賣超 237,355 張）。",
@@ -735,7 +735,7 @@
      "主力（三大法人合計）買超領先：元大台灣50正2（00631L）+126,882 張、群益臺灣加權正2（00685L）+121,698 張、元大台灣50（0050）+28,807 張。",
      "今日六大策略篩選結果：熱門籌碼 9 檔、轉折策略 16 檔、營收成長+法人佈局 48 檔、毛利率連續增加兩季 392 檔、成長股類型 228 檔、超越大盤選股策略 262 檔、ETF主動出擊 4 檔（逐檔名單見下方策略分組與選股器）。"
     ],
-    "verdict": "今天的盤後籌碼上演「大哥交棒秀」：外資大哥回頭買、內資先落袋！外資買超 207.7 億元站在買方，投信卻賣超 10.8 億元調節；在內外資還沒達成共識之前，盤面震盪洗刷的幅度依然會非常大，接下來看外資買盤能不能接力、投信賣壓何時收斂。"
+    "verdict": "指數與外資方向一致，就像順風行船、帆跟槳一起出力，法人站在買方，籌碼沒有明顯背離；接下來看量能能不能跟上，不要只剩價格在跑。"
    },
    {
     "key": "global",
@@ -743,16 +743,17 @@
     "subtitle": "焦點標題：「央行揭AI發展存5大風險　中國擴張非美市場恐排擠台廠訂單」",
     "paragraphs": [
      "【國際焦點】過去一天最受矚目的總經標題是「央行揭AI發展存5大風險　中國擴張非美市場恐排擠台廠訂單」（中央社產經）。",
-     "總經政策類標題還包括：「新台幣午盤升4.8分　暫收33.057元」（中央社產經）；「Alphabet歐盟營收千億　愛爾蘭外僅繳3.6億美元惹議」（中央社產經）；「環球晶股臨會通過5億美元可轉債　美光為唯一應募人」（中央社產經）。完整標題與連結見文末「重要金融與產業新聞」。"
+     "其他利率與國際相關標題包括：「印尼央行與香港金管局啟動雙邊貨幣框架，促進本幣跨境結算」（Yahoo股市）；「受美股走揚激勵　日股收紅」（中央社產經）。",
+     "總經政策類標題還包括：「新台幣午盤升4.8分　暫收33.057元」（中央社產經）；「Alphabet歐盟營收千億　愛爾蘭外僅繳3.6億美元惹議」（中央社產經）；「Anthropic提出AI生物學假說　砸1億美元邀科學家驗證」（中央社科技）。完整標題與連結見文末「重要金融與產業新聞」。"
     ],
     "verdict": "國際消息就像派對現場的背景音樂，音量不大時不影響跳舞，但利率與匯率一變調，外資的腳步最先跟著換。本彙整只引用標題、不轉載內文、不做額外推論；今晚先看美股與台指期夜盤如何反應這些消息，隔日外資動向常先反映國際面變化。"
    },
    {
     "key": "calendar",
     "title": "5. 重大訊息與除權息預告",
-    "subtitle": "重訊 672 則・除權息預告 16 檔",
+    "subtitle": "重訊 695 則・除權息預告 16 檔",
     "paragraphs": [
-     "最新重大訊息（共累積 672 則，更新 2026-12-21 14:43）：2026-12-21 14:37 聯亞（3081）本公司有價證券近期多次達公布注意交易資訊標準，故公告 相關訊息，以利投資人區別暸解；2026-12-21 14:36 逸達（6576）本公司115年股東臨時會通過解除董事競業禁止之限制案；2026-12-21 14:34 暉盛-創（7730）本公司受邀參加證交所舉辦115年下半年創新板公司法人說明會；2026-12-21 14:33 天二科技（6834）本公司受邀參加台新證券舉辦之聯合法人說明會；2026-12-21 14:32 川湖（2059）公告本公司獨立董事逝世解任。",
+     "最新重大訊息（共累積 695 則，更新 2026-12-21 16:06）：2026-12-21 16:03 全訊（5222）本公司受邀參加台新證券舉辦之法人說明會；2026-12-21 16:03 日勝化（1735）本公司受邀參加凱基證券所舉辦之線上法人說明會；2026-12-21 16:01 松川精密（7788）公告本公司董事會通過副總經理任命案；2026-12-21 16:00 三圓（4416）公告本公司本週到期票據、應償還借款及利息等相關資訊；2026-12-21 15:59 臺龍（6246）公告本公司召開法人說明會相關資訊。",
      "近期除權息預告：2026-12-21 凱撒衛（1817）除息・現金股利 1.80 元；2026-12-21 桂盟（5306）除息・現金股利 1.25 元；2026-12-22 中華化（1727）除權・現金增資配股率 0.107796・認購價 48 元；2026-12-22 穎漢（4562）除權・現金增資配股率 0.149064・認購價 18 元；2026-12-22 榮惠-KY創（6924）除權・現金增資配股率 0.0790341・認購價 90 元。"
     ],
     "verdict": "重訊與除權息是隔日個股波動的引線，先看有沒有持股在名單上，再決定要不要調整。"
@@ -760,16 +761,16 @@
   ],
   "watchPoints": [
    {
-    "title": "外資回補延續性與月線挑戰",
-    "body": "外資今日回補大買 207.7 億、投信賣超 10.8 億；下一個交易日看外資買盤是否延續、指數能否站回月線並挑戰整數關卡，投信賣壓何時收斂。"
-   },
-   {
     "title": "今晚夜盤與美股續航力",
     "body": "台指期夜盤最新 39,949 點（+76 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
    },
    {
     "title": "國際利率消息與選股不選市",
     "body": "焦點標題「央行揭AI發展存5大風險　中國擴張非美市場恐排擠台廠訂單」；利率政策不確定性下，高負債、純題材股將面臨考驗，建議保持適度現金彈性，資金鎖定基本面強勁、具實質營收與獲利的標的。"
+   },
+   {
+    "title": "法人是否續買",
+    "body": "三大法人合計買超 602.9 億元；明日觀察法人方向是否延續，還是單日調節。"
    }
   ],
   "strategyGroups": [
@@ -1652,11 +1653,11 @@
       "close": 586.0,
       "changePct": 0.17,
       "volume": 64499,
-      "foreignNet": 7580,
-      "trustNet": 1252,
-      "dealerNet": 344,
-      "dealerHedgeNet": 266,
-      "instNet": 9441,
+      "foreignNet": -5432,
+      "trustNet": 722,
+      "dealerNet": 24,
+      "dealerHedgeNet": -118,
+      "instNet": -4804,
       "marginChange": -407,
       "shortChange": 105,
       "shortMarginRatio": 3.2,
@@ -1665,7 +1666,7 @@
       "brokerConcentration": 5.31,
       "chipConcentration": 5.31,
       "brokerDiffDate": "2026-12-18",
-      "instDate": "2026-12-18",
+      "instDate": "2026-12-21",
       "marginDate": "2026-12-18",
       "sblNet": 40,
       "sblDate": "2026-12-18",
@@ -2107,11 +2108,11 @@
       "close": 586.0,
       "changePct": 0.17,
       "volume": 64499,
-      "foreignNet": 7580,
-      "trustNet": 1252,
-      "dealerNet": 344,
-      "dealerHedgeNet": 266,
-      "instNet": 9441,
+      "foreignNet": -5432,
+      "trustNet": 722,
+      "dealerNet": 24,
+      "dealerHedgeNet": -118,
+      "instNet": -4804,
       "marginChange": -407,
       "shortChange": 105,
       "shortMarginRatio": 3.2,
@@ -2120,7 +2121,7 @@
       "brokerConcentration": 5.31,
       "chipConcentration": 5.31,
       "brokerDiffDate": "2026-12-18",
-      "instDate": "2026-12-18",
+      "instDate": "2026-12-21",
       "marginDate": "2026-12-18",
       "sblNet": 40,
       "sblDate": "2026-12-18",
@@ -2469,11 +2470,11 @@
       "close": 586.0,
       "changePct": 0.17,
       "volume": 64499,
-      "foreignNet": 7580,
-      "trustNet": 1252,
-      "dealerNet": 344,
-      "dealerHedgeNet": 266,
-      "instNet": 9441,
+      "foreignNet": -5432,
+      "trustNet": 722,
+      "dealerNet": 24,
+      "dealerHedgeNet": -118,
+      "instNet": -4804,
       "marginChange": -407,
       "shortChange": 105,
       "shortMarginRatio": 3.2,
@@ -2482,7 +2483,7 @@
       "brokerConcentration": 5.31,
       "chipConcentration": 5.31,
       "brokerDiffDate": "2026-12-18",
-      "instDate": "2026-12-18",
+      "instDate": "2026-12-21",
       "marginDate": "2026-12-18",
       "sblNet": 40,
       "sblDate": "2026-12-18",
@@ -2616,11 +2617,11 @@
       "close": 318.0,
       "changePct": 1.6,
       "volume": 18128,
-      "foreignNet": -2924,
-      "trustNet": 6938,
-      "dealerNet": -380,
-      "dealerHedgeNet": -201,
-      "instNet": 3433,
+      "foreignNet": -1968,
+      "trustNet": 6077,
+      "dealerNet": 189,
+      "dealerHedgeNet": -326,
+      "instNet": 3972,
       "marginChange": -591,
       "shortChange": 1041,
       "shortMarginRatio": 33.2,
@@ -2629,7 +2630,7 @@
       "brokerConcentration": 16.0,
       "chipConcentration": 16.0,
       "brokerDiffDate": "2026-12-18",
-      "instDate": "2026-12-18",
+      "instDate": "2026-12-21",
       "marginDate": "2026-12-18",
       "sblNet": 164,
       "sblDate": "2026-12-18",
@@ -3171,37 +3172,43 @@
     "publishedAt": "2026-12-21 11:10"
    },
    {
-    "title": "環球晶股臨會通過5億美元可轉債　美光為唯一應募人",
-    "link": "https://www.cna.com.tw/news/afe/202612210039.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 10:50"
-   },
-   {
-    "title": "新台幣開盤升2.5分　為33.08元",
-    "link": "https://www.cna.com.tw/news/afe/202612210014.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 09:08"
-   },
-   {
     "title": "Anthropic提出AI生物學假說　砸1億美元邀科學家驗證",
     "link": "https://www.cna.com.tw/news/ait/202612180153.aspx",
     "source": "中央社科技",
     "publishedAt": "2026-12-18 14:20"
    },
    {
-    "title": "Meta 封鎖第三方 AI 代理遭多國反彈 引爆千億美元電商新戰局",
-    "link": "https://tw.stock.yahoo.com/news/meta-%E5%B0%81%E9%8E%96%E7%AC%AC%E4%B8%89%E6%96%B9-ai-%E4%BB%A3%E7%90%86%E9%81%AD%E5%A4%9A%E5%9C%8B%E5%8F%8D%E5%BD%88-%E5%BC%95%E7%88%86%E5%8D%83%E5%84%84%E7%BE%8E%E5%85%83%E9%9B%BB%E5%95%86%E6%96%B0%E6%88%B0%E5%B1%80-064112766.html",
+    "title": "印尼央行與香港金管局啟動雙邊貨幣框架，促進本幣跨境結算",
+    "link": "https://tw.stock.yahoo.com/news/%E5%8D%B0%E5%B0%BC%E5%A4%AE%E8%A1%8C%E8%88%87%E9%A6%99%E6%B8%AF%E9%87%91%E7%AE%A1%E5%B1%80%E5%95%9F%E5%8B%95%E9%9B%99%E9%82%8A%E8%B2%A8%E5%B9%A3%E6%A1%86%E6%9E%B6-%E4%BF%83%E9%80%B2%E6%9C%AC%E5%B9%A3%E8%B7%A8%E5%A2%83%E7%B5%90%E7%AE%97-075215850.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:41"
+    "publishedAt": "2026-12-21 15:52"
    },
    {
-    "title": "老虎伍茲旗下TMRW Sports完成新一輪融資，估值達12億美元",
-    "link": "https://tw.stock.yahoo.com/news/%E8%80%81%E8%99%8E%E4%BC%8D%E8%8C%B2%E6%97%97%E4%B8%8Btmrw-sports%E5%AE%8C%E6%88%90%E6%96%B0-%E8%BC%AA%E8%9E%8D%E8%B3%87-%E4%BC%B0%E5%80%BC%E9%81%9412%E5%84%84%E7%BE%8E%E5%85%83-062918097.html",
+    "title": "世銀上調中國今年GDP預測至4.5%，未來兩年恐逐步放緩",
+    "link": "https://tw.stock.yahoo.com/news/%E4%B8%96%E9%8A%80%E4%B8%8A%E8%AA%BF%E4%B8%AD%E5%9C%8B%E4%BB%8A%E5%B9%B4gdp%E9%A0%90%E6%B8%AC%E8%87%B34-5-%E6%9C%AA%E4%BE%86%E5%85%A9%E5%B9%B4%E6%81%90%E9%80%90%E6%AD%A5%E6%94%BE%E7%B7%A9-074234577.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:29"
+    "publishedAt": "2026-12-21 15:42"
+   },
+   {
+    "title": "【公告】展頌取得子公司展越責任有限公司股權達新台幣三億元以上",
+    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E5%B1%95%E9%A0%8C%E5%8F%96%E5%BE%97%E5%AD%90%E5%85%AC%E5%8F%B8%E5%B1%95%E8%B6%8A%E8%B2%AC%E4%BB%BB%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8%E8%82%A1%E6%AC%8A%E9%81%94%E6%96%B0%E5%8F%B0%E5%B9%A3%E4%B8%89%E5%84%84%E5%85%83%E4%BB%A5%E4%B8%8A-073843166.html",
+    "source": "Yahoo股市",
+    "publishedAt": "2026-12-21 15:38"
+   },
+   {
+    "title": "AIIB明年債券融資規模擬增至150億美元，淨新增借款最高73億美元",
+    "link": "https://tw.stock.yahoo.com/news/aiib%E6%98%8E%E5%B9%B4%E5%82%B5%E5%88%B8%E8%9E%8D%E8%B3%87%E8%A6%8F%E6%A8%A1%E6%93%AC%E5%A2%9E%E8%87%B3150%E5%84%84%E7%BE%8E%E5%85%83-%E6%B7%A8%E6%96%B0%E5%A2%9E%E5%80%9F%E6%AC%BE%E6%9C%80%E9%AB%9873%E5%84%84%E7%BE%8E%E5%85%83-072609787.html",
+    "source": "Yahoo股市",
+    "publishedAt": "2026-12-21 15:26"
    }
   ],
   "AI半導體": [
+   {
+    "title": "新應材與東麗設合資公司　攻半導體用聚醯亞胺材料",
+    "link": "https://www.cna.com.tw/news/afe/202612210163.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 15:26"
+   },
    {
     "title": "美推最嚴晶片法案　緯謙黃柏漙：算力仍拿得到、遵循輝達管理",
     "link": "https://www.cna.com.tw/news/afe/202612210093.aspx",
@@ -3213,24 +3220,6 @@
     "link": "https://www.cna.com.tw/news/afe/202612210088.aspx",
     "source": "中央社產經",
     "publishedAt": "2026-12-21 12:36"
-   },
-   {
-    "title": "環球晶：2027年各尺寸晶圓產能已賣完　產品漲價",
-    "link": "https://www.cna.com.tw/news/afe/202612210045.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 11:03"
-   },
-   {
-    "title": "鴻海首次參展CES　聚焦AI基建、機器人和車用零組件",
-    "link": "https://www.cna.com.tw/news/afe/202612210043.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 11:01"
-   },
-   {
-    "title": "台股早盤漲逾500點收復39000點關卡　台積電漲35元",
-    "link": "https://www.cna.com.tw/news/afe/202612210015.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 09:16"
    },
    {
     "title": "黃仁勳批Anthropic限制AI研究　馬斯克留言力挺",
@@ -3249,9 +3238,33 @@
     "link": "https://www.cna.com.tw/news/aopl/202612190125.aspx",
     "source": "中央社科技",
     "publishedAt": "2026-12-19 16:40"
+   },
+   {
+    "title": "憂心AI安全疑慮　Google再有工程師公開請辭",
+    "link": "https://www.cna.com.tw/news/aopl/202612190114.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-19 15:25"
+   },
+   {
+    "title": "路透：摩根大通拚明年7月導入後量子加密技術　因應AI威脅",
+    "link": "https://www.cna.com.tw/news/ait/202612180192.aspx",
+    "source": "中央社科技",
+    "publishedAt": "2026-12-18 15:50"
    }
   ],
   "金融產業": [
+   {
+    "title": "外資上週買超271億元　敲進金控股",
+    "link": "https://www.cna.com.tw/news/afe/202612210142.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 14:55"
+   },
+   {
+    "title": "人力銀行調查：綠領職缺月均逾3.3萬個　創近10年新高",
+    "link": "https://www.cna.com.tw/news/afe/202612210132.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 14:39"
+   },
    {
     "title": "西班牙支付平台Redsys遭網攻　50萬張銀行卡受影響",
     "link": "https://www.cna.com.tw/news/aopl/202612150319.aspx",
@@ -3259,49 +3272,67 @@
     "publishedAt": "2026-12-15 20:58"
    },
    {
-    "title": "【公告】宜特受邀參加台新綜合證券舉辦之法人說明會",
-    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E5%AE%9C%E7%89%B9%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E5%8F%B0%E6%96%B0%E7%B6%9C%E5%90%88%E8%AD%89%E5%88%B8%E8%88%89%E8%BE%A6%E4%B9%8B%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-064245884.html",
+    "title": "國票金法說1》明年股利配發率維持9成以上？公司坦言「有困難」",
+    "link": "https://tw.stock.yahoo.com/news/%E5%9C%8B%E7%A5%A8%E9%87%91%E6%B3%95%E8%AA%AA1%E3%80%8B%E6%98%8E%E5%B9%B4%E8%82%A1%E5%88%A9%E9%85%8D%E7%99%BC%E7%8E%87%E7%B6%AD%E6%8C%819%E6%88%90%E4%BB%A5%E4%B8%8A%EF%BC%9F%E5%85%AC%E5%8F%B8%E5%9D%A6%E8%A8%80%E3%80%8C%E6%9C%89%E5%9B%B0%E9%9B%A3%E3%80%8D-080023520.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:42"
+    "publishedAt": "2026-12-21 16:00"
    },
    {
-    "title": "【公告】建錩受邀參加華南永昌證券舉辦之線上法人說明會",
-    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E5%BB%BA%E9%8C%A9%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E8%8F%AF%E5%8D%97%E6%B0%B8%E6%98%8C%E8%AD%89%E5%88%B8%E8%88%89%E8%BE%A6%E4%B9%8B%E7%B7%9A%E4%B8%8A%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-064243700.html",
+    "title": "【公告】IET-KY受邀參加玉山證券於115/12/23舉辦之法人座談會",
+    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-iet-ky%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E7%8E%89%E5%B1%B1%E8%AD%89%E5%88%B8%E6%96%BC115-12-23%E8%88%89%E8%BE%A6%E4%B9%8B%E6%B3%95%E4%BA%BA%E5%BA%A7%E8%AB%87%E6%9C%83-073541717.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:42"
+    "publishedAt": "2026-12-21 15:35"
    },
    {
-    "title": "【公告】天二科技受邀參加台新證券舉辦之聯合法人說明會",
-    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E5%A4%A9%E4%BA%8C%E7%A7%91%E6%8A%80%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E5%8F%B0%E6%96%B0%E8%AD%89%E5%88%B8%E8%88%89%E8%BE%A6%E4%B9%8B%E8%81%AF%E5%90%88%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-064239587.html",
+    "title": "CBOE美債ETF選擇權怎麼交易？許義忠解析合約規格、權利金與買賣方風險",
+    "link": "https://tw.stock.yahoo.com/news/cboe%E7%BE%8E%E5%82%B5etf%E9%81%B8%E6%93%87%E6%AC%8A%E6%80%8E%E9%BA%BC%E4%BA%A4%E6%98%93-%E8%A8%B1%E7%BE%A9%E5%BF%A0%E8%A7%A3%E6%9E%90%E5%90%88%E7%B4%84%E8%A6%8F%E6%A0%BC-%E6%AC%8A%E5%88%A9%E9%87%91%E8%88%87%E8%B2%B7%E8%B3%A3%E6%96%B9%E9%A2%A8%E9%9A%AA-072938949.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:42"
+    "publishedAt": "2026-12-21 15:29"
    },
    {
-    "title": "人力銀行調查：綠領職缺月均逾3.3萬個　創近10年新高",
-    "link": "https://tw.stock.yahoo.com/news/%E4%BA%BA%E5%8A%9B%E9%8A%80%E8%A1%8C%E8%AA%BF%E6%9F%A5-%E7%B6%A0%E9%A0%98%E8%81%B7%E7%BC%BA%E6%9C%88%E5%9D%87%E9%80%BE3-3%E8%90%AC%E5%80%8B-%E5%89%B5%E8%BF%9110%E5%B9%B4%E6%96%B0%E9%AB%98-064235663.html",
+    "title": "【公告】譁裕受邀參加統一證券舉辦之線上法人說明會",
+    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E8%AD%81%E8%A3%95%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E7%B5%B1-%E8%AD%89%E5%88%B8%E8%88%89%E8%BE%A6%E4%B9%8B%E7%B7%9A%E4%B8%8A%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-072700150.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:42"
+    "publishedAt": "2026-12-21 15:27"
    },
    {
-    "title": "【公告】佰研受邀參加福邦證券舉辦之線上法人說明會",
-    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E4%BD%B0%E7%A0%94%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E7%A6%8F%E9%82%A6%E8%AD%89%E5%88%B8%E8%88%89%E8%BE%A6%E4%B9%8B%E7%B7%9A%E4%B8%8A%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-064031540.html",
+    "title": "股神\"ROE投資\"歷久不衰 主動式ETF取經開募",
+    "link": "https://tw.stock.yahoo.com/news/%E8%82%A1%E7%A5%9E-roe%E6%8A%95%E8%B3%87-%E6%AD%B7%E4%B9%85%E4%B8%8D%E8%A1%B0-%E4%B8%BB%E5%8B%95%E5%BC%8Fetf%E5%8F%96%E7%B6%93%E9%96%8B%E5%8B%9F-071505851.html",
     "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:40"
-   },
-   {
-    "title": "【公告】崇越受邀參加福邦證券舉辦之法人說明會。",
-    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E5%B4%87%E8%B6%8A%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E7%A6%8F%E9%82%A6%E8%AD%89%E5%88%B8%E8%88%89%E8%BE%A6%E4%B9%8B%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-064029214.html",
-    "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:40"
-   },
-   {
-    "title": "【公告】現觀科受邀參加台新證券所舉辦之法人說明會",
-    "link": "https://tw.stock.yahoo.com/news/%E5%85%AC%E5%91%8A-%E7%8F%BE%E8%A7%80%E7%A7%91%E5%8F%97%E9%82%80%E5%8F%83%E5%8A%A0%E5%8F%B0%E6%96%B0%E8%AD%89%E5%88%B8%E6%89%80%E8%88%89%E8%BE%A6%E4%B9%8B%E6%B3%95%E4%BA%BA%E8%AA%AA%E6%98%8E%E6%9C%83-064024526.html",
-    "source": "Yahoo股市",
-    "publishedAt": "2026-12-21 14:40"
+    "publishedAt": "2026-12-21 15:15"
    }
   ],
   "台股市場": [
+   {
+    "title": "國產岡山廠掌握高科技建廠商機　廠房供應占比升至48%",
+    "link": "https://www.cna.com.tw/news/afe/202612210157.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 15:16"
+   },
+   {
+    "title": "瑞宇擬明年1月創新板上市　承銷價暫定每股42元",
+    "link": "https://www.cna.com.tw/news/afe/202612210154.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 15:12"
+   },
+   {
+    "title": "三大法人買超台股602.88億元",
+    "link": "https://www.cna.com.tw/news/afe/202612210152.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 15:12"
+   },
+   {
+    "title": "受美股走揚激勵　日股收紅",
+    "link": "https://www.cna.com.tw/news/afe/202612210151.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 15:11"
+   },
+   {
+    "title": "永豐銀京城銀明年元旦合併　旗下數位化服務12/28起暫停",
+    "link": "https://www.cna.com.tw/news/afe/202612210131.aspx",
+    "source": "中央社產經",
+    "publishedAt": "2026-12-21 14:37"
+   },
    {
     "title": "台股強彈1083點接近40000點大關　資安生醫族群帶勁",
     "link": "https://www.cna.com.tw/news/afe/202612210125.aspx",
@@ -3319,36 +3350,6 @@
     "link": "https://www.cna.com.tw/news/afe/202612210118.aspx",
     "source": "中央社產經",
     "publishedAt": "2026-12-21 14:02"
-   },
-   {
-    "title": "台股漲1083.31點",
-    "link": "https://www.cna.com.tw/news/afe/202612210113.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 13:51"
-   },
-   {
-    "title": "台股大漲1083點收39520點連4紅　收復月線",
-    "link": "https://www.cna.com.tw/news/afe/202612210111.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 13:42"
-   },
-   {
-    "title": "財部：普發現金1萬元尚未發放　留意詐騙假訊息",
-    "link": "https://www.cna.com.tw/news/ahel/202612210104.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 13:27"
-   },
-   {
-    "title": "中華電啟用5G SA服務涵蓋全台八都　迎差異化連網",
-    "link": "https://www.cna.com.tw/news/afe/202612210069.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 11:47"
-   },
-   {
-    "title": "台股勁揚逾1100點收復月線　權值股齊漲資安股飆漲停",
-    "link": "https://www.cna.com.tw/news/afe/202612210038.aspx",
-    "source": "中央社產經",
-    "publishedAt": "2026-12-21 10:46"
    }
   ]
  },
@@ -3366,7 +3367,7 @@
   {
    "name": "Yahoo股市",
    "ok": true,
-   "count": 50
+   "count": 45
   },
   {
    "name": "自由時報財經",
