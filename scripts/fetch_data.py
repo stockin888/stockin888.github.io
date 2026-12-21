@@ -3303,6 +3303,9 @@ def fetch_fin_charts(stocks, history, data_date):
             e = (rcache.get(mk) or {}).get(code) or {}
             rev.append([round(e["rev"] / 100000, 2) if e.get("rev") is not None else None,
                         e.get("yoy"), e.get("mom"), e.get("cumYoy")])
+        for i in range(1, len(rev)):  # 月增率缺值以營收序列計算
+            if rev[i][2] is None and rev[i][0] is not None and rev[i-1][0]:
+                rev[i][2] = round((rev[i][0] / rev[i-1][0] - 1) * 100, 2)
         imap = iseries.get(code) or {}
         inst = [imap.get(dt) for dt in idates]
         entry = {"eps": eps, "gm": gm, "om": om, "nm": nm, "roe": roe,
