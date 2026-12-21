@@ -682,6 +682,12 @@ def fetch_margin(stocks, data_date=None):
                 "marginDate": used.isoformat() if used else None,
             })
         break
+    # 手動補融資（玩股網瀏覽查詢）：官方日期落後時用補值，官方追上自動覆蓋
+    for _code, _ov in load_json("manual_override.json", {}).items():
+        _st = stocks.get(_code)
+        if _st and (_st.get("marginDate") or "") < (_ov.get("marginDate") or ""):
+            _st["marginChange"] = _ov["marginChange"]
+            _st["marginDate"] = _ov["marginDate"]
 
 
 
@@ -2163,6 +2169,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
     主力與家數差分開判斷是否需重抓（家數差公布較晚，避免每輪全市場重抓）；
     抓不到保留舊值並標實際日期，不編造。快取 data/broker_cache.json。"""
     cache = load_json("broker_cache.json", {})
+    # 手動補值（玩股網瀏覽查詢）：管線抓不到當日時先用，抓到更新日期自動覆蓋
+    for _code, _ov in load_json("manual_override.json", {}).items():
+        _e = cache.setdefault(_code, {})
+        if (_e.get("brokerDiffDate") or "") < (_ov.get("brokerDiffDate") or ""):
+            _e["brokerBuySellDiff"] = _ov["brokerBuySellDiff"]
+            _e["brokerDiffDate"] = _ov["brokerDiffDate"]
     preset = _preset_codes(stocks)
     priority3 = _priority3_codes(stocks)
     now = _time.time()
