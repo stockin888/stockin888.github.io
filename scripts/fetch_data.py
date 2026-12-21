@@ -2018,18 +2018,40 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
     return fetched
 
 # --- 分點主力（Yahoo 主力進出，同日晚間）＋家數差（CMoney，隔日補齊） ---
+# 市場慣稱的隔日沖活躍分點（無官方名單，僅供風險提示、非認定）：
+# 凱基台北/松山、富邦建國、元大土城永寧、國票敦北法人、統一士林、
+# 群益金鼎大安、中國信託忠孝，及嘉義幫/虎尾幫地緣分點（嘉義/虎尾結尾）。
+OVERNIGHT_BRANCHES = {"凱基台北", "凱基松山", "富邦建國", "元大土城永寧",
+                      "元大土城永", "國票敦北法人", "統一士林",
+                      "群益金鼎大安", "中國信託忠孝", "永豐金匯立"}
+def _is_overnight_branch(name):
+    return name in OVERNIGHT_BRANCHES or name.endswith(("嘉義", "虎尾"))
+
 def _yahoo_main(code, market):
     suffix = ".TW" if market == "上市" else ".TWO"
     text = _fetch_retry(f"https://tw.stock.yahoo.com/quote/{code}{suffix}/broker-trading",
                         timeout=25, tries=2)
     m = re.search(r"資料時間：[^0-9]*(\d{4}/\d{2}/\d{2})", text)
     plain = re.sub(r"<[^>]+>", "|", text)
+    plain = re.sub(r"\|+", "|", plain)
     m2 = re.search(r"主力買賣超\(張\)\|+(-?[\d,]+)", plain)
     if not m2:
         raise ValueError("Yahoo 主力欄位找不到")
+    def _branches(header, nxt):
+        i = plain.find(header)
+        if i < 0:
+            return []
+        seg = plain[i + len(header):]
+        j = seg.find(nxt)
+        if j >= 0:
+            seg = seg[:j]
+        rows = re.findall(r"\|([^|0-9][^|]*)\|([\d,]+)\|([\d,]+)\|(-?[\d,]+)", seg)
+        return [[r[0].strip(), int(r[3].replace(",", ""))] for r in rows[:15]]
     return {"brokerMainNet": int(m2.group(1).replace(",", "")),
             "brokerDate": m.group(1).replace("/", "-") if m else None,
-            "brokerSource": "Yahoo股市主力進出"}
+            "brokerSource": "Yahoo股市主力進出",
+            "_branchBuy": _branches("買超券商|買進|賣出|買超張數", "賣超券商"),
+            "_branchSell": _branches("賣超券商|買進|賣出|賣超張數", "我的自選股")}
 
 def _cmoney_diff(code):
     text = _fetch_retry(f"https://api.cmoney.tw/forum/stock/{code}?s=main-force",
@@ -2125,7 +2147,11 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         need_diff = ((entry.get("brokerBuySellDiff") is None
                       or (entry.get("brokerDiffDate") or "") < data_date)
                      and now - diff_at > diff_retry)
-        if not (need_main or need_diff):
+        # 分點名稱（隔日沖辨識）落後也要抓 Yahoo，即使主力已由 CMoney 補齊
+        branch_at = entry.get("branchFetchedAt") or 0
+        need_branch = ((entry.get("branchTopDate") or "") < data_date
+                       and now - branch_at > main_retry)
+        if not (need_main or need_diff or need_branch):
             continue
         score = (1000 if s["code"] in priority3 else 0) + (100 if s["code"] in preset else 0)
         if entry.get("brokerMainNet") is None:
@@ -2136,12 +2162,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
             score += 3
         if (s.get("turnoverRate") or 0) > 8:
             score += 2
-        todo.append((score, s.get("volume") or 0, s, need_main, need_diff))
+        todo.append((score, s.get("volume") or 0, s, need_main, need_diff, need_branch))
     todo.sort(key=lambda x: (-x[0], -x[1]))
     todo = todo[:cap]
     got_main = got_diff = fail_main = fail_diff = 0
     def _fetch_one(item):
-        _score, _vol, s, need_main, need_diff = item
+        _score, _vol, s, need_main, need_diff, need_branch = item
         code = s["code"]
         entry = dict(cache.get(code) or {})  # 保留舊值，失敗不清空
         entry["fetchDate"] = data_date
@@ -2176,14 +2202,28 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
             except Exception as e:
                 fd = 1
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
-        if need_main and (entry.get("brokerDate") or "") < data_date:
+        if (need_main and (entry.get("brokerDate") or "") < data_date) or need_branch:
             entry["mainFetchedAt"] = _time.time()
+            entry["branchFetchedAt"] = _time.time()
             try:
                 ym = _yahoo_main(code, s.get("market"))
                 if ((ym.get("brokerDate") or "") <= data_date
                         and (ym.get("brokerDate") or "")
                         >= (entry.get("brokerDate") or "")):
-                    entry.update(ym); gm = 1
+                    entry.update({k: v for k, v in ym.items()
+                                  if not k.startswith("_")}); gm = 1
+                # 分點名稱只進不退；換日時舊買超榜存為前一日，供隔日反手偵測
+                if ((ym.get("brokerDate") or "") <= data_date
+                        and (ym.get("brokerDate") or "")
+                        >= (entry.get("branchTopDate") or "")
+                        and ym.get("_branchBuy")):
+                    if ((entry.get("branchTopDate") or "")
+                            and entry["branchTopDate"] < ym["brokerDate"]):
+                        entry["prevBranchBuyTop"] = entry.get("branchBuyTop")
+                        entry["prevBranchTopDate"] = entry["branchTopDate"]
+                    entry["branchBuyTop"] = ym["_branchBuy"][:8]
+                    entry["branchSellTop"] = ym["_branchSell"][:8]
+                    entry["branchTopDate"] = ym["brokerDate"]
             except Exception as e:
                 fm = 1
                 print(f"[warn] 主力 {code} 失敗：{e}", file=sys.stderr)
@@ -2231,6 +2271,26 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
             for k in ("brokerMainNet", "brokerDate", "brokerSource"):
                 if entry.get(k) is not None:
                     s[k] = entry[k]
+        # 隔日沖辨識：買超榜含市場慣稱隔日沖分點；前一日買超分點今日轉賣超
+        if entry.get("branchTopDate"):
+            s["branchTopDate"] = entry["branchTopDate"]
+            od = [{"n": n, "net": net} for n, net in (entry.get("branchBuyTop") or [])
+                  if net > 0 and _is_overnight_branch(n)]
+            if od:
+                s["odBuy"] = od
+                s["odBuyNet"] = sum(x["net"] for x in od)
+            else:
+                s.pop("odBuy", None); s.pop("odBuyNet", None)
+            sell_map = {n: net for n, net in (entry.get("branchSellTop") or [])}
+            flips = [{"n": n, "prevNet": net, "sellNet": sell_map[n]}
+                     for n, net in (entry.get("prevBranchBuyTop") or [])
+                     if net > 0 and sell_map.get(n, 0) < 0
+                     and abs(sell_map[n]) >= net * 0.5]
+            if flips and (entry.get("prevBranchTopDate") or "") < entry["branchTopDate"]:
+                s["odFlip"] = flips
+                s["odFlipPrevDate"] = entry.get("prevBranchTopDate")
+            else:
+                s.pop("odFlip", None); s.pop("odFlipPrevDate", None)
         if s.get("brokerMainNet") is not None:
             # 分母用主力資料日當天成交量（今日量或歷史量），禁止跨日相除
             bvol = s.get("volume") if (s.get("brokerDate") or data_date) == data_date else None
@@ -2244,6 +2304,10 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                 # 籌碼集中度以分點主力為準（同挖土機定義），無分點時維持法人集中度
                 s["chipConcentration"] = s["brokerConcentration"]
                 s["chipConcSource"] = "分點主力"
+                if s.get("odBuyNet") and s.get("branchTopDate") == s.get("brokerDate"):
+                    s["odShare"] = round(s["odBuyNet"] / bvol * 100, 1)
+                else:
+                    s.pop("odShare", None)
             else:
                 s["brokerConcentration"] = None
     save_json_compact("broker_cache.json", cache)

@@ -2928,6 +2928,25 @@ function holdWord(cur, prev, changePp) {
     : `比上月${d > 0 ? "增加" : "減少"} ${fmt(Math.abs(d))} 個百分點`;
   return `${fmt(cur)}%（上月 ${fmt(prev)}%，${word}）`;
 }
+/* 隔日沖分點說明：買超榜含市場慣稱隔日沖分點（無官方名單）＋
+   前一交易日買超分點今日轉賣超（隔日反手模式），誠實標示判斷依據 */
+function overnightNote(s) {
+  const parts = [];
+  if (Array.isArray(s.odBuy) && s.odBuy.length && isNum(s.odBuyNet) && s.odBuyNet > 0) {
+    const names = s.odBuy.map(x => `${esc(x.n)}買超 ${fmtInt(x.net)} 張`).join("、");
+    const share = isNum(s.odShare) ? `，合計占成交量 ${fmt(s.odShare, 1)}%` : "";
+    const risk = isNum(s.odShare) && s.odShare >= 10
+      ? "占比不低，這批買盤很可能隔天就走，追高要小心隔日賣壓"
+      : "這類分點常隔天反手賣出，明天要留意賣壓";
+    parts.push(`買盤裡有隔日沖分點：${names}${share}（${esc(s.branchTopDate || s.brokerDate || "")} 分點資料；隔日沖為市場慣稱、無官方名單），${risk}。`);
+  }
+  if (Array.isArray(s.odFlip) && s.odFlip.length) {
+    const names = s.odFlip.map(x =>
+      `${esc(x.n)}（${esc(s.odFlipPrevDate || "前一交易日")}買超 ${fmtInt(x.prevNet)} 張、今日賣超 ${fmtInt(Math.abs(x.sellNet))} 張）`).join("、");
+    parts.push(`隔日反手跡象：${names}，昨天進場的短線買盤今天在出貨，籌碼穩定度要打折看。`);
+  }
+  return parts.join("");
+}
 function interpretStock(s, peers) {
   const sampleTag = META.sample ? "（範例資料）" : "";
   const cp = s.changePct;
@@ -3108,7 +3127,7 @@ function interpretStock(s, peers) {
     : "技術面：均線資料累積中，暫未提供。";
 
   return `<div class="plain-body">
-    <p>${head}${chip}${etfNote}${brokerNote}${instNote}${margin}</p>
+    <p>${head}${chip}${etfNote}${brokerNote}${instNote}${margin}${overnightNote(s)}</p>
     <p class="plain-judge">${judgeText}</p>
     <p>${holds}</p>
     <p class="plain-tech">${tech}</p>
@@ -8517,7 +8536,7 @@ function renderFullReport(s, e) {
     `，400張大戶持股 ${isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "—"}` +
     (isNum(s.bigHolder400ChangePp) ? `（${s.bigHolder400ChangePp >= 0 ? "增加" : "減少"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點）` : "") +
     `；融資${isNum(s.marginChange) ? (s.marginChange > 0 ? "增加 " : s.marginChange < 0 ? "減少 " : "持平 ") + fmtInt(Math.abs(s.marginChange)) + " 張" : "—"}` +
-    (isNum(s.sblNet) ? `，借券賣出${s.sblNet > 0 ? "增加" : s.sblNet < 0 ? "回補" : "持平"} ${fmtInt(Math.abs(s.sblNet))} 張` : "") + "。";
+    (isNum(s.sblNet) ? `，借券賣出${s.sblNet > 0 ? "增加" : s.sblNet < 0 ? "回補" : "持平"} ${fmtInt(Math.abs(s.sblNet))} 張` : "") + "。" + overnightNote(s);
   const tech = `股價 ${isNum(s.close) ? fmt(s.close) + " 元" : "—"}，站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，` +
     `${aboveMa >= 4 ? "短中長期方向一致偏多" : aboveMa >= 3 ? "方向偏多但還不整齊" : "還沒真正轉強，要再等等"}；` +
     `RSI ${isNum(s.rsi) ? fmt(s.rsi, 0) : "—"}${isNum(s.rsi) ? (s.rsi > 80 ? "，短線漲太快容易回檔" : s.rsi < 30 ? "，短線跌深" : "，不算過熱也不算超跌") : ""}` +
