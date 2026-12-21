@@ -1081,12 +1081,12 @@ function renderPreopen() {
   ].filter(Boolean);
 
   const watch = ((DIGEST && DIGEST.article && DIGEST.article.watchPoints) || []).slice(0, 4);
-  // 策略關注股（Chia 2026-12-21 澄清）：名單是「前一交易日盤後選出」，
-  // 漲幅是「下一個交易日（今日/最新資料日）的表現」，兩者日期分開標。
-  // 候選名單：彙整 archive 保存的前日名單、彙整本身（盤前彙整還是前日時）、
-  // 以及 2026-12-18 一次性種子（archive 開始保存名單前的最後一期，依當日
-  // 資料重算、檔數 9/7/12 與當日彙整一致）。取選出日 < 表現日的最新一期。
-  const perfDate = META.dataDate || dataDate || "";
+  // 策略關注股（Chia 2026-12-21 澄清＋12-22 沒更新修正）：名單自動滾動到
+  // 最新一期彙整（前一交易日盤後選出）；表現日是下一個交易日。
+  // 資料日已進到表現日（盤中/盤後）就顯示該日漲幅；還沒開盤（例：12/22
+  // 凌晨，最新彙整 12/21、資料日 12/21）顯示 12/21 名單、漲幅待開盤，
+  // 不再因「選出日 < 資料日」把最新一期排除、停在 12/18 名單。
+  const todayStr = taipeiDateStr();
   const seed1218 = {date: "2026-12-18", strategyGroups: [
     {name: "熱門籌碼", total: 9, stocks: [["2464","盟立"],["4540","全球傳動"],["3105","穩懋"],["4916","事欣科"],["3029","零壹"],["3147","大綜"],["7714","創泓科技"],["6416","瑞祺電通"],["3379","彬台"]].map(x => ({code: x[0], name: x[1]}))},
     {name: "轉折策略", total: 7, stocks: [["4912","聯德控股-KY"],["2348","海悅"],["2731","雄獅"],["2317","鴻海"],["1227","佳格"],["6535","順藥"],["1580","新麥"]].map(x => ({code: x[0], name: x[1]}))},
@@ -1097,7 +1097,7 @@ function renderPreopen() {
     ...(DIGEST && DIGEST.date ? [{date: DIGEST.date,
       strategyGroups: ((DIGEST.article && DIGEST.article.strategyGroups) || []).slice(0, 3)}] : []),
     seed1218,
-  ].filter(c => c.date && perfDate && c.date < perfDate)
+  ].filter(c => c.date && c.strategyGroups && c.strategyGroups.length && c.date < todayStr)
    .sort((a, b) => a.date < b.date ? 1 : -1);
   const picked = candidates[0] || null;
   const groups = picked ? picked.strategyGroups.slice(0, 3).map(g => {
@@ -1106,8 +1106,12 @@ function renderPreopen() {
     return {...g, stocks, total: Math.max(stocks.length, (g.total ?? stocks.length) - removed)};
   }) : [];
   const pickedDate = picked ? picked.date : "";
+  const latestDataDate = META.dataDate || dataDate || "";
+  const perfReady = !!(pickedDate && latestDataDate && latestDataDate > pickedDate);
+  const perfDate = perfReady ? latestDataDate : "";
   const stockMap = new Map(STOCKS.map(s => [s.code, s]));
-  const perfPct = (s) => { const cur = stockMap.get(s.code);
+  const perfPct = (s) => { if (!perfReady) return null;
+    const cur = stockMap.get(s.code);
     return cur && isNum(cur.changePct) ? cur.changePct : null; };
   const today = taipeiDateStr();
   const exdiv = ((typeof CALENDAR !== "undefined" && CALENDAR && CALENDAR.exdiv) || [])
@@ -1132,10 +1136,10 @@ function renderPreopen() {
       ${watch.length ? `<ul class="watch-list">${watch.map((w, i) =>
         `<li><span class="watch-num">${i + 1}</span><span><b>${esc(w.title)}</b>：${esc(w.body)}</span></li>`).join("")}</ul>`
         : `<p class="hint">每日彙整產生後自動帶入觀察重點。</p>`}
-      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(pickedDate)} 盤後選出・漲幅為 ${esc(perfDate)} 表現，點名稱看個股）</h4>` +
+      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(pickedDate)} 盤後選出・${perfReady ? "漲幅為 " + esc(perfDate) + " 表現" : "今日表現待開盤"}，點名稱看個股）</h4>` +
         groups.map(g => `<p class="preopen-group"><b>${esc(g.name)}</b>（${fmtInt(g.total ?? (g.stocks || []).length)} 檔）：` +
           (g.stocks || []).slice(0, 5).map(s =>
-            `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button> ${pctHtml(perfPct(s))}`).join("、") +
+            `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button>${perfReady ? " " + pctHtml(perfPct(s)) : ""}`).join("、") +
           `</p>`).join("")
         : `<h4 class="preopen-sub">策略關注股</h4><p class="hint">前一交易日選股名單累積中（每日盤後自動保存，下一交易日顯示表現）。</p>`}
       ${exdiv.length ? `<h4 class="preopen-sub">今日除權息</h4><p class="preopen-group">` +
