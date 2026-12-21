@@ -8865,7 +8865,9 @@ function finShowTip(svg, e, i, j) {
   }
   const wrap = svg.parentElement.getBoundingClientRect();
   const px = e.clientX - wrap.left, py = e.clientY - wrap.top;
-  tip.style.left = Math.min(Math.max(px + 14, 4), Math.max(wrap.width - tip.offsetWidth - 4, 4)) + "px";
+  const tw = tip.offsetWidth;
+  tip.style.left = (px + 14 + tw > wrap.width - 4 ? Math.max(px - tw - 14, 4)
+    : Math.max(px + 14, 4)) + "px";
   tip.style.top = Math.max(py - tip.offsetHeight - 10, 4) + "px";
 }
 function finTipHandler(e) {

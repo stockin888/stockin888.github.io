@@ -41,8 +41,19 @@ def fetch_index(symbol):
             meta = result["meta"]
             tz = ZoneInfo(meta.get("exchangeTimezoneName") or "America/New_York")
             close = meta.get("regularMarketPrice")
-            prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+            prev = meta.get("previousClose")
             ts = meta.get("regularMarketTime")
+            if not prev:  # previousClose 缺值時用日K前一根收盤
+                stamps = result.get("timestamp") or []
+                closes = (result.get("indicators", {}).get("quote", [{}])[0]
+                          .get("close") or [])
+                days = {}
+                for t0, c0 in zip(stamps, closes):
+                    if c0 is not None:
+                        days[datetime.fromtimestamp(t0, tz).strftime("%Y-%m-%d")] = c0
+                today = datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d") if ts else ""
+                prior = [v for k, v in sorted(days.items()) if k < today]
+                prev = prior[-1] if prior else None
             if close is None or not prev or not ts:
                 continue
             return {
