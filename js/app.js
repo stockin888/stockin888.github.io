@@ -9072,10 +9072,37 @@ function renderArticle(s, e) {
   const ttmEps = (() => { const v = (e.eps||[]).filter(isNum).slice(-4);
     return v.length === 4 ? Math.round(v.reduce((a,b)=>a+b,0)*100)/100 : null; })();
   const peNow = isNum(s.pe) ? s.pe : (ttmEps && ttmEps > 0 ? Math.round(s.close/ttmEps*10)/10 : null);
-  const hook = isNum(s.changePct) && s.changePct < -3 ? "急跌之後，便宜是機會還是陷阱？"
-    : isNum(peNow) && peNow < 12 ? "本益比不到12倍，便宜是機會還是陷阱？"
-    : isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 30 ? "營收大爆發，股價跟得上嗎？"
-    : "現在進場，機會還是陷阱？";
+  // 標題依每家公司當下情況寫：籌碼/營收/估值/股價位置，挑最突出的一件事
+  const hook = (() => {
+    const fh = s.foreignHoldingChangePp, bh = s.bigHolder400ChangePp;
+    if (isNum(fh) && fh >= 1 && isNum(bh) && bh < 0)
+      return `外資持股大增 ${fmt(fh)} 個百分點，大戶卻在退場，誰看對？`;
+    if (isNum(fh) && fh >= 1)
+      return `外資默默買到 ${fmt(s.foreignHoldingRatio)}%，${esc(s.name)}在等什麼？`;
+    if (isNum(bh) && bh >= 1)
+      return `400張大戶回來了，持股回升 ${fmt(bh)} 個百分點，籌碼先說話`;
+    if (isNum(bh) && bh <= -1)
+      return `大戶持股退潮 ${fmt(Math.abs(bh))} 個百分點，${esc(s.name)}籌碼鬆動了嗎？`;
+    if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY >= 30)
+      return `營收年增 ${fmt(s.revenueMonthYoY)}%，${esc(s.name)}的成長股價跟上了嗎？`;
+    if (isNum(s.revenueMonthYoY) && s.revenueMonthYoY <= -20)
+      return `營收年減 ${fmt(Math.abs(s.revenueMonthYoY))}%，${esc(s.name)}是低谷還是警訊？`;
+    if (isNum(s.changePct) && s.changePct >= 9)
+      return `漲停鎖住，${esc(s.name)}這一波是真突破還是追高陷阱？`;
+    if (isNum(s.changePct) && s.changePct <= -5)
+      return `急跌 ${fmt(Math.abs(s.changePct))}% 之後，${esc(s.name)}便宜了嗎？`;
+    if (isNum(peNow) && peNow < 10)
+      return `本益比只有 ${fmt(peNow,1)} 倍，${esc(s.name)}為什麼這麼便宜？`;
+    if (isNum(peNow) && peNow > 35)
+      return `本益比 ${fmt(peNow,1)} 倍，${esc(s.name)}的成長撐得起這個價嗎？`;
+    if (isNum(s.dividendYield) && s.dividendYield >= 5)
+      return `殖利率 ${fmt(s.dividendYield)}%，${esc(s.name)}是存股好標的嗎？`;
+    if (isNum(s.foreignNet) && isNum(s.trustNet) && s.foreignNet > 0 && s.trustNet > 0)
+      return `外資投信同步買超，${esc(s.name)}法人一起看好什麼？`;
+    if (isNum(s.grossMargin) && s.grossMargin >= 50)
+      return `毛利率 ${fmt(s.grossMargin)}%，${esc(s.name)}的護城河有多深？`;
+    return `${esc(s.name)}現在的位置，機會還是陷阱？`;
+  })();
   const P = [];
   // 文章段落搭配基本面圖表：圖跟著講到的段落走，滑鼠移到或點選看數值
   const pctF = v => fmt(v) + "%", yiF = v => fmt(v) + " 億";

@@ -2176,7 +2176,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         # （7765 主力停在 12/17、家數差已 12/18 的根因之一）。
         main_at = entry.get("mainFetchedAt") or 0
         diff_at = entry.get("diffFetchedAt") or (entry.get("fetchedAt") if entry.get("brokerBuySellDiff") is not None else 0) or 0
-        main_retry = (600 if s["code"] in priority3
+        main_retry = (0 if s["code"] in priority3
                       else 1800 if s["code"] in preset else 3600)
         need_main = ((entry.get("brokerMainNet") is None
                       or (entry.get("brokerDate") or "") < data_date)
@@ -2184,7 +2184,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         # 家數差落後資料日時短間隔重抓（來源公布時間不固定，公布後盡快補齊）：
         # 策略股 30 分鐘、其他 1 小時；缺值 30 分鐘。
         # 三策略（21:40 前必更新）10 分鐘重抓、其他策略 30 分鐘、其餘 1 小時
-        diff_retry = (600 if s["code"] in priority3
+        diff_retry = (0 if s["code"] in priority3
                       else 1800 if entry.get("brokerBuySellDiff") is None
                       else 1800 if s["code"] in preset else 3600)
         need_diff = ((entry.get("brokerBuySellDiff") is None
