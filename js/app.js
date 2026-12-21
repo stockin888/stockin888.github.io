@@ -250,6 +250,8 @@ const CONDITIONS = [
   {group: "籌碼", id: "foreign_buy", label: "外資買超", test: s => isNum(s.foreignNet) && s.foreignNet > 0},
   {group: "籌碼", id: "trust_buy", label: "投信買超", test: s => isNum(s.trustNet) && s.trustNet > 0},
   {group: "籌碼", id: "inst_buy", label: "三大法人合計買超", test: s => isNum(s.instNet) && s.instNet > 0},
+  {group: "籌碼", id: "inst_net_5d_100", label: "三大法人近5日買超 > {v} 張", param: {def: 100, step: 50},
+    test: (s, v) => isNum(s.instNet5d) && s.instNet5d > v},
   {group: "籌碼", id: "chip_conc_20", label: "籌碼集中度 > {v}%", param: {def: 20, step: 1}, test: (s, v) => isNum(s.chipConcentration) && s.chipConcentration > v},
   {group: "籌碼", id: "margin_down_short_up", label: "融資減、融券增",
     test: s => isNum(s.marginChange) && isNum(s.shortChange) && s.marginChange < 0 && s.shortChange > 0},
@@ -294,8 +296,10 @@ const CONDITIONS = [
       s.revenueQuarters.slice(-3).every(isNum) &&
       s.revenueQuarters.at(-3) < s.revenueQuarters.at(-2) &&
       s.revenueQuarters.at(-2) < s.revenueQuarters.at(-1)},
+  {group: "基本面", id: "rev_month_mom_pos", label: "月營收月增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.revenueMonthMoM) && s.revenueMonthMoM > v},
   {group: "基本面", id: "rev_month_yoy_pos", label: "近月營收年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.revenueMonthYoY) && s.revenueMonthYoY > v},
   {group: "基本面", id: "rev_cum_yoy_pos", label: "累月營收年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.revenueCumYoY) && s.revenueCumYoY > v},
+  {group: "基本面", id: "rev_new_high", label: "月營收創近5年新高", test: s => s.revenueNewHigh === true},
   {group: "基本面", id: "eps_yoy_pos", label: "最新單季 EPS 年增 > {v}%", param: {def: 0, step: 5}, test: (s, v) => isNum(s.epsYoY) && s.epsYoY > v},
   {group: "基本面", id: "gross_margin_gt_mkt", label: "最新單季毛利率 > {v}%（大盤平均，可調整）", param: {def: 19.44, step: 0.01}, test: (s, v) => isNum(s.grossMargin) && s.grossMargin > v},
   {group: "基本面", id: "operating_margin_gt_mkt", label: "最新單季營益率 > {v}%（大盤平均，可調整）", param: {def: 12.99, step: 0.01}, test: (s, v) => isNum(s.operatingMargin) && s.operatingMargin > v},
@@ -312,7 +316,7 @@ function condValue(c) {
   return c.param ? (isNum(v) ? v : c.param.def) : undefined;
 }
 
-/* Chia 的五個預設策略 */
+/* Chia 的預設策略 */
 const PRESETS = [
   {name: "熱門籌碼",
    rules: ["1天的周轉率大於10%以上", "1日RSI大於70"],
@@ -349,6 +353,13 @@ const PRESETS = [
    rules: ["近1天主動ETF[00400A、00401A、00402A、00403A、00404A、00405A、00406A、00407A、00408A、00409A、00410A、00411A、00412A、00413A、00415A、00416A、00418A、00419A、00420A、00421A、00422A、00980A、00981A、00982A、00983A、00984A、00985A、00986A、00987A、00988A、00989A、00990A、00991A、00992A、00993A、00994A、00995A、00996A、00997A、00998A、00999A]買超超過400張",
            "買超＝各檔主動ETF今日持股股數減前一揭露日加總"],
    conds: ["active_etf_buy_400"]},
+  {name: "營收動能",
+   rules: ["月營收月增大於0%",
+           "月營收年增大於0%",
+           "月營收累積營收年增大於0%",
+           "三大法人近5日買超大於100張",
+           "結果標示月營收有無創近5年新高（可再勾選「月營收創近5年新高」條件只看創新高者）"],
+   conds: ["rev_month_mom_pos", "rev_month_yoy_pos", "rev_cum_yoy_pos", "inst_net_5d_100"]},
 ];
 
 /* ================= 登入與審核 ================= */
@@ -2602,7 +2613,8 @@ function runScreen(label) {
   chipSort = label && label.includes("轉折策略")
     ? {key: "diff", dir: 1}
     : label && label.includes("ETF主動出擊")
-    ? {key: "etf", dir: -1} : {key: "main", dir: -1};
+    ? {key: "etf", dir: -1}
+    : label === "營收動能" ? {key: "inst5", dir: -1} : {key: "main", dir: -1};
   chipOpen = new Set(hits.length <= 5 ? hits.map(s => s.code) : []);
   renderChipTable();
 }
@@ -2674,7 +2686,11 @@ function chipRowHtml(s, opts = {}) {
       <button class="chip-name stock-link" data-stock="${esc(s.code)}" title="看技術面">${esc(s.name)}</button>
       ${opts.analysis ? `<button class="btn-analysis" data-analysis="${esc(s.code)}"
         aria-label="${open ? "收合" : "展開"} ${esc(s.code)} ${esc(s.name)} 籌碼白話分析">${open ? "收合" : "分析"}</button>` : ""}
-      <div class="chip-code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}${s.dataAuditIssue ? ` <span class="down" title="${esc(s.dataAuditIssue)}">⚠</span>` : ""}</div></td>
+      <div class="chip-code">${esc(s.code)}${s.industry ? "・" + esc(s.industry) : ""}${s.dataAuditIssue ? ` <span class="down" title="${esc(s.dataAuditIssue)}">⚠</span>` : ""}</div>
+      ${opts.showRevHigh ? `<div>${s.revenueNewHigh === true
+        ? chipTag("營收創近5年新高", "up", true)
+        : s.revenueNewHigh === false ? chipTag("營收未創新高", "flat")
+        : chipTag("營收新高資料不足", "flat")}</div>` : ""}</td>
     <td data-live-close="${esc(s.code)}"><strong>${fmt(s.close)}</strong></td>
     <td data-live-chg="${esc(s.code)}"><strong>${pctHtml(s.changePct)}</strong></td>
     <td>${isNum(s.volume) ? chipTag(fmtInt(s.volume) + "張", "flat") : '<span class="chip-missing">—</span>'}</td>
@@ -2709,7 +2725,7 @@ function renderChipTable() {
     volume: s.volume, foreign: s.foreignNet, trust: s.trustNet,
     dealer: dealerOf(s), diff: s.brokerBuySellDiff,
     conc: isNum(s.brokerConcentration) ? s.brokerConcentration : s.chipConcentration,
-    etf: s.activeEtfBuyLots, mid: midHolderOf(s), margin: s.marginChange,
+    etf: s.activeEtfBuyLots, inst5: s.instNet5d, mid: midHolderOf(s), margin: s.marginChange,
     short: s.shortChange, ratio: s.shortMarginRatio, sbl: s.sblNet,
   })[chipSort.key] ?? s.brokerMainNet;
   const sorted = rows.slice().sort((a, b) => {
@@ -2740,12 +2756,13 @@ function renderChipTable() {
   const sortHead = (key, text) =>
     `<th class="chip-sort" data-chip-sort="${key}" title="點欄位標題排序">${text}` +
     (chipSort.key === key ? (chipSort.dir < 0 ? " ↓" : " ↑") : "") + "</th>";
-  const body = sorted.map(s => chipRowHtml(s, {analysis: true, open: chipOpen.has(s.code)}) +
+  const body = sorted.map(s => chipRowHtml(s, {analysis: true, open: chipOpen.has(s.code),
+      showRevHigh: label === "營收動能"}) +
     (chipOpen.has(s.code)
       ? `<tr class="interp-row"><td colspan="16">${interpretStock(s)}</td></tr>` : "")).join("");
   box.innerHTML = `
     <p class="hint" style="margin:0 0 8px"><strong style="color:var(--text)">${rows.length} 筆${label ? "，" + esc(label) : ""}</strong>
-      ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : "依主力排序"}（點任一欄位標題可排序）・點「分析」看籌碼白話分析
+      ・籌碼日報・${chipSort.key === "diff" ? "依家數差由小到大排序" : chipSort.key === "inst5" ? "依三大法人近5日買超排序" : "依主力排序"}（點任一欄位標題可排序）・點「分析」看籌碼白話分析
       <span class="chip-sort-mobile"><label for="chip-sort-key">排序</label>
         <select id="chip-sort-key">${[["main","主力"],["diff","家數差"],["close","收盤價"],["changePct","漲幅(%)"],
           ["volume","成交量"],["conc","籌碼集中"],["foreign","外資"],["trust","投信"],["dealer","自營商"],

@@ -3382,6 +3382,55 @@ def fetch_etf_profile(stocks):
 
 INST_FIELDS = ("foreignNet", "trustNet", "dealerNet", "dealerHedgeNet", "instNet", "instDate")
 
+def apply_inst_net_5d(stocks):
+    """三大法人近5日買超（張）：法人歷史近5個交易日合計，自營含避險。
+    最新一日以個股 instNet/instDate 覆寫歷史同日值（快速通道剛公布時歷史檔還沒進）。
+    不足5個交易日資料者留空，不以少天數冒充近5日。"""
+    store = load_json("inst_history.json", {})
+    series = store.get("series") or {}
+    applied = 0
+    for code, s in stocks.items():
+        vals = {}
+        for day, v in (series.get(code) or {}).items():
+            if isinstance(v, list):
+                nums = [x for x in v if isinstance(x, (int, float))]
+                if nums:
+                    vals[day] = sum(nums)
+        if s.get("instDate") and isinstance(s.get("instNet"), (int, float)):
+            vals[s["instDate"]] = s["instNet"]
+        days = sorted(vals)[-5:]
+        if len(days) == 5:
+            s["instNet5d"] = int(round(sum(vals[d] for d in days)))
+            s["instNet5dDate"] = days[-1]
+            applied += 1
+        else:
+            s["instNet5d"] = None
+            s["instNet5dDate"] = days[-1] if days else None
+    print(f"[ok] 三大法人近5日買超 {applied} 檔")
+    return applied
+
+def apply_revenue_new_high(stocks):
+    """月營收是否創近5年新高：最新月營收大於此前59個月全部月份。
+    月營收歷史快取涵蓋近60個月；不足12個月資料者留空不判定。"""
+    cache = load_json("revenue_history.json", {})
+    months = sorted(cache)[-60:]
+    applied = highs = 0
+    for code, s in stocks.items():
+        revs = []
+        for m in months:
+            entry = (cache.get(m) or {}).get(code)
+            rev = entry.get("rev") if isinstance(entry, dict) else entry
+            if isinstance(rev, (int, float)):
+                revs.append(rev)
+        if len(revs) >= 12:
+            s["revenueNewHigh"] = revs[-1] > max(revs[:-1])
+            applied += 1
+            highs += 1 if s["revenueNewHigh"] else 0
+        else:
+            s["revenueNewHigh"] = None
+    print(f"[ok] 月營收近5年新高判定 {applied} 檔，其中創新高 {highs} 檔")
+    return applied
+
 def main_inst():
     """法人快速通道（15:00-15:55 每5分鐘）：只更新三大法人金額與個股法人欄位。
     根因修復：原每5分鐘排程跑的是完整管線（分點續抓上限20分鐘＋多個回補步驟，
@@ -3395,7 +3444,9 @@ def main_inst():
     stocks = {s["code"]: s for s in rows}
     meta = store.get("meta") or {}
     data_date = max(meta.get("dataDate") or "", datetime.now(TPE).strftime("%Y-%m-%d"))
-    before = {c: tuple(s.get(k) for k in INST_FIELDS) for c, s in stocks.items()}
+    extra_fields = ("instNet5d", "instNet5dDate", "revenueNewHigh")
+    before = {c: tuple(s.get(k) for k in INST_FIELDS + extra_fields)
+              for c, s in stocks.items()}
     for name, fn in [("三大法人（上市）", lambda: fetch_institutional(stocks, data_date)),
                      ("三大法人（上櫃）", lambda: fetch_tpex_institutional(stocks, data_date))]:
         try:
@@ -3408,8 +3459,11 @@ def main_inst():
         if old[5] and (not s.get("instDate") or s["instDate"] < old[5]):
             for k, v in zip(INST_FIELDS, old):
                 s[k] = v
+    # 營收動能策略欄位：法人近5日買超＋月營收近5年新高，隨法人公布即更新
+    apply_inst_net_5d(stocks)
+    apply_revenue_new_high(stocks)
     changed = sum(1 for c, s in stocks.items()
-                  if tuple(s.get(k) for k in INST_FIELDS) != before[c])
+                  if tuple(s.get(k) for k in INST_FIELDS + extra_fields) != before[c])
     flows, flows_date = [], None
     try:
         flows, flows_date = fetch_institutional_amount(data_date)
@@ -3536,6 +3590,9 @@ def main():
     branch_coverage = apply_branch_fields(stocks, branch_history, data_date)
     branch_coverage["source"] = "Yahoo主力/CMoney家數差（全市場續抓）" if branch_coverage["covered"] else None
     save_json_compact("branch_history.json", branch_history)
+    # 營收動能策略欄位：法人近5日買超＋月營收近5年新高
+    apply_inst_net_5d(stocks)
+    apply_revenue_new_high(stocks)
     data_audit = audit_chip_data(stocks, data_date)
 
     for s in stocks.values():
