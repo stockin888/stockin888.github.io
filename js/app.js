@@ -8296,7 +8296,7 @@ document.addEventListener("click", (e) => {
 
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
-let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, PROFILE = null, BIZ = null, detailCode = null, detailDays = 260, prevView = "screener";
+let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, PROFILE = null, BIZ = null, IR = null, detailCode = null, detailDays = 260, prevView = "screener";
 async function loadDetailData() {
   if (!KLINE) {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
@@ -8334,6 +8334,10 @@ async function loadDetailData() {
   if (!DIV_HIST) {
     try { DIV_HIST = await (await fetch("data/dividend_history.json", {cache: "no-cache"})).json(); }
     catch (e) { DIV_HIST = {history: {}}; }
+  }
+  if (!IR) {
+    try { IR = await (await fetch("data/ir_conferences.json", {cache: "no-cache"})).json(); }
+    catch (e) { IR = {stocks: {}, monthsCovered: [], coveredCodes: 0}; }
   }
 }
 function showView(name) {
@@ -8407,6 +8411,7 @@ async function openStock(code) {
   renderDetailDividend(s);
   $("#detail-interp").innerHTML = interpretStock(s);
   renderIntel(s);
+  renderDetailIr(s);
   ensureLiveQuoteTimer(); refreshLiveQuotes();
 }
 
@@ -9103,7 +9108,9 @@ function renderArticle(s, e) {
     P.push(`<p>${esc(s.name)}（${s.code}）股價 ${fmt(s.close)} 元，對照近四季 EPS ${ttmEps} 元，本益比約 <b>${fmt(peNow,1)} 倍</b>。` +
       `若給 12~15 倍，合理價約 <b>${fmtInt(ttmEps*12)}~${fmtInt(ttmEps*15)} 元</b>（此為推論，前提是獲利能延續）。</p>`);
   P.push(`<p>接下來看：下個月營收能否延續年增、股價能否帶量站穩月線（20日均價 ${isNum(s.ma20)?fmt(s.ma20)+" 元":"—"}）、400 張大戶持股是否延續回升。</p>`);
-  P.push(`<p class="hint">依公開資料自動生成，僅供研究參考，非投資買賣建議。法人預估 EPS、法說展望等付費/法說資料未含，補上後可再深化。</p>`);
+  const irLatest = irEventsOf(s.code).filter(x => x.summary).slice(-1)[0];
+  if (irLatest) P.push(`<p>最近一場法說會（${esc(irLatest.date)}）擇要：${esc(irLatest.summary)}</p>`);
+  P.push(`<p class="hint">依公開資料自動生成，僅供研究參考，非投資買賣建議。法人預估 EPS 等付費資料未含；法說會紀錄見個股頁下方「法說會」。</p>`);
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">阿嘉式文章（自動生成）</div>` +
     `<div class="article-body">${P.join("")}</div></div>`;
 }
@@ -9164,7 +9171,13 @@ function renderFullReport(s, e) {
     (isNum(s.rev3mAvg) && isNum(s.rev12mAvg) && s.rev12mAvg
       ? `近3月平均營收比近12月平均${s.rev3mAvg >= s.rev12mAvg ? "高" : "低"} ${fmt(Math.abs(s.rev3mAvg / s.rev12mAvg - 1) * 100)}%，營收動能${s.rev3mAvg >= s.rev12mAvg ? "在往上" : "在放緩"}；` : "") +
     (isNum(last(e.icf)) ? `最新單季投資現金流 ${fmt(last(e.icf))} 億元${last(e.icf) < 0 ? "，有在花錢擴產/投資" : "，投資部位在回收現金"}。` : "") +
-    `公司展望與擴產計畫將由法說會簡報摘要補上。`;
+    (() => {
+      const evs = irEventsOf(s.code).filter(x => x.summary);
+      const latest = evs.length ? evs[evs.length - 1] : null;
+      return latest
+        ? `最近一場法說會（${latest.date}）擇要：${esc(latest.summary)}詳細展望見下方「法說會」簡報。`
+        : `公司展望與擴產計畫將由法說會資料逐步補上。`;
+    })();
   const chip = `主力${isNum(s.brokerMainNet) ? (s.brokerMainNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.brokerMainNet)) + " 張" : "—"}，` +
     `外資${isNum(s.foreignNet) ? (s.foreignNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.foreignNet)) + " 張" : "—"}，` +
     `投信${isNum(s.trustNet) ? (s.trustNet >= 0 ? "買超 " : "賣超 ") + fmtInt(Math.abs(s.trustNet)) + " 張" : "—"}；` +
@@ -9694,6 +9707,44 @@ function dividendMetricsHtml(s) {
   return `<div class="div-metrics">` + items.map(([k, v]) =>
     `<div class="div-metric"><span>${k}</span><b>${v}</b></div>`).join("") +
     `</div><p class="hint">同產業為同產業中位數；填權息機率為近五年一年內填息比例；beta 為近250交易日對加權指數計算。</p>`;
+}
+/* ===== 法說會（法人說明會）：MOPS 一覽表漸進補齊，誠實標覆蓋 ===== */
+function irEventsOf(code) {
+  return (typeof IR !== "undefined" && IR && IR.stocks && IR.stocks[code]) || [];
+}
+function irCoverageText() {
+  if (!IR || !IR.monthsCovered || !IR.monthsCovered.length) return "";
+  const past = IR.monthsCovered.filter(m => m <= new Date().toISOString().slice(0, 7));
+  return `法說會資料逐步補齊中：目前涵蓋 ${past.length ? past[0] : IR.monthsCovered[0]} 起、${fmtInt(IR.coveredCodes || 0)} 家公司，過去月份每日續補；沒有列出的公司可能是該期間未召開，或尚未補到。`;
+}
+function renderDetailIr(s) {
+  const title = $("#detail-ir-title"), box = $("#detail-ir");
+  if (!box) return;
+  if (isEtfStock(s)) { if (title) title.hidden = true; box.hidden = true; return; }
+  if (title) title.hidden = false;
+  box.hidden = false;
+  const today = new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Taipei"});
+  const evs = irEventsOf(s.code);
+  if (!evs.length) {
+    box.innerHTML = `<p class="hint">這家公司目前還沒有法說會紀錄。${esc(irCoverageText())}</p>`;
+    return;
+  }
+  const upcoming = evs.filter(x => x.date >= today);
+  const past = evs.filter(x => x.date < today).slice().reverse();
+  const row = (x, tag) => {
+    const links = [];
+    if (x.pdf) links.push(`<a href="https://mopsov.twse.com.tw/nas/STR/${esc(x.pdf)}" target="_blank" rel="noopener">簡報（中文）</a>`);
+    if (x.pdfEn) links.push(`<a href="https://mopsov.twse.com.tw/nas/STR/${esc(x.pdfEn)}" target="_blank" rel="noopener">簡報（英文）</a>`);
+    if (x.video) links.push(`<a href="${esc(x.video)}" target="_blank" rel="noopener">影音</a>`);
+    return `<div class="ir-row"><div><b>${esc(x.date)}${x.time ? " " + esc(x.time) : ""}</b>${tag ? ` <span class="ir-tag">${tag}</span>` : ""}` +
+      `${x.place ? `・${esc(x.place)}` : ""}</div>` +
+      (x.summary ? `<div>${esc(x.summary)}</div>` : "") +
+      (links.length ? `<div class="hint">${links.join("・")}</div>` : "") + `</div>`;
+  };
+  box.innerHTML =
+    (upcoming.length ? `<h4>即將召開</h4>` + upcoming.map(x => row(x, "即將召開")).join("") : "") +
+    (past.length ? `<h4>近期法說會</h4>` + past.slice(0, 6).map(x => row(x, "")).join("") : "") +
+    `<p class="hint">${esc(irCoverageText())}</p>`;
 }
 function renderDetailDividend(s) {
   const box = $("#detail-dividend"); if (!box) return;

@@ -1804,3 +1804,8 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   background:var(--panel);box-shadow:2px 0 5px rgba(0,0,0,.18)}
 .peer-table thead th:first-child{z-index:3;background:var(--sticky)}
 .peer-table tr.peer-self td:first-child{background:var(--panel2,var(--panel))}
+
+/* 法說會列表 */
+.ir-row{padding:10px 0;border-bottom:1px solid var(--border,#26314d);line-height:1.6;overflow-wrap:anywhere}
+.ir-row:last-of-type{border-bottom:none}
+.ir-tag{display:inline-block;padding:0 8px;border-radius:999px;background:#0f766e;color:#fff;font-size:.82em;vertical-align:1px}

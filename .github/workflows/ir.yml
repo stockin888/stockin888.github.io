@@ -1,0 +1,38 @@
+name: 法說會資料更新
+
+# 每天台北 20:47 抓 MOPS 法人說明會一覽表：本月＋下月場次（新公告不漏），
+# 再往回補 2 個未涵蓋月份，慢慢把過去 12 個月法說會補齊（Chia 2026-12-21
+# 「法說會資料慢慢補上」）。與盤後更新同 concurrency group，不同時寫 data/。
+on:
+  schedule:
+    - cron: "47 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+
+jobs:
+  ir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/fetch_ir.py
+      - run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          git add data/ir_conferences.json
+          if git diff --cached --quiet; then
+            echo "法說會無變動"
+          else
+            git commit -m "data: 法說會資料更新 $(TZ=Asia/Taipei date +%F)"
+            git pull --rebase
+            git push
+          fi
