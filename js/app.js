@@ -1165,7 +1165,8 @@ function computeActiveEtf() {
       let row = per.get(code);
       if (!row) { row = {code, name: s.name, close: price, changePct: s.changePct,
         holders: [], totalShares: 0, totalValue: 0, addCount: 0, cutCount: 0,
-        netDiffShares: 0, netAddValue: 0, grossAddValue: 0, comparableHolders: 0,
+        netDiffShares: 0, addDiffShares: 0, cutDiffShares: 0,
+        netAddValue: 0, grossAddValue: 0, comparableHolders: 0,
         outShares}; per.set(code, row); }
       if (shares > 0) {
         const value = price ? shares * price : null;
@@ -1185,12 +1186,15 @@ function computeActiveEtf() {
           row.netAddValue += diff * price;
           if (diff > 0) row.grossAddValue += diff * price;
         }
-        if (diff > 0) row.addCount++; else row.cutCount++;
+        if (diff > 0) { row.addCount++; row.addDiffShares += diff; }
+        else { row.cutCount++; row.cutDiffShares += -diff; }
       }
     }
   }
   const rows = [...per.values()].map(r => ({...r,
     holderCount: r.holders.length, totalLots: r.totalShares / 1000,
+    netDiffLots: r.netDiffShares / 1000,
+    addLots: r.addDiffShares / 1000, cutLots: r.cutDiffShares / 1000,
     pctShares: r.outShares ? r.totalShares / r.outShares * 100 : null,
     holders: r.holders.sort((a, b) => (b.value || 0) - (a.value || 0))}));
   const comparable = etfRows.filter(x => x.comparable);
@@ -1207,6 +1211,9 @@ function computeActiveEtf() {
     compDates: [...new Set(comparable.map(x => x.date))].sort()};
 }
 const aeYi = v => isNum(v) ? signed(v / 1e8) + " 億" : "—";
+const aeLots = (v, sign) => isNum(v)
+  ? (sign ? signed(v, Math.abs(v % 1) > 0.05 ? 1 : 0) : fmt(v, Math.abs(v % 1) > 0.05 ? 1 : 0)) + " 張"
+  : "—";
 function activeEtfDetailHtml(r) {
   if (!r || !r.holders.length)
     return `<p class="hint">已取得持股的主動ETF目前沒有持有這檔（覆蓋未含全部 26 檔，見上方標示）。</p>`;
@@ -1253,7 +1260,7 @@ function renderActiveEtf() {
       : d.compDates[0] + "～" + d.compDates.at(-1)) : "—";
   box.innerHTML = `<div class="panel">
     <h3>主動ETF今日加碼排行 <span class="hint">最新揭露日 ${esc(dateTxt)}・主要主動式基金最新揭露</span></h3>
-    <p class="hint">加碼金額＝可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔主動ETF持股股數增減 × ${esc(META.dataDate || "")} 收盤價；` +
+    <p class="hint">加碼金額與張數＝可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔主動ETF持股增減（金額以股數增減 × ${esc(META.dataDate || "")} 收盤價、張數為淨增減張數）；` +
     `另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、無前一揭露日可比（只進持有明細），${fmtInt(d.missing.length)} 檔尚未取得持股` +
     (d.missingNames.length ? `（${esc(d.missingNames.join("、"))}，官方揭露入口已接、管線每輪試抓）` : "") + `，` +
     `所以排行金額是已取得檔數的低估值，不等於全部 26 檔合計。點任一檔看持有它的 ETF 明細。</p>
@@ -1267,7 +1274,11 @@ function renderActiveEtf() {
             <span class="hint">${fmtInt(r.holderCount)} 檔持有・今日 ${fmtInt(r.addCount)} 加碼` +
             (r.cutCount ? `・${fmtInt(r.cutCount)} 減碼` : "") + `</span></span>
           <span class="ae-row-value ${cls(ACTIVE_ETF_MODE === "hold" ? 0 : r.netAddValue)}">` +
-            (ACTIVE_ETF_MODE === "hold" ? fmt(r.totalValue / 1e8) + " 億" : aeYi(r.netAddValue)) + `</span>
+            (ACTIVE_ETF_MODE === "hold" ? fmt(r.totalValue / 1e8) + " 億" : aeYi(r.netAddValue)) +
+            `<br><span class="ae-row-lots">` +
+            (ACTIVE_ETF_MODE === "hold" ? "持有 " + aeLots(r.totalLots)
+              : ACTIVE_ETF_MODE === "cut" ? "淨減碼 " + aeLots(r.netDiffLots, true)
+              : "淨加碼 " + aeLots(r.netDiffLots, true)) + `</span></span>
         </button>` +
         (ACTIVE_ETF_OPEN === r.code
           ? `<div class="ae-detail">${activeEtfDetailHtml(r)}
