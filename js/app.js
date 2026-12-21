@@ -5408,6 +5408,13 @@ async function renderInventory() {
   const totDiv = rows.some(r => isNum(r.div.estAnnual))
     ? rows.reduce((t, r) => t + (r.div.estAnnual || 0), 0) : null;
   const nextPay = rows.map(r => r.div.payDate).filter(Boolean).sort()[0] || null;
+  const nextPayRow = rows.filter(r => r.div.payDate)
+    .sort((a, b) => a.div.payDate.localeCompare(b.div.payDate))[0] || null;
+  const nextExRow = rows.filter(r => r.div.exDate)
+    .sort((a, b) => a.div.exDate.localeCompare(b.div.exDate))[0] || null;
+  const divCount = rows.filter(r => isNum(r.div.estAnnual) && r.div.estAnnual > 0).length;
+  const divYieldValue = isNum(totDiv) && totValue ? totDiv / totValue * 100 : null;
+  const divYieldCost = isNum(totDiv) && totCost ? totDiv / totCost * 100 : null;
   const divCell = r => {
     const d = r.div, etf = isEtfStock(r.s);
     if (!isNum(d.estAnnual) && !isNum(d.latestCash))
@@ -5486,8 +5493,16 @@ async function renderInventory() {
           "報酬率 " + (isNum(ret) ? signed(ret, 2) + "%" : "—"), cls(profit), "profit", "retSub")}
         ${card("股票市值", money(totValue) + " 元",
           "成本 " + money(totCost) + " 元", "", "totValue")}
+        ${card("預估可領股息（年）",
+          isNum(totDiv) ? money(totDiv) + " 元" : "—",
+          (isNum(totDiv) ? `平均每月 ${money(totDiv / 12)} 元` : "尚無股利資料") +
+          (isNum(divYieldValue) ? `<br>殖利率 ${fmt(divYieldValue)}%（對市值）` : "") +
+          (isNum(divYieldCost) ? `・${fmt(divYieldCost)}%（對成本）` : "") +
+          `<br>有配息 ${divCount} 檔／共 ${rows.length} 檔` +
+          `<br>最近除息日 ${nextExRow ? `${esc(nextExRow.div.exDate)}（${esc(nextExRow.s.name)}）` : "尚未公告"}` +
+          `<br>最近發放日 ${nextPayRow ? `${esc(nextPayRow.div.payDate)}（${esc(nextPayRow.s.name)}）` : "尚未公告"}` +
+          `<br>近一年現金股利合計×持股預估`)}
       </div>
-      <p class="hint">預估可領股息（年）：${isNum(totDiv) ? money(totDiv) + " 元" : "—"}（近一年現金股利合計×持股${nextPay ? `・最近發放日 ${nextPay}` : "・發放日尚未公告"}）</p>
     </div>
     <div class="panel"><h3>庫存明細 <span class="hint">點欄位名稱可排序，手機可左右滑看其他欄位</span></h3>
       <div class="table-wrap inventory-wrap"><table class="inventory-table">
