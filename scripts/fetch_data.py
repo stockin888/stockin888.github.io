@@ -2312,6 +2312,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                           file=sys.stderr)
                     break
         save_json_compact("broker_cache.json", cache)
+    # 手動補值抓取後再套一次（抓取失敗回寫舊值時不被蓋掉）
+    for _code, _ov in load_json("manual_override.json", {}).items():
+        _e = cache.setdefault(_code, {})
+        if (_e.get("brokerDiffDate") or "") < (_ov.get("brokerDiffDate") or ""):
+            _e["brokerBuySellDiff"] = _ov["brokerBuySellDiff"]
+            _e["brokerDiffDate"] = _ov["brokerDiffDate"]
     # 快取套用到全市場（歷次排程抓過的股票都填值並標日期）
     for s in stocks.values():
         entry = cache.get(s["code"]) or {}
