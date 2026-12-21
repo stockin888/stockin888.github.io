@@ -2678,7 +2678,7 @@ function applyLiveQuotesToDom() {
   const per = st.rows.map(r => {
     const s = STOCKS.find(x => x.code === r.code) || {code: r.code, close: r.close};
     const price = livePriceOf(s);
-    const prev = livePrevCloseOf(s) ?? r.prevClose;
+    const prev = invPrevCloseOf(s) ?? r.prevClose;
     const value = r.shares * price;
     totValue += value;
     if (isNum(prev)) totPrev += r.shares * prev; else prevOk = false;
@@ -5452,6 +5452,30 @@ function prevCloseFromKline(code) {
   }
   return null;
 }
+/* 庫存「今日損益」統一基準：彙總卡、明細合計、每日市值圖今日點共用同一套
+   即時價與昨收，避免圖表用 K 線檔舊收盤快照、彙總用即時價而數字不同。
+   昨收優先序：即時來源參考價（除權息日已調整）→ K 線前一交易日收盤（精確值）
+   → 由收盤/漲跌幅反推。 */
+function invPrevCloseOf(s) {
+  const q = liveQuoteOf(s);
+  if (q && isNum(q.prev) && q.prev > 0) return q.prev;
+  const prev = prevCloseFromKline(s.code);
+  if (prev) return prev.close;
+  return livePrevCloseOf(s);
+}
+function invTodayTotals(rows) {
+  let value = 0, prevValue = 0, prevOk = true;
+  for (const r of rows) {
+    const price = livePriceOf(r.s);
+    if (!isNum(price)) return null;
+    value += r.shares * price;
+    const prev = invPrevCloseOf(r.s);
+    if (isNum(prev)) prevValue += r.shares * prev; else prevOk = false;
+  }
+  return {value, prevValue: prevOk ? prevValue : null,
+    diff: prevOk ? value - prevValue : null,
+    pct: prevOk && prevValue ? (value - prevValue) / prevValue * 100 : null};
+}
 /* 手動新增/編輯持股表單狀態（與自選股持股試算共用 tidebot-holdings） */
 let invForm = {code: "", editing: ""};
 /* 庫存明細橫式表排序：預設照截圖以股價漲跌幅由大到小，點表頭切換 */
@@ -5653,7 +5677,7 @@ async function renderInventory() {
   let prevDate = null;
   for (const r of rows) {
     const prev = prevCloseFromKline(r.s.code);
-    r.prevClose = livePrevCloseOf(r.s) ?? (prev ? prev.close : null);
+    r.prevClose = invPrevCloseOf(r.s);
     if (prev && (!prevDate || prev.date > prevDate)) prevDate = prev.date;
     r.prevValue = isNum(r.prevClose) ? r.shares * r.prevClose : null;
     r.todayChange = isNum(r.prevValue) ? r.value - r.prevValue : null;
@@ -5818,8 +5842,10 @@ function drawInventoryChart(rows) {
     for (const r of rows) {
       const arr = (KLINE.series || {})[r.s.code] || [];
       let close = arr[i] && isNum(arr[i][3]) ? arr[i][3] : null;
-      if (!isNum(close) && di === dates.length - 1 && liveQuoteOf(r.s)) {
-        close = livePriceOf(r.s); // 今日盤後收盤未公布時用即時價，不畫 +0 占位點
+      if (di === dates.length - 1 && d === target && isNum(livePriceOf(r.s))) {
+        // 今日點與彙總卡同一即時價（livePriceOf），不用 K 線檔裡
+        // 盤中某輪抓取的舊收盤快照，兩處今日市值/增減才會一致
+        close = livePriceOf(r.s);
       }
       if (!isNum(close)) {
         if (di === dates.length - 1) { ok = false; break; } // 今日無收盤也無即時價：不冒充
@@ -5841,6 +5867,17 @@ function drawInventoryChart(rows) {
     p.diff = i ? p.value - series[i - 1].value : null;
     p.pct = i ? p.diff / series[i - 1].value * 100 : null;
   });
+  // 今日增減改用與彙總卡相同的昨收基準（即時參考價優先），
+  // 除權息日也不會與彙總「今日損益」金額/幅度不同
+  const lastP = series[series.length - 1];
+  if (lastP && lastP.date === target) {
+    const tot = invTodayTotals(rows);
+    if (tot && isNum(tot.diff)) {
+      lastP.value = tot.value;
+      lastP.diff = tot.diff;
+      lastP.pct = tot.pct;
+    }
+  }
   const money0 = v => Math.round(v).toLocaleString("zh-TW");
   const infoHtml = p =>
     `${esc(p.date)} 庫存市值 <b>${money0(p.value)} 元</b>` +
