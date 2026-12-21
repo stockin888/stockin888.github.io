@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""每日開盤前重點：抓隔夜美股收盤，產生 data/preopen.json。
+
+由 .github/workflows/preopen.yml 在台北平日清晨（美股收盤後、台股開盤前）
+每 15 分鐘跑一輪；單一指數抓取失敗時保留上一版該指數數值（前端以日期
+標示，不冒充最新），全部失敗也不覆寫舊檔。
+台指期夜盤由前端即時抓取、昨日籌碼與今日關注讀既有 market/digest 資料，
+不在此重複產生。
+"""
+import json
+import os
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "data", "preopen.json")
+TAIPEI = ZoneInfo("Asia/Taipei")
+
+SYMBOLS = [
+    ("^DJI", "道瓊工業"),
+    ("^GSPC", "S&P 500"),
+    ("^IXIC", "那斯達克"),
+    ("^SOX", "費城半導體"),
+    ("TSM", "台積電 ADR"),
+    ("^VIX", "VIX 恐慌指數"),
+]
+
+
+def fetch_index(symbol):
+    """回傳 {date, close, change, changePct}（最後一根日K vs 前一根），失敗回 None。"""
+    for host in ("query1", "query2"):
+        url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/"
+               f"{urllib.parse.quote(symbol)}?range=10d&interval=1d")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                payload = json.load(r)
+            result = payload["chart"]["result"][0]
+            tz = ZoneInfo(result["meta"].get("exchangeTimezoneName") or "America/New_York")
+            stamps = result["timestamp"]
+            closes = result["indicators"]["quote"][0]["close"]
+            bars = [(ts, c) for ts, c in zip(stamps, closes) if c is not None]
+            if len(bars) < 2:
+                continue
+            (ts, close), (_, prev) = bars[-1], bars[-2]
+            if not prev:
+                continue
+            return {
+                "date": datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d"),
+                "close": round(close, 2),
+                "change": round(close - prev, 2),
+                "changePct": round((close - prev) / prev * 100, 2),
+            }
+        except Exception as e:  # 換下一個 host 再試
+            print(f"{symbol} {host} 失敗：{e}")
+    return None
+
+
+def main():
+    old = {}
+    try:
+        with open(OUT, encoding="utf-8") as f:
+            old = {x["symbol"]: x for x in json.load(f).get("us", [])}
+    except Exception:
+        old = {}
+
+    us, errors = [], []
+    for symbol, name in SYMBOLS:
+        got = fetch_index(symbol)
+        if got:
+            us.append({"symbol": symbol, "name": name, **got})
+        elif symbol in old:  # 抓不到保留上一版，前端以日期標示
+            us.append(old[symbol])
+            errors.append(f"{name} 本輪未抓到，保留 {old[symbol].get('date', '')} 數值")
+        else:
+            errors.append(f"{name} 未抓到且無舊值")
+
+    if not us:
+        print("美股全部未抓到且無舊檔，不覆寫。")
+        return
+
+    data = {
+        "generatedAt": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M (Asia/Taipei)"),
+        "us": us,
+        "errors": errors,
+    }
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    print("preopen.json 已更新：",
+          "；".join(f"{x['name']} {x['close']}（{x['changePct']:+.2f}%，{x['date']}）" for x in us))
+
+
+if __name__ == "__main__":
+    main()

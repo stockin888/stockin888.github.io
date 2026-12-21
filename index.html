@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>/* 版本檢查：手機快取舊版時自動強制刷新一次 */
-(function(){var V="20261221bq";try{
+(function(){var V="20261221br";try{
 fetch("index.html?vc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(h){
 var m=h.match(/app\.js\?v=(\d{8}[a-z]+)/);
 if(m&&m[1]>V&&sessionStorage.getItem("vc-"+m[1])!=="1"){
@@ -30,7 +30,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261221bq">
+<link rel="stylesheet" href="css/style.css?v=20261221br">
 </head>
 <body>
 
@@ -121,6 +121,7 @@ try{document.documentElement.dataset.theme=
       <button data-view="astro-bigholder" class="zone-astro" hidden>大戶持股</button>
       <button data-view="astro-chipscreen" class="zone-astro" hidden>籌碼選股</button>
       <button data-view="overview" class="zone-aplus" hidden>市場總覽</button>
+      <button data-view="preopen" class="zone-aplus" hidden>開盤前重點</button>
       <button data-view="digest" class="zone-aplus" hidden>每日彙整</button>
       <button data-view="mainforce" class="zone-aplus" hidden>主力買賣</button>
       <button data-view="screener" class="zone-aplus" hidden>選股器</button>
@@ -166,7 +167,7 @@ try{document.documentElement.dataset.theme=
           </div>
           <div class="zone-card aplus-card" id="home-aplus-card">
             <div class="zone-head"><div class="zone-icon"><img class="aplus-logo" src="assets/aplus-logo.jpg" alt="A+"></div><h3>A+</h3></div>
-            <p>致富軌跡888機器人：市場總覽、每日彙整、主力買賣、選股器、自選股、庫存與重訊。</p>
+            <p>致富軌跡888機器人：市場總覽、開盤前重點、每日彙整、主力買賣、選股器、自選股、庫存與重訊。</p>
             <button type="button" class="btn-primary" data-enter-zone="aplus">進入 A+</button>
             <div class="zone-links" id="home-aplus-links"></div>
           </div>
@@ -253,6 +254,12 @@ try{document.documentElement.dataset.theme=
         <h3>產業資金熱力圖 <span class="hint">面積＝成交值，顏色＝加權漲跌幅（紅漲綠跌）；點產業看該產業公司</span></h3>
         <div id="heatmap" class="heatmap"></div>
         <div id="industry-stocks"></div>
+      </div>
+    </section>
+
+    <section id="view-preopen" class="view" hidden>
+      <div id="preopen-body">
+        <p class="hint">開盤前重點載入中…（隔夜美股平日清晨自動更新、台指期夜盤即時、昨日籌碼與今日關注盤後自動整理）</p>
       </div>
     </section>
 
@@ -446,9 +453,9 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261221bq"></script>
-<script src="js/changelog.js?v=20261221bq"></script>
-<script src="js/app.js?v=20261221bq"></script>
-<script src="js/pwa.js?v=20261221bq"></script>
+<script src="js/firebase-config.js?v=20261221br"></script>
+<script src="js/changelog.js?v=20261221br"></script>
+<script src="js/app.js?v=20261221br"></script>
+<script src="js/pwa.js?v=20261221br"></script>
 </body>
 </html>

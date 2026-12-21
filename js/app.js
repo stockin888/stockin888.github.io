@@ -105,7 +105,7 @@ function concOf(s) {
   return isNum(inst) && s.volume ? Math.round(inst / s.volume * 1000) / 10 : null;
 }
 
-let MARKET = null, STOCKS = [], META = {}, DIGEST = null, VIDEO_MANIFEST = null, CUSTOM_VIDEO = null, VIDEO_LIST = [], SELECTED_VIDEO = null;
+let MARKET = null, STOCKS = [], META = {}, DIGEST = null, PREOPEN = null, VIDEO_MANIFEST = null, CUSTOM_VIDEO = null, VIDEO_LIST = [], SELECTED_VIDEO = null;
 let currentUser = null, isOwner = false, isAdmin = false, demoMode = false;
 function canAdmin() { return isOwner || isAdmin; }
 
@@ -119,14 +119,14 @@ const ASTRO_FEATURES = [
   ["astro-futures","期貨多空"],["astro-bigholder","大戶持股"],["astro-chipscreen","籌碼選股"]];
 const TRACK_FEATURES = [["digest","每日彙整"]];
 const APLUS_FEATURES = [
-  ["overview","市場總覽"],["digest","每日彙整"],["mainforce","主力買賣"],["screener","選股器"],
+  ["overview","市場總覽"],["preopen","開盤前重點"],["digest","每日彙整"],["mainforce","主力買賣"],["screener","選股器"],
   ["ranking","個股排行"],["watchlist","我的自選股"],["inventory","現有庫存"],["calendar","重訊"],
   ["detail","個股頁（含財務圖表）"]];
 const ALL_VIEWS = ["home",...ASTRO_FEATURES.map(x=>x[0]),...APLUS_FEATURES.map(x=>x[0]),"admin","changelog"];
 let PERM_TEMPLATES = {
-  "一般會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","digest","ranking","watchlist","calendar","detail"]},
+  "一般會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","preopen","digest","ranking","watchlist","calendar","detail"]},
   "進階會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:APLUS_FEATURES.map(x=>x[0])},
-  "試用會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","digest","calendar"]},
+  "試用會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","preopen","digest","calendar"]},
   "僅太空人": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:[]},
   "僅A+": {astro:[], aplus:APLUS_FEATURES.map(x=>x[0])},
   "全部關閉": {astro:[], aplus:[]}
@@ -959,7 +959,7 @@ async function loadData() {
     (META.updatedAt ? " 最後更新：" + META.updatedAt : "");
   renderOverview(); renderAstroAll(); loadIntraday(); loadTxf(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
   if (canAdmin()) renderAdmin();
-  loadDigest(); loadCalendar();
+  loadDigest(); loadCalendar(); loadPreopen();
 }
 
 /* 每日彙整（data/digest.json，每日 20:00 由 Actions 產生；缺檔時誠實標示） */
@@ -976,6 +976,129 @@ async function loadDigest() {
   // 策略股分析下方要畫 K 線與每月大戶持股表，先載入既有歷史資料
   try { await loadDetailData(); } catch (e) {}
   renderDigest();
+  renderPreopen(); // 昨日籌碼/今日關注讀彙整，彙整到達後補上
+}
+
+/* ===== 每日開盤前重點（隔夜美股 data/preopen.json 平日清晨自動更新；
+   台指期夜盤前端即時、昨日籌碼與今日關注讀 market/digest/calendar） ===== */
+async function loadPreopen() {
+  try {
+    const r = await fetch("data/preopen.json", {cache: "no-cache"});
+    if (r.ok) PREOPEN = await r.json();
+  } catch (e) { /* 保留舊值，缺檔時頁面誠實標示 */ }
+  renderPreopen();
+}
+function preopenTxf() {
+  const pts = (TXF && TXF.points || []).filter(p => isNum(p.close));
+  if (!pts.length) return null;
+  const last = pts.at(-1);
+  const prev = isNum(TXF.prevClose) ? TXF.prevClose : pts[0].close;
+  const hi = Math.max(...pts.map(p => isNum(p.high) ? p.high : p.close));
+  const lo = Math.min(...pts.map(p => isNum(p.low) ? p.low : p.close));
+  return {date: TXF.date, session: TXF.session || "", time: last.t, close: last.close,
+    prev, change: last.close - prev, changePct: prev ? (last.close - prev) / prev * 100 : null,
+    high: hi, low: lo, updatedAt: TXF.updatedAt || ""};
+}
+function renderPreopenTxf() {
+  const el = $("#preopen-txf");
+  if (!el) return;
+  const t = preopenTxf();
+  el.innerHTML = t
+    ? `<div class="cards preopen-cards"><div class="card">
+         <div class="label">台指期 ${esc(t.date)} ${esc(t.session)} ${esc(t.time)}</div>
+         <div class="value ${cls(t.change)}">${fmt(t.close, 0)}</div>
+         <div class="sub"><span class="${cls(t.change)}">${signed(t.change, 0)}（${signed(t.changePct)}%）</span>
+         <span class="hint">參考 ${fmt(t.prev, 0)}・高 ${fmt(t.high, 0)}・低 ${fmt(t.low, 0)}・每 30 秒自動更新</span></div>
+       </div></div>`
+    : `<p class="hint">台指期夜盤資料累積中（夜盤 15:00–05:00，每 30 秒自動更新）。</p>`;
+}
+function renderPreopen() {
+  const box = $("#preopen-body");
+  if (!box) return;
+  const us = (PREOPEN && PREOPEN.us) || [];
+  const usMain = us.filter(x => ["^DJI", "^GSPC", "^IXIC", "^SOX"].includes(x.symbol) && isNum(x.changePct));
+  const usAvg = usMain.length ? usMain.reduce((a, x) => a + x.changePct, 0) / usMain.length : null;
+  const txf = preopenTxf();
+  const sum = (DIGEST && DIGEST.summary) || {};
+  const dataDate = sum.dataDate || META.dataDate || (MARKET && MARKET.meta && MARKET.meta.dataDate) || "";
+  const inst = sum.institutional || (MARKET && MARKET.institutional) || [];
+  const instTotal = inst.find(x => x.name === "合計");
+  const moodScore = (isNum(usAvg) ? usAvg : 0) + (txf && isNum(txf.changePct) ? txf.changePct : 0);
+  const mood = !isNum(usAvg) && !txf ? "資料累積中"
+    : moodScore > 0.3 ? "開盤氣氛偏多" : moodScore < -0.3 ? "開盤氣氛偏空" : "開盤氣氛中性震盪";
+  const verdictParts = [];
+  if (isNum(usAvg)) verdictParts.push(`隔夜美股四大指數平均 ${signed(usAvg)}%`);
+  if (txf && isNum(txf.changePct)) verdictParts.push(`台指期${txf.session} ${signed(txf.changePct)}%`);
+  if (instTotal && isNum(instTotal.amount))
+    verdictParts.push(`${dataDate} 三大法人${instTotal.amount >= 0 ? "買超" : "賣超"} ${fmt(Math.abs(instTotal.amount), 1)} 億`);
+
+  const usHtml = us.length
+    ? `<div class="cards preopen-cards">` + us.map(x => `
+        <div class="card"><div class="label">${esc(x.name)} <span class="hint">${esc(x.date || "")}</span></div>
+        <div class="value ${cls(x.change)}">${fmt(x.close)}</div>
+        <div class="sub"><span class="${cls(x.change)}">${signed(x.change)}（${signed(x.changePct)}%）</span></div></div>`).join("") + `</div>`
+    : `<p class="hint">隔夜美股資料尚未產生（平日清晨 07:32 起自動更新）。</p>`;
+
+  const idx = (sum.indices || (MARKET && MARKET.indices) || [])[0];
+  const br = sum.breadth || (MARKET && MARKET.breadth) || {};
+  const sectors = (list) => (list || []).slice(0, 3)
+    .map(x => `${esc(x.name)} <span class="${cls(x.changePct)}">${signed(x.changePct)}%</span>`).join("、");
+  const strong = sectors(sum.sectorStrong), weak = sectors(sum.sectorWeak);
+  const margin = sum.margin || {};
+  const chipRows = [
+    idx ? `加權指數 <b>${fmt(idx.value)}</b> <span class="${cls(idx.change)}">${signed(idx.change)}（${signed(idx.changePct)}%）</span>` : "",
+    isNum(sum.turnover) ? `成交金額 <b>${fmtInt(sum.turnover)} 億</b>` : "",
+    isNum(br.up) ? `上漲 ${fmtInt(br.up)} 檔／下跌 ${fmtInt(br.down)} 檔・漲停 ${fmtInt(br.limitUp)} 檔／跌停 ${fmtInt(br.limitDown)} 檔` : "",
+    inst.length ? `三大法人：` + inst.map(x =>
+      `${esc(x.name)} <span class="${cls(x.amount)}">${signed(x.amount, 1)} 億</span>`).join("、") : "",
+    isNum(margin.marginChange) ? `融資${margin.marginChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(margin.marginChange))} 張` +
+      (isNum(margin.shortChange) ? `・融券${margin.shortChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(margin.shortChange))} 張` : "") : "",
+    strong ? `強勢產業：${strong}` : "",
+    weak ? `弱勢產業：${weak}` : "",
+  ].filter(Boolean);
+
+  const watch = ((DIGEST && DIGEST.article && DIGEST.article.watchPoints) || []).slice(0, 4);
+  const groups = ((DIGEST && DIGEST.article && DIGEST.article.strategyGroups) || []).slice(0, 3);
+  const today = taipeiDateStr();
+  const exdiv = ((typeof CALENDAR !== "undefined" && CALENDAR && CALENDAR.exdiv) || [])
+    .filter(x => x.date === today);
+  const newsCats = (DIGEST && DIGEST.news) || {};
+  const news = [...(newsCats["總經政策"] || []), ...(newsCats["AI半導體"] || [])].slice(0, 5);
+
+  box.innerHTML = `
+    <div class="panel">
+      <h3>🌅 開盤前重點 <span class="hint">${esc(today)}・隔夜美股平日清晨自動更新${PREOPEN && PREOPEN.generatedAt ? "（" + esc(PREOPEN.generatedAt) + "）" : ""}</span></h3>
+      <p class="digest-headline">${esc(mood)}${verdictParts.length ? "：" + esc(verdictParts.join("、")) : ""}。</p>
+      <p class="hint">氣氛判讀依隔夜美股與台指期夜盤方向自動產生，僅供研究參考，非投資買賣建議。</p>
+    </div>
+    <div class="panel"><h3>隔夜美股</h3>${usHtml}</div>
+    <div class="panel"><h3>台指期夜盤</h3><div id="preopen-txf"></div></div>
+    <div class="panel">
+      <h3>昨日籌碼重點 <span class="hint">${esc(dataDate)} 最近交易日</span></h3>
+      ${chipRows.length ? `<ul class="watch-list">${chipRows.map((r, i) =>
+        `<li><span class="watch-num">${i + 1}</span><span>${r}</span></li>`).join("")}</ul>`
+        : `<p class="hint">盤後資料累積中。</p>`}
+    </div>
+    <div class="panel">
+      <h3>今日關注</h3>
+      ${watch.length ? `<ul class="watch-list">${watch.map((w, i) =>
+        `<li><span class="watch-num">${i + 1}</span><span><b>${esc(w.title)}</b>：${esc(w.body)}</span></li>`).join("")}</ul>`
+        : `<p class="hint">每日彙整產生後自動帶入觀察重點。</p>`}
+      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(dataDate)} 選出，點名稱看個股）</h4>` +
+        groups.map(g => `<p class="preopen-group"><b>${esc(g.name)}</b>（${fmtInt(g.total ?? (g.stocks || []).length)} 檔）：` +
+          (g.stocks || []).slice(0, 5).map(s =>
+            `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button> ${pctHtml(s.changePct)}`).join("、") +
+          `</p>`).join("") : ""}
+      ${exdiv.length ? `<h4 class="preopen-sub">今日除權息</h4><p class="preopen-group">` +
+        exdiv.map(x => `<button class="stock-link" data-stock="${esc(x.code)}">${esc(x.name)}</button> <span class="hint">${esc(x.desc || "")}</span>`).join("、") + `</p>` : ""}
+      ${news.length ? `<h4 class="preopen-sub">重要新聞</h4><ul class="watch-list">` +
+        news.map(n => `<li><span class="watch-num">・</span><span>` +
+          (/^https?:\/\//.test(n.link || "")
+            ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>`
+            : esc(n.title)) +
+          ` <span class="hint">${esc(n.source || "")} ${esc(n.publishedAt || "")}</span></span></li>`).join("") + `</ul>` : ""}
+    </div>`;
+  renderPreopenTxf();
 }
 
 /* ================= 市場總覽 ================= */
@@ -1889,7 +2012,7 @@ async function loadTxf() {
   const live=await fetchTxfLive();
   const stamp=d=>d&&d.points&&d.points.length?d.date+" "+d.session+" "+d.points.at(-1).t:"";
   TXF=live&&stamp(live)>=stamp(fileData)?live:(fileData||live||TXF);
-  renderTxf(); renderTxfHistory();
+  renderTxf(); renderTxfHistory(); renderPreopenTxf();
   if (!txfTimer) txfTimer=setInterval(loadTxf,30000);
 }
 function renderTxf() {
@@ -8180,6 +8303,8 @@ function showView(name) {
   if (name === "admin") { bindAdminTabs(); renderAdmin(); }
   if (name === "changelog") renderChangelog();
   if (name === "calendar") loadCalendar();
+  if (name === "preopen") { loadPreopen(); loadTxf();
+    loadCalendar().then(() => { if (currentView === "preopen") renderPreopen(); }); }
   if (name === "inventory") renderInventory();
   if (name === "watchlist") { renderWatchlist(); }
   if (name === "inventory" || name === "watchlist" || name === "detail") { ensureLiveQuoteTimer(); refreshLiveQuotes(); }

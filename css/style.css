@@ -81,6 +81,11 @@ footer{max-width:1440px;margin:0 auto;padding:10px 20px 40px;color:var(--muted);
 .card .label{color:var(--muted);font-size:13px}
 .card .value{font-size:30px;font-weight:800;margin:6px 0 2px}
 .card .sub{font-size:14px}
+.preopen-cards{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:0}
+.preopen-cards .card{background:var(--panel2);padding:14px}
+.preopen-cards .value{font-size:24px}
+.preopen-sub{margin:16px 0 6px;font-size:15px;color:var(--accent2)}
+.preopen-group{margin:6px 0;line-height:1.9}
 .grid-2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-bottom:14px}
 @media(max-width:860px){.grid-2{grid-template-columns:1fr}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;
