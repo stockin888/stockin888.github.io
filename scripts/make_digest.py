@@ -318,7 +318,7 @@ def _strategy_groups(stocks, data_date=None):
         return (v is None, v or 0)
 
     def etf_attack(s):
-        # Chia 截圖定義：近1天主動ETF[26檔]買超超過400張
+        # Chia 截圖定義：近1天主動ETF[41檔]買超超過400張
         return (num(s, "activeEtfBuyLots") or 0) > 400
 
     def by_etf(s):
@@ -349,7 +349,7 @@ def _strategy_groups(stocks, data_date=None):
          "最新單季三率分別大於大盤平均（毛利19.44%、營益12.99%、淨利10.97%）・"
          "最新季度存貨季增率大於0%", rev_eps, by_main),
         ("ETF主動出擊",
-         "近1天主動ETF[26檔]買超超過400張", etf_attack, by_etf),
+         "近1天主動ETF[41檔]買超超過400張", etf_attack, by_etf),
     ]
     intros = {
         "熱門籌碼": "周轉率衝高、1日RSI轉強的股票，是今天盤面上"

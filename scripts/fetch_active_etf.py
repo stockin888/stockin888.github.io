@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """主動式 ETF 每日持股（PCF）抓取與「ETF主動出擊」策略資料。
 
-定義（Chia 截圖 #9284）：近 1 天主動 ETF[26 檔]買超超過 400 張。
+定義（Chia 2026-12-21 決定擴充）：近 1 天主動 ETF[41 檔股票型]買超超過 400 張。
 買超張數 = 各檔 ETF 今日持股股數 - 前一揭露日持股股數，加總後 /1000。
 另計算「單位數調整後」買超（今日股數 - 昨日股數 * 今日單位數/昨日單位數），
 用來標示申購/贖回造成的被動增減；策略篩選以實際持股增減（市場實際買盤）為準。
@@ -13,8 +13,9 @@
   聯博 abfunds 官方 PCF 頁、兆豐 megafunds 官方 PCF 頁（trade_pcf）。
   國泰/聯博/兆豐本機出口被 WAF 擋（403/連線中斷），管線環境每輪試抓官方入口，
   抓到自動進快照；抓不到誠實列入涵蓋缺口，不編造、不繞防護。
-  清單核對（2026-12-21 Chia 提供證交所主動式ETF列表頁）：26 檔代號/名稱與
-  證券名稱逐檔一致；證交所頁另有較新掛牌主動ETF不在此 26 檔策略定義內。
+  清單核對（2026-12-21 Chia 提供證交所主動式ETF列表頁並決定全部加）：
+  股票型 A 共 41 檔全納入持股頁與策略（債券型 D 不納入）；玉山 00413A、
+  施羅德 00419A、元大 00990A 官方入口尚未破解，誠實列缺口不編造。
 
 快照累積在 data/active_etf_history.json（每檔保留最近 12 個揭露日），
 HTML 只有最新一日的來源靠快照累積算增減；API 可指定日期者直接回補前一日。
@@ -39,15 +40,25 @@ TPE = timezone(timedelta(hours=8))
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
 
-# Chia 截圖 26 檔主動 ETF（順序照截圖）
+# 主動 ETF 股票型 41 檔（Chia 2026-12-21：全部41檔都加，策略也用41檔）
 ACTIVE_ETFS = [
-    "00400A", "00401A", "00403A", "00404A", "00405A", "00406A", "00407A",
-    "00408A", "00410A", "00980A", "00981A", "00982A", "00983A", "00984A",
-    "00985A", "00986A", "00987A", "00988A", "00991A", "00992A", "00993A",
-    "00994A", "00995A", "00996A", "00997A", "00999A",
+    "00400A", "00401A", "00402A", "00403A", "00404A", "00405A", "00406A",
+    "00407A", "00408A", "00409A", "00410A", "00411A", "00412A", "00413A",
+    "00415A", "00416A", "00418A", "00419A", "00420A", "00421A", "00422A",
+    "00980A", "00981A", "00982A", "00983A", "00984A", "00985A", "00986A",
+    "00987A", "00988A", "00989A", "00990A", "00991A", "00992A", "00993A",
+    "00994A", "00995A", "00996A", "00997A", "00998A", "00999A",
 ]
 ETF_NAMES = {
     "00400A": "主動國泰動能高息", "00401A": "主動摩根台灣鑫收",
+    "00402A": "主動安聯美國科技", "00409A": "主動復華全球50",
+    "00411A": "主動統一前沿科技", "00412A": "主動安聯亞半導體",
+    "00413A": "主動玉山關鍵科技", "00415A": "主動群益核心50",
+    "00416A": "主動台新臺灣中小", "00418A": "主動復華台灣新星",
+    "00419A": "主動施羅德AI台股", "00420A": "主動野村亞洲科技",
+    "00421A": "主動摩根日本鑫收", "00422A": "主動摩根歐洲鑫收",
+    "00989A": "主動摩根美國科技", "00990A": "主動元大AI新經濟",
+    "00998A": "主動復華金融股息",
     "00403A": "主動統一升級50", "00404A": "主動聯博動能50",
     "00405A": "主動富邦台灣龍耀", "00406A": "主動中信台灣收益",
     "00407A": "主動凱基台灣", "00408A": "主動第一金優股息",
@@ -62,13 +73,14 @@ ETF_NAMES = {
     "00997A": "主動群益美國增長", "00999A": "主動野村臺灣高息",
 }
 # 已驗證可抓的來源對照；不在此表者為缺口（國泰/摩根/聯博/中信/凱基/安聯）
-CAPITAL_FUND_ID = {"00982A": "399", "00992A": "500", "00997A": "502"}
-NOMURA = {"00980A", "00985A", "00999A"}
+CAPITAL_FUND_ID = {"00982A": "399", "00992A": "500", "00997A": "502", "00415A": "504"}
+NOMURA = {"00980A", "00985A", "00999A", "00420A"}
 FSITC_FUND_ID = {"00994A": "182", "00408A": "183"}
 HTML_SOURCES = {  # 伺服器渲染 HTML（最新一日，靠快照累積）
     "00405A": "https://websys.fsit.com.tw/FubonETF/Fund/Assets.aspx?stkId=00405A",
     "00986A": "https://www.tsit.com.tw/ETF/Home/ETFSeriesDetail/00986A",
     "00987A": "https://www.tsit.com.tw/ETF/Home/ETFSeriesDetail/00987A",
+    "00416A": "https://www.tsit.com.tw/ETF/Home/ETFSeriesDetail/00416A",
     # 兆豐官方申購買回清單（PCF）頁；聯博官方 PCF 頁（ISIN TW00000404A5）
     "00996A": "https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx",
     "00404A": "https://www.abfunds.com.tw/zh-tw/etfs/pcf.TW00000404A5.html",
@@ -149,7 +161,8 @@ def _iso_date(s):
 def _clean_code(raw):
     """持股代號正規化：去 TT/CH 等字尾，只留台股代號型式。"""
     c = str(raw or "").strip().upper()
-    c = re.sub(r"\s*(TT|TW|CH|HK|US|JP)$", "", c).strip()
+    # 只接受台股尾碼；海外數字代號（如 6857 JP）不可誤認為台股
+    c = re.sub(r"\s*(TT|TW)$", "", c).strip()
     return c if re.fullmatch(r"\d{4,6}[A-Z]?", c) else None
 
 
@@ -234,7 +247,7 @@ def fetch_nomura(etf, date_str=None):
     # CPcfdate=PCF 適用日（次一交易日），CNavDt=持股基準日
     date = _iso_date(d.get("CNavDt") or d.get("CDate") or d.get("Date"))
     units = _num(d.get("CAnceTotalIssues") or d.get("TotalIssues"))
-    return _snap(date, units, holdings)
+    return _snap(date, units, holdings, min_holdings=0)
 
 
 def nomura_dates(etf):
@@ -313,7 +326,7 @@ def fetch_html(etf, today):
                                min_holdings=1)
 
 
-EZMONEY_FUND_CODE = {"00981A": "49YTW", "00403A": "63YTW", "00988A": "61YTW"}
+EZMONEY_FUND_CODE = {"00981A": "49YTW", "00403A": "63YTW", "00988A": "61YTW", "00411A": "64YTW"}
 
 
 def fetch_ezmoney(etf, date_str=None):
@@ -379,7 +392,7 @@ def fetch_ctbc(etf, date_str=None):
                  min_holdings=0)
 
 
-ALLIANZ_FUND_NO = {"00984A": "E0001", "00993A": "E0002"}
+ALLIANZ_FUND_NO = {"00984A": "E0001", "00993A": "E0002", "00402A": "E0003", "00412A": "E0004"}
 
 
 def fetch_allianz(etf, date_str=None):
@@ -414,12 +427,14 @@ def fetch_allianz(etf, date_str=None):
             shares = _num(r[si])
             if code and shares:
                 holdings[code] = shares
-    return _snap(_iso_date(e.get("CNavDt")), None, holdings)
+    return _snap(_iso_date(e.get("CNavDt")), None, holdings, min_holdings=0)
 
 
+JPM_ISIN = {"00401A": "TW00000401A1", "00989A": "TW00000989A5",
+            "00421A": "TW00000421A9", "00422A": "TW00000422A7"}
 JPM_URL = ("https://am.jpmorgan.com/content/dam/jpm-am-aem/asiapacific/tw/zh/"
            "regulatory/etf-supplement/"
-           "jpm_apac_tw_etf_pcf_updates_00401A_TW00000401A1.xlsx")
+           "jpm_apac_tw_etf_pcf_updates_{code}_{isin}.xlsx")
 JPM_REFERER = ("https://am.jpmorgan.com/tw/zh/asset-management/twetf/products/"
                "jpmorgan-taiwan-taiwan-equity-high-income-active-etf-"
                "tw00000401a1")
@@ -461,7 +476,8 @@ def _xlsx_rows(blob):
 
 def fetch_jpmorgan(etf, date_str=None):
     """摩根投信 PCF xlsx（固定檔名，須帶產品頁 Referer；只有最新一日）。"""
-    req = urllib.request.Request(JPM_URL, headers={
+    req = urllib.request.Request(
+        JPM_URL.format(code=etf, isin=JPM_ISIN[etf]), headers={
         "User-Agent": "Mozilla/5.0", "Referer": JPM_REFERER})
     with urllib.request.urlopen(req, timeout=40) as r:
         rows = _xlsx_rows(r.read())
@@ -471,12 +487,14 @@ def fetch_jpmorgan(etf, date_str=None):
     units = _num(rows[1][12]) if len(rows[1]) > 12 else None
     holdings = {}
     for r in rows[3:]:
-        if len(r) > 9 and r[0] == "D" and r[7] == "Equity":
+        # 只收台股掛牌（XTAI/ROCO、TWD），海外數字代號不誤認台股
+        if len(r) > 10 and r[0] == "D" and r[7] == "Equity" and \
+                r[5] in ("XTAI", "ROCO") and r[10] == "TWD":
             code = _clean_code(r[4])
             shares = _num(r[9])
             if code and shares:
                 holdings[code] = shares
-    return _snap(date, units, holdings)
+    return _snap(date, units, holdings, min_holdings=0)
 
 
 def fetch_cathay(etf, date_str=None):
@@ -509,7 +527,7 @@ def fetch_cathay(etf, date_str=None):
                  tot, holdings)
 
 
-FHTRUST_FUND_ID = {"00991A": "ETF23"}
+FHTRUST_FUND_ID = {"00991A": "ETF23", "00998A": "ETF24", "00409A": "ETF26", "00418A": "ETF27"}
 
 
 def fetch_fhtrust(etf, date_str=None):
@@ -536,7 +554,7 @@ def fetch_fhtrust(etf, date_str=None):
         if code and shares:
             holdings[code] = shares
     return _snap(_iso_date(r.get("dDate")),
-                 _num(r.get("pcf_FundQissue")), holdings)
+                 _num(r.get("pcf_FundQissue")), holdings, min_holdings=0)
 
 
 FETCHERS = {}
@@ -556,7 +574,8 @@ for _e in CTBC_FID:
     FETCHERS[_e] = ("ctbc", fetch_ctbc)
 for _e in ALLIANZ_FUND_NO:
     FETCHERS[_e] = ("allianz", fetch_allianz)
-FETCHERS["00401A"] = ("jpmorgan", fetch_jpmorgan)
+for _e in JPM_ISIN:
+    FETCHERS[_e] = ("jpmorgan", fetch_jpmorgan)
 FETCHERS["00400A"] = ("cathay", fetch_cathay)
 
 
@@ -598,7 +617,14 @@ def collect_snapshots(today, history):
                             snaps[prev["date"]] = prev
                             break
             elif kind == "fhtrust":
-                snap = fetch_fhtrust(etf, today.replace("-", "/"))
+                snap = None
+                for cand in _prev_day_candidates(today):
+                    try:
+                        snap = fetch_fhtrust(etf, cand.replace("-", "/"))
+                    except Exception:
+                        snap = None
+                    if snap:
+                        break
                 if snap:
                     snaps[snap["date"]] = snap
                     for cand in _prev_day_candidates(snap["date"])[1:]:

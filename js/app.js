@@ -346,7 +346,7 @@ const PRESETS = [
            "gross_margin_gt_mkt", "operating_margin_gt_mkt", "net_margin_gt_mkt",
            "inventory_qoq_pos"]},
   {name: "ETF主動出擊",
-   rules: ["近1天主動ETF[00400A、00401A、00403A、00404A、00405A、00406A、00407A、00408A、00410A、00980A、00981A、00982A、00983A、00984A、00985A、00986A、00987A、00988A、00991A、00992A、00993A、00994A、00995A、00996A、00997A、00999A]買超超過400張",
+   rules: ["近1天主動ETF[00400A、00401A、00402A、00403A、00404A、00405A、00406A、00407A、00408A、00409A、00410A、00411A、00412A、00413A、00415A、00416A、00418A、00419A、00420A、00421A、00422A、00980A、00981A、00982A、00983A、00984A、00985A、00986A、00987A、00988A、00989A、00990A、00991A、00992A、00993A、00994A、00995A、00996A、00997A、00998A、00999A]買超超過400張",
            "買超＝各檔主動ETF今日持股股數減前一揭露日加總；實際涵蓋檔數見結果表頭（部分投信官網為SPA/WAF未破解，誠實標示缺口）"],
    conds: ["active_etf_buy_400"]},
 ];
@@ -959,7 +959,7 @@ async function loadData() {
     (META.updatedAt ? " 最後更新：" + META.updatedAt : "");
   renderOverview(); renderAstroAll(); loadIntraday(); loadTxf(); renderMainForce(); renderPresets(); renderConditions(); renderRanking(); renderWatchlist();
   if (canAdmin()) renderAdmin();
-  loadDigest(); loadCalendar(); loadPreopen();
+  loadDigest(); loadCalendar(); loadPreopen(); loadActiveEtf();
 }
 
 /* 每日彙整（data/digest.json，每日 20:00 由 Actions 產生；缺檔時誠實標示） */
@@ -1126,6 +1126,7 @@ function renderPreopen() {
    資料：data/active_etf_history.json（各投信官網每日持股快照，盤後管線自動更新）。
    加碼金額＝可比對 ETF（有最新＋前一揭露日）持股股數增減 × 最新收盤價加總；
    持有明細含只有最新快照的 ETF。覆蓋不全誠實標示，金額為已取得檔數的低估值。 */
+const ACTIVE_ETF_NAMES = {"00400A": "主動國泰動能高息", "00401A": "主動摩根台灣鑫收", "00402A": "主動安聯美國科技", "00403A": "主動統一升級50", "00404A": "主動聯博動能50", "00405A": "主動富邦台灣龍耀", "00406A": "主動中信台灣收益", "00407A": "主動凱基台灣", "00408A": "主動第一金優股息", "00409A": "主動復華全球50", "00410A": "主動永豐科技趨勢", "00411A": "主動統一前沿科技", "00412A": "主動安聯亞半導體", "00413A": "主動玉山關鍵科技", "00415A": "主動群益核心50", "00416A": "主動台新臺灣中小", "00418A": "主動復華台灣新星", "00419A": "主動施羅德AI台股", "00420A": "主動野村亞洲科技", "00421A": "主動摩根日本鑫收", "00422A": "主動摩根歐洲鑫收", "00980A": "主動野村臺灣優選", "00981A": "主動統一台股增長", "00982A": "主動群益台灣強棒", "00983A": "主動中信ARK創新", "00984A": "主動安聯台灣高息", "00985A": "主動野村台灣50", "00986A": "主動台新龍頭成長", "00987A": "主動台新優勢成長", "00988A": "主動統一全球創新", "00989A": "主動摩根美國科技", "00990A": "主動元大AI新經濟", "00991A": "主動復華未來50", "00992A": "主動群益科技創新", "00993A": "主動安聯台灣", "00994A": "主動第一金台股優", "00995A": "主動中信台灣卓越", "00996A": "主動兆豐台灣豐收", "00997A": "主動群益美國增長", "00998A": "主動復華金融股息", "00999A": "主動野村臺灣高息"};
 let ACTIVE_ETF_HIST = null, ACTIVE_ETF_MODE = "add", ACTIVE_ETF_OPEN = "";
 async function loadActiveEtf() {
   if (!ACTIVE_ETF_HIST) {
@@ -1134,6 +1135,23 @@ async function loadActiveEtf() {
       if (r.ok) ACTIVE_ETF_HIST = await r.json();
     } catch (e) { /* 缺檔時頁面誠實標示 */ }
   }
+  if (ACTIVE_ETF_HIST && STOCKS.length) {
+    // 策略與持股頁同口徑：以 41 檔快照重算買超，不等下一輪管線
+    const d = computeActiveEtf();
+    const byCode = new Map(d.rows.map(r => [r.code, r]));
+    for (const st of STOCKS) {
+      const r = byCode.get(st.code);
+      st.activeEtfBuyLots = r ? Math.round(r.netDiffLots * 10) / 10 : null;
+      st.activeEtfAdjLots = null; // 前端重算無單位數調整，避免舊值誤標
+      st.activeEtfDetail = r ? r.holders.filter(h => isNum(h.diffLots) && h.diffLots)
+        .map(h => ({etf: h.etf, lots: Math.round(h.diffLots * 10) / 10}))
+        .sort((a, b) => Math.abs(b.lots) - Math.abs(a.lots)).slice(0, 6) : null;
+    }
+    META.activeEtfCoverage = {...(META.activeEtfCoverage || {}),
+      covered: d.comparable.length, total: 41, names: ACTIVE_ETF_NAMES,
+      missingEtfs: d.missing, noPrevEtfs: d.noPrev};
+    renderPresets();
+  }
   renderActiveEtf();
   const cur = STOCKS.find(x => x.code === detailCode);
   if (cur && currentView === "detail") renderDetailActiveEtf(cur);
@@ -1141,7 +1159,7 @@ async function loadActiveEtf() {
 function computeActiveEtf() {
   const hist = ACTIVE_ETF_HIST || {};
   const cov = META.activeEtfCoverage || {};
-  const names = cov.names || {};
+  const names = {...ACTIVE_ETF_NAMES, ...(cov.names || {})};
   const stockMap = new Map(STOCKS.map(s => [s.code, s]));
   const per = new Map(), etfRows = [];
   for (const [etf, snaps] of Object.entries(hist)) {
@@ -1199,11 +1217,11 @@ function computeActiveEtf() {
     holders: r.holders.sort((a, b) => (b.value || 0) - (a.value || 0))}));
   const comparable = etfRows.filter(x => x.comparable);
   return {rows, etfRows, comparable,
-    total: cov.total || 26,
+    total: 41,
     // 以快照實際覆蓋為準（meta 可能是上一輪管線的舊計數）
-    missing: (cov.names ? Object.keys(cov.names) : [])
+    missing: Object.keys(ACTIVE_ETF_NAMES)
       .filter(e => !etfRows.some(x => x.etf === e)),
-    missingNames: (cov.names ? Object.keys(cov.names) : [])
+    missingNames: Object.keys(ACTIVE_ETF_NAMES)
       .filter(e => !etfRows.some(x => x.etf === e))
       .map(e => (names[e] || e) + " " + e),
     noPrev: etfRows.filter(x => !x.comparable).map(x => x.etf),
@@ -1216,7 +1234,7 @@ const aeLots = (v, sign) => isNum(v)
   : "—";
 function activeEtfDetailHtml(r) {
   if (!r || !r.holders.length)
-    return `<p class="hint">已取得持股的主動ETF目前沒有持有這檔（覆蓋未含全部 26 檔，見上方標示）。</p>`;
+    return `<p class="hint">已取得持股的主動ETF目前沒有持有這檔（覆蓋未含全部 41 檔，見上方標示）。</p>`;
   return `<div class="cards preopen-cards ae-summary">
       <div class="card"><div class="label">持有 ETF（已取得快照）</div>
         <div class="value">${fmtInt(r.holderCount)} 檔</div></div>
@@ -1263,7 +1281,7 @@ function renderActiveEtf() {
     <p class="hint">加碼金額與張數＝可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔主動ETF持股增減（金額以股數增減 × ${esc(META.dataDate || "")} 收盤價、張數為淨增減張數）；` +
     `另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、無前一揭露日可比（只進持有明細），${fmtInt(d.missing.length)} 檔尚未取得持股` +
     (d.missingNames.length ? `（${esc(d.missingNames.join("、"))}，官方揭露入口已接、管線每輪試抓）` : "") + `，` +
-    `所以排行金額是已取得檔數的低估值，不等於全部 26 檔合計。點個股名稱進個股分析，點卡片其他地方看持有它的 ETF 明細。</p>
+    `所以排行金額是已取得檔數的低估值，不等於全部 41 檔合計。點個股名稱進個股分析，點卡片其他地方看持有它的 ETF 明細。</p>
     <div class="detail-periods">` + modes.map(([v, label]) =>
       `<button type="button" data-ae-mode="${v}" class="${ACTIVE_ETF_MODE === v ? "active" : ""}">${label}</button>`).join("") + `</div>
     <div class="ae-list">` + (shown.length ? shown.map((r, i) => `
