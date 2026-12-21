@@ -1523,3 +1523,103 @@ th[data-sort-dir=asc]::after{content:' ▲'}
 .current-account{font-size:12.5px;opacity:.85;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
 .current-account:empty{display:none}
 @media (max-width:760px){.current-account{max-width:120px;font-size:11.5px}}
+
+/* 現有庫存明細橫式表（照 Chia 截圖：庫存股／今日損益／股價漲跌幅橫列，
+   表頭可排序；手機不卡片化，前三欄一屏看完，其餘左右滑） */
+.inventory-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.inventory-table{width:100%;min-width:1180px;table-layout:auto;
+  border-collapse:collapse;font-size:14px;white-space:nowrap}
+table.inventory-table th,table.inventory-table td{padding:10px 8px;
+  border-bottom:1px solid var(--line);text-align:right;vertical-align:middle;
+  overflow-wrap:normal;font-variant-numeric:tabular-nums}
+table.inventory-table thead th{color:var(--muted);font-size:13px;font-weight:600;
+  line-height:1.35;background:var(--panel)}
+table.inventory-table th:first-child,table.inventory-table td:first-child{
+  text-align:left;width:auto}
+table.inventory-table .inv-sort-th{cursor:pointer;user-select:none}
+table.inventory-table .inv-sort-th:hover{color:var(--accent)}
+table.inventory-table .inv-sort-th.active{color:#f59e0b}
+table.inventory-table .inv-sort-mark{font-size:10px;margin-left:3px;opacity:.85}
+table.inventory-table .inv-stock-cell .stock-link{font-size:17px;font-weight:700;
+  text-decoration:none}
+table.inventory-table .inv-stock-cell .cell-sub{color:var(--muted);font-size:13px}
+.inv-badge{display:inline-block;padding:0 4px;border-radius:4px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+  font-size:11px;line-height:1.5}
+table.inventory-table .inv-today-cell{font-size:17px;font-weight:600}
+table.inventory-table .inv-price{display:block;font-size:17px;font-weight:600}
+table.inventory-table .inv-price.limit-up,table.inventory-table .inv-price.limit-down{
+  display:inline-block}
+table.inventory-table .inv-pct{display:block;font-size:14px;margin-top:2px}
+table.inventory-table td[data-label="預估可領股息"]{white-space:normal;min-width:170px}
+table.inventory-table td[data-label="備註"]{white-space:normal;min-width:190px}
+table.inventory-table tfoot td{font-weight:700;border-top:2px solid var(--line);
+  border-bottom:0}
+@media(max-width:900px){
+  .table-wrap.inventory-wrap{overflow-x:auto!important;overflow-y:visible;
+    max-height:none!important;border:0}
+  table.inventory-table{display:table!important;width:100%;min-width:1020px;
+    table-layout:fixed;white-space:nowrap}
+  table.inventory-table thead{display:table-header-group!important}
+  table.inventory-table tbody{display:table-row-group!important}
+  table.inventory-table tfoot{display:table-footer-group!important;margin:0}
+  table.inventory-table tr{display:table-row!important;padding:0;border:0;
+    border-radius:0;background:transparent}
+  table.inventory-table th,table.inventory-table td{display:table-cell!important;
+    position:static!important;min-width:0!important;left:auto!important;
+    padding:9px 6px;border:0;border-bottom:1px solid var(--line);border-radius:0;
+    background:transparent!important;box-shadow:none!important;text-align:right!important;
+    white-space:nowrap;overflow-wrap:normal;line-height:1.45}
+  table.inventory-table th:first-child,table.inventory-table td:first-child{
+    text-align:left!important}
+  table.inventory-table td::before,table.inventory-table tfoot td::before{
+    content:none!important;display:none!important}
+  table.inventory-table tfoot td[data-label="操作"]{display:table-cell!important}
+  /* 前三欄一屏：庫存股＋今日損益＋股價漲跌幅 */
+  table.inventory-table th:nth-child(1),table.inventory-table td:nth-child(1){width:128px}
+  table.inventory-table th:nth-child(2),table.inventory-table td:nth-child(2){width:104px}
+  table.inventory-table th:nth-child(3),table.inventory-table td:nth-child(3){width:96px}
+  table.inventory-table th:nth-child(4),table.inventory-table td:nth-child(4){width:82px}
+  table.inventory-table th:nth-child(5),table.inventory-table td:nth-child(5){width:74px}
+  table.inventory-table th:nth-child(6),table.inventory-table td:nth-child(6){width:96px}
+  table.inventory-table th:nth-child(7),table.inventory-table td:nth-child(7){width:96px}
+  table.inventory-table th:nth-child(8),table.inventory-table td:nth-child(8){width:96px}
+  table.inventory-table th:nth-child(9),table.inventory-table td:nth-child(9){width:80px}
+  table.inventory-table th:nth-child(10),table.inventory-table td:nth-child(10){width:84px}
+  table.inventory-table th:nth-child(11),table.inventory-table td:nth-child(11){width:190px;white-space:normal!important}
+  table.inventory-table th:nth-child(12),table.inventory-table td:nth-child(12){width:200px;white-space:normal!important}
+  table.inventory-table th:nth-child(13),table.inventory-table td:nth-child(13){width:110px}
+  table.inventory-table .inv-stock-cell .stock-link{font-size:16px;white-space:normal}
+  table.inventory-table .inv-today-cell,table.inventory-table .inv-price{font-size:16px}
+  .inv-ops{justify-content:flex-end}
+}
+
+/* 庫存上方三格：今日損益／累積損益／股票市值（成本在市值下方） */
+.inv-summary-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+.inv-summary-cards .card .value{font-size:clamp(18px,4.6vw,26px);overflow-wrap:anywhere}
+@media(max-width:720px){
+  .inv-summary-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .inv-summary-cards .card{padding:10px 8px}
+  .inv-summary-cards .card .label{font-size:12px}
+  .inv-summary-cards .card .value{font-size:clamp(15px,4.4vw,19px)}
+  .inv-summary-cards .card .sub{font-size:11.5px}
+}
+table.inventory-table .inv-profit-cell{font-size:16px;font-weight:600}
+table.inventory-table .inv-profit-cell .cell-sub{font-size:13px;font-weight:400}
+@media(max-width:900px){
+  table.inventory-table{min-width:1240px}
+  table.inventory-table th:nth-child(1),table.inventory-table td:nth-child(1){width:110px}
+  table.inventory-table th:nth-child(2),table.inventory-table td:nth-child(2){width:86px}
+  table.inventory-table th:nth-child(3),table.inventory-table td:nth-child(3){width:80px}
+  table.inventory-table th:nth-child(4),table.inventory-table td:nth-child(4){width:90px}
+  table.inventory-table th:nth-child(5),table.inventory-table td:nth-child(5){width:82px}
+  table.inventory-table th:nth-child(6),table.inventory-table td:nth-child(6){width:74px}
+  table.inventory-table th:nth-child(7),table.inventory-table td:nth-child(7){width:96px}
+  table.inventory-table th:nth-child(8),table.inventory-table td:nth-child(8){width:96px}
+  table.inventory-table th:nth-child(9),table.inventory-table td:nth-child(9){width:84px}
+  table.inventory-table th:nth-child(10),table.inventory-table td:nth-child(10){width:190px;white-space:normal!important}
+  table.inventory-table th:nth-child(11),table.inventory-table td:nth-child(11){width:200px;white-space:normal!important}
+  table.inventory-table th:nth-child(12),table.inventory-table td:nth-child(12){width:110px}
+  table.inventory-table .inv-today-cell,table.inventory-table .inv-price,
+  table.inventory-table .inv-profit-cell{font-size:15px}
+}

@@ -4,6 +4,7 @@ document.addEventListener("click", e => {
   const th = e.target.closest && e.target.closest("th");
   if (!th) return;
   const table = th.closest("table"); if (!table || !table.tBodies.length) return;
+  if (table.classList.contains("inventory-table")) return; // 庫存表用自己的排序（重繪＋即時值）
   const idx = [...th.parentNode.children].indexOf(th);
   const dir = th.dataset.sortDir === "desc" ? 1 : -1;
   table.querySelectorAll("th").forEach(x => delete x.dataset.sortDir);
@@ -2452,23 +2453,29 @@ function applyLiveQuotesToDom() {
   };
   set("totValue", money(totValue) + " 元");
   set("profit", signedMoney(profit) + " 元", cls(profit));
-  set("ret", isNum(ret) ? signed(ret, 2) + "%" : "—", cls(ret));
+  set("retSub", "報酬率 " + (isNum(ret) ? signed(ret, 2) + "%" : "—"));
   set("dayChange", isNum(dayChange) ? signedMoney(dayChange) + " 元" : "—", cls(dayChange));
-  set("dayChangeSub", (st.prevDate ? st.prevDate + " 市值 " + money(totPrev) + " 元" : "") +
-    (isNum(dayPct) ? `・${signed(dayPct, 2)}%` : ""));
+  set("dayChangeSub", (isNum(dayPct) ? signed(dayPct, 2) + "%" : "") +
+    (st.prevDate ? `・較 ${st.prevDate}` : ""));
   set("footValue", `<b>${money(totValue)}</b>`);
-  set("footProfit", `<b>${signedMoney(profit)}</b>`, cls(profit));
-  set("footRet", `<b>${isNum(ret) ? signed(ret, 2) + "%" : "—"}</b>`, cls(ret));
-  set("footToday", `<b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>` +
-    (isNum(dayChange) ? `<span class="cell-sub ${cls(dayChange)}">${signedMoney(dayChange)} 元</span>` : ""),
+  set("footProfit", `<b>${signedMoney(profit)}</b>` +
+    `<span class="cell-sub ${cls(ret)}" data-inv-live="footRet">${isNum(ret) ? signed(ret, 2) + "%" : "—"}</span>`,
+    cls(profit));
+  set("footTodayProfit", `<b>${isNum(dayChange) ? signedMoney(dayChange) : "—"}</b>`,
+    cls(dayChange));
+  set("footTodayPct", `<b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>`,
     cls(dayChange));
   per.forEach(r => {
-    set(`price:${r.code}`, fmt(r.price));
+    set(`todayProfit:${r.code}`,
+      isNum(r.todayChange) ? signedMoney(r.todayChange) : "—", cls(r.todayChange));
+    const lc = limitCls(r.todayPct);
+    set(`pricePct:${r.code}`,
+      `<span class="inv-price ${lc || cls(r.todayPct)}">${fmt(r.price)}</span>` +
+      `<span class="inv-pct">${pctHtml(r.todayPct)}</span>`);
     set(`value:${r.code}`, money(r.value));
-    set(`profit:${r.code}`, signedMoney(r.profit), cls(r.profit));
-    set(`ret:${r.code}`, isNum(r.ret) ? signed(r.ret, 2) + "%" : "—", cls(r.ret));
-    set(`today:${r.code}`, pctHtml(r.todayPct) +
-      (isNum(r.todayChange) ? `<span class="cell-sub ${cls(r.todayChange)}">${signedMoney(r.todayChange)} 元</span>` : ""));
+    set(`profit:${r.code}`, signedMoney(r.profit) +
+      `<span class="cell-sub ${cls(r.ret)}" data-inv-live="ret:${r.code}">${isNum(r.ret) ? signed(r.ret, 2) + "%" : "—"}</span>`,
+      cls(r.profit));
     set(`weight:${r.code}`, (totValue ? fmt(r.value / totValue * 100, 1) : "—") + "%");
   });
 }
@@ -5185,6 +5192,8 @@ function prevCloseFromKline(code) {
 }
 /* 手動新增/編輯持股表單狀態（與自選股持股試算共用 tidebot-holdings） */
 let invForm = {code: "", editing: ""};
+/* 庫存明細橫式表排序：預設照截圖以股價漲跌幅由大到小，點表頭切換 */
+let invSort = {key: "changePct", dir: -1};
 function inventoryFormHtml() {
   const sel = invForm.code ? STOCKS.find(x => x.code === invForm.code) : null;
   const h = invForm.editing ? (HOLDINGS[invForm.editing] || {}) : {};
@@ -5282,6 +5291,19 @@ function bindInventoryForm() {
   });
 }
 function bindInventoryRows(box) {
+  box.querySelectorAll("[data-inv-sort]").forEach(th =>
+    th.addEventListener("click", () => {
+      const key = th.dataset.invSort;
+      if (invSort.key === key) invSort.dir = -invSort.dir;
+      else invSort = {key, dir: key === "name" ? 1 : -1};
+      // 排序重繪前先收好未儲存的備註，不洗掉輸入
+      box.querySelectorAll("[data-inv-note]").forEach(ta => {
+        const c = ta.dataset.invNote;
+        if (HOLDINGS[c]) HOLDINGS[c] = {...HOLDINGS[c], note: ta.value.trim()};
+      });
+      saveHoldings();
+      renderInventory();
+    }));
   box.querySelectorAll("[data-inv-edit]").forEach(btn =>
     btn.addEventListener("click", () => {
       invForm = {code: btn.dataset.invEdit, editing: btn.dataset.invEdit};
@@ -5409,22 +5431,40 @@ async function renderInventory() {
     <div class="label">${label}</div>
     <div class="value ${tone || ""}"${liveKey ? ` data-inv-live="${liveKey}"` : ""}>${value}</div>
     <div class="sub"${subKey ? ` data-inv-live="${subKey}"` : ""}>${sub || ""}</div></div>`;
-  const body = rows.map(r => {
-    const p = r.value - r.costAmt, rr = (livePriceOf(r.s) - r.cost) / r.cost * 100;
+  for (const r of rows) {
+    r.profit = r.value - r.costAmt;
+    r.ret = (livePriceOf(r.s) - r.cost) / r.cost * 100;
+    r.price = livePriceOf(r.s);
+    r.changePct = liveChangePctOf(r.s);
+    r.weight = totValue ? r.value / totValue * 100 : null;
+    r.divEst = isNum(r.div.estAnnual) ? r.div.estAnnual : null;
+  }
+  const invSortVal = r => invSort.key === "name" ? r.s.name : r[invSort.key];
+  const sortedRows = [...rows].sort((a, b) => {
+    const va = invSortVal(a), vb = invSortVal(b);
+    if (typeof va === "string" || typeof vb === "string")
+      return String(va || "").localeCompare(String(vb || ""), "zh-TW") * invSort.dir;
+    if (!isNum(va) && !isNum(vb)) return b.value - a.value;
+    if (!isNum(va)) return 1;
+    if (!isNum(vb)) return -1;
+    return (va - vb) * invSort.dir || b.value - a.value;
+  });
+  const invTh = (key, label) => `<th class="sortable-th inv-sort-th${invSort.key === key ? " active" : ""}"
+    data-inv-sort="${key}" title="點一下排序">${label}<span class="inv-sort-mark">${invSort.key === key ? (invSort.dir < 0 ? "▼" : "▲") : "⇅"}</span></th>`;
+  const body = sortedRows.map(r => {
     const lots = Math.floor(r.shares / 1000), odd = r.shares % 1000;
+    const lc = limitCls(r.changePct);
     return `<tr>
-      <td data-label="股票"><button class="stock-link" data-stock="${esc(r.s.code)}">${esc(r.s.name)}</button>
-        <span class="cell-sub">${esc(r.s.code)}</span></td>
+      <td data-label="庫存股" class="inv-stock-cell"><button class="stock-link" data-stock="${esc(r.s.code)}">${esc(r.s.name)}</button>
+        <span class="cell-sub"><span class="inv-badge">現</span> ${esc(r.s.code)}</span></td>
+      <td data-label="今日損益" data-inv-live="todayProfit:${esc(r.s.code)}" class="inv-today-cell ${cls(r.todayChange)}">${isNum(r.todayChange) ? signedMoney(r.todayChange) : "—"}</td>
+      <td data-label="股價漲跌幅" data-inv-live="pricePct:${esc(r.s.code)}" class="inv-price-cell"><span class="inv-price ${lc || cls(r.changePct)}">${fmt(r.price)}</span><span class="inv-pct">${pctHtml(r.changePct)}</span></td>
+      <td data-label="總損益" data-inv-live="profit:${esc(r.s.code)}" class="inv-profit-cell ${cls(r.profit)}">${signedMoney(r.profit)}<span class="cell-sub ${cls(r.ret)}" data-inv-live="ret:${esc(r.s.code)}">${signed(r.ret, 2)}%</span></td>
       <td data-label="持股">${lots ? fmtInt(lots) + " 張" : ""}${odd ? (lots ? " " : "") + fmtInt(odd) + " 股" : ""}</td>
       <td data-label="成本價">${fmt(r.cost)}</td>
       <td data-label="成本金額">${money(r.costAmt)}</td>
-      <td data-label="現價" data-inv-live="price:${esc(r.s.code)}">${fmt(livePriceOf(r.s))}</td>
       <td data-label="市值" data-inv-live="value:${esc(r.s.code)}">${money(r.value)}</td>
-      <td data-label="損益" data-inv-live="profit:${esc(r.s.code)}" class="${cls(p)}">${signedMoney(p)}</td>
-      <td data-label="報酬率" data-inv-live="ret:${esc(r.s.code)}" class="${cls(rr)}">${signed(rr, 2)}%</td>
-      <td data-label="今日漲跌" data-inv-live="today:${esc(r.s.code)}">${pctHtml(liveChangePctOf(r.s))}
-        ${isNum(r.todayChange) ? `<span class="cell-sub ${cls(r.todayChange)}">${signedMoney(r.todayChange)} 元</span>` : ""}</td>
-      <td data-label="占庫存比重" data-inv-live="weight:${esc(r.s.code)}">${totValue ? fmt(r.value / totValue * 100, 1) : "—"}%</td>
+      <td data-label="占庫存比重" data-inv-live="weight:${esc(r.s.code)}">${isNum(r.weight) ? fmt(r.weight, 1) : "—"}%</td>
       <td data-label="預估可領股息">${divCell(r)}</td>
       <td data-label="備註"><div class="inv-note-cell">
         <textarea data-inv-note="${esc(r.s.code)}" rows="2" placeholder="寫備註：買進理由、目標價、停損點…">${esc((HOLDINGS[r.s.code] && HOLDINGS[r.s.code].note) || "")}</textarea>
@@ -5437,34 +5477,33 @@ async function renderInventory() {
   }).join("");
   box.innerHTML = inventoryFormHtml() + `
     <div class="panel"><h3>現有庫存 <span class="hint">資料日期 ${esc(META.dataDate || "—")}・共 ${rows.length} 檔・持股輸入${syncHint()}・<span id="inv-live-hint">${esc(liveQuoteHint())}</span></span></h3>
-      <div class="cards">
-        ${card("總成本", money(totCost) + " 元")}
-        ${card("總市值", money(totValue) + " 元", "", "", "totValue")}
-        ${card("總損益", signedMoney(profit) + " 元", "", cls(profit), "profit")}
-        ${card("報酬率", isNum(ret) ? signed(ret, 2) + "%" : "—", "", cls(ret), "ret")}
-        ${card("較前一交易日增減",
+      <div class="cards inv-summary-cards">
+        ${card("今日損益",
           isNum(dayChange) ? signedMoney(dayChange) + " 元" : "—",
-          (prevDate ? prevDate + " 市值 " + money(totPrev) + " 元" : "") +
-          (isNum(dayPct) ? `・${signed(dayPct, 2)}%` : ""), cls(dayChange), "dayChange", "dayChangeSub")}
-        ${card("預估可領股息（年）",
-          isNum(totDiv) ? money(totDiv) + " 元" : "—",
-          "近一年現金股利合計×持股" +
-          (nextPay ? `・最近發放日 ${nextPay}` : "・發放日尚未公告"))}
+          (isNum(dayPct) ? signed(dayPct, 2) + "%" : "") +
+          (prevDate ? `・較 ${prevDate}` : ""), cls(dayChange), "dayChange", "dayChangeSub")}
+        ${card("累積損益", signedMoney(profit) + " 元",
+          "報酬率 " + (isNum(ret) ? signed(ret, 2) + "%" : "—"), cls(profit), "profit", "retSub")}
+        ${card("股票市值", money(totValue) + " 元",
+          "成本 " + money(totCost) + " 元", "", "totValue")}
       </div>
+      <p class="hint">預估可領股息（年）：${isNum(totDiv) ? money(totDiv) + " 元" : "—"}（近一年現金股利合計×持股${nextPay ? `・最近發放日 ${nextPay}` : "・發放日尚未公告"}）</p>
     </div>
-    <div class="panel"><h3>庫存明細</h3>
-      <div class="table-wrap"><table class="inventory-table">
-        <thead><tr><th>股票</th><th>持股</th><th>成本價</th><th>成本金額</th>
-        <th>現價</th><th>市值</th><th>損益</th><th>報酬率</th><th>今日漲跌</th>
-        <th>占庫存比重</th><th>預估可領股息</th><th>備註</th><th>操作</th></tr></thead>
+    <div class="panel"><h3>庫存明細 <span class="hint">點欄位名稱可排序，手機可左右滑看其他欄位</span></h3>
+      <div class="table-wrap inventory-wrap"><table class="inventory-table">
+        <thead><tr>${invTh("name", "庫存股")}${invTh("todayChange", "今日損益")}${invTh("changePct", "股價<br>漲跌幅")}${invTh("profit", "總損益")}
+        ${invTh("shares", "持股")}${invTh("cost", "成本價")}${invTh("costAmt", "成本金額")}
+        ${invTh("value", "市值")}${invTh("weight", "占庫存比重")}
+        ${invTh("divEst", "預估可領股息")}<th>備註</th><th>操作</th></tr></thead>
         <tbody>${body}</tbody>
-        <tfoot><tr><td data-label="合計"><b>合計</b></td><td data-label="持股"></td>
-        <td data-label="成本價"></td><td data-label="成本金額"><b>${money(totCost)}</b></td>
-        <td data-label="現價"></td><td data-label="市值" data-inv-live="footValue"><b>${money(totValue)}</b></td>
-        <td data-label="損益" data-inv-live="footProfit" class="${cls(profit)}"><b>${signedMoney(profit)}</b></td>
-        <td data-label="報酬率" data-inv-live="footRet" class="${cls(ret)}"><b>${isNum(ret) ? signed(ret, 2) + "%" : "—"}</b></td>
-        <td data-label="今日漲跌" data-inv-live="footToday" class="${cls(dayChange)}"><b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>
-          ${isNum(dayChange) ? `<span class="cell-sub ${cls(dayChange)}">${signedMoney(dayChange)} 元</span>` : ""}</td>
+        <tfoot><tr><td data-label="合計"><b>合計</b></td>
+        <td data-label="今日損益" data-inv-live="footTodayProfit" class="${cls(dayChange)}"><b>${isNum(dayChange) ? signedMoney(dayChange) : "—"}</b></td>
+        <td data-label="股價漲跌幅" data-inv-live="footTodayPct" class="${cls(dayChange)}"><b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b></td>
+        <td data-label="總損益" data-inv-live="footProfit" class="${cls(profit)}"><b>${signedMoney(profit)}</b>
+          <span class="cell-sub ${cls(ret)}" data-inv-live="footRet">${isNum(ret) ? signed(ret, 2) + "%" : "—"}</span></td>
+        <td data-label="持股"></td><td data-label="成本價"></td>
+        <td data-label="成本金額"><b>${money(totCost)}</b></td>
+        <td data-label="市值" data-inv-live="footValue"><b>${money(totValue)}</b></td>
         <td data-label="占庫存比重">100%</td>
         <td data-label="預估可領股息"><b>${isNum(totDiv) ? money(totDiv) + " 元" : "—"}</b>
           <span class="cell-sub">近一年合計預估</span></td>
