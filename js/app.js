@@ -122,7 +122,7 @@ const APLUS_FEATURES = [
   ["overview","市場總覽"],["digest","每日彙整"],["mainforce","主力買賣"],["screener","選股器"],
   ["ranking","個股排行"],["watchlist","我的自選股"],["inventory","現有庫存"],["calendar","重訊"],
   ["detail","個股頁（含財務圖表）"]];
-const ALL_VIEWS = ["home",...ASTRO_FEATURES.map(x=>x[0]),...APLUS_FEATURES.map(x=>x[0]),"admin"];
+const ALL_VIEWS = ["home",...ASTRO_FEATURES.map(x=>x[0]),...APLUS_FEATURES.map(x=>x[0]),"admin","changelog"];
 let PERM_TEMPLATES = {
   "一般會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:["overview","digest","ranking","watchlist","calendar","detail"]},
   "進階會員": {astro:ASTRO_FEATURES.map(x=>x[0]), aplus:APLUS_FEATURES.map(x=>x[0])},
@@ -157,7 +157,7 @@ function permSet() {
 }
 function canView(view) {
   if (view === "home") return true;
-  if (view === "admin") return canAdmin();
+  if (view === "admin" || view === "changelog") return canAdmin();
   const set = permSet();
   return !set || set.has(view);
 }
@@ -173,7 +173,7 @@ function applyPerms() {
     const inZone = v === "digest"
       ? (currentZone === "aplus" || currentZone === "track")
       : zoneOf(v) === currentZone;
-    b.hidden = !inZone || !canView(v) || (v === "admin" && !canAdmin());
+    b.hidden = !inZone || !canView(v) || ((v === "admin" || v === "changelog") && !canAdmin());
   });
   $$(".zone-switch button[data-zone]").forEach(b => {
     b.classList.toggle("active", b.dataset.zone === currentZone);
@@ -722,6 +722,7 @@ async function checkApproval(user) {
       }).catch(() => {});
     }
     const tab = $("#tab-admin"); if (tab) tab.hidden = !canAdmin();
+    const ctab = $("#tab-changelog"); if (ctab) ctab.hidden = !canAdmin();
     if (data.status === "approved" && !isExpiredUser(data)) {
       if ($("#app").hidden) enterApp();
       else { applyPerms(); if (canAdmin()) renderAdmin(); }
@@ -1707,7 +1708,77 @@ async function loadIntraday() {
   INTRADAY = live && stamp(live) >= stamp(fileData) ? live : (fileData || live || INTRADAY);
   if (INTRADAY && fileData && fileData.prevClose && INTRADAY.date === fileData.date) INTRADAY.prevClose = fileData.prevClose;
   renderIntraday();
+  updateIndexLive();
   if (!intradayTimer) intradayTimer = setInterval(loadIntraday, 30000);
+}
+/* 加權指數即時值：由當天5分鐘K合成（指數卡/歷史今日列/太空人共用，盤中每30秒跟著更新） */
+function liveTaiex() {
+  const pts = (INTRADAY && INTRADAY.points || []).filter(x => isNum(x.close));
+  if (!INTRADAY || !INTRADAY.date || pts.length < 2) return null;
+  const series = ((MARKET && MARKET.taiexSeries) || []).filter(x => isNum(x.close));
+  const lastDate = series.length ? series.at(-1).date : "";
+  if (lastDate && INTRADAY.date < lastDate) return null; // 盤後官方已更新，不用舊分時蓋
+  const prior = series.filter(x => x.date < INTRADAY.date).at(-1);
+  const prevClose = isNum(INTRADAY.prevClose) ? INTRADAY.prevClose
+    : prior ? prior.close : null;
+  const o = isNum(pts[0].open) ? pts[0].open : pts[0].close;
+  const c = pts.at(-1).close;
+  return {date: INTRADAY.date, time: pts.at(-1).t, open: o, close: c,
+    high: Math.max(o, c, ...pts.map(x => isNum(x.high) ? x.high : x.close)),
+    low: Math.min(o, c, ...pts.map(x => isNum(x.low) ? x.low : x.close)),
+    prevClose,
+    change: isNum(prevClose) ? c - prevClose : null,
+    changePct: isNum(prevClose) && prevClose ? (c - prevClose) / prevClose * 100 : null};
+}
+function effectiveIndices() {
+  const idx = ((MARKET && MARKET.indices) || []).map(i => ({...i}));
+  const live = liveTaiex();
+  if (live && isNum(live.change)) {
+    const i = idx.find(x => String(x.name || "").includes("加權")) || idx[0];
+    if (i) { i.value = live.close; i.change = live.change; i.changePct = live.changePct; i.liveAt = live.date + " " + live.time; }
+  }
+  return idx;
+}
+function indexCardsHtml() {
+  return effectiveIndices().map(i => `
+    <div class="card">
+      <div class="label">${i.name}</div>
+      <div class="value">${fmt(i.value)}</div>
+      <div class="sub ${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）${i.liveAt ? ` <span class="hint">即時 ${i.liveAt}（盤中每 30 秒更新）</span>` : ""}</div>
+    </div>`).join("");
+}
+function taiexHistoryRows() {
+  const rows = ((MARKET && MARKET.taiexSeries) || []).filter(p => isNum(p.close)).map(p => ({
+    d: p.date, o: isNum(p.open) ? p.open : null,
+    h: isNum(p.high) ? p.high : p.close, l: isNum(p.low) ? p.low : p.close,
+    c: p.close, vol: isNum(p.volume) ? p.volume : null}));
+  const live = liveTaiex();
+  if (live) { // 今日列以即時開高低收合成，取代盤後檔未公布前的占位列
+    const row = {d: live.date, o: live.open, h: live.high, l: live.low, c: live.close, vol: null};
+    if (rows.length && rows.at(-1).d === live.date) rows[rows.length - 1] = {...rows.at(-1), ...row, vol: rows.at(-1).vol};
+    else if (!rows.length || rows.at(-1).d < live.date) rows.push(row);
+  }
+  return rows;
+}
+function drawTaiexHistory() {
+  const rows = taiexHistoryRows();
+  if (rows.length < 2) return false;
+  TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
+    {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex"});
+  attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
+  attachTrendDraw($("#taiex-chart"), "taiex"); refreshTrendUI("taiex");
+  const live = liveTaiex();
+  $("#taiex-hint").textContent =
+    `${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日（滑鼠移到圖上看當天）` +
+    (live && rows.at(-1).d === live.date ? `；今日列為即時 ${live.date} ${live.time}（盤中每 30 秒更新）` : "") +
+    (rows.length < taiexDays + 239 ? "；年線完整顯示需顯示天數＋239 日歷史，自動回補中" : "");
+  return true;
+}
+function updateIndexLive() {
+  if (!MARKET) return;
+  const cards = $("#index-cards"); if (cards) cards.innerHTML = indexCardsHtml();
+  const cv = $("#taiex-chart");
+  if (cv && cv.dataset.drawMode !== "1") drawTaiexHistory(); // 畫趨勢線中不打斷
 }
 function renderIntraday() {
   const cv = $("#intraday-chart"); if (!cv) return;
@@ -1893,26 +1964,8 @@ function renderTxfHistory() {
 let taiexDays = 260;
 function renderOverview() {
   if (!MARKET) return;
-  const idx = MARKET.indices || [];
-  $("#index-cards").innerHTML = idx.map(i => `
-    <div class="card">
-      <div class="label">${i.name}</div>
-      <div class="value">${fmt(i.value)}</div>
-      <div class="sub ${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）</div>
-    </div>`).join("");
-  const rows = (MARKET.taiexSeries || []).filter(p => isNum(p.close)).map(p => ({
-    d: p.date, o: isNum(p.open) ? p.open : null,
-    h: isNum(p.high) ? p.high : p.close, l: isNum(p.low) ? p.low : p.close,
-    c: p.close, vol: isNum(p.volume) ? p.volume : null}));
-  if (rows.length >= 2) {
-    TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
-      {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex"});
-    attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
-    attachTrendDraw($("#taiex-chart"), "taiex"); refreshTrendUI("taiex");
-    $("#taiex-hint").textContent =
-      `${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日（滑鼠移到圖上看當天）` +
-      (rows.length < taiexDays + 239 ? "；年線完整顯示需顯示天數＋239 日歷史，自動回補中" : "");
-  } else {
+  $("#index-cards").innerHTML = indexCardsHtml();
+  if (!drawTaiexHistory()) {
     $("#taiex-hint").textContent = "歷史資料累積中（每日更新會逐日補齊）。";
   }
   const flows = MARKET.institutional || [];
@@ -4824,7 +4877,7 @@ function permBoxHtml(u, disabled) {
   </div>`;
 }
 function renderChangelog() {
-  const box = $("#admin-changelog");
+  const box = $("#changelog-list");
   if (!box) return;
   if (!canAdmin()) { box.innerHTML = ""; return; }
   const rows = (window.CHANGELOG || []).map(e => `
@@ -4839,8 +4892,6 @@ function bindAdminTabs() {
     document.querySelectorAll("[data-admin-tab]").forEach(t => t.classList.toggle("active", t === tab));
     $("#admin-users-pane").hidden = tab.dataset.adminTab !== "users";
     $("#admin-templates-pane").hidden = tab.dataset.adminTab !== "templates";
-    $("#admin-changelog-pane").hidden = tab.dataset.adminTab !== "changelog";
-    if (tab.dataset.adminTab === "changelog") renderChangelog();
   });
 }
 async function renderAdmin() {
@@ -6238,7 +6289,7 @@ function renderAstroAll() {
 }
 function renderAstroHome() {
   const el = $("#astro-home-body"); if (!el) return;
-  const idx = (MARKET && MARKET.indices && MARKET.indices[0]) || {};
+  const idx = effectiveIndices()[0] || {};
   const b = (MARKET && MARKET.breadth) || {};
   const inds = astroIndustries();
   const top = [...inds].sort((a,b2) => b2.changePct - a.changePct)[0];
@@ -7579,7 +7630,7 @@ function renderAstroBattle(el) {
   el.innerHTML = `<div class="panel">${astroHead("SCAN 00","大盤戰況",
       `上市＋上櫃普通股漲跌分布，先看今天是全面進攻還是局部突襲・資料時間 ${astroDateLabel()} 盤後`)}
     <div class="astro-statgrid chip-stats">
-      ${(MARKET.indices || []).map(i => `<div class="astro-stat"><span>${esc(i.name)}</span>
+      ${effectiveIndices().map(i => `<div class="astro-stat"><span>${esc(i.name)}</span>
         <b>${fmt(i.value)}</b><span class="stat-sub ${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）</span></div>`).join("")}
       <div class="astro-stat"><span>全市場成交值</span><b>${fmt(turn,0)}<small> 億</small></b></div>
       <div class="astro-stat"><span>上漲家數</span><b><span class="up">${up}</span><small> ${fmt(up/total*100,1)}%</small></b></div>
@@ -8045,7 +8096,8 @@ function showView(name) {
   ALL_VIEWS.forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
   $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   applyPerms();
-  if (name === "admin") { bindAdminTabs(); renderChangelog(); renderAdmin(); }
+  if (name === "admin") { bindAdminTabs(); renderAdmin(); }
+  if (name === "changelog") renderChangelog();
   if (name === "calendar") loadCalendar();
   if (name === "inventory") renderInventory();
   if (name === "watchlist") { renderWatchlist(); }
