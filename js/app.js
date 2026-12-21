@@ -2582,7 +2582,7 @@ function runScreen(label) {
   if (!conds.length) { $("#screen-summary").textContent = "請先勾選至少一個條件。"; return; }
   const isPreset = PRESETS.some(p => p.name === label);
   const hits = STOCKS.filter(s => conds.every(c => c.test(s))
-    && !(isPreset && isEtfStock(s))); // 全部預設策略只選個股，ETF 不入選（含ETF主動出擊的結果，自訂條件可含）
+    && !isEtfStock(s)); // 選股器只選個股，ETF 一律不入選（Chia 2026-12-21）
   $("#screen-summary").textContent =
     `${label}：從 ${STOCKS.length} 檔中篩出 ${hits.length} 檔` +
     (META.dataDate ? `（資料日期 ${META.dataDate}）` : "");
