@@ -32,23 +32,21 @@ def fetch_index(symbol):
     """回傳 {date, close, change, changePct}（最後一根日K vs 前一根），失敗回 None。"""
     for host in ("query1", "query2"):
         url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/"
-               f"{urllib.parse.quote(symbol)}?range=10d&interval=1d")
+               f"{urllib.parse.quote(symbol)}?range=5d&interval=15m&includePrePost=true")
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
                 payload = json.load(r)
             result = payload["chart"]["result"][0]
-            tz = ZoneInfo(result["meta"].get("exchangeTimezoneName") or "America/New_York")
-            stamps = result["timestamp"]
-            closes = result["indicators"]["quote"][0]["close"]
-            bars = [(ts, c) for ts, c in zip(stamps, closes) if c is not None]
-            if len(bars) < 2:
-                continue
-            (ts, close), (_, prev) = bars[-1], bars[-2]
-            if not prev:
+            meta = result["meta"]
+            tz = ZoneInfo(meta.get("exchangeTimezoneName") or "America/New_York")
+            close = meta.get("regularMarketPrice")
+            prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+            ts = meta.get("regularMarketTime")
+            if close is None or not prev or not ts:
                 continue
             return {
-                "date": datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d"),
+                "date": datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d %H:%M"),
                 "close": round(close, 2),
                 "change": round(close - prev, 2),
                 "changePct": round((close - prev) / prev * 100, 2),
