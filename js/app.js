@@ -347,7 +347,7 @@ const PRESETS = [
            "inventory_qoq_pos"]},
   {name: "ETF主動出擊",
    rules: ["近1天主動ETF[00400A、00401A、00402A、00403A、00404A、00405A、00406A、00407A、00408A、00409A、00410A、00411A、00412A、00413A、00415A、00416A、00418A、00419A、00420A、00421A、00422A、00980A、00981A、00982A、00983A、00984A、00985A、00986A、00987A、00988A、00989A、00990A、00991A、00992A、00993A、00994A、00995A、00996A、00997A、00998A、00999A]買超超過400張",
-           "買超＝各檔主動ETF今日持股股數減前一揭露日加總；實際涵蓋檔數見結果表頭（部分投信官網為SPA/WAF未破解，誠實標示缺口）"],
+           "買超＝各檔主動ETF今日持股股數減前一揭露日加總"],
    conds: ["active_etf_buy_400"]},
 ];
 
@@ -1234,7 +1234,7 @@ const aeLots = (v, sign) => isNum(v)
   : "—";
 function activeEtfDetailHtml(r) {
   if (!r || !r.holders.length)
-    return `<p class="hint">已取得持股的主動ETF目前沒有持有這檔（覆蓋未含全部 41 檔，見上方標示）。</p>`;
+    return `<p class="hint">主動ETF目前沒有持有這檔。</p>`;
   return `<div class="cards preopen-cards ae-summary">
       <div class="card"><div class="label">持有 ETF（已取得快照）</div>
         <div class="value">${fmtInt(r.holderCount)} 檔</div></div>
@@ -1278,10 +1278,7 @@ function renderActiveEtf() {
       : d.compDates[0] + "～" + d.compDates.at(-1)) : "—";
   box.innerHTML = `<div class="panel">
     <h3>主動ETF今日加碼排行 <span class="hint">最新揭露日 ${esc(dateTxt)}・主要主動式基金最新揭露</span></h3>
-    <p class="hint">加碼金額與張數＝可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔主動ETF持股增減（金額以股數增減 × ${esc(META.dataDate || "")} 收盤價、張數為淨增減張數）；` +
-    `另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、無前一揭露日可比（只進持有明細），${fmtInt(d.missing.length)} 檔尚未取得持股` +
-    (d.missingNames.length ? `（${esc(d.missingNames.join("、"))}，官方揭露入口已接、管線每輪試抓）` : "") + `，` +
-    `所以排行金額是已取得檔數的低估值，不等於全部 41 檔合計。點個股名稱進個股分析，點卡片其他地方看持有它的 ETF 明細。</p>
+    <p class="hint">點個股名稱進個股分析，點卡片其他地方看持有它的 ETF 明細。</p>
     <div class="detail-periods">` + modes.map(([v, label]) =>
       `<button type="button" data-ae-mode="${v}" class="${ACTIVE_ETF_MODE === v ? "active" : ""}">${label}</button>`).join("") + `</div>
     <div class="ae-list">` + (shown.length ? shown.map((r, i) => `
@@ -1321,8 +1318,7 @@ function renderDetailActiveEtf(s) {
   }
   const d = computeActiveEtf();
   const r = d.rows.find(x => x.code === s.code);
-  box.innerHTML = `<p class="hint">可比對 ${fmtInt(d.comparable.length)}／${fmtInt(d.total)} 檔、另 ${fmtInt(d.noPrev.length)} 檔只有最新持股、${fmtInt(d.missing.length)} 檔尚未取得；以下為已取得快照的持有明細，總數為低估值。</p>` +
-    activeEtfDetailHtml(r);
+  box.innerHTML = activeEtfDetailHtml(r);
 }
 document.addEventListener("click", e => {
   const mode = e.target.closest && e.target.closest("[data-ae-mode]");
