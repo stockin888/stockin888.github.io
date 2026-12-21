@@ -2332,6 +2332,147 @@ $("#rank-switch").addEventListener("click", (e) => {
   renderRanking();
 });
 
+
+/* ===== 盤中即時報價（庫存/自選市值損益報酬即時更新） =====
+   批次報價一次抓自選＋庫存全部代號（上市/上櫃/ETF 同格式，CORS 開放，
+   與個股分時同一即時來源）；欄位 6=最新價、21=前一交易日收盤/參考價、
+   200007=行情時間戳。漲跌與較前一交易日增減一律以最新價對前收自行計算，
+   不用來源的漲跌欄位（除權息日口徑可能不同）。盤中每 30 秒自動刷新，
+   只更新數字 DOM、不重繪整頁，備註/表單輸入不會被洗掉。 */
+let LIVE_QUOTES = {}, LIVE_QUOTES_AT = null, liveQuoteTimer = null, liveQuoteBusy = false;
+function liveQuoteOf(s) {
+  const q = s && LIVE_QUOTES[s.code];
+  if (!q || !isNum(q.price)) return null;
+  if (META.dataDate && q.date < META.dataDate) return null; // 比站上資料舊不用
+  return q;
+}
+function livePriceOf(s) { const q = liveQuoteOf(s); return q ? q.price : s.close; }
+function livePrevCloseOf(s) {
+  const q = liveQuoteOf(s);
+  if (q && isNum(q.prev) && q.prev > 0) return q.prev;
+  if (isNum(s.close) && isNum(s.changePct) && s.changePct !== -100)
+    return s.close / (1 + s.changePct / 100);
+  return null;
+}
+function liveChangePctOf(s) {
+  const q = liveQuoteOf(s), prev = livePrevCloseOf(s);
+  if (q && isNum(prev) && prev > 0) return (q.price / prev - 1) * 100;
+  return s.changePct;
+}
+function liveQuoteHint() {
+  if (!LIVE_QUOTES_AT) return "即時價載入中（盤中每 30 秒自動更新）";
+  const q = Object.values(LIVE_QUOTES).sort((a, b) => b.ts - a.ts)[0];
+  const delay = q ? Math.max(0, Math.round(Date.now() / 1000 - q.ts) / 60) : null;
+  return `即時價 ${LIVE_QUOTES_AT} 更新（盤中每 30 秒自動更新` +
+    (delay != null ? `，行情延遲約 ${delay < 1 ? "1 分鐘內" : Math.round(delay) + " 分鐘"}` : "") + "）";
+}
+async function refreshLiveQuotes() {
+  if (liveQuoteBusy || !STOCKS.length) return;
+  const codes = [...new Set([...watchlist, ...Object.keys(HOLDINGS)])]
+    .filter(c => STOCKS.some(x => x.code === c));
+  if (!codes.length) return;
+  liveQuoteBusy = true;
+  try {
+    for (let i = 0; i < codes.length; i += 50) {
+      const batch = codes.slice(i, i + 50);
+      const syms = batch.map(c => `TWS:${encodeURIComponent(c)}:STOCK`).join(",");
+      const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${syms}`);
+      if (!r.ok) continue;
+      const d = await r.json();
+      (d.data || []).forEach(x => {
+        const code = String(x["200010"] || "");
+        const price = Number(x["6"]), prev = Number(x["21"]), ts = Number(x["200007"]);
+        if (!code || !isNum(price) || price <= 0 || !isNum(ts)) return;
+        const f = taipeiParts(ts);
+        LIVE_QUOTES[code] = {price, prev: isNum(prev) && prev > 0 ? prev : null,
+          ts, date: f.date,
+          time: `${String(f.hh).padStart(2, "0")}:${String(f.mm).padStart(2, "0")}`};
+      });
+    }
+    LIVE_QUOTES_AT = new Intl.DateTimeFormat("sv-SE",
+      {timeZone: "Asia/Taipei", dateStyle: "short", timeStyle: "medium"}).format(new Date());
+    applyLiveQuotesToDom();
+  } catch (e) { /* 即時來源失敗保留收盤價，下輪再試 */ }
+  liveQuoteBusy = false;
+}
+function ensureLiveQuoteTimer() {
+  if (liveQuoteTimer) return;
+  liveQuoteTimer = setInterval(() => {
+    if (currentView === "inventory" || currentView === "watchlist") refreshLiveQuotes();
+  }, 30000);
+}
+function applyLiveQuotesToDom() {
+  // 自選股：卡片現價/漲跌＋持股試算結果
+  $$("[data-live-price]").forEach(el => {
+    const s = STOCKS.find(x => x.code === el.dataset.livePrice);
+    if (!s) return;
+    const price = livePriceOf(s), prev = livePrevCloseOf(s);
+    const ch = isNum(price) && isNum(prev) ? price - prev : null;
+    el.innerHTML = `${fmt(price)} ` +
+      (isNum(ch) ? `<span class="${cls(ch)}">${signed(ch, 2)}</span> ` : "") +
+      pctHtml(liveChangePctOf(s), 2);
+  });
+  $$("[data-holding-result]").forEach(el => {
+    const s = STOCKS.find(x => x.code === el.dataset.holdingResult);
+    if (s) el.innerHTML = holdingResultHtml(s);
+  });
+  const wh = $("#watch-live-hint");
+  if (wh) wh.textContent = liveQuoteHint();
+  // 庫存：統計卡＋明細列＋合計列（只改數字，不動備註/表單）
+  const st = window.__invLiveState;
+  const ih = $("#inv-live-hint");
+  if (ih) ih.textContent = liveQuoteHint();
+  if (!st || !document.querySelector("[data-inv-live]")) return;
+  const money = v => Math.round(v).toLocaleString("zh-TW");
+  const signedMoney = v => (v >= 0 ? "+" : "−") + money(Math.abs(v));
+  let totValue = 0, totPrev = 0, prevOk = true;
+  const per = st.rows.map(r => {
+    const s = STOCKS.find(x => x.code === r.code) || {code: r.code, close: r.close};
+    const price = livePriceOf(s);
+    const prev = livePrevCloseOf(s) ?? r.prevClose;
+    const value = r.shares * price;
+    totValue += value;
+    if (isNum(prev)) totPrev += r.shares * prev; else prevOk = false;
+    return {...r, price, prev, value,
+      profit: value - r.costAmt,
+      ret: r.cost ? (price - r.cost) / r.cost * 100 : null,
+      todayChange: isNum(prev) ? r.shares * (price - prev) : null,
+      todayPct: isNum(prev) && prev > 0 ? (price / prev - 1) * 100 : null};
+  });
+  const profit = totValue - st.totCost;
+  const ret = st.totCost ? profit / st.totCost * 100 : null;
+  const dayChange = prevOk ? totValue - totPrev : null;
+  const dayPct = prevOk && totPrev ? dayChange / totPrev * 100 : null;
+  const set = (key, html, tone) => {
+    const el = document.querySelector(`[data-inv-live="${key}"]`);
+    if (!el) return;
+    el.innerHTML = html;
+    if (tone !== undefined) el.className = el.className.replace(/\b(up|down)\b/g, "").trim() +
+      (tone ? " " + tone : "");
+  };
+  set("totValue", money(totValue) + " 元");
+  set("profit", signedMoney(profit) + " 元", cls(profit));
+  set("ret", isNum(ret) ? signed(ret, 2) + "%" : "—", cls(ret));
+  set("dayChange", isNum(dayChange) ? signedMoney(dayChange) + " 元" : "—", cls(dayChange));
+  set("dayChangeSub", (st.prevDate ? st.prevDate + " 市值 " + money(totPrev) + " 元" : "") +
+    (isNum(dayPct) ? `・${signed(dayPct, 2)}%` : ""));
+  set("footValue", `<b>${money(totValue)}</b>`);
+  set("footProfit", `<b>${signedMoney(profit)}</b>`, cls(profit));
+  set("footRet", `<b>${isNum(ret) ? signed(ret, 2) + "%" : "—"}</b>`, cls(ret));
+  set("footToday", `<b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>` +
+    (isNum(dayChange) ? `<span class="cell-sub ${cls(dayChange)}">${signedMoney(dayChange)} 元</span>` : ""),
+    cls(dayChange));
+  per.forEach(r => {
+    set(`price:${r.code}`, fmt(r.price));
+    set(`value:${r.code}`, money(r.value));
+    set(`profit:${r.code}`, signedMoney(r.profit), cls(r.profit));
+    set(`ret:${r.code}`, isNum(r.ret) ? signed(r.ret, 2) + "%" : "—", cls(r.ret));
+    set(`today:${r.code}`, pctHtml(r.todayPct) +
+      (isNum(r.todayChange) ? `<span class="cell-sub ${cls(r.todayChange)}">${signedMoney(r.todayChange)} 元</span>` : ""));
+    set(`weight:${r.code}`, (totValue ? fmt(r.value / totValue * 100, 1) : "—") + "%");
+  });
+}
+
 /* 自選股持股試算：張數/股數＋成本價，存 localStorage；算報酬率與預估股息 */
 let HOLDINGS = {};
 try { HOLDINGS = JSON.parse(localStorage.getItem("tidebot-holdings") || "{}") || {}; } catch (e) {}
@@ -2354,10 +2495,11 @@ function holdingResultHtml(s) {
   const h = trialOf(s.code);
   const shares = (Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0);
   const cost = Number(h.cost) || 0;
-  if (!shares || !cost || !isNum(s.close))
+  const price = livePriceOf(s);
+  if (!shares || !cost || !isNum(price))
     return `<span class="holding-hint">輸入張數/股數與成本價後，自動計算報酬率與預估配發股息</span>`;
-  const costAmt = shares * cost, value = shares * s.close;
-  const profit = value - costAmt, ret = (s.close - cost) / cost * 100;
+  const costAmt = shares * cost, value = shares * price;
+  const profit = value - costAmt, ret = (price - cost) / cost * 100;
   const annualCash = isNum(s.dividendCashAnnual) ? s.dividendCashAnnual : s.dividendCash;
   const estCash = isNum(annualCash) ? shares * annualCash : null;
   const estStockShares = !isEtfStock(s) && isNum(s.dividendStock) ? shares * s.dividendStock / 10 : null;
@@ -2449,7 +2591,7 @@ function renderWatchCards(box, rows) {
         <button class="stock-link watch-card-name" data-stock="${esc(s.code)}"
           title="看K線與大戶持股">${esc(s.name)} ${esc(s.code)}</button>
         <span class="tag">${esc(s.industry || "")}</span>
-        <span class="watch-card-price">${fmt(s.close)} ${(() => { const ch = isNum(s.close) && isNum(s.changePct) && s.changePct > -100 ? s.close - s.close / (1 + s.changePct / 100) : null; return isNum(ch) ? `<span class="${cls(ch)}">${signed(ch, 2)}</span> ` : ""; })()}${pctHtml(s.changePct, 2)}</span>
+        <span class="watch-card-price" data-live-price="${esc(s.code)}">${fmt(livePriceOf(s))} ${(() => { const p = livePriceOf(s), pv = livePrevCloseOf(s); const ch = isNum(p) && isNum(pv) ? p - pv : null; return isNum(ch) ? `<span class="${cls(ch)}">${signed(ch, 2)}</span> ` : ""; })()}${pctHtml(liveChangePctOf(s), 2)}</span>
         <button class="watch-remove" data-remove="${esc(s.code)}"
           title="從自選股移除 ${esc(s.code)} ${esc(s.name)}">移除</button>
       </div>${stockHeadMetaHtml(s, META.dataDate || "")}` +
@@ -2511,6 +2653,8 @@ function renderWatchCards(box, rows) {
 }
 
 function renderWatchlist() {
+  ensureLiveQuoteTimer();
+  if (currentView === "watchlist") refreshLiveQuotes();
   const rows = STOCKS.filter(s => watchlist.has(s.code));
   $("#watch-empty").hidden = rows.length > 0;
   renderWatchCards($("#watch-cards"), rows);
@@ -5006,8 +5150,8 @@ function inventoryRows() {
     const s = STOCKS.find(x => x.code === code);
     const shares = (Number(h && h.lots) || 0) * 1000 + (Number(h && h.shares) || 0);
     const cost = Number(h && h.cost) || 0;
-    if (!s || !shares || !cost || !isNum(s.close)) return null;
-    return {s, shares, cost, costAmt: shares * cost, value: shares * s.close};
+    if (!s || !shares || !cost || !isNum(livePriceOf(s))) return null;
+    return {s, shares, cost, costAmt: shares * cost, value: shares * livePriceOf(s)};
   }).filter(Boolean).sort((a, b) => b.value - a.value);
 }
 function prevCloseFromKline(code) {
@@ -5200,14 +5344,14 @@ async function renderInventory() {
   }
   await loadDetailData();
   try { await loadCalendar(); } catch (e) {}
+  ensureLiveQuoteTimer();
+  refreshLiveQuotes();
   const money = v => Math.round(v).toLocaleString("zh-TW");
   const signedMoney = v => (v >= 0 ? "+" : "−") + money(Math.abs(v));
   let prevDate = null;
   for (const r of rows) {
     const prev = prevCloseFromKline(r.s.code);
-    r.prevClose = prev ? prev.close
-      : (isNum(r.s.changePct) && r.s.changePct !== -100
-         ? r.s.close / (1 + r.s.changePct / 100) : null);
+    r.prevClose = livePrevCloseOf(r.s) ?? (prev ? prev.close : null);
     if (prev && (!prevDate || prev.date > prevDate)) prevDate = prev.date;
     r.prevValue = isNum(r.prevClose) ? r.shares * r.prevClose : null;
     r.todayChange = isNum(r.prevValue) ? r.value - r.prevValue : null;
@@ -5243,12 +5387,12 @@ async function renderInventory() {
       lines.push(`<span class="cell-sub">董事會分派日 ${esc(d.boardDate)}</span>`);
     return lines.join("");
   };
-  const card = (label, value, sub, tone) => `<div class="card">
+  const card = (label, value, sub, tone, liveKey, subKey) => `<div class="card">
     <div class="label">${label}</div>
-    <div class="value ${tone || ""}">${value}</div>
-    <div class="sub">${sub || ""}</div></div>`;
+    <div class="value ${tone || ""}"${liveKey ? ` data-inv-live="${liveKey}"` : ""}>${value}</div>
+    <div class="sub"${subKey ? ` data-inv-live="${subKey}"` : ""}>${sub || ""}</div></div>`;
   const body = rows.map(r => {
-    const p = r.value - r.costAmt, rr = (r.s.close - r.cost) / r.cost * 100;
+    const p = r.value - r.costAmt, rr = (livePriceOf(r.s) - r.cost) / r.cost * 100;
     const lots = Math.floor(r.shares / 1000), odd = r.shares % 1000;
     return `<tr>
       <td data-label="股票"><button class="stock-link" data-stock="${esc(r.s.code)}">${esc(r.s.name)}</button>
@@ -5256,13 +5400,13 @@ async function renderInventory() {
       <td data-label="持股">${lots ? fmtInt(lots) + " 張" : ""}${odd ? (lots ? " " : "") + fmtInt(odd) + " 股" : ""}</td>
       <td data-label="成本價">${fmt(r.cost)}</td>
       <td data-label="成本金額">${money(r.costAmt)}</td>
-      <td data-label="現價">${fmt(r.s.close)}</td>
-      <td data-label="市值">${money(r.value)}</td>
-      <td data-label="損益" class="${cls(p)}">${signedMoney(p)}</td>
-      <td data-label="報酬率" class="${cls(rr)}">${signed(rr, 2)}%</td>
-      <td data-label="今日漲跌">${pctHtml(r.s.changePct)}
+      <td data-label="現價" data-inv-live="price:${esc(r.s.code)}">${fmt(livePriceOf(r.s))}</td>
+      <td data-label="市值" data-inv-live="value:${esc(r.s.code)}">${money(r.value)}</td>
+      <td data-label="損益" data-inv-live="profit:${esc(r.s.code)}" class="${cls(p)}">${signedMoney(p)}</td>
+      <td data-label="報酬率" data-inv-live="ret:${esc(r.s.code)}" class="${cls(rr)}">${signed(rr, 2)}%</td>
+      <td data-label="今日漲跌" data-inv-live="today:${esc(r.s.code)}">${pctHtml(liveChangePctOf(r.s))}
         ${isNum(r.todayChange) ? `<span class="cell-sub ${cls(r.todayChange)}">${signedMoney(r.todayChange)} 元</span>` : ""}</td>
-      <td data-label="占庫存比重">${totValue ? fmt(r.value / totValue * 100, 1) : "—"}%</td>
+      <td data-label="占庫存比重" data-inv-live="weight:${esc(r.s.code)}">${totValue ? fmt(r.value / totValue * 100, 1) : "—"}%</td>
       <td data-label="預估可領股息">${divCell(r)}</td>
       <td data-label="備註"><div class="inv-note-cell">
         <textarea data-inv-note="${esc(r.s.code)}" rows="2" placeholder="寫備註：買進理由、目標價、停損點…">${esc((HOLDINGS[r.s.code] && HOLDINGS[r.s.code].note) || "")}</textarea>
@@ -5274,16 +5418,16 @@ async function renderInventory() {
     </tr>`;
   }).join("");
   box.innerHTML = inventoryFormHtml() + `
-    <div class="panel"><h3>現有庫存 <span class="hint">資料日期 ${esc(META.dataDate || "—")}・共 ${rows.length} 檔・持股輸入${syncHint()}</span></h3>
+    <div class="panel"><h3>現有庫存 <span class="hint">資料日期 ${esc(META.dataDate || "—")}・共 ${rows.length} 檔・持股輸入${syncHint()}・<span id="inv-live-hint">${esc(liveQuoteHint())}</span></span></h3>
       <div class="cards">
         ${card("總成本", money(totCost) + " 元")}
-        ${card("總市值", money(totValue) + " 元")}
-        ${card("總損益", signedMoney(profit) + " 元", "", cls(profit))}
-        ${card("報酬率", isNum(ret) ? signed(ret, 2) + "%" : "—", "", cls(ret))}
+        ${card("總市值", money(totValue) + " 元", "", "", "totValue")}
+        ${card("總損益", signedMoney(profit) + " 元", "", cls(profit), "profit")}
+        ${card("報酬率", isNum(ret) ? signed(ret, 2) + "%" : "—", "", cls(ret), "ret")}
         ${card("較前一交易日增減",
           isNum(dayChange) ? signedMoney(dayChange) + " 元" : "—",
           (prevDate ? prevDate + " 市值 " + money(totPrev) + " 元" : "") +
-          (isNum(dayPct) ? `・${signed(dayPct, 2)}%` : ""), cls(dayChange))}
+          (isNum(dayPct) ? `・${signed(dayPct, 2)}%` : ""), cls(dayChange), "dayChange", "dayChangeSub")}
         ${card("預估可領股息（年）",
           isNum(totDiv) ? money(totDiv) + " 元" : "—",
           "近一年現金股利合計×持股" +
@@ -5298,17 +5442,17 @@ async function renderInventory() {
         <tbody>${body}</tbody>
         <tfoot><tr><td data-label="合計"><b>合計</b></td><td data-label="持股"></td>
         <td data-label="成本價"></td><td data-label="成本金額"><b>${money(totCost)}</b></td>
-        <td data-label="現價"></td><td data-label="市值"><b>${money(totValue)}</b></td>
-        <td data-label="損益" class="${cls(profit)}"><b>${signedMoney(profit)}</b></td>
-        <td data-label="報酬率" class="${cls(ret)}"><b>${isNum(ret) ? signed(ret, 2) + "%" : "—"}</b></td>
-        <td data-label="今日漲跌" class="${cls(dayChange)}"><b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>
+        <td data-label="現價"></td><td data-label="市值" data-inv-live="footValue"><b>${money(totValue)}</b></td>
+        <td data-label="損益" data-inv-live="footProfit" class="${cls(profit)}"><b>${signedMoney(profit)}</b></td>
+        <td data-label="報酬率" data-inv-live="footRet" class="${cls(ret)}"><b>${isNum(ret) ? signed(ret, 2) + "%" : "—"}</b></td>
+        <td data-label="今日漲跌" data-inv-live="footToday" class="${cls(dayChange)}"><b>${isNum(dayPct) ? signed(dayPct, 2) + "%" : "—"}</b>
           ${isNum(dayChange) ? `<span class="cell-sub ${cls(dayChange)}">${signedMoney(dayChange)} 元</span>` : ""}</td>
         <td data-label="占庫存比重">100%</td>
         <td data-label="預估可領股息"><b>${isNum(totDiv) ? money(totDiv) + " 元" : "—"}</b>
           <span class="cell-sub">近一年合計預估</span></td>
         <td data-label="備註"></td><td data-label="操作"></td></tr></tfoot>
       </table></div>
-      <p class="hint">金額單位：元。今日增減以昨日收盤價計算昨日市值比較；
+      <p class="hint">金額單位：元。盤中現價、市值、損益、報酬率與較前一交易日增減以即時價計算（每 30 秒自動更新，行情延遲以標示為準）；今日增減以昨日收盤價計算昨日市值比較；
       不含手續費與證交稅。股息為依最近配發紀錄之預估，實際以公司公告為準；
       除息日來自除權息預告、現金股利發放日來自配發基準日重訊，未公告者標示尚未公告。</p>
     </div>
@@ -5317,9 +5461,13 @@ async function renderInventory() {
       <div class="chart-wrap"><canvas id="inventory-chart" width="1180" height="380"></canvas></div>
       <p class="hint">折線＝庫存市值（左軸，元）；長條＝當日庫存漲跌幅（右軸，%，紅漲綠跌）。</p>
     </div>`;
+  window.__invLiveState = {totCost, prevDate,
+    rows: rows.map(r => ({code: r.s.code, shares: r.shares, cost: r.cost,
+      costAmt: r.costAmt, close: r.s.close, prevClose: r.prevClose}))};
   bindInventoryForm();
   bindInventoryRows(box);
   drawInventoryChart(rows);
+  applyLiveQuotesToDom();
 }
 function drawInventoryChart(rows) {
   const cv = $("#inventory-chart"), info = $("#inventory-chart-info");
@@ -7619,6 +7767,8 @@ function showView(name) {
   if (name === "admin") renderAdmin();
   if (name === "calendar") loadCalendar();
   if (name === "inventory") renderInventory();
+  if (name === "watchlist") { renderWatchlist(); }
+  if (name === "inventory" || name === "watchlist") { ensureLiveQuoteTimer(); refreshLiveQuotes(); }
   if (name.startsWith("astro-")) renderAstroAll();
   window.scrollTo(0, 0);
 }
