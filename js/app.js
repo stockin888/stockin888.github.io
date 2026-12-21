@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221di";
+const APP_VERSION = "20261221dk";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1432,8 +1432,14 @@ function attachChartHover(cv, tip, getState) {
     const boundsW = wrap ? wrap.clientWidth : rect.width;
     const boundsH = wrap ? wrap.clientHeight : rect.height;
     const originX = cv.offsetLeft || 0, originY = cv.offsetTop || 0;
-    tip.style.maxWidth = Math.max(120, boundsW - 8) + "px";
+    tip.classList.remove("tip-below");
+    tip.style.cssText = "";
+    tip.style.maxWidth = Math.max(120, Math.min(340, boundsW - 8, window.innerWidth - 8)) + "px";
     const tw = tip.offsetWidth, th = tip.offsetHeight;
+    if (boundsW <= 640 || th > boundsH - 8) { // 窄螢幕/框比圖高：改顯示在圖下方，不溢出不遮圖
+      tip.classList.add("tip-below"); tip.style.cssText = "";
+      return;
+    }
     let left = originX + sx + 14;
     if (left + tw > boundsW - 4) left = originX + sx - tw - 14;
     left = Math.max(4, Math.min(Math.max(4, boundsW - tw - 4), left));
@@ -8859,7 +8865,7 @@ function finChart(o) {
   const slot = (R - L) / Math.max(n, 1);
   const X = i => L + slot * i + slot / 2;
   const id = "fin" + (++finTipSeq);
-  FIN_TIPS[id] = {labels: o.labels, series: o.series, geom: {W, L, R, slot}};
+  FIN_TIPS[id] = {labels: o.labels, series: o.series, period: o.period, geom: {W, L, R, slot}};
   let svg = `<svg viewBox="0 0 ${W} ${H}" class="div-chart fin-chart" data-fin-tip="${id}" role="img" aria-label="${esc(o.title)}">`;
   // 圖例
   let lx = L;
@@ -8948,14 +8954,16 @@ function finIdxAt(svg, e) {
   return Math.max(0, Math.min(reg.labels.length - 1, Math.floor((x - L) / slot)));
 }
 /* 兩點期間判讀：季差4=年增減、季差1=季增減；月差12=年增減、月差1=月增減；年差1=年增減 */
-function finPeriodInfo(la, lb) {
+function finPeriodInfo(la, lb, period) {
+  if (period === "day") return {unit: "個交易日", change: "期間增減"};
   const q = l => { const m = String(l).match(/(\d{4})Q([1-4])/); return m ? +m[1] * 4 + +m[2] : null; };
   const qa = q(la), qb = q(lb);
   if (qa != null && qb != null) {
     const d = qb - qa;
     return {unit: "季", years: d / 4, change: d === 4 ? "年增減" : d === 1 ? "季增減" : "期間增減"};
   }
-  const mo = l => { const m = String(l).match(/(\d{2,4})-(\d{1,2})/); return m ? (+m[1] < 100 ? 2000 + +m[1] : +m[1]) * 12 + +m[2] : null; };
+  const mo = l => { const m = String(l).match(/^(\d{2,4})-(\d{1,2})$/);
+    return m && +m[2] >= 1 && +m[2] <= 12 ? (+m[1] < 100 ? 2000 + +m[1] : +m[1]) * 12 + +m[2] : null; };
   const ma = mo(la), mb = mo(lb);
   if (ma != null && mb != null) {
     const d = mb - ma;
@@ -8999,7 +9007,7 @@ function finShowTip(svg, e, i, j) {
   } else {
     const a = Math.min(i, j), b = Math.max(i, j);
     setCross(cross, a); setCross(cross2, b);
-    const info = finPeriodInfo(reg.labels[a], reg.labels[b]);
+    const info = finPeriodInfo(reg.labels[a], reg.labels[b], reg.period);
     const count = b - a + 1;
     tip.innerHTML = `<div class="tip-date">${esc(reg.labels[a])} → ${esc(reg.labels[b])}</div>` +
       reg.series.map(ser => {
@@ -9019,8 +9027,8 @@ function finShowTip(svg, e, i, j) {
         }
         const seg = ser.values.slice(a, b + 1).filter(isNum);
         const sum = seg.length ? seg.reduce((x, y) => x + y, 0) : null;
-        const agg = isPct
-          ? `平均 <b>${fmtV(ser, sum != null ? sum / seg.length : null)}</b>（${count}${info.unit}）`
+        const agg = (isPct || ser.agg === "avg")
+          ? `平均 <b>${fmtV(ser, sum != null && seg.length ? sum / seg.length : null)}</b>（${count}${info.unit}）`
           : `合計 <b>${fmtV(ser, sum)}</b>（${count}${info.unit}累加）`;
         return `<div><span style="color:${ser.color}">●</span> ${esc(ser.name)}：` +
           `<b>${fmtV(ser, va)}</b> → <b>${fmtV(ser, vb)}</b></div>` +
@@ -9028,13 +9036,24 @@ function finShowTip(svg, e, i, j) {
       }).join("");
   }
   const wrap = svg.parentElement.getBoundingClientRect();
-  const px = e.clientX - wrap.left, py = e.clientY - wrap.top;
+  tip.classList.remove("tip-below");
+  tip.style.cssText = "";
+  tip.style.maxWidth = Math.max(120, Math.min(340, wrap.width - 8, window.innerWidth - 8)) + "px";
   const tw = tip.offsetWidth, th = tip.offsetHeight;
+  if (wrap.width <= 640 || th > wrap.height - 8) {
+    // 手機圖高小於提示框：顯示在圖下方完整展開，不溢出、不遮住圖表與下方文字
+    tip.classList.add("tip-below"); tip.style.cssText = "";
+    return;
+  }
+  const px = e.clientX - wrap.left, py = e.clientY - wrap.top;
   let left = px + 14 + tw > wrap.width - 4 ? px - tw - 14 : px + 14;
   left = Math.max(4, Math.min(Math.max(4, wrap.width - tw - 4), left));
+  // 再夾進視窗左右（圖貼邊時也不跑出畫面）
+  left = Math.max(4 - wrap.left, Math.min(Math.max(4 - wrap.left, window.innerWidth - tw - 4 - wrap.left), left));
   let top = py - th - 10;
   if (top < 4) top = py + 14;
   top = Math.max(4, Math.min(Math.max(4, wrap.height - th - 4), top));
+  top = Math.max(4 - wrap.top, Math.min(Math.max(4 - wrap.top, window.innerHeight - th - 4 - wrap.top), top));
   tip.style.left = left + "px";
   tip.style.top = top + "px";
 }
@@ -9154,6 +9173,55 @@ function instTotal(x) {
   }
   const v = [x.foreignNet, x.trustNet, x.dealerNet].filter(isNum);
   return v.length ? v.reduce((a,b) => a+b, 0) : null;
+}
+
+/* 外資／投信平均囤貨價（Chia 2026-12-22）：近 N 日累計買超為正時，
+   以買超日的收盤價按當日買超張數加權估計（非實際成交均價；
+   賣超日不計入加權，累計賣超則不算囤貨、不給均價）。 */
+function instAvgCost(s, e, days) {
+  if (!e || !Array.isArray(e.inst) || !e.inst.length) return null;
+  const datesAll = (typeof FIN !== "undefined" && FIN && FIN.instDates) || [];
+  const n = Math.min(days, e.inst.length, datesAll.length || days);
+  if (!n) return null;
+  const rows = e.inst.slice(-n);
+  const dates = datesAll.slice(-n);
+  const closeOf = {};
+  if (typeof KLINE !== "undefined" && KLINE && KLINE.dates && KLINE.series) {
+    const karr = KLINE.series[s.code] || [];
+    KLINE.dates.forEach((d, di) => {
+      const c = karr[di] && karr[di][3];
+      if (isNum(c)) closeOf[d] = c;
+    });
+  }
+  return ["外資", "投信"].map((name, k) => {
+    let cum = 0, buyLots = 0, weighted = 0, any = false;
+    rows.forEach((r, i) => {
+      const v = r && r[k];
+      if (!isNum(v)) return;
+      any = true; cum += v;
+      if (v > 0) {
+        const c = isNum(closeOf[dates[i]]) ? closeOf[dates[i]]
+          : (i === rows.length - 1 && isNum(s.close) ? s.close : null);
+        if (isNum(c)) { buyLots += v; weighted += v * c; }
+      }
+    });
+    const avg = any && cum > 0 && buyLots > 0 ? weighted / buyLots : null;
+    return {name, cum: any ? cum : null, buyLots, avg,
+      vsPct: isNum(avg) && avg > 0 && isNum(s.close) ? (s.close / avg - 1) * 100 : null};
+  });
+}
+function instAvgCostTxt(s, e, days) {
+  const list = instAvgCost(s, e, days);
+  if (!list || list.every(x => !isNum(x.cum))) return "";
+  const parts = list.map(x => {
+    if (!isNum(x.cum)) return `${x.name}資料不足`;
+    if (x.cum <= 0) return `${x.name}累計賣超 ${fmtInt(Math.abs(x.cum))} 張（不算囤貨）`;
+    return `${x.name}累計買超 ${fmtInt(x.cum)} 張、平均囤貨價約 ${isNum(x.avg) ? fmt(x.avg) + " 元" : "—"}` +
+      (isNum(x.vsPct) ? `（現價${x.vsPct >= 0 ? "高於" : "低於"}囤貨價 ${fmt(Math.abs(x.vsPct))}%）` : "");
+  });
+  const actual = Math.min(days, e.inst.length,
+    ((typeof FIN !== "undefined" && FIN && FIN.instDates) || []).length || days);
+  return `近${actual}日法人囤貨：${parts.join("；")}。平均囤貨價以買超日收盤價按買超張數加權估計，非實際成交均價。`;
 }
 
 /* ===== ETF 專屬完整分析：無營收/EPS/法說/同業，改看追蹤標的、槓桿、規模、折溢價、成分股、配息、籌碼技術 ===== */
@@ -9421,7 +9489,8 @@ function renderFullReport(s, e) {
     `，400張大戶持股 ${isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "—"}` +
     (isNum(s.bigHolder400ChangePp) ? `（${s.bigHolder400ChangePp >= 0 ? "增加" : "減少"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點）` : "") +
     `；融資${isNum(s.marginChange) ? (s.marginChange > 0 ? "增加 " : s.marginChange < 0 ? "減少 " : "持平 ") + fmtInt(Math.abs(s.marginChange)) + " 張" : "—"}` +
-    (isNum(s.sblNet) ? `，借券賣出${s.sblNet > 0 ? "增加" : s.sblNet < 0 ? "回補" : "持平"} ${fmtInt(Math.abs(s.sblNet))} 張` : "") + "。" + overnightNote(s);
+    (isNum(s.sblNet) ? `，借券賣出${s.sblNet > 0 ? "增加" : s.sblNet < 0 ? "回補" : "持平"} ${fmtInt(Math.abs(s.sblNet))} 張` : "") + "。" +
+    instAvgCostTxt(s, e, 20) + overnightNote(s);
   const tech = `股價 ${isNum(s.close) ? fmt(s.close) + " 元" : "—"}，站在 ${maVals.length} 條平均線中的 ${aboveMa} 條上面，` +
     `${aboveMa >= 4 ? "短中長期方向一致偏多" : aboveMa >= 3 ? "方向偏多但還不整齊" : "還沒真正轉強，要再等等"}；` +
     `RSI ${isNum(s.rsi) ? fmt(s.rsi, 0) : "—"}${isNum(s.rsi) ? (s.rsi > 80 ? "，短線漲太快容易回檔" : s.rsi < 30 ? "，短線跌深" : "，不算過熱也不算超跌") : ""}` +
@@ -9809,7 +9878,17 @@ function renderDetailFin(s) {
     `</div><p class="fin-head">近${days}日累計買賣超　` +
     instNames.map((nm2, k) =>
       `${nm2} <b class="${cls(cum[k])}">${cum[k] >= 0 ? "+" : ""}${fmtInt(cum[k])} 張</b>`).join("　") +
-    `</p>`;
+    `</p>` +
+    (() => {
+      const list = instAvgCost(s, e, days);
+      if (!list) return "";
+      return `<p class="fin-head">近${days}日平均囤貨價（估計）　` +
+        list.map(x => isNum(x.avg)
+          ? `${x.name} <b>${fmt(x.avg)} 元</b>` +
+            (isNum(x.vsPct) ? `（現價${x.vsPct >= 0 ? "高於" : "低於"} ${fmt(Math.abs(x.vsPct))}%）` : "")
+          : `${x.name} <b>—</b>（累計賣超，不算囤貨）`).join("　") +
+        `</p>`;
+    })();
   const instDayList = instDates.slice(-days);
   const instPrice = instDayList.map((d, i) => isNum(dayClose[d]) ? dayClose[d]
     : (i === instDayList.length - 1 && isNum(s.close) ? s.close : null));
@@ -9828,12 +9907,12 @@ function renderDetailFin(s) {
       fmt: v => fmtInt(v) + " 張",
       values: instSlice.map(r => r ? r[k] : null)}));
   if (instPrice.some(isNum))
-    instSeries.push({name: "股價（收盤）", color: "#a78bfa", type: "line", axis: 2,
+    instSeries.push({name: "股價（收盤）", color: "#a78bfa", type: "line", axis: 2, agg: "avg",
       fmt: v => fmt(v) + " 元", values: instPrice, extra: instPriceExtra});
-  html += finChart({title: `法人每日買賣超 VS 股價（近${days}日，張）`, height: 280, head: instHead,
+  html += finChart({title: `法人每日買賣超 VS 股價（近${days}日，張）`, height: 280, head: instHead, period: "day",
     labels: instDayList.map(d => d.slice(5)),
     series: instSeries,
-    note: "柱在零軸上方＝買超、下方＝賣超；自營商含自行＋避險。紫線為每日收盤價，點選看股價日增減。"});
+    note: "柱在零軸上方＝買超、下方＝賣超；自營商含自行＋避險。紫線為每日收盤價，點選看股價日增減。外資／投信平均囤貨價以買超日收盤價按買超張數加權估計，非實際成交均價；累計賣超不算囤貨。"});
   const fill = (e.fill || []).slice(-10);
   const fillDone = fill.filter(r => isNum(r[3]));
   const fillAvg = fillDone.length

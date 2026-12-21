@@ -894,6 +894,8 @@ table.chip-table thead .chip-col-row th{top:0}
 .fin-box h4{margin:10px 0 4px;font-size:15px}
 .fin-wrap{position:relative}
 .fin-tip{z-index:6}
+.fin-tip{font-size:12.5px;line-height:1.5}
+.chart-tip.tip-below{position:relative;left:auto;top:auto;width:auto;min-width:0;max-width:100%;margin:6px 0 2px;box-sizing:border-box}
 .fin-cross{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
 .fin-zero{stroke:var(--muted);stroke-width:1}
 .fin-head{margin:2px 0 6px;font-size:14px}
