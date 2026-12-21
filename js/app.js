@@ -5169,13 +5169,12 @@ let invForm = {code: "", editing: ""};
 function inventoryFormHtml() {
   const sel = invForm.code ? STOCKS.find(x => x.code === invForm.code) : null;
   const h = invForm.editing ? (HOLDINGS[invForm.editing] || {}) : {};
-  return `<div class="panel"><h3>${invForm.editing ? "編輯持股" : "新增持股"}
-    <span class="hint">與自選股分開管理，刪除互不影響，${syncHint()}</span></h3>
+  return `<div class="panel"><h3>${invForm.editing ? "編輯持股" : "新增持股"}</h3>
     <div class="inv-form">
       <div class="inv-search-wrap">
         <label class="holding-field">代號／名稱
           <input id="inv-search" type="search" autocomplete="off"
-            placeholder="輸入股號或名稱，例如 1519 或 華城"
+            placeholder="輸入股號或名稱，例如2330或台積電"
             value="${sel ? esc(sel.code + " " + sel.name) : ""}"></label>
         <div id="inv-suggest" class="watch-suggest" hidden></div>
       </div>
