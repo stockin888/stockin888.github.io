@@ -2667,6 +2667,8 @@ function applyLiveQuotesToDom() {
   if (wh) wh.textContent = liveQuoteHint();
   // 庫存：統計卡＋明細列＋合計列（只改數字，不動備註/表單）
   const st = window.__invLiveState;
+  if (document.querySelector("#inventory-chart") && window.__invChartRows)
+    drawInventoryChart(window.__invChartRows); // 今日點跟即時價重畫（hover 重新綁定）
   const ih = $("#inv-live-hint");
   if (ih) ih.textContent = liveQuoteHint();
   if (!st || !document.querySelector("[data-inv-live]")) return;
@@ -5790,8 +5792,8 @@ async function renderInventory() {
     </div>
     <div class="panel"><h3>每日庫存市值與漲跌幅 <span class="hint">近 30 個交易日・以目前持股回推（假設持股不變）</span></h3>
       <div class="chart-info" id="inventory-chart-info"></div>
-      <div class="chart-wrap"><canvas id="inventory-chart" width="1180" height="380"></canvas></div>
-      <p class="hint">折線＝庫存市值（左軸，元）；長條＝當日庫存漲跌幅（右軸，%，紅漲綠跌）。</p>
+      <div class="chart-wrap"><canvas id="inventory-chart" width="1180" height="380"></canvas><div class="chart-tip" id="inventory-tip" hidden></div></div>
+      <p class="hint">折線＝庫存市值（左軸，元）；長條＝當日庫存漲跌幅（右軸，%，紅漲綠跌）。滑鼠移到或點選任何一天，可看該日市值與增減金額、增減幅。</p>
     </div>`;
   window.__invLiveState = {totCost, prevDate,
     rows: rows.map(r => ({code: r.s.code, shares: r.shares, cost: r.cost,
@@ -5801,22 +5803,30 @@ async function renderInventory() {
   drawInventoryChart(rows);
   applyLiveQuotesToDom();
 }
+let INV_CHART_STATE = null;
 function drawInventoryChart(rows) {
+  window.__invChartRows = rows;
   const cv = $("#inventory-chart"), info = $("#inventory-chart-info");
   if (!cv) return;
   const datesAll = (KLINE && KLINE.dates) || [];
   const target = META.dataDate || datesAll.at(-1);
   const idx = datesAll.filter(d => d <= target).length;
   const dates = datesAll.slice(Math.max(0, idx - 30), idx);
-  const series = dates.map(d => {
+  const series = dates.map((d, di) => {
     const i = datesAll.indexOf(d);
     let value = 0, ok = true;
     for (const r of rows) {
       const arr = (KLINE.series || {})[r.s.code] || [];
-      // 缺當日收盤時往前找最近一筆（停牌等），找不到則該日不畫
-      let close = null;
-      for (let j = i; j >= 0; j--) {
-        if (arr[j] && isNum(arr[j][3])) { close = arr[j][3]; break; }
+      let close = arr[i] && isNum(arr[i][3]) ? arr[i][3] : null;
+      if (!isNum(close) && di === dates.length - 1 && liveQuoteOf(r.s)) {
+        close = livePriceOf(r.s); // 今日盤後收盤未公布時用即時價，不畫 +0 占位點
+      }
+      if (!isNum(close)) {
+        if (di === dates.length - 1) { ok = false; break; } // 今日無收盤也無即時價：不冒充
+        // 缺當日收盤時往前找最近一筆（停牌等），找不到則該日不畫
+        for (let j = i; j >= 0; j--) {
+          if (arr[j] && isNum(arr[j][3])) { close = arr[j][3]; break; }
+        }
       }
       if (!isNum(close)) { ok = false; break; }
       value += r.shares * close;
@@ -5828,67 +5838,96 @@ function drawInventoryChart(rows) {
     return;
   }
   series.forEach((p, i) => {
-    p.pct = i ? (p.value - series[i - 1].value) / series[i - 1].value * 100 : 0;
+    p.diff = i ? p.value - series[i - 1].value : null;
+    p.pct = i ? p.diff / series[i - 1].value * 100 : null;
   });
-  const last = series.at(-1), prev = series.at(-2);
-  if (info) info.innerHTML =
-    `${esc(last.date)} 庫存市值 <b>${Math.round(last.value).toLocaleString("zh-TW")} 元</b>` +
-    `・較前一交易日 <span class="${cls(last.value - prev.value)}">` +
-    `${last.value >= prev.value ? "+" : "−"}${Math.round(Math.abs(last.value - prev.value)).toLocaleString("zh-TW")} 元` +
-    `（${signed(last.pct, 2)}%）</span>`;
-  const dpr = window.devicePixelRatio || 1;
-  const W = Math.max(320, cv.parentElement.clientWidth || 900), H = 380;
-  cv.width = W * dpr; cv.height = H * dpr;
-  cv.style.width = W + "px"; cv.style.height = H + "px";
-  const ctx = cv.getContext("2d");
-  ctx.scale(dpr, dpr);
-  const dark = currentTheme() !== "light";
-  const axis = dark ? "#94a3b8" : "#64748b";
-  const grid = dark ? "rgba(148,163,184,.18)" : "rgba(100,116,139,.18)";
-  const L = 78, R = 52, T = 16, B = 34, pw = W - L - R, ph = H - T - B;
-  const values = series.map(p => p.value);
-  let vMin = Math.min(...values), vMax = Math.max(...values);
-  const pad = (vMax - vMin) * 0.12 || vMax * 0.02 || 1;
-  vMin -= pad; vMax += pad;
-  const pctMax = Math.max(1, ...series.map(p => Math.abs(p.pct))) * 1.25;
-  const X = i => L + (series.length === 1 ? pw / 2 : i / (series.length - 1) * pw);
-  const Yv = v => T + (vMax - v) / (vMax - vMin) * ph;
-  const Yp = p => T + ph / 2 - p / pctMax * (ph / 2);
-  ctx.font = "11px sans-serif"; ctx.fillStyle = axis; ctx.strokeStyle = grid;
-  for (let g = 0; g <= 4; g++) {
-    const v = vMin + (vMax - vMin) * g / 4, y = Yv(v);
-    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
-    ctx.textAlign = "right";
-    ctx.fillText(Math.round(v).toLocaleString("zh-TW"), L - 6, y + 4);
-  }
-  ctx.textAlign = "left";
-  [-pctMax, 0, pctMax].forEach(p => {
-    ctx.fillText(signed(p, 1) + "%", L + pw + 6, Yp(p) + 4);
-  });
-  // 每日漲跌幅長條
-  const bw = Math.max(2, pw / series.length * 0.55);
-  series.forEach((p, i) => {
-    if (!i) return;
-    ctx.fillStyle = p.pct >= 0 ? "rgba(244,63,94,.75)" : "rgba(34,197,94,.75)";
-    const y0 = Yp(0), y1 = Yp(p.pct);
-    ctx.fillRect(X(i) - bw / 2, Math.min(y0, y1), bw, Math.max(1, Math.abs(y1 - y0)));
-  });
-  // 市值折線
-  ctx.strokeStyle = dark ? "#38bdf8" : "#0284c7"; ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  series.forEach((p, i) => i ? ctx.lineTo(X(i), Yv(p.value))
-                              : ctx.moveTo(X(i), Yv(p.value)));
-  ctx.stroke();
-  ctx.fillStyle = dark ? "#38bdf8" : "#0284c7";
-  series.forEach((p, i) => {
-    ctx.beginPath(); ctx.arc(X(i), Yv(p.value), 2.4, 0, Math.PI * 2); ctx.fill();
-  });
-  // 日期標籤（避免重疊，每 5 日一標，首尾必標）
-  ctx.fillStyle = axis; ctx.textAlign = "center";
-  series.forEach((p, i) => {
-    if (i % 5 && i !== series.length - 1) return;
-    ctx.fillText(p.date.slice(5).replace("-", "/"), X(i), H - 12);
-  });
+  const money0 = v => Math.round(v).toLocaleString("zh-TW");
+  const infoHtml = p =>
+    `${esc(p.date)} 庫存市值 <b>${money0(p.value)} 元</b>` +
+    (isNum(p.diff)
+      ? `・較前一交易日 <span class="${cls(p.diff)}">` +
+        `${p.diff >= 0 ? "+" : "−"}${money0(Math.abs(p.diff))} 元（${signed(p.pct, 2)}%）</span>`
+      : `・<span class="hint">區間第一天，無前一日可比</span>`);
+  let pinnedIdx = series.findIndex(p => p.date === window.__invChartPinnedDate);
+  if (pinnedIdx < 0) pinnedIdx = series.length - 1;
+  if (info) info.innerHTML = infoHtml(series[pinnedIdx]);
+  const redraw = (hoverIdx) => {
+    if (isNum(hoverIdx) && hoverIdx >= 0) pinnedIdx = hoverIdx;
+    const selIdx = pinnedIdx;
+    window.__invChartPinnedDate = series[selIdx].date;
+    if (info) info.innerHTML = infoHtml(series[selIdx]);
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.max(320, cv.parentElement.clientWidth || 900), H = 380;
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.width = W + "px"; cv.style.height = H + "px";
+    const ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    const dark = currentTheme() !== "light";
+    const axis = dark ? "#94a3b8" : "#64748b";
+    const grid = dark ? "rgba(148,163,184,.18)" : "rgba(100,116,139,.18)";
+    const L = 78, R = 52, T = 16, B = 34, pw = W - L - R, ph = H - T - B;
+    const values = series.map(p => p.value);
+    let vMin = Math.min(...values), vMax = Math.max(...values);
+    const pad = (vMax - vMin) * 0.12 || vMax * 0.02 || 1;
+    vMin -= pad; vMax += pad;
+    const pctMax = Math.max(1, ...series.map(p => Math.abs(p.pct || 0))) * 1.25;
+    const X = i => L + (series.length === 1 ? pw / 2 : i / (series.length - 1) * pw);
+    const Yv = v => T + (vMax - v) / (vMax - vMin) * ph;
+    const Yp = p => T + ph / 2 - p / pctMax * (ph / 2);
+    ctx.font = "11px sans-serif"; ctx.fillStyle = axis; ctx.strokeStyle = grid;
+    for (let g = 0; g <= 4; g++) {
+      const v = vMin + (vMax - vMin) * g / 4, y = Yv(v);
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.textAlign = "right";
+      ctx.fillText(Math.round(v).toLocaleString("zh-TW"), L - 6, y + 4);
+    }
+    ctx.textAlign = "left";
+    [-pctMax, 0, pctMax].forEach(p => {
+      ctx.fillText(signed(p, 1) + "%", L + pw + 6, Yp(p) + 4);
+    });
+    // 每日漲跌幅長條
+    const bw = Math.max(2, pw / series.length * 0.55);
+    series.forEach((p, i) => {
+      if (!i) return;
+      ctx.fillStyle = p.pct >= 0 ? (i === selIdx ? "rgba(244,63,94,1)" : "rgba(244,63,94,.75)") : (i === selIdx ? "rgba(34,197,94,1)" : "rgba(34,197,94,.75)");
+      const y0 = Yp(0), y1 = Yp(p.pct);
+      ctx.fillRect(X(i) - bw / 2, Math.min(y0, y1), bw, Math.max(1, Math.abs(y1 - y0)));
+    });
+    // 市值折線
+    ctx.strokeStyle = dark ? "#38bdf8" : "#0284c7"; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    series.forEach((p, i) => i ? ctx.lineTo(X(i), Yv(p.value))
+                                : ctx.moveTo(X(i), Yv(p.value)));
+    ctx.stroke();
+    ctx.fillStyle = dark ? "#38bdf8" : "#0284c7";
+    series.forEach((p, i) => {
+      ctx.beginPath(); ctx.arc(X(i), Yv(p.value), i === selIdx ? 5 : 2.4, 0, Math.PI * 2); ctx.fill();
+    });
+    // 日期標籤（避免重疊，每 5 日一標，首尾必標）
+    ctx.fillStyle = axis; ctx.textAlign = "center";
+    series.forEach((p, i) => {
+      if (i % 5 && i !== series.length - 1) return;
+      ctx.fillText(p.date.slice(5).replace("-", "/"), X(i), H - 12);
+    });
+    // 十字線：選取日垂直線＋市值點外圈
+    ctx.strokeStyle = dark ? "rgba(226,232,240,.75)" : "rgba(23,32,58,.55)";
+    ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(X(selIdx), T); ctx.lineTo(X(selIdx), T + ph); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = dark ? "#facc15" : "#b45309"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(X(selIdx), Yv(series[selIdx].value), 7, 0, Math.PI * 2); ctx.stroke();
+    const dpr2 = window.devicePixelRatio || 1;
+    INV_CHART_STATE = {points: series.map((p, i) => ({
+      x: X(i) * dpr2, y: Yv(p.value) * dpr2,
+      html: `<div class="tip-date">${esc(p.date)}</div>` +
+        `庫存市值 <b>${money0(p.value)} 元</b><br>` +
+        (isNum(p.diff)
+          ? `增減 <span class="${cls(p.diff)}">${p.diff >= 0 ? "+" : "−"}${money0(Math.abs(p.diff))} 元（${signed(p.pct, 2)}%）</span>`
+          : `區間第一天，無前一日可比`)
+    })), redraw};
+  };
+  redraw(-1);
+  attachChartHover(cv, $("#inventory-tip"), () => INV_CHART_STATE);
 }
 
 
