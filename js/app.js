@@ -4823,6 +4823,26 @@ function permBoxHtml(u, disabled) {
     <p class="hint" data-perm-tpl-note ${u.permTemplate ? "" : 'style="display:none"'}>已用範本「${esc(u.permTemplate || "")}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。</p>
   </div>`;
 }
+function renderChangelog() {
+  const box = $("#admin-changelog");
+  if (!box) return;
+  if (!canAdmin()) { box.innerHTML = ""; return; }
+  const rows = (window.CHANGELOG || []).map(e => `
+    <div class="changelog-entry">
+      <div class="changelog-when">${esc(e.at)}${e.ver ? ` <span class="changelog-ver">版本 ${esc(e.ver)}</span>` : ""}</div>
+      <ul>${(e.items || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+    </div>`).join("");
+  box.innerHTML = rows || '<p class="hint">尚無改版紀錄。</p>';
+}
+function bindAdminTabs() {
+  document.querySelectorAll("[data-admin-tab]").forEach(tab => tab.onclick = () => {
+    document.querySelectorAll("[data-admin-tab]").forEach(t => t.classList.toggle("active", t === tab));
+    $("#admin-users-pane").hidden = tab.dataset.adminTab !== "users";
+    $("#admin-templates-pane").hidden = tab.dataset.adminTab !== "templates";
+    $("#admin-changelog-pane").hidden = tab.dataset.adminTab !== "changelog";
+    if (tab.dataset.adminTab === "changelog") renderChangelog();
+  });
+}
 async function renderAdmin() {
   const box = $("#admin-list");
   if (!box) return;
@@ -4887,11 +4907,7 @@ async function renderAdmin() {
       </div>` : "") + `</div>`;
     const tplBox = $("#admin-templates");
     if (tplBox) tplBox.innerHTML = tplEditor;
-    document.querySelectorAll("[data-admin-tab]").forEach(tab => tab.onclick = () => {
-      document.querySelectorAll("[data-admin-tab]").forEach(t => t.classList.toggle("active", t === tab));
-      $("#admin-users-pane").hidden = tab.dataset.adminTab !== "users";
-      $("#admin-templates-pane").hidden = tab.dataset.adminTab !== "templates";
-    });
+    bindAdminTabs();
     box.innerHTML = statsHtml + searchHtml + users.map(u => {
       const when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleString("zh-TW") : "";
       const exp = expiresDateStr(u.expiresAt);
@@ -8029,7 +8045,7 @@ function showView(name) {
   ALL_VIEWS.forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
   $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   applyPerms();
-  if (name === "admin") renderAdmin();
+  if (name === "admin") { bindAdminTabs(); renderChangelog(); renderAdmin(); }
   if (name === "calendar") loadCalendar();
   if (name === "inventory") renderInventory();
   if (name === "watchlist") { renderWatchlist(); }
