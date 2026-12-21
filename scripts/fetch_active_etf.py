@@ -19,6 +19,16 @@
 
 快照累積在 data/active_etf_history.json（每檔保留最近 12 個揭露日），
 HTML 只有最新一日的來源靠快照累積算增減；API 可指定日期者直接回補前一日。
+
+快照驗證與自動修正（Chia 2026-12-21：快照不一定對，自動重新更新）：
+每一輪先稽核已存快照（單位數被誤解析成日期數字、持股檔數異常驟減的
+疑似殘缺快照、未來日期），有問題的先清掉；再向各投信官網重新抓取，
+同日期快照與已存不同時以官網最新回應覆寫並記錄修正。抓回的快照先
+驗證（日期不超前、持股檔數與歷史中位數相比不驟減/暴增）才存，
+疑似殘缺解析不覆寫既有好快照、改重抓一次，仍不合格就保留舊快照並
+記錄拒絕原因。專用排程（active-etf-update.yml，盤後多次＋上傳更新包
+即觸發）以 ACTIVE_ETF_VERIFY=deep 深驗證：可指定日期的來源每輪重抓
+最近 4 個揭露日逐日覆寫核對，錯誤快照自動被官網正確值取代。
 """
 import html as _html
 import http.cookiejar
@@ -166,12 +176,116 @@ def _clean_code(raw):
     return c if re.fullmatch(r"\d{4,6}[A-Z]?", c) else None
 
 
+def _sanitize_units(units):
+    """單位數合理性：擋掉被誤解析的日期數字（如 20261218）與異常小值。"""
+    u = _num(units)
+    if not u or u < 1000:
+        return None
+    s = str(int(u)) if u == int(u) else ""
+    if re.fullmatch(r"20\d{6}", s):
+        try:
+            datetime.strptime(s, "%Y%m%d")
+            return None  # 是日期不是單位數（00410A HTML 解析曾誤抓）
+        except ValueError:
+            pass
+    return u
+
+
 def _snap(date, units, holdings, min_holdings=5):
     holdings = {c: int(round(v)) for c, v in holdings.items()
-                if c and v is not None and v != 0}
+                if c and v is not None and v > 0}
     if not date or len(holdings) < min_holdings:
         return None
-    return {"date": date, "units": units, "holdings": holdings}
+    return {"date": date, "units": _sanitize_units(units),
+            "holdings": holdings}
+
+
+# ---------- 快照驗證／覆寫／稽核（自動修正錯誤快照） ----------
+
+def _median_count(snaps, exclude_date=None):
+    counts = sorted(len(s.get("holdings") or {}) for d, s in snaps.items()
+                    if d != exclude_date and (s.get("holdings") or {}))
+    if not counts:
+        return None
+    n = len(counts)
+    return counts[n // 2] if n % 2 else (counts[n // 2 - 1] + counts[n // 2]) / 2
+
+
+def validate_snap(etf, snap, snaps, real_today):
+    """抓回的快照存入前驗證；回傳 (ok, reason)。
+
+    擋：未來日期、持股檔數相對歷史中位數驟減（疑似殘缺解析）或暴增
+    （疑似抓到別的表）。同日期已有好快照時門檻更嚴，不讓殘缺解析覆寫。
+    海外型台股持股本來就少（中位數 <10）不套檔數門檻。
+    """
+    if not snap or not snap.get("date"):
+        return False, "無日期"
+    if snap["date"] > real_today:
+        return False, f"日期超前 {snap['date']}"
+    count = len(snap.get("holdings") or {})
+    med = _median_count(snaps, exclude_date=snap["date"])
+    if med and med >= 10:
+        same_day = snap["date"] in snaps
+        floor = 0.6 if same_day else 0.4
+        if count < med * floor:
+            return False, f"持股檔數 {count} 遠低於歷史中位數 {med:g}，疑似殘缺"
+        if count > med * 3:
+            return False, f"持股檔數 {count} 遠高於歷史中位數 {med:g}，疑似誤抓"
+    return True, ""
+
+
+def _store(etf, snaps, snap, real_today, log):
+    """驗證後存入；同日期不同內容以官網最新回應覆寫並記錄修正。"""
+    if not snap:
+        return False
+    ok, reason = validate_snap(etf, snap, snaps, real_today)
+    if not ok:
+        log["rejected"].append(f"{etf} {snap.get('date')}：{reason}")
+        return False
+    old = snaps.get(snap["date"])
+    if old is not None and old != snap:
+        changed = sum(1 for c in set(old.get("holdings") or {})
+                      | set(snap["holdings"])
+                      if (old.get("holdings") or {}).get(c)
+                      != snap["holdings"].get(c))
+        log["corrected"].append(
+            f"{etf} {snap['date']}：覆寫已存快照（{changed} 檔持股不同）")
+    snaps[snap["date"]] = snap
+    return True
+
+
+def audit_history(history, real_today, log):
+    """每輪先稽核已存快照：清掉確定錯誤者，之後重抓會補回正確值。"""
+    for etf, snaps in list(history.items()):
+        if not isinstance(snaps, dict):
+            history[etf] = {}
+            continue
+        for date in list(snaps):
+            snap = snaps[date]
+            if not isinstance(snap, dict) or date > real_today:
+                del snaps[date]
+                log["dropped"].append(f"{etf} {date}：日期異常移除")
+                continue
+            units = _sanitize_units(snap.get("units"))
+            if units != snap.get("units"):
+                snap["units"] = units
+                log["corrected"].append(f"{etf} {date}：單位數異常已清除")
+            hold = {c: v for c, v in (snap.get("holdings") or {}).items()
+                    if isinstance(v, (int, float)) and v > 0}
+            if hold != (snap.get("holdings") or {}):
+                snap["holdings"] = hold
+                log["corrected"].append(f"{etf} {date}：清除異常持股值")
+        # 疑似殘缺快照（檔數遠低於其他日期中位數）：移除避免污染增減，
+        # 可指定日期的來源本輪重抓會以正確值補回。
+        if len(snaps) > 1:
+            for date in list(snaps):
+                med = _median_count(snaps, exclude_date=date)
+                count = len(snaps[date].get("holdings") or {})
+                if med and med >= 10 and count < med * 0.4:
+                    del snaps[date]
+                    log["dropped"].append(
+                        f"{etf} {date}：持股檔數 {count} 遠低於中位數 "
+                        f"{med:g}，疑似殘缺移除待重抓")
 
 
 # ---------- 各投信抓取（回傳 snapshot dict 或 None） ----------
@@ -299,7 +413,7 @@ def parse_html_holdings(html, today, min_holdings=5):
         if units is None and ("已發行受益權單位" in ln or "在外流通單位" in ln
                               or "受益權單位總數" in ln):
             for j in range(i, min(i + 3, len(lines))):
-                v = _num(re.sub(r"[^\d.]", "", lines[j]))
+                v = _sanitize_units(_num(re.sub(r"[^\d.]", "", lines[j])))
                 if v and v > 1_000_000:
                     units = v
                     break
@@ -586,121 +700,105 @@ def _prev_day_candidates(date_iso, back=6):
     return [(d - timedelta(days=i)).isoformat() for i in range(0, back + 1)]
 
 
-def collect_snapshots(today, history):
-    """抓各 ETF 最新快照，API 可指定日期者一併回補前一揭露日。"""
+def _fetch_priors(etf, snaps, fetch_one, latest_date, want, real_today, log):
+    """可指定日期的來源：往回重抓最近 want 個揭露日，逐日驗證覆寫。
+
+    參數日與持股基準日的對應各家不同（PCF 參數日常對應前一交易日），
+    故從最新日往回逐日試，以回應的實際基準日為準收集不同日期；
+    同日期與已存不同者由 _store 以官網回應覆寫（自動修正錯誤快照）。
+    """
+    got = set()
+    for cand in _prev_day_candidates(latest_date, back=13):
+        if len(got) >= want:
+            break
+        try:
+            prev = fetch_one(cand)
+        except Exception:
+            prev = None
+        if prev and prev["date"] < latest_date and prev["date"] not in got:
+            if _store(etf, snaps, prev, real_today, log):
+                got.add(prev["date"])
+
+
+def collect_snapshots(today, history, real_today=None, deep=False):
+    """抓各 ETF 最新快照並驗證存入；可指定日期者重抓前一揭露日核對覆寫。
+
+    deep（專用排程）：重抓最近 4 個揭露日逐日覆寫，深驗證錯誤快照。
+    回傳 (errors, log)；log 記錄 corrected/rejected/dropped 供 meta 與印出。
+    """
+    real_today = real_today or today
+    want_priors = 3 if deep else 1
     errors = {}
+    log = {"corrected": [], "rejected": [], "dropped": []}
+    audit_history(history, real_today, log)
     for etf in ACTIVE_ETFS:
         kind = FETCHERS.get(etf, (None, None))[0]
         if not kind:
             continue
         snaps = history.setdefault(etf, {})
         try:
-            if kind == "html":
-                snap = fetch_html(etf, today)
-                if snap:
-                    snaps[snap["date"]] = snap
+            if kind in ("html", "ezmoney", "jpmorgan"):
+                # 只有最新一日的來源：驗證不過（疑似殘缺）重抓一次再判，
+                # 仍不合格保留舊快照，不讓錯誤快照進站。
+                fetch_latest = (lambda: fetch_html(etf, today)) if kind == "html" \
+                    else (lambda: FETCHERS[etf][1](etf))
+                snap = fetch_latest()
+                if snap and not _store(etf, snaps, snap, real_today, log):
+                    time.sleep(2)
+                    snap2 = fetch_latest()
+                    if snap2:
+                        _store(etf, snaps, snap2, real_today, log)
             elif kind == "nomura":
-                for ds in nomura_dates(etf)[:3]:
+                for ds in nomura_dates(etf)[:(5 if deep else 3)]:
                     snap = fetch_nomura(etf, ds)
                     if snap:
-                        snaps[snap["date"]] = snap
-            elif kind == "capital":
-                snap = fetch_capital(etf)
-                if snap:
-                    snaps[snap["date"]] = snap
-                    for cand in _prev_day_candidates(snap["date"]):
+                        _store(etf, snaps, snap, real_today, log)
+            else:
+                # 可指定日期的 API 來源：先抓最新，再往回重抓前幾個揭露日
+                if kind == "capital":
+                    snap = fetch_capital(etf)
+                    fetch_one = lambda c: fetch_capital(etf, c.replace("-", "/"))
+                elif kind == "fsitc":
+                    snap = fetch_fsitc(etf)
+                    fetch_one = lambda c: fetch_fsitc(etf, c.replace("-", "/"))
+                elif kind == "allianz":
+                    snap = fetch_allianz(etf)
+                    fetch_one = lambda c: fetch_allianz(etf, c)
+                elif kind == "cathay":
+                    snap = fetch_cathay(etf, today)
+                    fetch_one = lambda c: fetch_cathay(etf, c)
+                elif kind == "fhtrust":
+                    snap = None
+                    for cand in _prev_day_candidates(today):
                         try:
-                            prev = fetch_capital(etf, cand.replace("-", "/"))
+                            snap = fetch_fhtrust(etf, cand.replace("-", "/"))
                         except Exception:
-                            prev = None
-                        if prev and prev["date"] < snap["date"]:
-                            snaps[prev["date"]] = prev
+                            snap = None
+                        if snap:
                             break
-            elif kind == "fhtrust":
-                snap = None
-                for cand in _prev_day_candidates(today):
-                    try:
-                        snap = fetch_fhtrust(etf, cand.replace("-", "/"))
-                    except Exception:
-                        snap = None
-                    if snap:
-                        break
-                if snap:
-                    snaps[snap["date"]] = snap
-                    for cand in _prev_day_candidates(snap["date"])[1:]:
+                    fetch_one = lambda c: fetch_fhtrust(etf, c.replace("-", "/"))
+                elif kind == "ctbc":
+                    snap = None
+                    for cand in [today] + _prev_day_candidates(today)[1:]:
                         try:
-                            prev = fetch_fhtrust(etf, cand.replace("-", "/"))
+                            snap = fetch_ctbc(etf, cand)
                         except Exception:
-                            prev = None
-                        if prev and prev["date"] < snap["date"]:
-                            snaps[prev["date"]] = prev
+                            snap = None
+                        if snap:
                             break
-            elif kind in ("ezmoney", "jpmorgan"):
-                snap = FETCHERS[etf][1](etf)
+                    fetch_one = lambda c: fetch_ctbc(etf, c)
+                else:
+                    snap, fetch_one = None, None
                 if snap:
-                    snaps[snap["date"]] = snap
-            elif kind == "ctbc":
-                snap = None
-                for cand in [today] + _prev_day_candidates(today)[1:]:
-                    try:
-                        snap = fetch_ctbc(etf, cand)
-                    except Exception:
-                        snap = None
-                    if snap:
-                        break
-                if snap:
-                    snaps[snap["date"]] = snap
-                    for cand in _prev_day_candidates(snap["date"])[1:]:
-                        try:
-                            prev = fetch_ctbc(etf, cand)
-                        except Exception:
-                            prev = None
-                        if prev and prev["date"] < snap["date"]:
-                            snaps[prev["date"]] = prev
-                            break
-            elif kind == "allianz":
-                snap = fetch_allianz(etf)
-                if snap:
-                    snaps[snap["date"]] = snap
-                    # Date 參數是 PCF 日；傳持股日查到前一揭露日
-                    for cand in _prev_day_candidates(snap["date"]):
-                        try:
-                            prev = fetch_allianz(etf, cand)
-                        except Exception:
-                            prev = None
-                        if prev and prev["date"] < snap["date"]:
-                            snaps[prev["date"]] = prev
-                            break
-            elif kind == "cathay":
-                snap = fetch_cathay(etf, today)
-                if snap:
-                    snaps[snap["date"]] = snap
-                    for cand in _prev_day_candidates(snap["date"])[1:]:
-                        try:
-                            prev = fetch_cathay(etf, cand)
-                        except Exception:
-                            prev = None
-                        if prev and prev["date"] < snap["date"]:
-                            snaps[prev["date"]] = prev
-                            break
-            elif kind == "fsitc":
-                snap = fetch_fsitc(etf)
-                if snap:
-                    snaps[snap["date"]] = snap
-                    for cand in _prev_day_candidates(snap["date"]):
-                        try:
-                            prev = fetch_fsitc(etf, cand.replace("-", "/"))
-                        except Exception:
-                            prev = None
-                        if prev and prev["date"] < snap["date"]:
-                            snaps[prev["date"]] = prev
-                            break
+                    _store(etf, snaps, snap, real_today, log)
+                    _fetch_priors(etf, snaps, fetch_one, snap["date"],
+                                  want_priors, real_today, log)
         except Exception as e:
             errors[etf] = str(e)[:120]
         # 只保留最近 12 個揭露日
         for old in sorted(snaps)[:-12]:
             del snaps[old]
-    return errors
+    return errors, log
 
 
 def compute_active_etf(history, data_date):
@@ -770,12 +868,23 @@ def apply_active_etf(stocks, data_date):
             history = json.load(f)
     except Exception:
         history = {}
-    errors = collect_snapshots(data_date, history)
+    real_today = datetime.now(TPE).strftime("%Y-%m-%d")
+    deep = os.environ.get("ACTIVE_ETF_VERIFY") == "deep"
+    errors, snap_log = collect_snapshots(data_date, history,
+                                         real_today=real_today, deep=deep)
     os.makedirs(DATA, exist_ok=True)
     with open(hist_path, "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, separators=(",", ":"))
     per_stock, coverage = compute_active_etf(history, data_date)
     coverage["errors"] = errors
+    # 快照自動修正紀錄（覆寫錯誤快照/拒絕殘缺/移除異常），只進 meta 不上頁面
+    coverage["snapshotCorrections"] = snap_log["corrected"][:50]
+    coverage["snapshotRejected"] = snap_log["rejected"][:50]
+    coverage["snapshotDropped"] = snap_log["dropped"][:50]
+    for key, label in (("corrected", "覆寫修正"), ("rejected", "拒絕殘缺"),
+                       ("dropped", "移除異常")):
+        for line in snap_log[key]:
+            print(f"[快照{label}] {line}")
     for code, s in stocks.items():
         row = per_stock.get(code)
         s["activeEtfBuyLots"] = row["activeEtfBuyLots"] if row else None

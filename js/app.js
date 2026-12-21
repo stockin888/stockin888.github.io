@@ -1186,12 +1186,13 @@ function computeActiveEtf() {
         netDiffShares: 0, addDiffShares: 0, cutDiffShares: 0,
         netAddValue: 0, grossAddValue: 0, comparableHolders: 0,
         outShares}; per.set(code, row); }
-      if (shares > 0) {
-        const value = price ? shares * price : null;
+      // 明細列出仍持有者＋今日全數賣出者（shares=0 但 diff<0），賣光的也要看得到賣出張數
+      if (shares > 0 || (diff !== null && diff < 0)) {
+        const value = shares > 0 && price ? shares * price : (shares > 0 ? null : 0);
         row.holders.push({etf, name: names[etf] || etf, date: cur.date || dates.at(-1),
           prevDate: prev ? (prev.date || dates.at(-2)) : null, shares,
-          lots: shares / 1000, value,
-          pctShares: outShares ? shares / outShares * 100 : null,
+          lots: shares / 1000, value, exited: shares === 0,
+          pctShares: shares > 0 && outShares ? shares / outShares * 100 : null,
           diffShares: diff, diffLots: diff === null ? null : diff / 1000,
           diffValue: diff === null || !price ? null : diff * price});
         row.totalShares += shares;
@@ -1210,11 +1211,15 @@ function computeActiveEtf() {
     }
   }
   const rows = [...per.values()].map(r => ({...r,
-    holderCount: r.holders.length, totalLots: r.totalShares / 1000,
+    // 持有檔數只算仍持有者，全數賣出者只進明細、不算持有
+    holderCount: r.holders.filter(h => !h.exited).length,
+    exitedCount: r.holders.filter(h => h.exited).length,
+    totalLots: r.totalShares / 1000,
     netDiffLots: r.netDiffShares / 1000,
     addLots: r.addDiffShares / 1000, cutLots: r.cutDiffShares / 1000,
     pctShares: r.outShares ? r.totalShares / r.outShares * 100 : null,
-    holders: r.holders.sort((a, b) => (b.value || 0) - (a.value || 0))}));
+    holders: r.holders.sort((a, b) => (b.value || 0) - (a.value || 0)
+      || (a.diffLots || 0) - (b.diffLots || 0))}));
   const comparable = etfRows.filter(x => x.comparable);
   return {rows, etfRows, comparable,
     total: 41,
@@ -1235,6 +1240,19 @@ const aeLots = (v, sign) => isNum(v)
 function activeEtfDetailHtml(r) {
   if (!r || !r.holders.length)
     return `<p class="hint">主動ETF目前沒有持有這檔。</p>`;
+  // 今日買賣＝最新揭露持股與前一揭露日的增減；揭露日不是最新交易日的檔，標該揭露日不冒充今日
+  const tradeHtml = h => {
+    const day = h.date && META.dataDate && h.date !== META.dataDate
+      ? h.date.slice(5) : "今日";
+    if (!isNum(h.diffLots))
+      return `<span class="hint">${day}買賣：無前一揭露日可比</span>`;
+    if (h.diffLots > 0)
+      return `<span class="ae-trade up">${day}買進 ${aeLots(h.diffLots, true)}（${aeYi(h.diffValue)}）</span>`;
+    if (h.diffLots < 0)
+      return `<span class="ae-trade down">${day}賣出 ${aeLots(h.diffLots, true)}（${aeYi(h.diffValue)}）${h.exited ? "・已全數賣出" : ""}</span>`;
+    return `<span class="hint">${day}未買賣</span>`;
+  };
+  const hasComparable = r.holders.some(h => isNum(h.diffLots));
   return `<div class="cards preopen-cards ae-summary">
       <div class="card"><div class="label">持有 ETF（已取得快照）</div>
         <div class="value">${fmtInt(r.holderCount)} 檔</div></div>
@@ -1243,15 +1261,20 @@ function activeEtfDetailHtml(r) {
       <div class="card"><div class="label">持有市值</div>
         <div class="value ae-gold">${fmt(r.totalValue / 1e8)} 億</div>
         <div class="sub hint">${isNum(r.pctShares) ? "（佔股本 " + fmt(r.pctShares, 1) + "%）" : ""}</div></div>
+      <div class="card"><div class="label">今日買進</div>
+        <div class="value ${hasComparable && r.addLots > 0 ? "up" : ""}">${hasComparable ? aeLots(r.addLots, true) : "—"}</div>
+        <div class="sub hint">${hasComparable ? fmtInt(r.addCount) + " 檔 ETF 買進" : "無前一揭露日可比"}</div></div>
+      <div class="card"><div class="label">今日賣出</div>
+        <div class="value ${hasComparable && r.cutLots > 0 ? "down" : ""}">${hasComparable ? (r.cutLots > 0 ? aeLots(-r.cutLots, true) : aeLots(0)) : "—"}</div>
+        <div class="sub hint">${hasComparable ? fmtInt(r.cutCount) + " 檔 ETF 賣出" : "無前一揭露日可比"}</div></div>
     </div>
-    <p class="hint">持有此股的 ETF・依市值排序（市值以 ${esc(META.dataDate || "")} 收盤價計算）</p>
+    <p class="hint">持有此股的 ETF・依市值排序（市值以 ${esc(META.dataDate || "")} 收盤價計算；買賣張數為與前一揭露日持股增減）</p>
     <div class="ae-holders">` + r.holders.map((h, i) => `
       <div class="ae-holder">
         <span class="ae-rank">${i + 1}</span>
         <span class="ae-holder-main"><b>${esc(h.name)}</b> <span class="hint">${esc(h.etf)}・${esc(h.date)}</span><br>
-          <span class="hint">持有 ${fmt(h.lots, 3)} 張${isNum(h.pctShares) ? "・占股份 " + fmt(h.pctShares) + "%" : ""}` +
-          (isNum(h.diffLots) ? `・較前一揭露日 <span class="${cls(h.diffLots)}">${signed(h.diffLots, h.diffLots % 1 ? 1 : 0)} 張（${aeYi(h.diffValue)}）</span>`
-            : "・無前一揭露日可比") + `</span></span>
+          <span class="hint">持有 ${fmt(h.lots, 3)} 張${isNum(h.pctShares) ? "・占股份 " + fmt(h.pctShares) + "%" : ""}</span><br>
+          ${tradeHtml(h)}</span>
         <span class="ae-holder-value"><b class="ae-gold">${isNum(h.value) ? fmt(h.value / 1e8) + " 億" : "—"}</b><br>
           <span class="hint">持倉市值</span></span>
       </div>`).join("") + `</div>`;

@@ -1793,6 +1793,8 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   border-radius:12px;padding:12px 14px;background:var(--panel)}
 .ae-holder-main{flex:1;min-width:0;line-height:1.55}
 .ae-holder-value{text-align:right;white-space:nowrap}
+.ae-trade{font-weight:700}
+.ae-summary .value.up{color:var(--up)} .ae-summary .value.down{color:var(--down)}
 .ae-go{width:100%;margin-top:14px}
 @media(max-width:560px){.ae-row-head,.ae-holder{gap:10px;padding:12px}
   .ae-row-value{font-size:17px}.ae-holder-value b{font-size:15px}}
