@@ -610,28 +610,33 @@ def fetch_institutional(stocks, data_date=None):
     避免盤前/假日用「今天」抓到空資料；實際日期寫入 instDate。"""
     last=None
     for day in trading_day_candidates(data_date):
-        url=("https://www.twse.com.tw/rwd/zh/fund/T86"
-             f"?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json")
-        try: data=fetch_json(url)
-        except Exception as e: last=e; continue
-        rows=data.get("data") or []
+        # 中文版未公布時改抓英文版（同一官方資料，英文版有時先出）；英文版無名稱欄、欄位位置固定
+        data=None; rows=[]
+        for url in (f"https://www.twse.com.tw/rwd/zh/fund/T86?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json",
+                    f"https://www.twse.com.tw/en/fund/T86?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json"):
+            try: cand=fetch_json(url)
+            except Exception as e: last=e; continue
+            if cand.get("data"): data,rows=cand,cand["data"]; break
         if not rows: continue
         fields=data.get("fields") or []; idx={n:i for i,n in enumerate(fields)}
         def col(row,*names):
             for n in names:
-                if n in idx: return num(row[idx[n]])
+                if isinstance(n,int):
+                    if len(row)>n: return num(row[n])
+                elif n in idx: return num(row[idx[n]])
             return None
+        en = "Security Code" in idx  # 英文版位置：外資淨3 投信淨9 自營自行淨13 避險淨16 合計17
         applied=0
         for row in rows:
             code=str(row[0]).strip()
             if code not in stocks: continue
-            foreign=col(row,"外陸資買賣超股數(不含外資自營商)","外資買賣超股數")
-            trust=col(row,"投信買賣超股數")
+            foreign=col(row,3) if en else col(row,"外陸資買賣超股數(不含外資自營商)","外資買賣超股數")
+            trust=col(row,9) if en else col(row,"投信買賣超股數")
             # 自營欄口徑同股票挖土機：自營商(自行買賣)，避險另欄；
             # 三大法人合計 = 外資+投信+自營自行+自營避險
-            dealer=col(row,"自營商買賣超股數(自行買賣)","自營商買賣超股數")
-            hedge=col(row,"自營商買賣超股數(避險)")
-            total=col(row,"三大法人買賣超股數")
+            dealer=col(row,13) if en else col(row,"自營商買賣超股數(自行買賣)","自營商買賣超股數")
+            hedge=col(row,16) if en else col(row,"自營商買賣超股數(避險)")
+            total=col(row,17) if en else col(row,"三大法人買賣超股數")
             def lots(v): return int(round(v/1000)) if v is not None else None
             stocks[code].update({
                 "foreignNet": lots(foreign), "trustNet": lots(trust),
@@ -821,19 +826,29 @@ def fetch_institutional_amount(data_date=None):
     """三大法人買賣金額（億元，BFI82U）。當日未發布往前抓最近交易日。"""
     data={"data":[]}; found_day=None
     for day in trading_day_candidates(data_date):
-        url=f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={day:%Y%m%d}&type=day&response=json"
-        try: cand=fetch_json(url)
-        except Exception: continue
-        if cand.get("data"): data=cand; found_day=day; break
-    out, total = [], 0.0
-    rename = {"外資及陸資(不含外資自營商)": "外資", "投信": "投信", "自營商(自行買賣)": "自營商"}
+        # 中文版未公布時改抓英文版（同一官方資料，英文版有時先出，別站先出即此故）
+        for url in (f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={day:%Y%m%d}&type=day&response=json",
+                    f"https://www.twse.com.tw/en/fund/BFI82U?dayDate={day:%Y%m%d}&type=day&response=json"):
+            try: cand=fetch_json(url)
+            except Exception: continue
+            if cand.get("data"): data=cand; found_day=day; break
+        if found_day: break
+    # 自營商＝自行＋避險（同官方合計口徑）；合計直接用官方合計列
+    rename = {"外資及陸資(不含外資自營商)": "外資", "投信": "投信",
+              "自營商(自行買賣)": "自營商", "自營商(避險)": "自營商",
+              "Foreign Investors": "外資", "Investment Trusts": "投信",
+              "Dealers (Proprietary)": "自營商", "Dealers (Hedge)": "自營商"}
+    agg, official_total = {}, None
     for row in data.get("data") or []:
         name = str(row[0]).strip()
-        if name in rename and len(row) >= 4:
-            amt = (num(row[3]) or 0) / 1e8
-            out.append({"name": rename[name], "amount": round(amt, 2)})
-            total += amt
+        if len(row) < 4: continue
+        amt = (num(row[3]) or 0) / 1e8
+        if name in ("合計", "Total"): official_total = amt
+        elif name in rename: agg[rename[name]] = agg.get(rename[name], 0.0) + amt
+        elif "Foreign" in name and "Dealer" not in name: agg["外資"] = agg.get("外資", 0.0) + amt
+    out = [{"name": n, "amount": round(agg[n], 2)} for n in ("自營商", "投信", "外資") if n in agg]
     if out:
+        total = official_total if official_total is not None else sum(agg.values())
         out.append({"name": "合計", "amount": round(total, 2)})
     return out, (found_day.isoformat() if found_day else None)
 

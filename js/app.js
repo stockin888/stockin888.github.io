@@ -1979,7 +1979,9 @@ function renderOverview() {
         style="left:${left}%;width:${w}%;background:${color}"></div></div>
       <span class="amt ${cls(f.amount)}">${signed(f.amount, 1)} 億</span></div>`;
   }).join("") + (flows.length && MARKET.institutionalDate
-    ? `<p class="hint">資料日期 ${MARKET.institutionalDate}</p>` : "")
+    ? `<p class="hint">資料日期 ${MARKET.institutionalDate}` +
+      (META.dataDate && MARKET.institutionalDate < META.dataDate
+        ? `・今日（${META.dataDate}）法人尚未公布，公布後自動更新` : "") + `</p>` : "")
     || '<p class="hint">尚無資料</p>';
   const b = MARKET.breadth || {};
   const total = (b.up || 0) + (b.flat || 0) + (b.down || 0) || 1;
@@ -9640,17 +9642,11 @@ document.addEventListener("pointerout", e => {
 
 initAuth();
 
-/* 手機版：字體那一排移到功能選單尾端(籌碼選股後面)同一排滑動；桌機回原位 */
+/* 字體那一排（小中大特大/主題/同步/帳號/登出）接在第二排標籤最後一項後面，
+   桌機手機都同一排橫滑，不另起第三排，內容顯示更多（Chia 2026-12-21） */
 (function(){
   const tabs=document.getElementById("tabs"), box=document.querySelector(".topbar .userbox");
-  if(!tabs||!box) return;
-  const mq=window.matchMedia("(max-width:760px)");
-  function place(){
-    if(mq.matches){ if(box.parentElement!==tabs) tabs.appendChild(box); }
-    else if(box.parentElement===tabs){ tabs.after(box); }
-  }
-  place();
-  if(mq.addEventListener) mq.addEventListener("change",place);
+  if(tabs&&box&&box.parentElement!==tabs) tabs.appendChild(box);
 })();
 
 /* ================= 字體大小（小/中/大/特大，記在 localStorage） ================= */

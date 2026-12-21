@@ -1721,3 +1721,10 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .admin-subtabs::-webkit-scrollbar{display:none}
 .admin-subtabs>button{flex:0 0 auto;white-space:nowrap}
+
+/* 字體那排接在第二排標籤後面（全寬度）：不另起第三排，內容顯示更多 */
+.topbar #tabs,body.in-astro .topbar #tabs{align-items:center}
+.topbar #tabs .userbox,body.in-astro .topbar #tabs .userbox{
+  flex:0 0 auto;margin-left:10px;gap:6px;flex-wrap:nowrap;align-items:center;display:flex}
+.topbar #tabs .userbox .btn-ghost.small{white-space:nowrap}
+.topbar #tabs #sync-status,.topbar #tabs #current-account{white-space:nowrap}
