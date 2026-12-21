@@ -1728,3 +1728,36 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   flex:0 0 auto;margin-left:10px;gap:6px;flex-wrap:nowrap;align-items:center;display:flex}
 .topbar #tabs .userbox .btn-ghost.small{white-space:nowrap}
 .topbar #tabs #sync-status,.topbar #tabs #current-account{white-space:nowrap}
+
+/* 字體排常駐第二排右側可見（Chia 2026-12-21：已傳 bm 但沒顯示）
+   根因：bm 把字體排接在標籤列最右端橫滑外，畫面看不到，且靠 JS 搬移；
+   Chia 裝置當時仍是 bk 快取。bn 改結構：第二排容器 .tabs-row 內
+   標籤列橫滑、字體排（小中大特大/主題/同步/帳號/切換/登出）固定右側常駐；
+   手機整排橫滑，字體排接在最後一項後面（先前指定）。 */
+.topbar .tabs-row{flex:1 1 100%;min-width:0;display:flex;align-items:center;gap:8px}
+.topbar .tabs-row #tabs,body.in-astro .topbar .tabs-row #tabs{
+  flex:1 1 0;min-width:0;max-width:none}
+.topbar .tabs-row .userbox,body.in-astro .topbar .tabs-row .userbox{
+  flex:0 0 auto;margin-left:0;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
+  background:var(--sticky);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.topbar .tabs-row .userbox .btn-ghost.small{white-space:nowrap}
+.topbar .tabs-row #sync-status,.topbar .tabs-row #current-account{white-space:nowrap}
+@media(min-width:901px){
+  /* 太空人桌機頂欄一排：第二排容器改佔中間彈性寬，不另起一行 */
+  body.in-astro .topbar .tabs-row{flex:1 1 auto}
+}
+@media(min-width:761px) and (max-width:1180px){
+  .topbar .tabs-row .current-account{max-width:110px}
+  .topbar .tabs-row .userbox{gap:4px;padding:3px 7px}
+}
+@media(max-width:760px){
+  /* 手機：整排橫滑，字體排在標籤最後一項後面滑才看得到，不另起第三排 */
+  .topbar .tabs-row,body.in-astro .topbar .tabs-row{
+    order:3;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch}
+  .topbar .tabs-row::-webkit-scrollbar{display:none}
+  .topbar .tabs-row #tabs,body.in-astro .topbar .tabs-row #tabs{
+    flex:0 0 auto;overflow:visible}
+  .topbar .tabs-row .userbox,body.in-astro .topbar .tabs-row .userbox{
+    background:transparent;border:0;padding:0}
+}

@@ -9645,8 +9645,8 @@ initAuth();
 /* 字體那一排（小中大特大/主題/同步/帳號/登出）接在第二排標籤最後一項後面，
    桌機手機都同一排橫滑，不另起第三排，內容顯示更多（Chia 2026-12-21） */
 (function(){
-  const tabs=document.getElementById("tabs"), box=document.querySelector(".topbar .userbox");
-  if(tabs&&box&&box.parentElement!==tabs) tabs.appendChild(box);
+  const row=document.querySelector(".topbar .tabs-row"), box=document.querySelector(".topbar .userbox");
+  if(row&&box&&box.parentElement!==row) row.appendChild(box);
 })();
 
 /* ================= 字體大小（小/中/大/特大，記在 localStorage） ================= */
