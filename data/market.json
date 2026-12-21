@@ -1,7 +1,7 @@
 {
  "meta": {
   "dataDate": "2026-12-21",
-  "updatedAt": "2026-12-21 14:50 (Asia/Taipei)",
+  "updatedAt": "2026-12-21 15:58 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-18",
@@ -412,7 +412,7 @@
    },
    "dataDate": "2026-12-21"
   },
-  "instDate": "2026-12-18",
+  "instDate": "2026-12-21",
   "instDateMin": "2026-12-17",
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
@@ -4078,22 +4078,22 @@
  "institutional": [
   {
    "name": "自營商",
-   "amount": 29.38
+   "amount": 97.82
   },
   {
    "name": "投信",
-   "amount": -10.82
+   "amount": 32.91
   },
   {
    "name": "外資",
-   "amount": 207.71
+   "amount": 472.15
   },
   {
    "name": "合計",
-   "amount": 226.27
+   "amount": 602.88
   }
  ],
- "institutionalDate": "2026-12-18",
+ "institutionalDate": "2026-12-21",
  "breadth": {
   "up": 1258,
   "down": 571,
