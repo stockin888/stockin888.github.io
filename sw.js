@@ -2,7 +2,7 @@
    策略：頁面與資料 network-first（永遠先拿最新，離線才用快取），
    版本化靜態檔（css/js/圖示，網址帶 ?v=）cache-first。
    改版時同步更新 CACHE 版本字串，舊快取會在 activate 時清掉。 */
-const CACHE = "tidebot-20261221dd";
+const CACHE = "tidebot-20261221de";
 const PRECACHE = [
   "./",
   "index.html",
@@ -52,7 +52,7 @@ self.addEventListener("fetch", (e) => {
   if (isPage || isData) {
     /* network-first：線上永遠最新資料/版本，離線退回上次快取 */
     e.respondWith(
-      fetch(req).then((res) => putCache(req, res))
+      fetch(req, {cache: "no-store"}).then((res) => putCache(req, res))
         .catch(() => caches.match(req, { ignoreSearch: isPage }).then((hit) => hit || caches.match("index.html")))
     );
     return;
@@ -61,7 +61,7 @@ self.addEventListener("fetch", (e) => {
   /* 靜態檔 cache-first（網址帶版本號，改版自動換新）＋背景更新 */
   e.respondWith(
     caches.match(req).then((hit) => {
-      const net = fetch(req).then((res) => putCache(req, res)).catch(() => hit);
+      const net = fetch(req, {cache: "no-store"}).then((res) => putCache(req, res)).catch(() => hit);
       return hit || net;
     })
   );

@@ -974,11 +974,19 @@ async function loadData() {
 }
 
 /* 每日彙整（data/digest.json，每日 20:00 由 Actions 產生；缺檔時誠實標示） */
-async function loadDigest() {
+async function refreshDigest(forceRender) {
   try {
     const r = await fetch("data/digest.json?t=" + Date.now(), {cache: "no-store"});
-    DIGEST = r.ok ? await r.json() : null;
-  } catch (e) { DIGEST = null; }
+    if (!r.ok) return false;
+    const d = await r.json();
+    const changed = !DIGEST || d.generatedAt !== DIGEST.generatedAt || d.date !== DIGEST.date;
+    if (changed) DIGEST = d;
+    if (changed || forceRender) { renderDigest(); renderPreopen(); }
+    return changed;
+  } catch (e) { return false; }
+}
+async function loadDigest() {
+  await refreshDigest(true);
   try {
     const vr = await fetch("data/video.json", {cache: "no-cache"});
     VIDEO_MANIFEST = vr.ok ? await vr.json() : null;
@@ -991,22 +999,39 @@ async function loadDigest() {
 }
 /* 彙整盤後會多次重產（20:00 起至深夜補齊家數差/融資券）：
    頁面開著時每 5 分鐘自動重抓，有新版才重畫，不用手動重新整理。 */
-setInterval(async () => {
+/* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
+   線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
+   回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
+const APP_VERSION = "20261221de";
+let lastTaipeiDate = taipeiDateStr();
+async function checkAppVersion() {
   try {
-    const r = await fetch("data/digest.json?t=" + Date.now(), {cache: "no-store"});
-    if (!r.ok) return;
-    const d = await r.json();
-    if (d && (!DIGEST || d.generatedAt !== DIGEST.generatedAt || d.date !== DIGEST.date)) {
-      DIGEST = d; renderDigest(); renderPreopen();
+    const r = await fetch("index.html?vc=" + Date.now(), {cache: "no-store"});
+    const m = (await r.text()).match(/app\.js\?v=(\d{8}[a-z]+)/);
+    if (m && m[1] > APP_VERSION && sessionStorage.getItem("vc-" + m[1]) !== "1") {
+      sessionStorage.setItem("vc-" + m[1], "1");
+      location.replace(location.pathname + "?fresh=" + Date.now());
     }
   } catch (e) {}
-}, 5 * 60 * 1000);
+}
+async function periodicRefresh() {
+  const today = taipeiDateStr();
+  const rolled = today !== lastTaipeiDate;
+  lastTaipeiDate = today;
+  await refreshDigest(rolled);
+  if (rolled) { loadPreopen(); renderPreopen(); }
+  checkAppVersion();
+}
+setInterval(periodicRefresh, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) periodicRefresh();
+});
 
 /* ===== 每日開盤前重點（隔夜美股 data/preopen.json 平日清晨自動更新；
    台指期夜盤前端即時、昨日籌碼與今日關注讀 market/digest/calendar） ===== */
 async function loadPreopen() {
   try {
-    const r = await fetch("data/preopen.json", {cache: "no-cache"});
+    const r = await fetch("data/preopen.json?t=" + Date.now(), {cache: "no-store"});
     if (r.ok) PREOPEN = await r.json();
   } catch (e) { /* 保留舊值，缺檔時頁面誠實標示 */ }
   renderPreopen();
@@ -1087,16 +1112,10 @@ function renderPreopen() {
   // 凌晨，最新彙整 12/21、資料日 12/21）顯示 12/21 名單、漲幅待開盤，
   // 不再因「選出日 < 資料日」把最新一期排除、停在 12/18 名單。
   const todayStr = taipeiDateStr();
-  const seed1218 = {date: "2026-12-18", strategyGroups: [
-    {name: "熱門籌碼", total: 9, stocks: [["2464","盟立"],["4540","全球傳動"],["3105","穩懋"],["4916","事欣科"],["3029","零壹"],["3147","大綜"],["7714","創泓科技"],["6416","瑞祺電通"],["3379","彬台"]].map(x => ({code: x[0], name: x[1]}))},
-    {name: "轉折策略", total: 7, stocks: [["4912","聯德控股-KY"],["2348","海悅"],["2731","雄獅"],["2317","鴻海"],["1227","佳格"],["6535","順藥"],["1580","新麥"]].map(x => ({code: x[0], name: x[1]}))},
-    {name: "營收成長+法人佈局", total: 12, stocks: [["2352","佳世達"],["2049","上銀"],["4576","大銀微系統"],["4916","事欣科"],["4561","健椿"],["6609","瀧澤科"],["8996","高力"],["4912","聯德控股-KY"],["6416","瑞祺電通"],["3467","台灣精材"],["5460","同協"],["5508","永信建"]].map(x => ({code: x[0], name: x[1]}))},
-  ]};
   const candidates = [
     ...((DIGEST && DIGEST.archive) || []).filter(a => a.strategyGroups && a.strategyGroups.length),
     ...(DIGEST && DIGEST.date ? [{date: DIGEST.date,
       strategyGroups: ((DIGEST.article && DIGEST.article.strategyGroups) || []).slice(0, 3)}] : []),
-    seed1218,
   ].filter(c => c.date && c.strategyGroups && c.strategyGroups.length && c.date < todayStr)
    .sort((a, b) => a.date < b.date ? 1 : -1);
   const picked = candidates[0] || null;
@@ -8437,7 +8456,7 @@ function showView(name) {
   if (name === "admin") { bindAdminTabs(); renderAdmin(); }
   if (name === "changelog") renderChangelog();
   if (name === "calendar") loadCalendar();
-  if (name === "preopen") { loadPreopen(); loadTxf();
+  if (name === "preopen") { loadPreopen(); loadTxf(); refreshDigest(true);
     loadCalendar().then(() => { if (currentView === "preopen") renderPreopen(); }); }
   if (name === "activeetf") loadActiveEtf();
   if (name === "inventory") renderInventory();

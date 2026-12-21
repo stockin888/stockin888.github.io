@@ -2,7 +2,19 @@
 (function () {
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        if (reg) reg.update().catch(function () {});
+      }).catch(function () {});
+      var swReloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (swReloaded) return;
+        try {
+          if (sessionStorage.getItem("sw-reloaded") === "1") return;
+          sessionStorage.setItem("sw-reloaded", "1");
+        } catch (e) {}
+        swReloaded = true;
+        location.reload();
+      });
     });
   }
 
