@@ -1005,14 +1005,16 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dh";
+const APP_VERSION = "20261221di";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
     const r = await fetch("index.html?vc=" + Date.now(), {cache: "no-store"});
     const m = (await r.text()).match(/app\.js\?v=(\d{8}[a-z]+)/);
-    if (m && m[1] > APP_VERSION && sessionStorage.getItem("vc-" + m[1]) !== "1") {
-      sessionStorage.setItem("vc-" + m[1], "1");
+    if (m && m[1] > APP_VERSION) {
+      const last = +(sessionStorage.getItem("vc-at-" + m[1]) || 0);
+      if (Date.now() - last < 60000) return; // 防重載迴圈，但不永久擋換版
+      sessionStorage.setItem("vc-at-" + m[1], String(Date.now()));
       location.replace(location.pathname + "?fresh=" + Date.now());
     }
   } catch (e) {}
@@ -1026,6 +1028,7 @@ async function periodicRefresh() {
   checkAppVersion();
 }
 setInterval(periodicRefresh, 5 * 60 * 1000);
+checkAppVersion(); setInterval(checkAppVersion, 60 * 1000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) periodicRefresh();
 });
