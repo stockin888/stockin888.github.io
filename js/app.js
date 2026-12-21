@@ -8172,6 +8172,9 @@ function showView(name) {
   ALL_VIEWS.forEach(v => { const el = $("#view-" + v); if (el) el.hidden = v !== name; });
   $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   applyPerms();
+  /* 標籤選單一排橫滑：目前頁籤自動捲到看得到的位置 */
+  const activeTab = document.querySelector("#tabs button.active:not([hidden])");
+  if (activeTab) activeTab.scrollIntoView({block: "nearest", inline: "nearest"});
   if (name === "admin") { bindAdminTabs(); renderAdmin(); }
   if (name === "changelog") renderChangelog();
   if (name === "calendar") loadCalendar();

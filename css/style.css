@@ -1701,3 +1701,23 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   table.detail-holdings thead th{position:sticky!important;top:0!important;z-index:5;
     background:var(--panel2)!important}
 }
+
+/* 標籤選單一排不換行（Chia 2026-12-21：標籤頁不要斷行）
+   桌機／平板／手機、太空人／A+／致富軌跡都一樣：放不下就橫向滑動，
+   審核管理、改版紀錄等最後幾項不再掉到第二行。 */
+.topbar #tabs,body.in-astro .topbar #tabs{
+  flex:1 1 100%;min-width:0;max-width:100%;
+  flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-behavior:smooth}
+.topbar #tabs::-webkit-scrollbar,body.in-astro .topbar #tabs::-webkit-scrollbar{display:none}
+.topbar #tabs>button,body.in-astro .topbar #tabs>button{
+  flex:0 0 auto;white-space:nowrap}
+@media(min-width:901px){
+  /* 太空人桌機頂欄維持同一排，選單在中間橫滑 */
+  body.in-astro .topbar #tabs{flex:1 1 auto}
+}
+/* 審核管理子標籤同樣一排橫滑，不斷行 */
+.admin-subtabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.admin-subtabs::-webkit-scrollbar{display:none}
+.admin-subtabs>button{flex:0 0 auto;white-space:nowrap}
