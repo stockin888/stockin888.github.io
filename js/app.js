@@ -1254,7 +1254,7 @@ function activeEtfDetailHtml(r) {
   };
   const hasComparable = r.holders.some(h => isNum(h.diffLots));
   return `<div class="cards preopen-cards ae-summary">
-      <div class="card"><div class="label">持有 ETF（已取得快照）</div>
+      <div class="card"><div class="label">持有 ETF</div>
         <div class="value">${fmtInt(r.holderCount)} 檔</div></div>
       <div class="card"><div class="label">建倉數</div>
         <div class="value">${fmtInt(r.totalLots)} 張</div></div>
