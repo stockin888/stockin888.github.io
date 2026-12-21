@@ -355,6 +355,13 @@ const configReady = window.FIREBASE_CONFIG &&
   !String(window.FIREBASE_CONFIG.apiKey || "").startsWith("REPLACE_");
 let auth = null, db = null;
 
+function updateCurrentAccount() {
+  const el = $("#current-account");
+  if (!el) return;
+  const email = (currentUser && currentUser.email) || "";
+  el.textContent = email ? "目前帳號：" + email : "";
+  el.title = email ? "目前登入帳號：" + email : "目前登入帳號";
+}
 function showGate(which) {
   const l = $("#auth-loading"); if (l) l.hidden = true;
   $("#gate").hidden = false; $("#app").hidden = true;
@@ -444,6 +451,16 @@ async function pushCloudState(force) {
 }
 async function initCloudSync(force) {
   if (demoMode || !currentUser || !db) { setSyncState("local"); return; }
+  try {
+    const lastUid = localStorage.getItem("tidebot-sync-uid");
+    if (lastUid && lastUid !== currentUser.uid) {
+      watchlist = new Set(); HOLDINGS = {}; syncLastJson = "";
+      localStorage.removeItem("tidebot-watchlist");
+      localStorage.removeItem("tidebot-holdings");
+      localStorage.removeItem("tidebot-sync-ts");
+    }
+    localStorage.setItem("tidebot-sync-uid", currentUser.uid);
+  } catch (e) {}
   if (syncInitPromise) return syncInitPromise;
   if (!force && syncUid === currentUser.uid && syncState === "synced") return;
   syncInitPromise = (async () => {
@@ -649,14 +666,19 @@ async function applyPreData(user) {
 
 
 /* 線上人數：presence 心跳，2 分鐘內有心跳算線上 */
-let presenceTimer = null;
+let presenceTimer = null, presenceUnsub = null;
+function stopPresence() {
+  if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  if (presenceUnsub) { presenceUnsub(); presenceUnsub = null; }
+}
 function startPresence() {
   if (!db || !currentUser || presenceTimer) return;
-  const beat = () => db.collection("presence").doc(currentUser.uid)
-    .set({email: currentUser.email || "", ts: Date.now()}).catch(() => {});
+  const uid = currentUser.uid, email = currentUser.email || "";
+  const beat = () => db.collection("presence").doc(uid)
+    .set({email, ts: Date.now()}).catch(() => {});
   beat();
   presenceTimer = setInterval(beat, 60000);
-  db.collection("presence").onSnapshot(snap => {
+  presenceUnsub = db.collection("presence").onSnapshot(snap => {
     const cutoff = Date.now() - 120000;
     let n = 0;
     snap.forEach(d => { if ((d.data().ts || 0) > cutoff) n++; });
@@ -713,7 +735,7 @@ async function checkApproval(user) {
     }
     return false;
   };
-  ref.onSnapshot(d => { if (d.exists && currentUser) applyDoc(d.data()); });
+  ref.onSnapshot(d => { if (d.exists && currentUser && currentUser.uid === user.uid) applyDoc(d.data()); });
   const data = snap.data();
   if (applyDoc(data)) return;
   if (data.status === "rejected") {
@@ -843,6 +865,7 @@ function initAuth() {
   db = firebase.firestore();
   auth.onAuthStateChanged(async (user) => {
     currentUser = user;
+    updateCurrentAccount();
     const err0 = $("#gate-error");
     if (!user) { showGate("login"); bindPreApply(); return; }
     err0.hidden = false; err0.textContent = "已登入，正在確認審核狀態…";
@@ -856,18 +879,23 @@ function initAuth() {
   });
 }
 
-$("#btn-google").addEventListener("click", async () => {
+function googleProvider() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({prompt: "select_account"});
+  return provider;
+}
+async function signInGoogle() {
   const err = $("#gate-error"); err.hidden = true;
   try {
     if (!auth) throw new Error("登入服務尚未載入，請重新整理頁面");
     err.hidden = false;
-    err.textContent = "正在開啟 Google 登入…";
+    err.textContent = "正在開啟 Google 帳號選擇…";
     try {
-      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+      await auth.signInWithPopup(googleProvider());
     } catch (e2) {
       if (e2 && (e2.code === "auth/popup-blocked" || e2.code === "auth/cancelled-popup-request")) {
         err.textContent = "彈出視窗被擋，改用跳轉登入…";
-        await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+        await auth.signInWithRedirect(googleProvider());
         return;
       }
       throw e2;
@@ -876,17 +904,41 @@ $("#btn-google").addEventListener("click", async () => {
     err.hidden = false;
     err.textContent = "登入失敗：" + e.message;
   }
-});
+}
+$("#btn-google").addEventListener("click", signInGoogle);
 $("#btn-demo").addEventListener("click", () => { demoMode = true; enterApp(); });
 $("#btn-recheck").addEventListener("click", () => { if (currentUser) checkApproval(currentUser); });
-const doLogout = () => { stopCloudSync(); currentPerms = null; currentZone = "home"; currentView = "home"; if (auth) auth.signOut(); demoMode = false; showGate("login"); bindPreApply(); };
+function resetAuthState() {
+  stopCloudSync(); stopPresence();
+  currentPerms = null; currentUserDoc = null;
+  isOwner = false; isAdmin = false;
+  currentZone = "home"; currentView = "home"; demoMode = false;
+}
+const doLogout = async () => {
+  resetAuthState();
+  if (auth) { try { await auth.signOut(); } catch (e) {} }
+  currentUser = null; updateCurrentAccount();
+  showGate("login"); bindPreApply();
+};
+/* 切換帳號：先登出，再跳 Google 帳號選擇選不同帳號（取消則停在登入頁可重選） */
+const doSwitchAccount = async () => {
+  resetAuthState();
+  if (auth) { try { await auth.signOut(); } catch (e) {} }
+  currentUser = null; updateCurrentAccount();
+  showGate("login"); bindPreApply();
+  const btn = $("#btn-google"); if (btn) btn.style.display = "";
+  const approved = $("#btn-approved-login"); if (approved) approved.style.display = "none";
+  signInGoogle();
+};
 const syncStatusEl = $("#sync-status");
 if (syncStatusEl) syncStatusEl.addEventListener("click", () => initCloudSync(true));
 $("#btn-logout").addEventListener("click", doLogout);
-$("#btn-logout-pending").addEventListener("click", doLogout);
-$("#btn-logout-rejected").addEventListener("click", doLogout);
+const btnSwitch = $("#btn-switch-account");
+if (btnSwitch) btnSwitch.addEventListener("click", doSwitchAccount);
+$("#btn-logout-pending").addEventListener("click", doSwitchAccount);
+$("#btn-logout-rejected").addEventListener("click", doSwitchAccount);
 const btnLogoutExpired = $("#btn-logout-expired");
-if (btnLogoutExpired) btnLogoutExpired.addEventListener("click", doLogout);
+if (btnLogoutExpired) btnLogoutExpired.addEventListener("click", doSwitchAccount);
 
 /* ================= 資料載入 ================= */
 async function loadData() {
