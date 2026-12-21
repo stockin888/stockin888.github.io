@@ -554,6 +554,10 @@ def _strategy_groups(stocks, data_date=None):
                 and (limit_up or (is_num(s.get("volume")) and is_num(pv)
                                   and s["volume"] > pv)))
 
+    # Chia 2026-12-21：全部策略挑出來不要有ETF（含ETF主動出擊的結果）
+    stocks = [x for x in stocks
+              if not (x.get("isEtf") or x.get("industry") == "ETF"
+                      or str(x.get("code", "")).startswith("00"))]
     totals = {name: sum(1 for x in stocks if test(x))
               for name, _, test, _ in defs}
     _strategy_groups.totals = totals
@@ -1284,11 +1288,21 @@ def build_digest(no_news=False):
         archive = [a for a in archive if a.get("date") != previous["date"]]
         archived_summary = dict(previous["summary"])
         archived_summary.pop("taiexIntraday", None)
+        # 前一交易日三策略名單一併保存：開盤前重點頁用它顯示
+        # 「前日選出、今日表現」，名單只留代號/名稱/檔數（瘦身）。
+        prev_groups = ((previous.get("article") or {})
+                       .get("strategyGroups") or [])[:3]
+        slim_groups = [{"name": g.get("name"), "total": g.get("total"),
+                        "stocks": [{"code": s.get("code"),
+                                    "name": s.get("name")}
+                                   for s in (g.get("stocks") or [])]}
+                       for g in prev_groups]
         archive.insert(0, {"date": previous["date"],
                            "generatedAt": previous.get("generatedAt"),
                            "headline": (previous.get("article") or {}).get(
                                "headline"),
-                           "summary": archived_summary})
+                           "summary": archived_summary,
+                           "strategyGroups": slim_groups})
     digest["archive"] = archive[:ARCHIVE_CAP]
     return digest
 

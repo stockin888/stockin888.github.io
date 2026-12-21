@@ -2115,6 +2115,8 @@ def _preset_codes(stocks):
     def n(v): return isinstance(v, (int, float))
     codes = set()
     for s in stocks.values():
+        if is_etf_code(s["code"]):  # 策略結果不含ETF
+            continue
         rev = (n(s.get("rev3mAvg")) and n(s.get("rev12mAvg")) and s["rev3mAvg"] > s["rev12mAvg"]
                and n(s.get("epsYoY")) and s["epsYoY"] > 100 and s.get("threeRatesUp")
                and n(s.get("grossProfitYoY")) and s["grossProfitYoY"] > 0
@@ -2139,6 +2141,8 @@ def _priority3_codes(stocks):
     def n(v): return isinstance(v, (int, float))
     codes = set()
     for s in stocks.values():
+        if is_etf_code(s["code"]):  # 策略結果不含ETF
+            continue
         hot = (not is_etf_code(s["code"]) and n(s.get("turnoverRate")) and s["turnoverRate"] > 10
                and n(s.get("rsi1")) and s["rsi1"] > 70)
         turn = (n(s.get("rsi1")) and s["rsi1"] > 65 and n(s.get("chipConcentration"))

@@ -1058,7 +1058,34 @@ function renderPreopen() {
   ].filter(Boolean);
 
   const watch = ((DIGEST && DIGEST.article && DIGEST.article.watchPoints) || []).slice(0, 4);
-  const groups = ((DIGEST && DIGEST.article && DIGEST.article.strategyGroups) || []).slice(0, 3);
+  // 策略關注股（Chia 2026-12-21 澄清）：名單是「前一交易日盤後選出」，
+  // 漲幅是「下一個交易日（今日/最新資料日）的表現」，兩者日期分開標。
+  // 候選名單：彙整 archive 保存的前日名單、彙整本身（盤前彙整還是前日時）、
+  // 以及 2026-12-18 一次性種子（archive 開始保存名單前的最後一期，依當日
+  // 資料重算、檔數 9/7/12 與當日彙整一致）。取選出日 < 表現日的最新一期。
+  const perfDate = META.dataDate || dataDate || "";
+  const seed1218 = {date: "2026-12-18", strategyGroups: [
+    {name: "熱門籌碼", total: 9, stocks: [["2464","盟立"],["4540","全球傳動"],["3105","穩懋"],["4916","事欣科"],["3029","零壹"],["3147","大綜"],["7714","創泓科技"],["6416","瑞祺電通"],["3379","彬台"]].map(x => ({code: x[0], name: x[1]}))},
+    {name: "轉折策略", total: 7, stocks: [["4912","聯德控股-KY"],["2348","海悅"],["2731","雄獅"],["2317","鴻海"],["1227","佳格"],["6535","順藥"],["1580","新麥"]].map(x => ({code: x[0], name: x[1]}))},
+    {name: "營收成長+法人佈局", total: 12, stocks: [["2352","佳世達"],["2049","上銀"],["4576","大銀微系統"],["4916","事欣科"],["4561","健椿"],["6609","瀧澤科"],["8996","高力"],["4912","聯德控股-KY"],["6416","瑞祺電通"],["3467","台灣精材"]].map(x => ({code: x[0], name: x[1]}))},
+  ]};
+  const candidates = [
+    ...((DIGEST && DIGEST.archive) || []).filter(a => a.strategyGroups && a.strategyGroups.length),
+    ...(DIGEST && DIGEST.date ? [{date: DIGEST.date,
+      strategyGroups: ((DIGEST.article && DIGEST.article.strategyGroups) || []).slice(0, 3)}] : []),
+    seed1218,
+  ].filter(c => c.date && perfDate && c.date < perfDate)
+   .sort((a, b) => a.date < b.date ? 1 : -1);
+  const picked = candidates[0] || null;
+  const groups = picked ? picked.strategyGroups.slice(0, 3).map(g => {
+    const stocks = (g.stocks || []).filter(x => !String(x.code).startsWith("00")); // 策略關注股不含ETF
+    const removed = (g.stocks || []).length - stocks.length;
+    return {...g, stocks, total: Math.max(stocks.length, (g.total ?? stocks.length) - removed)};
+  }) : [];
+  const pickedDate = picked ? picked.date : "";
+  const stockMap = new Map(STOCKS.map(s => [s.code, s]));
+  const perfPct = (s) => { const cur = stockMap.get(s.code);
+    return cur && isNum(cur.changePct) ? cur.changePct : null; };
   const today = taipeiDateStr();
   const exdiv = ((typeof CALENDAR !== "undefined" && CALENDAR && CALENDAR.exdiv) || [])
     .filter(x => x.date === today);
@@ -1084,11 +1111,12 @@ function renderPreopen() {
       ${watch.length ? `<ul class="watch-list">${watch.map((w, i) =>
         `<li><span class="watch-num">${i + 1}</span><span><b>${esc(w.title)}</b>：${esc(w.body)}</span></li>`).join("")}</ul>`
         : `<p class="hint">每日彙整產生後自動帶入觀察重點。</p>`}
-      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(dataDate)} 選出，點名稱看個股）</h4>` +
+      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(pickedDate)} 盤後選出・漲幅為 ${esc(perfDate)} 表現，點名稱看個股）</h4>` +
         groups.map(g => `<p class="preopen-group"><b>${esc(g.name)}</b>（${fmtInt(g.total ?? (g.stocks || []).length)} 檔）：` +
           (g.stocks || []).slice(0, 5).map(s =>
-            `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button> ${pctHtml(s.changePct)}`).join("、") +
-          `</p>`).join("") : ""}
+            `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button> ${pctHtml(perfPct(s))}`).join("、") +
+          `</p>`).join("")
+        : `<h4 class="preopen-sub">策略關注股</h4><p class="hint">前一交易日選股名單累積中（每日盤後自動保存，下一交易日顯示表現）。</p>`}
       ${exdiv.length ? `<h4 class="preopen-sub">今日除權息</h4><p class="preopen-group">` +
         exdiv.map(x => `<button class="stock-link" data-stock="${esc(x.code)}">${esc(x.name)}</button> <span class="hint">${esc(x.desc || "")}</span>`).join("、") + `</p>` : ""}
       ${news.length ? `<h4 class="preopen-sub">重要新聞</h4><ul class="watch-list">` +
@@ -2329,7 +2357,7 @@ function runScreen(label) {
   if (!conds.length) { $("#screen-summary").textContent = "請先勾選至少一個條件。"; return; }
   const isPreset = PRESETS.some(p => p.name === label);
   const hits = STOCKS.filter(s => conds.every(c => c.test(s))
-    && !(isPreset && String(s.code).startsWith("00"))); // 預設策略只選個股，ETF 不入選（自訂條件可含）
+    && !(isPreset && isEtfStock(s))); // 全部預設策略只選個股，ETF 不入選（含ETF主動出擊的結果，自訂條件可含）
   $("#screen-summary").textContent =
     `${label}：從 ${STOCKS.length} 檔中篩出 ${hits.length} 檔` +
     (META.dataDate ? `（資料日期 ${META.dataDate}）` : "");
@@ -4823,8 +4851,8 @@ function renderDigest() {
       [String(g.name).replace("營收成長及法人佈局", "營收成長+法人佈局"), g]));
     return PRESETS.map(preset => {
       const conds = preset.conds.map(id => COND_BY_ID[id]).filter(Boolean);
-      const hits = STOCKS.filter(st =>
-        conds.every(c => c.test(st, c.param ? c.param.def : undefined)));
+      const hits = STOCKS.filter(st => !isEtfStock(st) &&
+        conds.every(c => c.test(st, c.param ? c.param.def : undefined))); // 策略結果不含ETF
       const key = preset.name.includes("轉折策略")
         ? "brokerBuySellDiff"
         : preset.name.includes("ETF主動出擊")
@@ -4846,7 +4874,8 @@ function renderDigest() {
   const groupsHtml = digestGroups.map(g => {
     // 只留下同時符合三條件者：先對完整名單（peers）過濾，再列前 10 檔，
     // 檔數也改顯示符合三條件的檔數，避免標題與實際顯示不一致。
-    const pool = (g.peers && g.peers.length) ? g.peers : (g.stocks || []);
+    const pool = ((g.peers && g.peers.length) ? g.peers : (g.stocks || []))
+      .filter(x => !isEtfStock(STOCKS.find(y => y.code === x.code) || x)); // 策略結果不含ETF（含舊快照）
     const isThree = ["熱門籌碼", "轉折策略", "營收成長+法人佈局"].includes(g.name);
     const filtered = isThree ? pool.filter(snap =>
       digestSignalOk(STOCKS.find(x => x.code === snap.code) || snap)) : pool;
@@ -6388,7 +6417,7 @@ let ASTRO_CHIP_SEL = 0;
 function renderAstroChipScreen() {
   const el = $("#astro-chipscreen-body"); if (!el || !STOCKS.length) return;
   const [label, fn] = ASTRO_CHIP_PRESETS[ASTRO_CHIP_SEL];
-  const rows = STOCKS.filter(s => /^\d{4}$/.test(s.code) && fn(s))
+  const rows = STOCKS.filter(s => /^\d{4}$/.test(s.code) && !isEtfStock(s) && fn(s)) // 策略結果不含ETF
     .sort((a, b) => (b.turnoverValue || 0) - (a.turnoverValue || 0)).slice(0, 60);
   el.innerHTML = `<div class="panel"><h2><span class="astro-kicker">SCREEN</span>籌碼選股</h2>
     <div class="astro-controls">${ASTRO_CHIP_PRESETS.map((p, i) =>
