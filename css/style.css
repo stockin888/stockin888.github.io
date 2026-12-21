@@ -1623,3 +1623,27 @@ table.inventory-table .inv-profit-cell .cell-sub{font-size:13px;font-weight:400}
   table.inventory-table .inv-today-cell,table.inventory-table .inv-price,
   table.inventory-table .inv-profit-cell{font-size:15px}
 }
+
+/* 庫存橫表：往右滑固定庫存股（名稱＋股號）欄，前四欄一屏完整（Chia 2026-12-21） */
+table.inventory-table th:first-child,table.inventory-table td:first-child{
+  position:sticky!important;left:0!important;z-index:3;
+  background:var(--panel)!important;box-shadow:2px 0 5px rgba(0,0,0,.18)}
+table.inventory-table thead th:first-child{z-index:6;background:var(--sticky)!important}
+@media(max-width:900px){
+  table.inventory-table th:nth-child(1),table.inventory-table td:nth-child(1){width:94px}
+  table.inventory-table th:nth-child(2),table.inventory-table td:nth-child(2){width:78px}
+  table.inventory-table th:nth-child(3),table.inventory-table td:nth-child(3){width:74px}
+  table.inventory-table th:nth-child(4),table.inventory-table td:nth-child(4){width:88px}
+  table.inventory-table th,table.inventory-table td{padding:8px 4px}
+  table.inventory-table .inv-stock-cell .stock-link{font-size:15px}
+  table.inventory-table .inv-today-cell,table.inventory-table .inv-price,
+  table.inventory-table .inv-profit-cell{font-size:14.5px}
+  table.inventory-table .inv-pct{font-size:13px}
+  table.inventory-table .inv-profit-cell .cell-sub{font-size:12.5px}
+}
+@media(max-width:400px){
+  table.inventory-table th:nth-child(1),table.inventory-table td:nth-child(1){width:88px}
+  table.inventory-table th:nth-child(2),table.inventory-table td:nth-child(2){width:72px}
+  table.inventory-table th:nth-child(3),table.inventory-table td:nth-child(3){width:68px}
+  table.inventory-table th:nth-child(4),table.inventory-table td:nth-child(4){width:82px}
+}
