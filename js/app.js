@@ -965,7 +965,7 @@ async function loadData() {
 /* 每日彙整（data/digest.json，每日 20:00 由 Actions 產生；缺檔時誠實標示） */
 async function loadDigest() {
   try {
-    const r = await fetch("data/digest.json", {cache: "no-cache"});
+    const r = await fetch("data/digest.json?t=" + Date.now(), {cache: "no-store"});
     DIGEST = r.ok ? await r.json() : null;
   } catch (e) { DIGEST = null; }
   try {
@@ -978,6 +978,18 @@ async function loadDigest() {
   renderDigest();
   renderPreopen(); // 昨日籌碼/今日關注讀彙整，彙整到達後補上
 }
+/* 彙整盤後會多次重產（20:00 起至深夜補齊家數差/融資券）：
+   頁面開著時每 5 分鐘自動重抓，有新版才重畫，不用手動重新整理。 */
+setInterval(async () => {
+  try {
+    const r = await fetch("data/digest.json?t=" + Date.now(), {cache: "no-store"});
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && (!DIGEST || d.generatedAt !== DIGEST.generatedAt || d.date !== DIGEST.date)) {
+      DIGEST = d; renderDigest(); renderPreopen();
+    }
+  } catch (e) {}
+}, 5 * 60 * 1000);
 
 /* ===== 每日開盤前重點（隔夜美股 data/preopen.json 平日清晨自動更新；
    台指期夜盤前端即時、昨日籌碼與今日關注讀 market/digest/calendar） ===== */
@@ -8067,8 +8079,15 @@ function renderAstroRadar(el) {
       `漲 ${a.up} / 跌 ${a.down} / 平 ${flat}<br>` +
       `<span class="hint">點一下看成分股</span>`;
     tip.style.display = "block";
-    tip.style.left = (e.clientX + 16) + "px";
-    tip.style.top = (e.clientY + 14) + "px";
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = e.clientX + 16;
+    if (left + tw > window.innerWidth - 8) left = e.clientX - tw - 16;
+    left = Math.max(8, Math.min(Math.max(8, window.innerWidth - tw - 8), left));
+    let top = e.clientY + 14;
+    if (top + th > window.innerHeight - 8) top = e.clientY - th - 14;
+    top = Math.max(8, Math.min(Math.max(8, window.innerHeight - th - 8), top));
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
   };
   cv.onmouseleave = () => { tip.style.display = "none"; };
 }
@@ -8865,10 +8884,14 @@ function finShowTip(svg, e, i, j) {
   }
   const wrap = svg.parentElement.getBoundingClientRect();
   const px = e.clientX - wrap.left, py = e.clientY - wrap.top;
-  const tw = tip.offsetWidth;
-  tip.style.left = (px + 14 + tw > wrap.width - 4 ? Math.max(px - tw - 14, 4)
-    : Math.max(px + 14, 4)) + "px";
-  tip.style.top = Math.max(py - tip.offsetHeight - 10, 4) + "px";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = px + 14 + tw > wrap.width - 4 ? px - tw - 14 : px + 14;
+  left = Math.max(4, Math.min(Math.max(4, wrap.width - tw - 4), left));
+  let top = py - th - 10;
+  if (top < 4) top = py + 14;
+  top = Math.max(4, Math.min(Math.max(4, wrap.height - th - 4), top));
+  tip.style.left = left + "px";
+  tip.style.top = top + "px";
 }
 function finTipHandler(e) {
   const svg = e.target.closest && e.target.closest("[data-fin-tip]");
