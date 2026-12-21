@@ -890,6 +890,7 @@ table.chip-table thead .chip-col-row th{top:0}
 
 /* 個股財務圖表＋tooltip；股息表格緊湊整表（手機不卡片化） */
 .fin-box{margin:0 0 18px}
+.article-body .fin-box{margin:6px 0 16px;padding:2px 12px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
 .fin-box h4{margin:10px 0 4px;font-size:15px}
 .fin-wrap{position:relative}
 .fin-tip{z-index:6}
@@ -1794,3 +1795,11 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
 .ae-go{width:100%;margin-top:14px}
 @media(max-width:560px){.ae-row-head,.ae-holder{gap:10px;padding:12px}
   .ae-row-value{font-size:17px}.ae-holder-value b{font-size:15px}}
+
+/* 同業比較表橫滑＋公司欄固定（Chia 2026-12-21：同業可以往右邊滑，不然看不到） */
+.peer-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:6px 0 4px}
+.peer-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+.peer-table th:first-child,.peer-table td:first-child{position:sticky;left:0;z-index:2;
+  background:var(--panel);box-shadow:2px 0 5px rgba(0,0,0,.18)}
+.peer-table thead th:first-child{z-index:3;background:var(--sticky)}
+.peer-table tr.peer-self td:first-child{background:var(--panel2,var(--panel))}

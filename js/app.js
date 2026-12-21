@@ -9034,6 +9034,13 @@ function renderArticle(s, e) {
     : isNum(s.revenueMonthYoY) && s.revenueMonthYoY > 30 ? "營收大爆發，股價跟得上嗎？"
     : "現在進場，機會還是陷阱？";
   const P = [];
+  // 文章段落搭配基本面圖表：圖跟著講到的段落走，滑鼠移到或點選看數值
+  const pctF = v => fmt(v) + "%", yiF = v => fmt(v) + " 億";
+  const qLb = (typeof FIN !== "undefined" && FIN && FIN.quarters || []).slice(-8);
+  const qVals = a => (a || []).slice(-8);
+  const artChart = (title, labels, series, note) =>
+    series.some(s2 => s2.values.some(isNum))
+      ? finChart({title, labels, series, note, height: 215}) : "";
   P.push(`<h3>${hook}｜888機器人</h3>`);
   if (isNum(s.foreignHoldingRatio))
     P.push(`<p>外資持股 ${fmt(s.foreignHoldingRatio)}%` +
@@ -9049,17 +9056,48 @@ function renderArticle(s, e) {
     P.push(`<p><b>${esc(s.revenueMonthLabel||"最新月")}營收年增 ${fmt(s.revenueMonthYoY)}%，累積營收年增 ${isNum(s.revenueCumYoY)?fmt(s.revenueCumYoY)+"%":"—"}，月增 ${isNum(s.revenueMonthMoM)?fmt(s.revenueMonthMoM)+"%":"—"}</b></p>`);
   if (isNum(s.rev3mAvg) && isNum(s.rev12mAvg))
     P.push(`<p><b>近三個月的平均營收${s.rev3mAvg>=s.rev12mAvg?"大於":"小於"}近12月的平均營收</b>，營收動能${s.rev3mAvg>=s.rev12mAvg?"在往上":"在放緩"}。</p>`);
+  if (isNum(s.revenueMonthYoY) || (isNum(s.rev3mAvg) && isNum(s.rev12mAvg))) {
+    const mLb = (typeof FIN !== "undefined" && FIN && FIN.months || []).slice(-12);
+    P.push(artChart("圖：月營收與年增率（近12月）", mLb.map(m => m.slice(2)), [
+      {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yiF,
+       values: (e.rev || []).slice(-12).map(r => r[0])},
+      {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pctF,
+       values: (e.rev || []).slice(-12).map(r => r[1])}],
+      "藍柱是每月營收（億元，左軸），橘線是年增率（右軸）；柱子變高、橘線往上，代表營收動能在加速，反之就是在放緩。"));
+  }
   const gm = last(e.gm), om = last(e.om);
-  if (isNum(gm))
+  if (isNum(gm)) {
     P.push(`<p>最新單季毛利率 ${fmt(gm)}%${s.grossMarginUp2Q?"，連續兩季改善":""}，營業利益率 ${isNum(om)?fmt(om)+"%":"—"}。</p>`);
-  if (isNum(last(e.eps)))
+    P.push(artChart("圖：三率走勢（近8季，%）", qLb, [
+      {name: "毛利率", color: "#38bdf8", type: "line", values: qVals(e.gm), fmt: pctF},
+      {name: "營業利益率", color: "#f59e0b", type: "line", values: qVals(e.om), fmt: pctF},
+      {name: "淨利率", color: "#34d399", type: "line", values: qVals(e.nm), fmt: pctF}],
+      "三條線一起往上，代表不只賣得多、賺的比例也在變好；毛利率先掉，通常是價格或成本先出問題。"));
+  }
+  if (isNum(last(e.eps))) {
     P.push(`<p>最新單季 EPS ${fmt(last(e.eps))} 元${isNum(s.epsYoY)?`，年增 ${fmt(s.epsYoY)}%`:""}；近四季 EPS 合計 ${ttmEps ?? "—"} 元。</p>`);
+    P.push(artChart("圖：單季 EPS（近8季，元）", qLb, [
+      {name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
+       values: qVals(e.eps), fmt: v => fmt(v) + " 元"}],
+      "每一根柱子是一季賺的錢（紅正綠負）；柱子一季比一季高，獲利在成長，本益比的「本」才站得住。"));
+  }
   if (isNum(s.dividendYield))
     P.push(`<p>目前殖利率 ${fmt(s.dividendYield)}%。</p>`);
-  if (isNum(last(e.roe)) || isNum(last(e.roa)))
+  if (isNum(last(e.roe)) || isNum(last(e.roa))) {
     P.push(`<p>觀察 ROA 及 ROE：最新單季 ROE（年化）${isNum(last(e.roe))?fmt(last(e.roe))+"%":"—"}、ROA ${isNum(last(e.roa))?fmt(last(e.roa))+"%":"—"}，表現${isNum(last(e.roe)) && last(e.roe) > 10 ? "不錯" : "要再觀察"}。</p>`);
-  if (isNum(last(e.debtR)))
+    P.push(artChart("圖：ROE / ROA（近8季單季年化，%）", qLb, [
+      {name: "ROE", color: "#a78bfa", type: "line", values: qVals(e.roe), fmt: pctF},
+      {name: "ROA", color: "#38bdf8", type: "line", values: qVals(e.roa), fmt: pctF}],
+      "ROE 是股東的錢賺錢的效率，ROA 是全部資產的效率；兩條線穩定在高檔，代表這家公司用錢的本事不錯。"));
+  }
+  if (isNum(last(e.debtR))) {
     P.push(`<p>負債比 ${fmt(last(e.debtR))}%，${last(e.debtR) < 50 ? "借錢比例不高，財務狀況穩健" : "借錢比例偏高，要留意償債能力"}。</p>`);
+    P.push(artChart("圖：財務體質（近8季季末）", qLb, [
+      {name: "負債比%", color: "#e11d48", type: "line", values: qVals(e.debtR), fmt: pctF},
+      {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1,
+       values: qVals(e.currR), fmt: v => fmt(v) + " 倍"}],
+      "紅線負債比越低借錢越少；藍線流動比（右軸）1.5 倍以上，短期還款比較沒壓力。"));
+  }
   if (isNum(peNow) && ttmEps)
     P.push(`<p>${esc(s.name)}（${s.code}）股價 ${fmt(s.close)} 元，對照近四季 EPS ${ttmEps} 元，本益比約 <b>${fmt(peNow,1)} 倍</b>。` +
       `若給 12~15 倍，合理價約 <b>${fmtInt(ttmEps*12)}~${fmtInt(ttmEps*15)} 元</b>（此為推論，前提是獲利能延續）。</p>`);
@@ -9157,14 +9195,14 @@ function renderFullReport(s, e) {
       `<td class="${cls(instTotal(x))}">${isNum(instTotal(x)) ? signed(instTotal(x),0) : "—"}</td></tr>`).join("");
   const peerTable = peerRows
     ? `<div class="fin-box"><h4>同業比較（${esc(s.industry || "")}，依成交值）</h4>` +
-      `<table class="peer-table"><thead><tr><th>公司</th><th>股價</th><th>本益比</th><th>毛利率</th><th>月營收年增</th><th>營收月增</th><th>營收累計年增</th><th>殖利率</th><th>法人買賣超近五日（張）</th></tr></thead>` +
+      `<div class="peer-table-wrap"><table class="peer-table"><thead><tr><th>公司</th><th>股價</th><th>本益比</th><th>毛利率</th><th>月營收年增</th><th>營收月增</th><th>營收累計年增</th><th>殖利率</th><th>法人買賣超近五日（張）</th></tr></thead>` +
       `<tbody><tr class="peer-self"><td>${esc(s.code)} ${esc(s.name)}</td><td>${isNum(s.close) ? fmt(s.close) : "—"}</td>` +
       `<td>${isNum(s.pe) ? fmt(s.pe, 1) : "—"}</td><td>${isNum(last(e.gm)) ? fmt(last(e.gm)) + "%" : "—"}</td>` +
       `<td>${isNum(s.revenueMonthYoY) ? fmt(s.revenueMonthYoY) + "%" : "—"}</td>` +
       `<td>${isNum(s.revenueMonthMoM) ? fmt(s.revenueMonthMoM) + "%" : "—"}</td>` +
       `<td>${isNum(s.revenueCumYoY) ? fmt(s.revenueCumYoY) + "%" : "—"}</td>` +
       `<td>${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</td>` +
-      `<td class="${cls(instTotal(s))}">${isNum(instTotal(s)) ? signed(instTotal(s),0) : "—"}</td></tr>${peerRows}</tbody></table></div>`
+      `<td class="${cls(instTotal(s))}">${isNum(instTotal(s)) ? signed(instTotal(s),0) : "—"}</td></tr>${peerRows}</tbody></table></div></div>`
     : "";
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析</div>` +
     `<div class="watch-analysis-grid">${sec("公司簡介", intro)}${sec("最近營運", ops)}` +
