@@ -1,7 +1,7 @@
 {
  "meta": {
   "dataDate": "2026-12-21",
-  "updatedAt": "2026-12-22 04:18 (Asia/Taipei)",
+  "updatedAt": "2026-12-22 06:21 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-21",
@@ -449,7 +449,7 @@
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
    "bigHolder400Ratio": 1995,
-   "bigHolder400PrevRatio": 948,
+   "bigHolder400PrevRatio": 964,
    "foreignNet": 1916,
    "marginBalance": 1875,
    "sblNet": 1887,
