@@ -131,6 +131,24 @@ let PERM_TEMPLATES = {
   "全部關閉": {astro:[], aplus:[]}
 };
 let currentPerms = null; // null=未設定，全部開放
+let currentUserDoc = null; // 自己的 users 文件（已核准課程、加開申請狀態）
+/* 課程 → 專區權限（第二次申請加開時聯集進 extraPerms，不動原 perms/範本） */
+const COURSES = ["AI星際尋星令(太空人)", "A+課程(尚未開課)", "致富軌跡"];
+const COURSE_PERMS = {
+  "AI星際尋星令(太空人)": () => ({astro: ASTRO_FEATURES.map(x=>x[0]), aplus: []}),
+  "A+課程(尚未開課)": () => ({astro: [], aplus: APLUS_FEATURES.map(x=>x[0])}),
+  "致富軌跡": () => ({astro: [], aplus: ["digest"]})
+};
+function unionPerms(base, extra) {
+  if (!base) return null; // 未設定=全開，加開不影響
+  const u = (a,b) => [...new Set([...(a||[]), ...(b||[])])];
+  return {astro: u(base.astro, extra && extra.astro), aplus: u(base.aplus, extra && extra.aplus)};
+}
+function coursePermsUnion(courses, existing) {
+  let out = {astro: [...((existing||{}).astro||[])], aplus: [...((existing||{}).aplus||[])]};
+  (courses||[]).forEach(c => { if (COURSE_PERMS[c]) out = unionPerms(out, COURSE_PERMS[c]()); });
+  return out;
+}
 let currentZone = "home", currentView = "home";
 function permSet() {
   if (canAdmin() || demoMode || !currentPerms) return null; // null=全開
@@ -666,14 +684,16 @@ async function checkApproval(user) {
     return;
   }
   const applyDoc = (data) => {
+    currentUserDoc = data;
     isAdmin = data.role === "admin" && data.status === "approved" && !isExpiredUser(data);
-    currentPerms = (data.perms && typeof data.perms === "object") ? data.perms : null;
+    currentPerms = unionPerms(
+      (data.perms && typeof data.perms === "object") ? data.perms : null, data.extraPerms);
     // 有套範本的帳號，權限即時跟範本走（範本改了，進站看到的就跟著改）
     if (data.permTemplate && db) {
       db.collection("config").doc("permTemplates").get().then(tdoc => {
         const tpls = tdoc.exists ? (tdoc.data().templates || {}) : {};
         if (tpls[data.permTemplate]) {
-          currentPerms = tpls[data.permTemplate];
+          currentPerms = unionPerms(tpls[data.permTemplate], data.extraPerms);
           applyPerms();
         }
       }).catch(() => {});
@@ -682,6 +702,7 @@ async function checkApproval(user) {
     if (data.status === "approved" && !isExpiredUser(data)) {
       if ($("#app").hidden) enterApp();
       else { applyPerms(); if (canAdmin()) renderAdmin(); }
+      renderExtraApply();
       return true;
     }
     if (data.status === "approved" && isExpiredUser(data)) {
@@ -702,6 +723,110 @@ async function checkApproval(user) {
     $("#pending-email").textContent = user.email;
     showGate("pending"); bindSubShot(); applyPreData(user);
   }
+}
+
+
+/* ===== 第二次申請：已核准會員再報名其他課程，申請加開權限 =====
+   寫入 users/{uid}.extraApply={courses,shots,status:"pending",appliedAt}；
+   管理員核准後把課程權限聯集進 extraPerms，原 perms/範本/到期日不動。 */
+let extraShots = [];
+function compressShotFiles(files) {
+  return Promise.all([...files].slice(0, 3).map(file => new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 900 / img.width);
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      res(cv.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = () => res(null);
+    img.src = URL.createObjectURL(file);
+  }))).then(a => a.filter(Boolean));
+}
+function renderExtraApply() {
+  const panel = $("#extra-apply-panel"), body = $("#extra-apply-body");
+  if (!panel || !body) return;
+  if (demoMode || canAdmin() || !currentUser || !currentUserDoc ||
+      currentUserDoc.status !== "approved") { panel.hidden = true; return; }
+  const sig = [currentUserDoc.subCourse || "",
+    currentUserDoc.extraApply ? currentUserDoc.extraApply.status + "|" +
+      (currentUserDoc.extraApply.courses || []).join(",") + "|" +
+      (currentUserDoc.extraApply.appliedAt || "") : ""].join("::");
+  if (panel.dataset.sig === sig && body.innerHTML) { panel.hidden = false; return; }
+  panel.dataset.sig = sig;
+  panel.hidden = false;
+  const approved = (currentUserDoc.subCourse || "").split("、").filter(Boolean);
+  const ex = currentUserDoc.extraApply || null;
+  const pending = ex && ex.status === "pending";
+  const remain = COURSES.filter(c => !approved.includes(c));
+  let html = `<p class="hint">目前已核准課程：${approved.length ? esc(approved.join("、")) : "（尚未記錄）"}。` +
+    `之後再報名其他課程，在這裡選課程並上傳訂閱紀錄截圖送出，站長審核通過後直接加開該專區，原本的權限不受影響，不用重新申請帳號。</p>`;
+  if (pending) {
+    html += `<p><b>⏳ 加開申請審核中：</b>${esc((ex.courses || []).join("、"))}` +
+      `${ex.appliedAt ? "（" + new Date(ex.appliedAt).toLocaleString("zh-TW") + " 送出）" : ""}，審核通過後重新整理即可看到新專區。</p>` +
+      `<button type="button" class="btn-ghost small" id="extra-cancel">取消這次申請</button>`;
+  } else if (!remain.length) {
+    html += `<p class="hint">三個課程都已核准，沒有可再申請的課程。</p>`;
+  } else {
+    if (ex && ex.status === "rejected")
+      html += `<p class="gate-error">上次加開申請（${esc((ex.courses || []).join("、"))}）未通過，可確認訂閱後重新申請。</p>`;
+    if (ex && ex.status === "approved")
+      html += `<p class="hint">✅ 已加開：${esc((ex.courses || []).join("、"))}。</p>`;
+    html += `<p>要加開哪個課程？（可複選，已核准的不用再選）</p>` +
+      COURSES.map(c => approved.includes(c)
+        ? `<label><input type="checkbox" disabled checked> ${esc(c)}（已核准）</label>`
+        : `<label><input type="checkbox" class="extra-course" value="${esc(c)}"> ${esc(c)}</label>`).join("") +
+      `<p>訂閱紀錄截圖（選幾個課程就上傳幾張，最多三張）</p>
+       <input id="extra-shot" type="file" accept="image/*" multiple>
+       <p id="extra-msg" class="hint">請勾選要加開的課程並上傳訂閱紀錄截圖。</p>
+       <button type="button" class="btn-primary" id="extra-submit" disabled>送出加開申請</button>`;
+  }
+  body.innerHTML = html;
+  const cancel = $("#extra-cancel");
+  if (cancel) cancel.addEventListener("click", async () => {
+    cancel.disabled = true;
+    try {
+      await db.collection("users").doc(currentUser.uid)
+        .update({extraApply: firebase.firestore.FieldValue.delete()});
+    } catch (e) { cancel.disabled = false; alert("取消失敗：" + e.message); }
+  });
+  const submit = $("#extra-submit");
+  if (!submit) return;
+  const refresh = () => {
+    const picked = document.querySelectorAll(".extra-course:checked").length;
+    const ok = picked > 0 && extraShots.length >= picked;
+    submit.disabled = !ok;
+    const msg = $("#extra-msg");
+    if (msg) msg.textContent = ok ? "資料齊全，按下方送出加開申請。"
+      : picked === 0 ? "請勾選要加開的課程並上傳訂閱紀錄截圖。"
+      : "已勾 " + picked + " 個課程，請上傳 " + picked + " 張訂閱紀錄截圖（目前 " + extraShots.length + " 張）。";
+  };
+  document.querySelectorAll(".extra-course").forEach(cb => cb.addEventListener("change", refresh));
+  const input = $("#extra-shot");
+  if (input) input.addEventListener("change", async () => {
+    extraShots = await compressShotFiles(input.files || []);
+    refresh();
+  });
+  submit.addEventListener("click", async () => {
+    const picked = [...document.querySelectorAll(".extra-course:checked")].map(x => x.value);
+    if (!picked.length || extraShots.length < picked.length) return;
+    submit.disabled = true;
+    try {
+      await db.collection("users").doc(currentUser.uid).update({
+        extraApply: {courses: picked, shots: extraShots.slice(0, picked.length),
+                     status: "pending", appliedAt: Date.now()}
+      });
+      extraShots = [];
+      const msg = $("#extra-msg");
+      if (msg) msg.textContent = "已送出加開申請，等待站長審核；原權限照常使用。";
+    } catch (e) {
+      submit.disabled = false;
+      const msg = $("#extra-msg");
+      if (msg) msg.textContent = "送出失敗：" + e.message + "（請確認 Firestore 規則已發布最新版）";
+    }
+  });
+  refresh();
 }
 
 function initAuth() {
@@ -4279,7 +4404,7 @@ function permBoxHtml(u, disabled) {
     ${group("astro","🚀 太空人",ASTRO_FEATURES)}
     ${group("aplus","A+",APLUS_FEATURES)}
     </div>
-    <p class="hint">目前儲存的權限：太空人 ${(cur.astro||[]).length} 個、A+ ${(cur.aplus||[]).length} 個${u.role === "admin" ? "；此帳號是管理員，管理員一律全部開放，範本不限制管理員" : ""}</p>
+    <p class="hint">目前儲存的權限：太空人 ${(cur.astro||[]).length} 個、A+ ${(cur.aplus||[]).length} 個${u.extraPerms ? `；另加開太空人 ${(u.extraPerms.astro||[]).length} 個、A+ ${(u.extraPerms.aplus||[]).length} 個（第二次申請核准，儲存範本/勾選不影響加開）` : ""}${u.role === "admin" ? "；此帳號是管理員，管理員一律全部開放，範本不限制管理員" : ""}</p>
     <p class="hint" data-perm-tpl-note ${u.permTemplate ? "" : 'style="display:none"'}>已用範本「${esc(u.permTemplate || "")}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。</p>
   </div>`;
 }
@@ -4302,7 +4427,8 @@ async function renderAdmin() {
       rejected: users.filter(u => u.status === "rejected").length,
       admins: users.filter(u => u.role === "admin").length,
       expiring: users.filter(u => { const d = expiresDateStr(u.expiresAt); return d && d >= today && d <= soon; }).length,
-      expired: users.filter(u => isExpiredUser(u)).length
+      expired: users.filter(u => isExpiredUser(u)).length,
+      extraPending: users.filter(u => u.extraApply && u.extraApply.status === "pending").length
     };
     const searchHtml = `<div class="admin-search">
       <input type="search" id="admin-email-search" placeholder="搜尋 Email、姓名或備註…" autocomplete="off">
@@ -4317,6 +4443,7 @@ async function renderAdmin() {
       ${statCard("admin", "管理員", stats.admins)}
       ${statCard("expiring", "30天內到期", stats.expiring)}
       ${statCard("expired", "已到期", stats.expired)}
+      ${statCard("extra", "加開待審", stats.extraPending)}
     </div>
     <p class="hint" data-stat-note style="display:none"></p>
     <p class="hint">${isOwner ? "站長可指定/取消管理員與刪除帳號。" : "管理員可核准/拒絕、編輯備註與到期日；指定管理員與刪除僅限站長。"}到期日空白＝不限期，到期當天仍可使用，隔天起無法進入。</p>`;
@@ -4357,7 +4484,7 @@ async function renderAdmin() {
       const isSelfRow = currentUser && u.id === currentUser.uid;
       const isOwnerRow = (u.email || "").toLowerCase() === String(window.OWNER_EMAIL || "").toLowerCase();
       const expiring = exp && exp >= today && exp <= soon;
-      return `<div class="admin-row" data-row="${u.id}" data-status="${u.status}" data-role="${u.role || "user"}" data-expired="${expired ? 1 : 0}" data-expiring="${expiring ? 1 : 0}" data-search="${esc(((u.email || "") + " " + (u.displayName || "") + " " + (u.note || "")).toLowerCase())}">
+      return `<div class="admin-row" data-row="${u.id}" data-status="${u.status}" data-role="${u.role || "user"}" data-expired="${expired ? 1 : 0}" data-expiring="${expiring ? 1 : 0}" data-extra="${u.extraApply && u.extraApply.status === "pending" ? 1 : 0}" data-search="${esc(((u.email || "") + " " + (u.displayName || "") + " " + (u.note || "")).toLowerCase())}">
         <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
         <div class="meta">訂閱課程：${u.subCourse ? esc(u.subCourse) : "尚未填寫"}</div>
         ${(u.subShots && u.subShots.length ? u.subShots : u.subShot ? [u.subShot] : []).length
@@ -4383,6 +4510,17 @@ async function renderAdmin() {
           ${isOwner || !isSelfRow ? `<button class="btn" data-save="${u.id}">儲存</button>` : '<span class="hint">自己的帳號不可自行修改</span>'}
         </div>
         ${permBoxHtml(u, !isOwner && isSelfRow)}
+        ${u.extraApply ? `<div class="perm-box extra-apply-box"><h4>第二次申請（加開課程）</h4>
+          <div class="meta">申請課程：${esc((u.extraApply.courses || []).join("、"))}・狀態：${{pending:"待審核",approved:"已核准加開",rejected:"已拒絕"}[u.extraApply.status] || esc(u.extraApply.status || "")}${u.extraApply.appliedAt ? "・" + new Date(u.extraApply.appliedAt).toLocaleString("zh-TW") + " 送出" : ""}</div>
+          ${(u.extraApply.shots || []).length ? `<div class="meta">訂閱紀錄截圖 ${u.extraApply.shots.length} 張：<br>` +
+            u.extraApply.shots.map(x => `<img src="${x}" alt="加開申請截圖" class="sub-shot-thumb" style="max-width:200px;border-radius:8px;margin:4px 4px 0 0;cursor:zoom-in">`).join("") + `</div>`
+            : `<div class="meta">尚未上傳訂閱紀錄截圖</div>`}
+          ${u.extraApply.status === "pending" && (isOwner || !isSelfRow) ? `<div class="admin-actions">
+            ${(u.extraApply.shots || []).length >= (u.extraApply.courses || []).length && (u.extraApply.courses || []).length
+              ? `<button class="btn-approve" data-extra-approve="${u.id}">核准加開（原權限不變）</button>`
+              : `<button class="btn-approve" disabled title="未提供足夠訂閱紀錄截圖，不能核准">未提供截圖，不能核准</button>`}
+            <button class="btn-reject" data-extra-reject="${u.id}">拒絕加開</button></div>` : ""}
+        </div>` : ""}
         <div class="admin-actions">
           ${u.status !== "approved" && (isOwner || !isSelfRow)
             ? ((u.subShots && u.subShots.length ? u.subShots.length : u.subShot ? 1 : 0) >= (u.subCourse ? u.subCourse.split("、").length : 99) && u.subCourse
@@ -4422,6 +4560,7 @@ async function renderAdmin() {
         : key === "admin" ? row.dataset.role === "admin"
         : key === "expired" ? row.dataset.expired === "1"
         : key === "expiring" ? row.dataset.expiring === "1"
+        : key === "extra" ? row.dataset.extra === "1"
         : row.dataset.status === key;
       let shown = 0;
       box.querySelectorAll(".admin-row").forEach(row => {
@@ -4511,6 +4650,23 @@ async function renderAdmin() {
         b.disabled = false;
         alert("刪除失敗：" + e.message + "\n刪除僅限站長，請確認 Firestore 規則已發布。");
       }
+    }));
+    box.querySelectorAll("[data-extra-approve]").forEach(b => b.addEventListener("click", () => {
+      const u = users.find(x => x.id === b.dataset.extraApprove);
+      if (!u || !u.extraApply) return;
+      const courses = u.extraApply.courses || [];
+      const merged = [...new Set([...(u.subCourse || "").split("、").filter(Boolean), ...courses])];
+      upd(u.id, {
+        subCourse: merged.join("、"),
+        extraPerms: coursePermsUnion(courses, u.extraPerms),
+        extraApply: {...u.extraApply, status: "approved", decidedAt: Date.now()}
+      }, b);
+    }));
+    box.querySelectorAll("[data-extra-reject]").forEach(b => b.addEventListener("click", () => {
+      const u = users.find(x => x.id === b.dataset.extraReject);
+      if (!u || !u.extraApply) return;
+      if (confirm("確定拒絕這次加開申請？原權限不受影響。"))
+        upd(u.id, {extraApply: {...u.extraApply, status: "rejected", decidedAt: Date.now()}}, b);
     }));
   } catch (e) {
     box.innerHTML = '<p class="hint">讀取失敗：' + esc(e.message) + "。請到 Firebase 主控台 → Firestore Database → 規則，貼上修正版規則全文並按「發布」，發布後點重新讀取（站長讀取不依賴管理員權限，發布修正版即可）。</p>"

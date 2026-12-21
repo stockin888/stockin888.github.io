@@ -1516,3 +1516,5 @@ body.in-astro .stock-link:hover{text-decoration:none}
 th{cursor:pointer;user-select:none}
 th[data-sort-dir=desc]::after{content:' ▼'}
 th[data-sort-dir=asc]::after{content:' ▲'}
+#extra-apply-body label{display:block;margin:6px 0}
+.extra-apply-box{border-color:var(--accent2,#7c3aed)}

@@ -37,7 +37,10 @@ service cloud.firestore {
 
     // 使用者申請/審核紀錄：users/{uid}
     // 欄位：email、displayName、status、createdAt、role(user/admin)、note、expiresAt、
-    //       perms{astro:[...],aplus:[...]}（可觀看功能勾選）、permTemplate（會員範本名）
+    //       perms{astro:[...],aplus:[...]}（可觀看功能勾選）、permTemplate（會員範本名）、
+    //       subCourse/subShots（訂閱課程與截圖）、
+    //       extraApply{courses,shots,status,appliedAt}（第二次申請加開）、
+    //       extraPerms{astro,aplus}（加開核准後聯集的權限，不動 perms/範本）
     match /users/{uid} {
       // 站長可讀全部（審核管理頁）——獨立一條，不依賴管理員判斷
       allow get, list: if isOwner();
@@ -56,7 +59,21 @@ service cloud.firestore {
         && !('note' in request.resource.data)
         && !('expiresAt' in request.resource.data)
         && !('perms' in request.resource.data)
-        && !('permTemplate' in request.resource.data);
+        && !('permTemplate' in request.resource.data)
+        && !('extraPerms' in request.resource.data)
+        && !('extraApply' in request.resource.data);
+
+      // 本人：只能更新自己的申請資料（訂閱課程/截圖/第二次加開申請），
+      // 不能改 status/role/perms/permTemplate/note/expiresAt/email；
+      // 加開申請自己送出時 status 必須是 pending（不能自己核准加開）
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['subCourse', 'subShot', 'subShots', 'extraApply'])
+        && (!('extraApply' in request.resource.data)
+            || request.resource.data.extraApply.status == 'pending'
+            || (('extraApply' in resource.data)
+                && request.resource.data.extraApply == resource.data.extraApply));
 
       // 站長：全權（核准/拒絕/指定取消管理員/備註/到期日/刪除）
       // ——獨立一條，不依賴管理員判斷
