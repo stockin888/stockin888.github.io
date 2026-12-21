@@ -2086,11 +2086,15 @@ def _branch_buy_history(entry):
         hist[entry["branchTopDate"]] = entry["branchBuyTop"]
     return [[d, hist[d]] for d in sorted(hist)[-7:]]
 
-def _accumulation(entry, shares_outstanding, krows):
-    """主力囤貨分點偵測：非隔日沖分點連續交易日進買超榜（前15名）且
-    累計買超達門檻（>=200張或>=股本0.2%）。連續以實際交易日曆核對，
-    缺榜日即中斷、不推估榜外買賣。估計均價以各日收盤價按張數加權，
-    非實際成交均價；缺收盤價就不給均價。回傳最多3個分點。"""
+def _accumulation(entry, shares_outstanding, krows, volume=None):
+    """主力囤貨分點偵測（Chia 2026-12-22：幾天算囤貨每家不同、由系統
+    判斷）：非隔日沖分點連續交易日進買超榜（前15名）。自適應門檻：
+    所需累計張數依股本（0.1%）與當日成交量（5%）取較小者、夾在
+    30~300張——小股本/低量門檻低、大股本/高量門檻高；累計達門檻
+    連續2日初步跡象、3日以上主力囤貨（strong）；未達門檻但連續
+    3日以上列初步觀察（慢速囤貨）。連續以實際交易日曆核對，缺榜日
+    即中斷、不推估榜外買賣。估計均價以各日收盤價按張數加權，非實際
+    成交均價；缺收盤價就不給均價。回傳前3名。"""
     hist = _branch_buy_history(entry)
     if len(hist) < 2 or hist[-1][0] != entry.get("branchTopDate"):
         return []
@@ -2120,10 +2124,12 @@ def _accumulation(entry, shares_outstanding, krows):
             continue
         share_pct = (cum / shares_outstanding * 100
                      if shares_outstanding else None)
-        if cum < 200 and not (share_pct is not None and share_pct >= 0.2):
-            continue
+        cap_t = shares_outstanding * 0.001 if shares_outstanding else 200
+        vol_t = volume * 0.05 if volume else 200
+        thresh = max(30, min(300, cap_t, vol_t))
+        # 前3名都顯示；自適應門檻決定 strong 標示
         item = {"n": name, "days": days, "net": cum,
-                "todayNet": today_net,
+                "todayNet": today_net, "strong": days >= 3 and cum >= thresh,
                 "from": trading[pos[hist[-1][0]] - days + 1],
                 "to": hist[-1][0]}
         if share_pct is not None:
@@ -2131,7 +2137,7 @@ def _accumulation(entry, shares_outstanding, krows):
         if priced == cum and cum:
             item["avgPrice"] = round(weighted / cum, 2)
         out.append(item)
-    out.sort(key=lambda x: (-x["days"], -x["net"]))
+    out.sort(key=lambda x: (-x["net"], -x["days"]))
     return out[:3]
 
 def _yahoo_main(code, market):
@@ -2418,7 +2424,8 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                 s.pop("odFlip", None); s.pop("odFlipPrevDate", None)
             # 主力囤貨分點：連續買超累積（已囤張數＋估計均價）
             acc = _accumulation(entry, s.get("sharesOutstanding"),
-                                (history or {}).get(s["code"]))
+                                (history or {}).get(s["code"]),
+                                s.get("volume"))
             if acc:
                 s["accBuy"] = acc
             else:

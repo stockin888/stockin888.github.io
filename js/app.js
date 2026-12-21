@@ -956,11 +956,14 @@ if (btnLogoutExpired) btnLogoutExpired.addEventListener("click", doSwitchAccount
 /* ================= 資料載入 ================= */
 async function loadData() {
   try {
-    const [m, s] = await Promise.all([
+    const [m, s, bc] = await Promise.all([
       fetch("data/market.json", {cache: "no-cache"}).then(r => r.json()),
-      fetch("data/stocks.json", {cache: "no-cache"}).then(r => r.json())
+      fetch("data/stocks.json", {cache: "no-cache"}).then(r => r.json()),
+      fetch("data/broker_cache.json?t=" + Date.now(), {cache: "no-store"})
+        .then(r => r.ok ? r.json() : {}).catch(() => ({}))
     ]);
     MARKET = m; STOCKS = s.stocks || []; META = s.meta || m.meta || {};
+    applyAccumulation(STOCKS, bc || {});
   } catch (e) {
     MARKET = null; STOCKS = [];
     $("#meta-line").textContent = "資料載入失敗，請確認 data/market.json 與 data/stocks.json 存在。";
@@ -1002,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dg";
+const APP_VERSION = "20261221dh";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3615,6 +3618,84 @@ function holdWord(cur, prev, changePp) {
 }
 /* 隔日沖分點說明：買超榜含市場慣稱隔日沖分點（無官方名單）＋
    前一交易日買超分點今日轉賣超（隔日反手模式），誠實標示判斷依據 */
+/* 主力囤貨分點（Chia 2026-12-22：12/21 籌碼立即顯示前三名；
+   幾天算囤貨每家不同、由系統判斷）：直接讀分點快取的歷史買超榜
+   （前一交易日＋當日、之後累積近7日）即時計算，不等下一輪管線。
+   自適應門檻：所需累計張數依股本（0.1%）與當日成交量（5%）取較小者，
+   夾在 30～300 張之間——小股本/低量股門檻低、大股本/高量股門檻高；
+   累計達門檻連續2日即初步跡象、3日以上主力囤貨；累計未達門檻但
+   連續3日以上也列初步觀察（慢速囤貨）。非隔日沖分點、連續交易日
+   進買超榜前15名才算，缺榜即中斷、不推估榜外買賣。取前三名。 */
+const OVERNIGHT_BRANCHES = new Set(["凱基台北","凱基松山","富邦建國",
+  "元大土城永寧","元大土城永","國票敦北法人","統一士林","群益金鼎大安",
+  "中國信託忠孝","永豐金匯立"]);
+function isOvernightBranch(n) {
+  return OVERNIGHT_BRANCHES.has(n) || /(嘉義|虎尾)$/.test(n || "");
+}
+function accThreshold(s) {
+  const cap = isNum(s.sharesOutstanding) && s.sharesOutstanding > 0
+    ? s.sharesOutstanding * 0.001 : 200;
+  const vol = isNum(s.volume) && s.volume > 0 ? s.volume * 0.05 : 200;
+  return Math.max(30, Math.min(300, cap, vol));
+}
+function computeAccumulation(s, entry) {
+  if (!entry || !entry.branchTopDate || !Array.isArray(entry.branchBuyTop)) return [];
+  const hist = {};
+  for (const item of entry.branchBuyHistory || [])
+    if (Array.isArray(item) && item[0]) hist[item[0]] = item[1] || [];
+  if (entry.prevBranchTopDate && entry.prevBranchBuyTop)
+    hist[entry.prevBranchTopDate] = entry.prevBranchBuyTop;
+  hist[entry.branchTopDate] = entry.branchBuyTop;
+  const dates = Object.keys(hist).sort().slice(-7);
+  if (dates.length < 2 || dates[dates.length - 1] !== entry.branchTopDate) return [];
+  const byDate = {};
+  for (const d of dates) {
+    byDate[d] = {};
+    for (const row of hist[d] || [])
+      if (Array.isArray(row) && row[1] > 0) byDate[d][row[0]] = row[1];
+  }
+  // 均價：當日收盤＋前一交易日收盤（由漲跌幅回推）；更早日期無收盤就不給均價
+  const closes = {};
+  if (isNum(s.close)) {
+    closes[entry.branchTopDate] = s.close;
+    if (isNum(s.changePct) && s.changePct > -100)
+      closes[dates[dates.length - 2]] = s.close / (1 + s.changePct / 100);
+  }
+  const thresh = accThreshold(s), out = [];
+  for (const [name, todayNet] of Object.entries(byDate[entry.branchTopDate])) {
+    if (isOvernightBranch(name)) continue;
+    let days = 0, cum = 0, weighted = 0, priced = 0;
+    for (let i = dates.length - 1; i >= 0; i--) {
+      const net = byDate[dates[i]][name];
+      if (!net) break;
+      if (i < dates.length - 1) { // 與前一榜日期間隔過大視為不連續
+        const gap = (Date.parse(dates[i + 1]) - Date.parse(dates[i])) / 86400000;
+        if (gap > 4) break;
+      }
+      days++; cum += net;
+      if (isNum(closes[dates[i]])) { weighted += closes[dates[i]] * net; priced += net; }
+    }
+    if (days < 2) continue;
+    // 前三名都顯示；自適應門檻決定標「主力囤貨」或「初步跡象」
+    const item = {n: name, days, net: cum, todayNet,
+      from: dates[dates.length - days], to: entry.branchTopDate,
+      strong: days >= 3 && cum >= thresh};
+    if (isNum(s.sharesOutstanding) && s.sharesOutstanding > 0)
+      item.sharePct = Math.round(cum / s.sharesOutstanding * 10000) / 100;
+    if (priced === cum && cum > 0)
+      item.avgPrice = Math.round(weighted / cum * 100) / 100;
+    out.push(item);
+  }
+  out.sort((a, b) => (b.net / thresh - a.net / thresh) || (b.days - a.days));
+  return out.slice(0, 3);
+}
+function applyAccumulation(stocks, cache) {
+  for (const s of stocks || []) {
+    const acc = computeAccumulation(s, cache[s.code]);
+    if (acc.length) s.accBuy = acc;
+    else if (!Array.isArray(s.accBuy) || !s.accBuy.length) delete s.accBuy;
+  }
+}
 function overnightNote(s) {
   const parts = [];
   const branchDate = s.branchTopDate || "";
@@ -3641,8 +3722,10 @@ function overnightNote(s) {
       (isNum(x.avgPrice) ? `（估計均價約 ${fmt(x.avgPrice)} 元，以各日收盤價加權、非實際成交均價）` : "") +
       (isNum(x.sharePct) ? `，約占股本 ${fmt(x.sharePct)}%` : "") +
       `（${esc(x.from || "")}～${esc(x.to || branchDate)}，當日再買 ${fmtInt(x.todayNet)} 張）`).join("、");
-    const strong = s.accBuy.some(x => x.days >= 3);
-    parts.push(`${strong ? "主力囤貨提醒" : "初步囤貨跡象"}：${names}。同一分點持續收籌碼、不是一日買盤，後續看是否續買；分點不等於單一主力，轉賣超時要留意。`);
+    const strong = s.accBuy.some(x => x.strong || x.days >= 3);
+    parts.push(`${strong ? "主力囤貨提醒" : "初步囤貨跡象"}（前${s.accBuy.length}名）：${names}。同一分點持續收籌碼、不是一日買盤，後續看是否續買；分點不等於單一主力，轉賣超時要留意。`);
+  } else if (branchDate) {
+    parts.push(`${dayLabel}未見主力囤貨分點（無非隔日沖分點連續買超達自適應門檻；門檻依股本與成交量調整）。`);
   }
   if (Array.isArray(s.odFlip) && s.odFlip.length) {
     const names = s.odFlip.map(x =>
