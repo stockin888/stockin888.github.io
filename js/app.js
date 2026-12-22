@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ej";
+const APP_VERSION = "20261221ek";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3859,7 +3859,7 @@ function watchAnalysis(s) {
     if (/^規模約/.test(t)) return anaBars(`圖：${nm}折溢價（%）`,
       [pctRow("折溢價", etfPrem, 2)],
       "正值是溢價（市價比淨值貴）、負值是折價；溢價太高不要追。");
-    if (/配息|殖利率/.test(t)) return anaBars(`圖：${nm}配息（元）`,
+    if (/配息|殖利率/.test(t)) return anaDividend8y(s, anaBars(`圖：${nm}配息（元）`,
       [{label: "近一年合計",
         value: isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0
           ? s.dividendCashAnnual : null,
@@ -3868,7 +3868,7 @@ function watchAnalysis(s) {
        {label: "最近一次", value: isNum(s.dividendCash) ? s.dividendCash : null,
         text: isNum(s.dividendCash) ? fmt(s.dividendCash) + " 元" : "",
         color: "#38bdf8"}],
-      "配息不保證每次一樣多，也要看除息後有沒有填息。", {positive: true});
+      "配息不保證每次一樣多，也要看除息後有沒有填息。", {positive: true}));
     if (/^前十大成分股/.test(t)) {
       const tops = Array.isArray(s.etfTopHoldings) ? s.etfTopHoldings : [];
       return anaBars(`圖：${nm}前十大成分股權重（%）`,
@@ -4275,6 +4275,52 @@ function anaHoldingsTable(s, fallback) {
       (h.directors.at(-1) == null
         ? `<p class="hint">當月董監持股尚未申報公布（次月中申報），顯示「—」。</p>` : "") +
       `<p class="hint">歷月外資、董監與 400 張以上大戶持股比率；大戶占比越高，籌碼越集中在大戶手上。</p></div>`;
+  } catch (e) { return fallback || ""; }
+}
+
+/* 配息用近8年資料、有圖也有表（Chia 2026-12-22 截圖啟碁殖利率與配息
+   兩根橫條：配息用近8年資料有圖也有表）：資料同個股頁「股息政策」
+   的 dividend_history（年度｜現金｜股票），取最近8個年度連續軸，
+   缺年寫 0 不跳年（上市未滿8年只畫有資料的年份、不補假的早年）。
+   上圖柱狀（現金/股票，ETF 只有配息）、下表逐年數字；歷年資料
+   未載入/全缺時退回原橫條圖不留空白。 */
+function anaDividend8y(s, fallback) {
+  try {
+    const raw = ((typeof DIV_HIST !== "undefined" && DIV_HIST &&
+      DIV_HIST.history && DIV_HIST.history[s.code]) || [])
+      .filter(r => Array.isArray(r) && isNum(r[0]));
+    if (!raw.length) return fallback || "";
+    const isEtf = isEtfStock(s);
+    const byYear = {};
+    raw.forEach(r => { byYear[r[0]] = r; });
+    const endYear = Math.max(...raw.map(r => r[0]));
+    const startYear = Math.max(endYear - 7, Math.min(...raw.map(r => r[0])));
+    const rows = [];
+    for (let y = startYear; y <= endYear; y++) {
+      const r = byYear[y];
+      rows.push([y, r && isNum(r[1]) ? r[1] : 0, r && isNum(r[2]) ? r[2] : 0]);
+    }
+    if (!rows.some(r => r[1] > 0 || r[2] > 0)) return fallback || "";
+    const yld = isNum(s.dividendYieldCalc) ? s.dividendYieldCalc : s.dividendYield;
+    const cell = v => isNum(v) && v !== 0 ? fmt(v) : "0";
+    const hasStock = !isEtf && rows.some(r => r[2] > 0);
+    const table = `<div class="table-wrap div-table-wrap"><table class="div-table">` +
+      `<thead><tr><th>年度</th>${rows.map(r => `<th>${r[0]}</th>`).join("")}</tr></thead>` +
+      `<tbody><tr><td>${isEtf ? "配息(元)" : "現金股利(元)"}</td>` +
+      `${rows.map(r => `<td>${cell(r[1])}</td>`).join("")}</tr>` +
+      (isEtf ? "" : `<tr><td>股票股利(元)</td>${rows.map(r => `<td>${cell(r[2])}</td>`).join("")}</tr>`) +
+      (hasStock ? `<tr><td>合計(元)</td>${rows.map(r => `<td>${cell(r[1] + r[2])}</td>`).join("")}</tr>` : "") +
+      `</tbody></table></div>`;
+    return finChart({
+      title: `圖：${esc(s.name)}（${s.code}）近8年${isEtf ? "配息" : "股利"}（${startYear}–${endYear}，元）`,
+      labels: rows.map(r => r[0] + "年"),
+      series: [{name: isEtf ? "現金配息" : "現金股利", color: "#f59e0b", type: "bar",
+                values: rows.map(r => r[1]), fmt: v => fmt(v) + " 元"},
+               ...(isEtf ? [] : [{name: "股票股利", color: "#22c55e", type: "bar",
+                values: rows.map(r => r[2]), fmt: v => fmt(v) + " 元"}])],
+      note: (isNum(yld) ? `目前殖利率 ${fmt(yld)}%；` : "") +
+        "每一根柱子是一年配的錢，下表是逐年數字；配息不保證每次一樣多，也要看除息後有沒有填息。",
+      foot: table, height: 230});
   } catch (e) { return fallback || ""; }
 }
 
@@ -10347,13 +10393,13 @@ function renderEtfReport(s) {
       values: tops.map(h => isNum(h.weight) ? h.weight : null),
       fmt: v => fmt(v, 1) + "%"}],
     "權重越高的成分股，對這檔 ETF 漲跌影響越大。") : "";
-  const divChart = isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0 ? etfChart(
+  const divChart = anaDividend8y(s, isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0 ? etfChart(
     `圖：${esc(s.name)}（${s.code}）配息（元）`,
     isNum(s.dividendCash) ? ["近一年合計", "最近一次"] : ["近一年合計"],
     [{name: "配息", color: "#a78bfa", type: "bar",
       values: isNum(s.dividendCash) ? [s.dividendCashAnnual, s.dividendCash]
         : [s.dividendCashAnnual], fmt: v => fmt(v) + " 元"}],
-    "配息不保證每次一樣多，也要看除息後有沒有填息。") : "";
+    "配息不保證每次一樣多，也要看除息後有沒有填息。") : "");
   const chipChart = etfChart(
     `圖：${esc(s.name)}（${s.code}）法人買賣超（張）`, ["外資", "投信", "自營商"],
     [{name: "買賣超", color: "#e11d48", type: "bar", colorBySign: true,
@@ -10495,7 +10541,7 @@ function renderArticle(s, e) {
   }
   if (isNum(s.dividendYield)) {
     P.push(`<p>目前殖利率 ${fmt(s.dividendYield)}%。</p>`);
-    P.push(anaBars(`圖：${esc(s.name)}（${s.code}）殖利率與配息`, [
+    P.push(anaDividend8y(s, anaBars(`圖：${esc(s.name)}（${s.code}）殖利率與配息`, [
       {label: "殖利率%", value: s.dividendYield,
        text: fmt(s.dividendYield) + "%", color: "#a78bfa"},
       {label: "近一年配息（元）",
@@ -10504,7 +10550,7 @@ function renderArticle(s, e) {
        text: isNum(s.dividendCashAnnual) ? fmt(s.dividendCashAnnual) + " 元" : "",
        color: "#38bdf8"}],
       "殖利率是配息占股價的比例；配息不保證每次一樣多，也要看除息後有沒有填息。",
-      {positive: true}));
+      {positive: true})));
   }
   if (isNum(last(e.roe)) || isNum(last(e.roa))) {
     P.push(`<p>觀察 ROA 及 ROE：最新單季 ROE（年化）${isNum(last(e.roe))?fmt(last(e.roe))+"%":"—"}、ROA ${isNum(last(e.roa))?fmt(last(e.roa))+"%":"—"}，表現${isNum(last(e.roe)) && last(e.roe) > 10 ? "不錯" : "要再觀察"}。</p>`);
