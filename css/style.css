@@ -2077,3 +2077,8 @@ table.inventory-table td{overflow-wrap:normal;word-break:keep-all}
   .table-wrap tbody td .stock-link,.chip-table-wrap tbody td .stock-link,
   .chip-tag,.cell-sub{overflow-wrap:anywhere;word-break:normal}
 }
+.inv-risk-advice{margin:4px 0 14px;padding-left:22px;line-height:1.75}
+.inv-risk-advice li{margin:4px 0}
+.inv-risk-table{width:100%;border-collapse:collapse}
+.inv-risk-table th,.inv-risk-table td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+.inv-risk-table th:first-child,.inv-risk-table td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}

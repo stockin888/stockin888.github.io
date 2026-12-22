@@ -1241,7 +1241,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ex";
+const APP_VERSION = "20261221ey";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3748,6 +3748,8 @@ function applyLiveQuotesToDom() {
   });
   const pieEl = document.querySelector("#inv-pie");
   if (pieEl) pieEl.innerHTML = invPieHtml(per.map(r => ({name: r.name || r.code, value: r.value})));
+  const riskEl = document.querySelector("#inv-risk");
+  if (riskEl) riskEl.innerHTML = invRiskHtml(per.map(r => ({code: r.code, name: r.name || r.code, value: r.value})));
 }
 
 /* 自選股持股試算：張數/股數＋成本價，存 localStorage；算報酬率與預估股息 */
@@ -7097,6 +7099,155 @@ function invPieHtml(items) {
         class="inv-pie-center">持股佔比</text></svg>
     <div class="inv-pie-legend">${legend}</div></div>`;
 }
+/* 持股總風險（Beta）：個股近250個交易日日報酬對加權指數日報酬迴歸
+   beta=cov(個股,大盤)/var(大盤)；組合beta=市值權重加權。組合年化波動
+   以目前權重回推每日組合報酬（假設每日再平衡、持股不變）標準差×√252。
+   收盤價未還原權息，為估算；歷史不足60日不算、不編造。 */
+const INV_BETA_CACHE = {};
+function invBetaOf(code, idxRet) {
+  if (code in INV_BETA_CACHE) return INV_BETA_CACHE[code];
+  const dates = (KLINE && KLINE.dates) || [];
+  const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
+  const xs = [], ys = [];
+  for (let i = 1; i < dates.length; i++) {
+    const ir = idxRet.get(dates[i]);
+    const c0 = arr[i-1] && arr[i-1][3], c1 = arr[i] && arr[i][3];
+    if (!isNum(ir) || !isNum(c0) || !isNum(c1) || c0 <= 0) continue;
+    xs.push(ir); ys.push(c1 / c0 - 1);
+  }
+  const x = xs.slice(-250), y = ys.slice(-250);
+  let out = null;
+  if (x.length >= 60) {
+    const mx = x.reduce((a,b)=>a+b,0)/x.length, my = y.reduce((a,b)=>a+b,0)/y.length;
+    let cov = 0, varx = 0, vary = 0;
+    for (let i = 0; i < x.length; i++) { cov += (x[i]-mx)*(y[i]-my); varx += (x[i]-mx)**2; vary += (y[i]-my)**2; }
+    if (varx > 0) out = {beta: cov/varx, vol: Math.sqrt(vary/(x.length-1))*Math.sqrt(252)*100,
+      obs: x.length, rets: new Map(dates.slice(1).map((d,i)=>[d, null]))};
+    if (out) { // 每日報酬對照表（組合波動用），只留近250筆
+      out.rets = new Map();
+      const allD = [], allR = [];
+      for (let i = 1; i < dates.length; i++) {
+        const c0 = arr[i-1] && arr[i-1][3], c1 = arr[i] && arr[i][3];
+        if (isNum(c0) && isNum(c1) && c0 > 0) { allD.push(dates[i]); allR.push(c1/c0-1); }
+      }
+      allD.slice(-250).forEach((d,i,aa)=>out.rets.set(d, allR.slice(-250)[i]));
+    }
+  }
+  INV_BETA_CACHE[code] = out;
+  return out;
+}
+function invRiskStats(items) {
+  const tot = items.reduce((a,x)=>a+(x.value||0),0);
+  if (!tot || !KLINE || !MARKET) return null;
+  const series = ((MARKET.taiexSeries)||[]).filter(p=>p && p.date && isNum(p.close) &&
+    (!META.dataDate || p.date <= META.dataDate));
+  if (series.length < 61) return null;
+  const idxRet = new Map(), idxRets = [];
+  for (let i = 1; i < series.length; i++) {
+    const r = series[i].close/series[i-1].close - 1;
+    idxRet.set(series[i].date, r); idxRets.push(r);
+  }
+  const idxWin = idxRets.slice(-250);
+  const mi = idxWin.reduce((a,b)=>a+b,0)/idxWin.length;
+  const idxVol = Math.sqrt(idxWin.reduce((a,b)=>a+(b-mi)**2,0)/(idxWin.length-1))*Math.sqrt(252)*100;
+  const rows = items.map(x=>{
+    const b = invBetaOf(x.code, idxRet);
+    if (b) return {...x, weight: x.value/tot, beta: b.beta, vol: b.vol,
+      obs: b.obs, rets: b.rets, est: false};
+    // 槓桿/反向 ETF 多數不在 K 線歷史檔：以每日倍數推估 Beta 並標示推估
+    const mult = /正2|正向2|2倍/.test(x.name||"") || /L$/.test(x.code) ? 2
+      : /反1|反向/.test(x.name||"") || /R$/.test(x.code) ? -1 : null;
+    if (mult === null) return {...x, weight: x.value/tot, beta: null, vol: null,
+      obs: 0, rets: null, est: false};
+    const rets = new Map([...idxRet].slice(-250).map(([d,r])=>[d, mult*r]));
+    return {...x, weight: x.value/tot, beta: mult, vol: Math.abs(mult)*idxVol,
+      obs: 0, rets, est: true};
+  });
+  const covered = rows.filter(r=>isNum(r.beta));
+  const covW = covered.reduce((a,r)=>a+r.weight,0);
+  if (!covered.length || covW <= 0) return {rows, coverage:0, idxVol, obs: idxWin.length,
+    from: series[Math.max(0,series.length-idxWin.length-1)].date, to: series.at(-1).date};
+  const beta = covered.reduce((a,r)=>a+r.weight*r.beta,0)/covW;
+  covered.forEach(r=>r.contrib = r.weight/covW*r.beta);
+  // 組合每日報酬（目前權重、涵蓋持股正規化）→ 年化波動
+  const portRets = [];
+  for (const d of [...idxRet.keys()].slice(-250)) {
+    let pr = 0, ok = true;
+    for (const r of covered) {
+      const rr = r.rets && r.rets.get(d);
+      if (!isNum(rr)) { ok = false; break; }
+      pr += r.weight/covW*rr;
+    }
+    if (ok) portRets.push(pr);
+  }
+  let portVol = null;
+  if (portRets.length >= 60) {
+    const mp = portRets.reduce((a,b)=>a+b,0)/portRets.length;
+    portVol = Math.sqrt(portRets.reduce((a,b)=>a+(b-mp)**2,0)/(portRets.length-1))*Math.sqrt(252)*100;
+  }
+  const sorted = [...rows].sort((a,b)=>b.weight-a.weight);
+  const hhi = rows.reduce((a,r)=>a+r.weight*r.weight,0);
+  return {rows, beta, portVol, idxVol, coverage: covW*100, obs: idxWin.length,
+    from: series[Math.max(0,series.length-idxWin.length-1)].date, to: series.at(-1).date,
+    top1: sorted[0], top4w: sorted.slice(0,4).reduce((a,r)=>a+r.weight,0)*100,
+    effN: hhi ? 1/hhi : null, totValue: tot};
+}
+function invRiskHtml(items) {
+  const st = invRiskStats(items);
+  if (!st) return `<p class="hint">歷史資料不足，暫時無法計算 Beta（需至少 60 個交易日）。</p>`;
+  const money = v => Math.round(v).toLocaleString("zh-TW");
+  if (!isNum(st.beta)) return `<p class="hint">持股歷史資料不足（上市未滿約 60 個交易日），暫時無法計算 Beta，不以估計值代替。</p>`;
+  const b = st.beta;
+  const level = b >= 1.3 ? "明顯比大盤更會晃" : b >= 1.1 ? "比大盤略為積極"
+    : b >= 0.9 ? "跟大盤差不多" : b >= 0.6 ? "比大盤穩一些" : "明顯比大盤穩";
+  const card = (label, value, sub) => `<div class="card"><div class="label">${label}</div>
+    <div class="value">${value}</div><div class="sub">${sub||""}</div></div>`;
+  const scen = mv => st.totValue * b * mv;
+  const advice = [];
+  advice.push(`組合 Beta ${fmt(b)}，${level}：大盤漲跌 1%，持股大約跟著${b>=0?"同方向":"反方向"}動 ${fmt(Math.abs(b))}% 左右。`);
+  if (isNum(st.portVol) && isNum(st.idxVol))
+    advice.push(st.portVol > st.idxVol * 1.15
+      ? `年化波動 ${fmt(st.portVol,1)}%，比大盤 ${fmt(st.idxVol,1)}% 高，帳面起伏會比大盤大，心臟要比較大顆。`
+      : st.portVol < st.idxVol * 0.85
+      ? `年化波動 ${fmt(st.portVol,1)}%，低於大盤 ${fmt(st.idxVol,1)}%，整體相對平穩。`
+      : `年化波動 ${fmt(st.portVol,1)}%，與大盤 ${fmt(st.idxVol,1)}% 接近。`);
+  if (st.top1 && st.top1.weight >= 0.2)
+    advice.push(`最大持股「${esc(st.top1.name)}」佔 ${fmt(st.top1.weight*100,1)}%，單一檔就牽動兩成以上市值，建議留意它的消息與停損紀律，避免一檔出事整體受傷。`);
+  else if (st.top4w >= 60)
+    advice.push(`前 4 大持股合計佔 ${fmt(st.top4w,1)}%，集中度偏高，建議新資金優先補不同產業或分散檔數。`);
+  else
+    advice.push(`前 4 大持股合計佔 ${fmt(st.top4w,1)}%，等效分散約 ${fmt(st.effN,1)} 檔，集中度尚可。`);
+  const hi = [...st.rows].filter(r=>isNum(r.contrib)).sort((a,b2)=>Math.abs(b2.contrib)-Math.abs(a.contrib))[0];
+  if (hi && Math.abs(hi.contrib) >= 0.25)
+    advice.push(`風險貢獻最大的是「${esc(hi.name)}」（Beta ${fmt(hi.beta)}、佔 ${fmt(hi.weight*100,1)}%，貢獻組合 Beta ${fmt(hi.contrib)}），想降風險先從這一檔的比重下手最有效。`);
+  const lev = st.rows.filter(r=>/正2|正二|槓桿/.test(r.name||""));
+  if (lev.length)
+    advice.push(`持有槓桿型 ETF（${lev.map(r=>esc(r.name)).join("、")}），Beta 本來就約為大盤 2 倍，盤整震盪時會有耗損，不適合放著不管。`);
+  if (b >= 1.2)
+    advice.push(`整體偏積極：若近期大盤轉弱，跌幅可能放大，建議預留現金部位或降低高 Beta 持股比重，而不是在急跌時被迫賣。`);
+  else if (b <= 0.7)
+    advice.push(`整體偏保守：大盤大漲時可能跟不上，若目標是跟上大盤，可考慮適度提高股票型部位；若以守成為主，維持現況即可。`);
+  const trs = [...st.rows].sort((a,b2)=>(Math.abs(b2.contrib||0)-Math.abs(a.contrib||0)) || b2.weight-a.weight)
+    .map(r=>`<tr><td>${esc(r.name)}<span class="cell-sub">${esc(r.code)}</span></td>
+      <td>${fmt(r.weight*100,1)}%</td>
+      <td>${isNum(r.beta)?fmt(r.beta)+(r.est?"（推估）":""):"—"}</td>
+      <td>${isNum(r.contrib)?fmt(r.contrib):"—"}</td>
+      <td>${isNum(r.vol)?fmt(r.vol,1)+"%":"—"}</td></tr>`).join("");
+  return `<div class="cards inv-summary-cards">
+      ${card("組合 Beta", fmt(b), level)}
+      ${card("持股年化波動", isNum(st.portVol)?fmt(st.portVol,1)+"%":"—",
+        "大盤 " + fmt(st.idxVol,1) + "%")}
+      ${card("大盤跌 5% 情境", "約 −" + money(Math.abs(scen(-0.05))) + " 元",
+        "依 Beta 推估・市值 " + money(st.totValue) + " 元")}
+      ${card("大盤跌 10% 情境", "約 −" + money(Math.abs(scen(-0.10))) + " 元",
+        "前4大佔 " + fmt(st.top4w,1) + "%・等效 " + fmt(st.effN,1) + " 檔")}
+    </div>
+    <ul class="inv-risk-advice">${advice.map(a=>`<li>${a}</li>`).join("")}</ul>
+    <div class="table-wrap"><table class="inv-risk-table">
+      <thead><tr><th>持股</th><th>佔比</th><th>Beta</th><th>貢獻組合 Beta</th><th>年化波動</th></tr></thead>
+      <tbody>${trs}</tbody></table></div>
+    <p class="hint">算法：近 ${st.obs} 個交易日（${esc(st.from)}～${esc(st.to)}）個股日報酬對加權指數日報酬迴歸，組合 Beta 以市值權重加權，涵蓋市值 ${fmt(st.coverage,1)}%${st.coverage<99.95?"（歷史不足的持股未納入）":""}，槓桿/反向 ETF 無歷史序列者以每日倍數推估 Beta 並標示；收盤價未還原權息、假設持股不變，為風險估算不是預測，建議僅供參考、非投資買賣建議。</p>`;
+}
 function prevCloseFromKline(code, beforeDate) {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
@@ -7484,6 +7635,9 @@ async function renderInventory() {
           `<br>近一年現金股利合計×持股預估`)}
       </div>
       <div id="inv-pie">${invPieHtml(rows.map(r => ({name: r.s.name, value: r.value})))}</div>
+    </div>
+    <div class="panel"><h3>持股總風險（Beta） <span class="hint">對加權指數・近250個交易日</span></h3>
+      <div id="inv-risk">${invRiskHtml(rows.map(r => ({code: r.s.code, name: r.s.name, value: r.value})))}</div>
     </div>
     <div class="panel"><h3>庫存明細 <span class="hint">點欄位名稱可排序，手機可左右滑看其他欄位</span></h3>
       <div class="table-wrap inventory-wrap"><table class="inventory-table">
