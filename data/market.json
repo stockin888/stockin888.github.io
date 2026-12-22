@@ -1,13 +1,19 @@
 {
  "meta": {
   "dataDate": "2026-12-22",
-  "updatedAt": "2026-12-22 19:41 (Asia/Taipei)",
+  "twseDate": "2026-12-22",
+  "tpexDate": "2026-12-22",
+  "valuationDate": "2026-12-22",
+  "marginDate": "2026-12-22",
+  "marginDateMin": "2026-12-21",
+  "sblDate": "2026-12-22",
+  "updatedAt": "2026-12-22 20:55 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
-  "foreignHoldingDate": "2026-12-21",
+  "foreignHoldingDate": "2026-12-22",
   "holderDate": "2026-12-18",
   "holdingsHistory": {
-   "foreignSnapshots": 13,
+   "foreignSnapshots": 14,
    "holderSnapshots": 11
   },
   "branchCoverage": {
@@ -19,45 +25,38 @@
    "date": "2026-12-22",
    "diffDate": "2026-12-22",
    "mainDate": "2026-12-22",
+   "diffToday": 1982,
+   "diffLagging": 22,
+   "mainToday": 1982,
+   "mainLagging": 22,
    "source": "Yahoo主力/CMoney家數差（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 34,
+   "covered": 23,
    "total": 41,
    "coveredEtfs": [
-    "00402A",
+    "00401A",
     "00403A",
     "00405A",
     "00406A",
     "00407A",
     "00408A",
-    "00409A",
     "00410A",
-    "00411A",
-    "00412A",
     "00415A",
     "00416A",
     "00418A",
-    "00420A",
-    "00421A",
-    "00422A",
     "00980A",
     "00981A",
     "00982A",
-    "00983A",
     "00984A",
     "00985A",
     "00986A",
     "00987A",
-    "00988A",
-    "00989A",
     "00991A",
     "00992A",
     "00993A",
     "00994A",
     "00995A",
-    "00997A",
-    "00998A",
     "00999A"
    ],
    "missingEtfs": [
@@ -68,9 +67,7 @@
     "00990A",
     "00996A"
    ],
-   "noPrevEtfs": [
-    "00401A"
-   ],
+   "noPrevEtfs": [],
    "staleEtfs": [
     "00402A(2026-12-21)",
     "00409A(2026-12-21)",
@@ -130,8 +127,8 @@
     "00999A": "主動野村臺灣高息"
    },
    "errors": {
-    "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
-    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
+    "00400A": "HTTP Error 403: Forbidden",
+    "00996A": "HTTP Error 403: Forbidden"
    },
    "snapshotCorrections": [],
    "snapshotRejected": [],
@@ -238,13 +235,13 @@
   "blankCoverage": {
    "foreignHoldingRatio": 1996,
    "bigHolder400Ratio": 1996,
-   "bigHolder400PrevRatio": 1092,
+   "bigHolder400PrevRatio": 1108,
    "foreignNet": 1838,
-   "marginBalance": 1064,
-   "sblNet": 1066,
+   "marginBalance": 1875,
+   "sblNet": 1887,
    "industry": 1986,
    "epsQuarter": 1971,
-   "grossMargin": 1966,
+   "grossMargin": 1949,
    "dividendCashAnnual": 1471,
    "pe": 1554
   }
@@ -3907,7 +3904,7 @@
   },
   {
    "name": "投信",
-   "amount": -33.28
+   "amount": -20.6
   },
   {
    "name": "外資",
@@ -3915,7 +3912,7 @@
   },
   {
    "name": "合計",
-   "amount": -191.27
+   "amount": -178.59
   }
  ],
  "institutionalDate": "2026-12-22",
