@@ -1,7 +1,7 @@
 {
  "meta": {
   "dataDate": "2026-12-22",
-  "updatedAt": "2026-12-22 17:18 (Asia/Taipei)",
+  "updatedAt": "2026-12-22 17:41 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-21",
@@ -135,10 +135,7 @@
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [
-    "00416A 2026-12-22：覆寫已存快照（1 檔持股不同）",
-    "00987A 2026-12-22：覆寫已存快照（1 檔持股不同）"
-   ],
+   "snapshotCorrections": [],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
@@ -243,7 +240,7 @@
   "blankCoverage": {
    "foreignHoldingRatio": 1996,
    "bigHolder400Ratio": 1996,
-   "bigHolder400PrevRatio": 1076,
+   "bigHolder400PrevRatio": 1092,
    "foreignNet": 1838,
    "marginBalance": 1064,
    "sblNet": 1066,
@@ -3934,33 +3931,33 @@
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 3239.9,
-   "changePct": -0.24
+   "turnoverValue": 3262.1,
+   "changePct": -0.26
   },
   {
    "name": "電子零組件業",
-   "turnoverValue": 1355.9,
-   "changePct": -4.85
+   "turnoverValue": 1382.9,
+   "changePct": -4.79
   },
   {
    "name": "通信網路業",
-   "turnoverValue": 984.2,
+   "turnoverValue": 984.4,
    "changePct": 0.51
   },
   {
    "name": "電腦及週邊設備業",
-   "turnoverValue": 688.3,
-   "changePct": -1.19
+   "turnoverValue": 688.7,
+   "changePct": -1.2
   },
   {
    "name": "金融保險業",
-   "turnoverValue": 409.3,
-   "changePct": -2.12
+   "turnoverValue": 410.5,
+   "changePct": -2.11
   },
   {
    "name": "電機機械",
-   "turnoverValue": 372.5,
-   "changePct": 2.76
+   "turnoverValue": 372.9,
+   "changePct": 2.74
   },
   {
    "name": "其他電子業",
@@ -3969,7 +3966,7 @@
   },
   {
    "name": "光電業",
-   "turnoverValue": 206.5,
+   "turnoverValue": 206.8,
    "changePct": 0.81
   },
   {
@@ -3979,7 +3976,7 @@
   },
   {
    "name": "塑膠工業",
-   "turnoverValue": 172.5,
+   "turnoverValue": 173.8,
    "changePct": -4.82
   },
   {
