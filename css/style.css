@@ -1936,3 +1936,15 @@ footer{padding:10px 12px 40px}
   .panel{padding:10px 6px}
   .plain-sec,.watch-analysis-sec.plain-sec{padding:9px 7px}
 }
+
+/* 不論字體多大都要符合左右兩邊螢幕（Chia 2026-12-22 16:31）：
+   主內容/頁尾寬度與邊距由 applyFs 依字體倍率補償貼齊兩邊；
+   這裡再擋內層元素在大字體時撐破左右邊界——面板/卡片/圖卡不超寬、
+   長字串可斷行、按鈕列可換行，表格維持各自容器內捲動/卡片化。 */
+main,footer{box-sizing:border-box;min-width:0}
+.panel,.card,.plain-sec,.fin-box,.digest-section,.watch-card,.ae-row,.changelog-entry{
+  max-width:100%;min-width:0;overflow-wrap:break-word}
+.plain-sec h4,.fin-box h4,.digest-section h3,.ana-list{overflow-wrap:anywhere}
+.fin-toggle,.ind-bar,.trend-bar{flex-wrap:wrap;max-width:100%}
+.fin-toggle button,.ind-toggle{max-width:100%;white-space:normal}
+img,svg,canvas,video{max-width:100%}

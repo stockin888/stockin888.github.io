@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ek";
+const APP_VERSION = "20261221em";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -10868,6 +10868,19 @@ function renderFullReport(s, e) {
     [{name: "毛利率", color: "#38bdf8", type: "bar",
       values: peerGm.map(o => o.v), fmt: pctF}],
     `同業毛利率由高到低；${esc(s.name)}目前 ${isNum(last(e.gm)) ? fmt(last(e.gm)) : "—"}%，同業中位數 ${isNum(gmMed) ? fmt(gmMed) : "—"}%。`) : "";
+  /* 估值段講殖利率也要接配息圖（ek 後掃到漏處）：近8年配息圖+表，
+     歷年資料未載入/全缺時退回殖利率/近一年配息橫條（比照阿嘉式文章），
+     兩者都無數字時 anaBars 回空字串、不留空白圖。 */
+  const divChart = anaDividend8y(s, anaBars(`圖：${esc(s.name)}（${s.code}）殖利率與配息`, [
+    {label: "殖利率%", value: isNum(s.dividendYield) ? s.dividendYield : null,
+     text: isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "", color: "#a78bfa"},
+    {label: "近一年配息（元）",
+     value: isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0
+       ? s.dividendCashAnnual : null,
+     text: isNum(s.dividendCashAnnual) ? fmt(s.dividendCashAnnual) + " 元" : "",
+     color: "#38bdf8"}],
+    "殖利率是配息占股價的比例；配息不保證每次一樣多，也要看除息後有沒有填息。",
+    {positive: true}));
   const maChart = anaBars(`圖：${esc(s.name)}（${s.code}）股價 vs 月線（元）`, [
     {label: "股價", value: isNum(s.close) ? s.close : null,
      text: isNum(s.close) ? fmt(s.close) + " 元" : "", color: "#f59e0b"},
@@ -10907,7 +10920,14 @@ function renderFullReport(s, e) {
   const [chipHold, chipR2] = splitAt(chipR1, ["融資", "近20日法人囤貨"]);
   const [chipMargin, chipRest] = splitAt(chipR2, "近20日法人囤貨");
   const [techA, techB] = anaSplitBefore(tech, "月線在");
-  const [valA, valB] = anaSplitBefore(val, "毛利率同業中位數");
+  /* 估值拆三段講一段接一圖：本益比/淨值比→走勢圖、殖利率→近8年配息
+     圖+表、毛利率同業→毛利率同業圖。文字與數字不變，只在拆點把
+     「，/；」換成「。」（同既有拆法），不重複不漏句；殖利率為「—」
+     時配息圖仍顯示歷年配息。 */
+  const [valPre, valGm] = anaSplitBefore(val, "毛利率同業中位數");
+  const valYi = valPre.indexOf("殖利率");
+  const valPe = valYi > 0 ? valPre.slice(0, valYi).replace(/[，；。]$/, "。") : valPre;
+  const valYld = valYi > 0 ? valPre.slice(valYi) : "";
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析</div>` +
     `<div class="watch-analysis-grid">${secMix("公司簡介", introA, introChart, introB)}` +
     `${secMix("最近營運", opsA, revChart, opsEps, epsChart, opsRates, ratesChart,
@@ -10917,7 +10937,7 @@ function renderFullReport(s, e) {
     `${secMix("籌碼面", chipA, chipChart, chipHold, holdChart,
       chipMargin, marginChart, chipRest, accChart + odChart)}` +
     `${secMix("技術面", techA, techChart, techB, maChart)}` +
-    `${secMix("估值", valA, valChart, valB, gmPeerChart)}</div>` +
+    `${secMix("估值", valPe, valChart, valYld, divChart, valGm, gmPeerChart)}</div>` +
     peerTable +
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }
@@ -11635,16 +11655,39 @@ initAuth();
 
 /* ================= 字體大小（小/中/大/特大，記在 localStorage） ================= */
 (function(){
+  let curFs="1";
   function applyFs(v){
-    document.querySelectorAll("main, .gate-card").forEach(el=>{ el.style.zoom = v;
-      /* zoom 放大時補償寬度，避免手機版右側溢出切掉 */
-      el.style.width = (v>1 ? (100/v)+"%" : ""); });
+    curFs=String(v);
+    const z=parseFloat(v)||1;
+    /* 不論字體多大都要符合左右兩邊螢幕（Chia 2026-12-22 16:31 截圖，大字體時
+       內容左右各留一條邊、沒貼齊螢幕）。根因：舊版只在放大時把寬度補償成
+       100/倍率%，但 margin:0 auto 的自動置中邊距也會被 zoom 一起放大，
+       左右邊距被推大、內容總寬超過螢幕被裁；縮小（小字體）則沒補償，
+       內容只剩 90% 寬、兩邊留白。改法：四種字體一律寬度補償 100/倍率%，
+       左右邊距自己算（螢幕寬扣掉放大後內容寬、再除回倍率），貼齊兩邊；
+       寬螢幕超過內容上限 1680 時才置中留邊。頁尾同步縮放與主內容對齊。 */
+    const vw=document.documentElement.clientWidth||window.innerWidth||0;
+    const side=Math.max(0,(vw-1680*z)/2/z);
+    document.querySelectorAll("main, footer").forEach(el=>{
+      el.style.zoom=v;
+      el.style.width=(100/z)+"%";
+      el.style.marginLeft=side+"px";
+      el.style.marginRight=side+"px";
+    });
+    document.querySelectorAll(".gate-card").forEach(el=>{
+      el.style.zoom=v;
+      el.style.width="min(440px,"+(100/z)+"%)";
+    });
     document.querySelectorAll(".fs-btn").forEach(b=>b.classList.toggle("active", b.dataset.fs===String(v)));
     try{ localStorage.setItem("tidebot-fontsize", String(v)); }catch(e){}
   }
   let saved="1"; try{ saved=localStorage.getItem("tidebot-fontsize")||"1"; }catch(e){}
   applyFs(saved);
   document.querySelectorAll(".fs-btn").forEach(b=>b.addEventListener("click",()=>applyFs(b.dataset.fs)));
+  /* 轉向/改視窗大小時重算邊距，維持貼齊左右兩邊 */
+  let fsRsz=null;
+  window.addEventListener("resize",()=>{ clearTimeout(fsRsz);
+    fsRsz=setTimeout(()=>applyFs(curFs),120); });
 })();
 
 /* 手機版表格卡片化：替每個儲存格標上欄位名稱，窄螢幕跳行顯示不橫捲 */
