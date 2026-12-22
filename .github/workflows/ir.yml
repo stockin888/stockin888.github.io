@@ -28,11 +28,50 @@ jobs:
       - run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
-          git add data/ir_conferences.json
+          # commit/push 衝突自動重試（2026-12-22 dq）：執行期間若有其他 commit
+          # 先進 repo（上傳更新包、其他 bot），pull --rebase/push 可能失敗；
+          # 舊版只試一次就整輪作廢（12/22 09:34 那輪抓取全成功、最後 commit
+          # 步驟失敗，家數差補值因此沒進站）。改為最多試 3 次：失敗時保留
+          # 本輪產出的檔案、同步到最新 origin/main 後還原再 commit/push；
+          # 只還原本輪實際產出/刪除的檔案，其他 bot 的檔案不蓋回去。
+          git add -A -- data/ir_conferences.json
           if git diff --cached --quiet; then
-            echo "法說會無變動"
-          else
-            git commit -m "data: 法說會資料更新 $(TZ=Asia/Taipei date +%F)"
-            git pull --rebase
-            git push
+            echo "法說會無變動，略過 commit"
+            exit 0
           fi
+          SNAP="$(mktemp -d)"
+          git diff --cached --name-only --diff-filter=ACMR > "$SNAP.files"
+          git diff --cached --name-only --diff-filter=D > "$SNAP.deleted"
+          while IFS= read -r f; do
+            if [ -n "$f" ]; then
+              mkdir -p "$SNAP/$(dirname "$f")"
+              cp "$f" "$SNAP/$f"
+            fi
+          done < "$SNAP.files"
+          MSG="data: 法說會資料更新 $(TZ=Asia/Taipei date +%F)"
+          for i in 1 2 3; do
+            git add -A -- data/ir_conferences.json
+            if git diff --cached --quiet; then
+              echo "最新版已含相同資料，略過 commit"
+              exit 0
+            fi
+            git commit -m "$MSG"
+            if git pull --rebase && git push; then
+              echo "commit/push 成功（第 $i 次嘗試）"
+              exit 0
+            fi
+            echo "commit/push 第 $i 次失敗（執行期間有其他 commit 進 repo），同步最新版後還原本輪產出重試"
+            git rebase --abort || true
+            git fetch origin
+            git reset --hard origin/main
+            if [ -s "$SNAP.files" ]; then
+              cp -a "$SNAP"/. ./
+            fi
+            while IFS= read -r f; do
+              if [ -n "$f" ]; then
+                rm -f "$f"
+              fi
+            done < "$SNAP.deleted"
+          done
+          echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
+          exit 1
