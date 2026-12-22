@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dv";
+const APP_VERSION = "20261221dw";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1629,6 +1629,9 @@ function refreshTrendUI(kind) {
   const drawing = cv.dataset.drawMode === "1";
   const pending = TREND_PENDING[key];
   btn.classList.toggle("active", drawing);
+  const undoBtn2 = $("#" + kind + "-trend-undo");
+  const selHere = !!(TREND_SELECTED && TREND_SELECTED.key === key);
+  if (undoBtn2) undoBtn2.textContent = selHere ? "刪除選取的線" : "刪上一條";
   btn.textContent = !drawing ? "／ 畫趨勢線" : (pending && pending.a ? "／ 點選終點" : "／ 點選起點");
   status.textContent = (TREND_HINT && TREND_HINT.key === key)
     ? (TREND_HINT.horizontal
@@ -1636,17 +1639,19 @@ function refreshTrendUI(kind) {
         : `目前角度 ${TREND_HINT.angle.toFixed(1)}°（接近水平 ±${TREND_SNAP_DEG}° 會自動吸附，按住 Shift 強制水平）`)
     : drawing
     ? (pending && pending.a
-        ? "已選起點，移動滑鼠看角度；接近水平會自動吸附（Shift 強制水平），點下完成（Esc 取消）"
-        : "點圖上任一點選起點（量分布區也可以），再點第二點成線；接近水平自動吸附成水平線")
+        ? "已選起點，移動到 B 點放開（或點下）完成；接近水平會自動吸附（Shift 強制水平，Esc 取消）"
+        : "按住從 A 點直接拖到 B 點放開成線（也可點起點再點終點）；接近水平自動吸附成水平線")
     : (TREND_SELECTED && TREND_SELECTED.key === key
-        ? "已選取趨勢線：拖曳端點調整（接近水平自動吸附，Shift 強制水平），按 Delete 刪除"
-        : (n ? `已畫 ${n} 條趨勢線（拖端點可調整，點線可選取刪除）` : ""));
+        ? "已選取這條趨勢線（變粗）：按「刪除選取的線」只刪這一條；拖曳端點可調整，Delete 鍵也可刪"
+        : (n ? `已畫 ${n} 條趨勢線（點任一條線選取後可指定刪除，拖端點可調整）` : ""));
   if (kind === "detail") { // 全螢幕內工具列同步（按鈕在全螢幕外點不到）
-    const fb = $("#detail-fs-trend-draw"), fs2 = $("#detail-fs-trend-status");
+    const fb = $("#detail-fs-trend-draw"), fs2 = $("#detail-fs-trend-status"), fu = $("#detail-fs-trend-undo");
     if (fb) { fb.classList.toggle("active", drawing); fb.textContent = btn.textContent; }
+    if (fu) fu.textContent = selHere ? "刪除選取的線" : "刪上一條";
     if (fs2) fs2.textContent = drawing
-      ? (pending && pending.a ? "點第二點完成趨勢線" : "點圖上任一點選起點")
-      : (n ? `已畫 ${n} 條（拖端點可調整）` : "");
+      ? (pending && pending.a ? "拖到 B 點放開完成" : "按住 A 點拖到 B 點")
+      : selHere ? "已選取這條線，按「刪除選取的線」只刪它"
+      : (n ? `已畫 ${n} 條（點線選取可指定刪除）` : "");
   }
 }
 function attachTrendDraw(cv, kind) {
@@ -1726,6 +1731,7 @@ function attachTrendDraw(cv, kind) {
     return null;
   };
   let dragging = null; // {idx, end} 拖端點 / {idx, move:true, start, orig} 拖整條線
+  let drawDrag = null; // {xy:[x,y], moved} 按住 A 點拖到 B 點直接劃線
   cv.addEventListener("pointerdown", (e) => {
     const key = trendKeyOf(kind), hit = hitTest(e);
     if (hit) { // 拖端點或拖整條線調整（畫線模式與一般模式皆可）
@@ -1744,7 +1750,13 @@ function attachTrendDraw(cv, kind) {
     }
     let pt = pointAt(e); if (!pt) return;
     const pending = TREND_PENDING[key] || (TREND_PENDING[key] = {a: null, preview: null});
-    if (!pending.a) { pending.a = pt; pending.preview = pt; TREND_HINT = null; }
+    if (!pending.a) {
+      pending.a = pt; pending.preview = pt; TREND_HINT = null;
+      drawDrag = {xy: eventXY(e), moved: false};
+      cv.dataset.trendDragging = "1";
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      if (e.preventDefault) e.preventDefault();
+    }
     else {
       pt = snapHorizontal(pt, pending.a, e);
       (TREND_LINES[key] = trendLinesFor(key)).push({a: pending.a, b: pt});
@@ -1775,10 +1787,35 @@ function attachTrendDraw(cv, kind) {
     if (cv.dataset.drawMode !== "1") return;
     const pending = TREND_PENDING[trendKeyOf(kind)];
     if (!pending || !pending.a) return;
-    const pt = pointAt(e);
-    if (pt) { pending.preview = snapHorizontal(pt, pending.a, e); refreshTrendUI(kind); redraw(); }
+    const pt = pointAt(e, !!drawDrag);
+    if (pt) {
+      if (drawDrag) {
+        const [px, py] = eventXY(e), scale = chartCssScale(cv, getState());
+        if (Math.hypot(px - drawDrag.xy[0], py - drawDrag.xy[1]) > 10 * scale) drawDrag.moved = true;
+      }
+      pending.preview = snapHorizontal(pt, pending.a, e); refreshTrendUI(kind); redraw();
+    }
   });
-  const endDrag = () => { if (dragging) { dragging = null; cv.dataset.trendDragging = ""; cv.style.cursor = ""; saveTrendLines(); refreshTrendUI(kind); redraw(); } };
+  const endDrag = () => {
+    if (drawDrag) { // 拖曳劃線放開：有拖動距離就直接成線；只是輕點則保留起點，等點 B 點
+      const key = trendKeyOf(kind), pending = TREND_PENDING[key];
+      if (drawDrag.moved && pending && pending.a && pending.preview &&
+          (pending.preview.d !== pending.a.d || pending.preview.p !== pending.a.p)) {
+        (TREND_LINES[key] = trendLinesFor(key)).push({a: pending.a, b: pending.preview});
+        TREND_SELECTED = {key, idx: trendLinesFor(key).length - 1};
+        saveTrendLines(); delete TREND_PENDING[key]; TREND_HINT = null;
+      }
+      drawDrag = null; cv.dataset.trendDragging = "";
+      refreshTrendUI(kind); redraw(); return;
+    }
+    if (dragging) { dragging = null; cv.dataset.trendDragging = ""; cv.style.cursor = ""; saveTrendLines(); refreshTrendUI(kind); redraw(); }
+  };
+  cv.addEventListener("dblclick", (e) => { // 雙擊任一條線直接指定刪除該條
+    const hit = hitTest(e); if (!hit) return;
+    const key = trendKeyOf(kind);
+    trendLinesFor(key).splice(hit.idx, 1);
+    TREND_SELECTED = null; saveTrendLines(); refreshTrendUI(kind); redraw();
+  });
   cv.addEventListener("pointerup", endDrag);
   cv.addEventListener("pointercancel", endDrag);
   cv.addEventListener("pointerleave", () => {
