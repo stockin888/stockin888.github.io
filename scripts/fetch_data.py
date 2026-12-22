@@ -2148,8 +2148,18 @@ def _yahoo_main(code, market):
     plain = re.sub(r"<[^>]+>", "|", text)
     plain = re.sub(r"\|+", "|", plain)
     m2 = re.search(r"主力買賣超\(張\)\|+(-?[\d,]+)", plain)
-    if not m2:
-        raise ValueError("Yahoo 主力欄位找不到")
+    if m2:
+        main_net = int(m2.group(1).replace(",", ""))
+    else:
+        # 主力淨額為 0 時 Yahoo 不顯示「主力買賣超」列，只剩買超/賣超兩列
+        # （低量股前15名買賣相抵為 0，2026-12-22 全市場 598 檔主力停在
+        # 12/18 即此因，連分點榜一併抓不到）：以買超＋賣超（賣超為負）還原。
+        mb = re.search(r"主力買超\(張\)\|+(-?[\d,]+)", plain)
+        ms = re.search(r"主力賣超\(張\)\|+(-?[\d,]+)", plain)
+        if not (mb and ms):
+            raise ValueError("Yahoo 主力欄位找不到")
+        main_net = (int(mb.group(1).replace(",", ""))
+                    + int(ms.group(1).replace(",", "")))
     def _branches(header, nxt):
         i = plain.find(header)
         if i < 0:
@@ -2160,7 +2170,7 @@ def _yahoo_main(code, market):
             seg = seg[:j]
         rows = re.findall(r"\|([^|0-9][^|]*)\|([\d,]+)\|([\d,]+)\|(-?[\d,]+)", seg)
         return [[r[0].strip(), int(r[3].replace(",", ""))] for r in rows[:15]]
-    return {"brokerMainNet": int(m2.group(1).replace(",", "")),
+    return {"brokerMainNet": main_net,
             "brokerDate": m.group(1).replace("/", "-") if m else None,
             "brokerSource": "Yahoo股市主力進出",
             "_branchBuy": _branches("買超券商|買進|賣出|買超張數", "賣超券商"),
