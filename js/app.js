@@ -3797,14 +3797,14 @@ function watchAnalysis(s) {
       : `接下來看三件事：一、營收和獲利能不能繼續成長；二、股價能不能帶量站穩月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20),1) + " 元" : ""}；三、400 張大戶持股是否延續回升、主力跟外資是不是站在同一邊。訊號變強再積極一點，變弱就先保守`);
     return parts.join("。") + "。";
   })();
-  const sec = (title, body) => `<div class="watch-analysis-sec"><h4>${title}</h4><p>${body}</p></div>`;
+  const sec = (title, body) => `<div class="watch-analysis-sec plain-sec"><h4>${title}</h4>${anaList(body)}</div>`;
   return `<div class="watch-analysis-in-card">
     <div class="watch-group-title">${isEtf ? "分析（ETF面／規模與配息／技術面／籌碼面）" : "分析（產業面／基本面／技術面／籌碼面）"}</div>
     <div class="watch-analysis-grid">
       ${sec(isEtf ? "ETF面" : "產業面", industry)}${sec(isEtf ? "規模與配息" : "基本面", fundamental)}
       ${sec("技術面", technical)}${sec("籌碼面", chipText)}
     </div>
-    <div class="watch-composite"><h4>綜合整理</h4><p>${composite}</p></div>
+    <div class="watch-composite plain-sec plain-key"><h4>📌 綜合整理</h4>${anaList(composite)}</div>
     <p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p>
   </div>`;
 }
@@ -4024,6 +4024,34 @@ function overnightNoteParts(s) {
   return parts;
 }
 function overnightNote(s){return overnightNoteParts(s).join("");}
+/* 分析文字共用版面（Chia 2026-12-22：完整分析一樣很亂）：整段文字拆句條列、
+   長句再依逗號分段，關鍵數字金色粗體；日期不凸顯。輸入為已 esc 的文字/簡單 HTML。 */
+function anaHi(t) {
+  const dates = [];
+  return String(t).split(/(<[^>]+>)/g).map(part => part.startsWith("<") ? part : part
+    .replace(/(\d{4}-\d{2}-\d{2})/g, m => "\u0001" + "abcdefghij"[dates.push(m) - 1] + "\u0002")
+    .replace(/([+-]?[\d,]+(?:\.\d+)?\s*(?:%|張|間|元|倍|億元|億|個百分點)?)/g,
+      '<b class="plain-num">$1</b>')
+    .replace(/\u0001([a-j])\u0002/g, (m, i) => dates["abcdefghij".indexOf(i)])).join("");
+}
+function anaList(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  let items = raw.split(/(?<=[。；])\s*/).map(x => x.trim()).filter(Boolean);
+  const out = [];
+  for (const it of items) {
+    if (it.replace(/<[^>]+>/g, "").length <= 72 || !it.includes("，")) { out.push(it); continue; }
+    let buf = "";
+    for (const part of it.split("，")) {
+      buf = buf ? buf + "，" + part : part;
+      if (buf.replace(/<[^>]+>/g, "").length >= 42) { out.push(buf); buf = ""; }
+    }
+    if (buf) out.push(buf);
+  }
+  return `<ul class="plain-list ana-list">${out.map(x =>
+    `<li>${anaHi(x.replace(/[；]$/, "。"))}</li>`).join("")}</ul>`;
+}
+
 function interpretStock(s, peers) {
   const sampleTag = META.sample ? "（範例資料）" : "";
   const cp = s.changePct;
@@ -5461,9 +5489,9 @@ function renderDigest() {
     const noteIdx = NOTE_BY_SECTION[key];
     if (noteIdx !== undefined) placedNotes.add(noteIdx);
     const textHtml = `
-      ${(sec.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join("")}
+      ${(sec.paragraphs || []).map(p => anaList(esc(p))).join("")}
       ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
-        <p>${esc(sec.verdict)}</p></div>` : ""}`;
+        ${anaList(esc(sec.verdict))}</div>` : ""}`;
     return `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
@@ -9760,7 +9788,7 @@ function etfLeverage(s) {
   return "無槓桿（1 倍）";
 }
 function renderEtfReport(s) {
-  const sec = (t2, body) => `<div class="watch-analysis-sec"><h4>${t2}</h4><p>${body}</p></div>`;
+  const sec = (t2, body) => `<div class="watch-analysis-sec plain-sec"><h4>${t2}</h4>${anaList(body)}</div>`;
   const [kind, kindNote] = etfKind(s);
   const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
   const intro = `${esc(s.name)}（${s.code}）是${kind}，${kindNote}。` +
@@ -9931,7 +9959,7 @@ function renderArticle(s, e) {
   if (irLatest) P.push(`<p>最近一場法說會（${esc(irLatest.date)}）擇要：${esc(irLatest.summary)}</p>`);
   P.push(`<p class="hint">依公開資料自動生成，僅供研究參考，非投資買賣建議。法人預估 EPS 等付費資料未含；法說會紀錄見個股頁下方「法說會」。</p>`);
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">阿嘉式文章（自動生成）</div>` +
-    `<div class="article-body">${P.join("")}</div></div>`;
+    `<div class="article-body">${P.map(x => x.startsWith("<p>") && !x.includes('class="hint"') ? anaList(x.slice(3, -4)) : x).join("")}</div></div>`;
 }
 
 function renderFullReport(s, e) {
@@ -9947,7 +9975,7 @@ function renderFullReport(s, e) {
   const ocfL = last(e.ocf), debtL = last(e.debtR), currL = last(e.currR), clL = last(e.cl), clP = prev(e.cl);
   const maVals = [s.ma5, s.ma20, s.ma60, s.ma120, s.ma240].filter(isNum);
   const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
-  const sec = (t, body) => `<div class="watch-analysis-sec"><h4>${t}</h4><p>${body}</p></div>`;
+  const sec = (t, body) => `<div class="watch-analysis-sec plain-sec"><h4>${t}</h4>${anaList(body)}</div>`;
   const prof = (typeof PROFILE !== "undefined" && PROFILE && PROFILE[s.code]) || {};
   const fmtDate = d => d && String(d).length >= 8
     ? `${String(d).slice(0,4)} 年 ${+String(d).slice(4,6)} 月 ${+String(d).slice(6,8)} 日` : "";

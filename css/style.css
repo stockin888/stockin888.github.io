@@ -1885,3 +1885,11 @@ body.kline-fs-open{overflow:hidden}
 }
 
 svg.fin-chart,svg.div-chart,svg.astro-svg,.digest-taiex-chart svg{touch-action:pan-y}
+
+/* 所有分析文字條列（Chia 2026-12-22 完整分析一樣很亂）：卡片分段＋條列＋數字凸顯 */
+.ana-list{line-height:1.75;font-size:15px}
+.watch-analysis-sec.plain-sec{padding:10px 14px}
+.watch-composite.plain-sec{margin-top:12px}
+.article-body .ana-list{margin:8px 0}
+.digest-section .ana-list{margin:6px 0}
+.digest-verdict .ana-list{margin:4px 0}
