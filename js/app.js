@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221do";
+const APP_VERSION = "20261221dp";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3116,11 +3116,14 @@ function applyLiveQuotesToDom() {
   if (!st || !document.querySelector("[data-inv-live]")) return;
   const money = v => Math.round(v).toLocaleString("zh-TW");
   const signedMoney = v => (v >= 0 ? "+" : "−") + money(Math.abs(v));
-  let totValue = 0, totPrev = 0, prevOk = true;
+  let totValue = 0, totPrev = 0, prevOk = true, livePrevDate = null;
   const per = st.rows.map(r => {
     const s = STOCKS.find(x => x.code === r.code) || {code: r.code, close: r.close};
     const price = livePriceOf(s);
-    const prev = invPrevCloseOf(s) ?? r.prevClose;
+    const prevInfo = invPrevInfoOf(s);
+    if (prevInfo.date && (!livePrevDate || prevInfo.date > livePrevDate))
+      livePrevDate = prevInfo.date;
+    const prev = prevInfo.close ?? r.prevClose;
     const value = r.shares * price;
     totValue += value;
     if (isNum(prev)) totPrev += r.shares * prev; else prevOk = false;
@@ -3145,6 +3148,7 @@ function applyLiveQuotesToDom() {
   set("profit", signedMoney(profit) + " 元", cls(profit));
   set("retSub", "報酬率 " + (isNum(ret) ? signed(ret, 2) + "%" : "—"));
   set("dayChange", isNum(dayChange) ? signedMoney(dayChange) + " 元" : "—", cls(dayChange));
+  if (livePrevDate) st.prevDate = livePrevDate; // 即時價跨日後基準日跟著滾
   set("dayChangeSub", (isNum(dayPct) ? signed(dayPct, 2) + "%" : "") +
     (st.prevDate ? `・較 ${st.prevDate}` : ""));
   set("footValue", `<b>${money(totValue)}</b>`);
@@ -5820,10 +5824,10 @@ function inventoryRows() {
     return {s, shares, cost, costAmt: shares * cost, value: shares * livePriceOf(s)};
   }).filter(Boolean).sort((a, b) => b.value - a.value);
 }
-function prevCloseFromKline(code) {
+function prevCloseFromKline(code, beforeDate) {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
-  const target = META.dataDate || dates.at(-1);
+  const target = beforeDate || META.dataDate || dates.at(-1);
   for (let i = dates.length - 1; i >= 0; i--) {
     if (dates[i] < target && arr[i] && isNum(arr[i][3]))
       return {date: dates[i], close: arr[i][3]};
@@ -5834,13 +5838,33 @@ function prevCloseFromKline(code) {
    即時價與昨收，避免圖表用 K 線檔舊收盤快照、彙總用即時價而數字不同。
    昨收優先序：即時來源參考價（除權息日已調整）→ K 線前一交易日收盤（精確值）
    → 由收盤/漲跌幅反推。 */
-function invPrevCloseOf(s) {
+/* 基準日與基準價必須同源：盤中即時價日期（q.date）已跨到新交易日、
+   站上收盤資料還停在前一交易日（META.dataDate）時，今日損益是對
+   META.dataDate 收盤比較，標籤就要寫 META.dataDate；舊版標籤固定取
+   K 線中 dataDate 的前一筆（12/22 盤中寫成較 12/18），金額卻用即時
+   參考價（12/21 收盤），日期與金額對不上。 */
+function invPrevInfoOf(s) {
   const q = liveQuoteOf(s);
-  if (q && isNum(q.prev) && q.prev > 0) return q.prev;
+  if (q && META.dataDate && q.date > META.dataDate) {
+    // 即時價是新交易日：基準＝最近收盤日。K 線日期若比 dataDate 新
+    // （管線先更新 K 線）也納入候選，取 q.date 之前最近的交易日。
+    const kPrev = prevCloseFromKline(s.code, q.date);
+    const date = kPrev && kPrev.date > META.dataDate ? kPrev.date : META.dataDate;
+    const close = isNum(q.prev) && q.prev > 0 ? q.prev
+      : date === META.dataDate && isNum(s.close) ? s.close
+      : kPrev ? kPrev.close : livePrevCloseOf(s);
+    return {date, close: isNum(close) ? close : null};
+  }
+  // 無即時價或即時價與收盤資料同日：現價是 dataDate 收盤，
+  // 基準＝dataDate 的前一交易日。
   const prev = prevCloseFromKline(s.code);
-  if (prev) return prev.close;
-  return livePrevCloseOf(s);
+  if (q && isNum(q.prev) && q.prev > 0)
+    return {date: prev ? prev.date : null, close: q.prev};
+  if (prev) return prev;
+  const close = livePrevCloseOf(s);
+  return {date: null, close: isNum(close) ? close : null};
 }
+function invPrevCloseOf(s) { return invPrevInfoOf(s).close; }
 function invTodayTotals(rows) {
   let value = 0, prevValue = 0, prevOk = true;
   for (const r of rows) {
@@ -6054,9 +6078,9 @@ async function renderInventory() {
   const signedMoney = v => (v >= 0 ? "+" : "−") + money(Math.abs(v));
   let prevDate = null;
   for (const r of rows) {
-    const prev = prevCloseFromKline(r.s.code);
-    r.prevClose = invPrevCloseOf(r.s);
-    if (prev && (!prevDate || prev.date > prevDate)) prevDate = prev.date;
+    const prev = invPrevInfoOf(r.s);
+    r.prevClose = prev.close;
+    if (prev.date && (!prevDate || prev.date > prevDate)) prevDate = prev.date;
     r.prevValue = isNum(r.prevClose) ? r.shares * r.prevClose : null;
     r.todayChange = isNum(r.prevValue) ? r.value - r.prevValue : null;
   }
@@ -6213,14 +6237,19 @@ function drawInventoryChart(rows) {
   const datesAll = (KLINE && KLINE.dates) || [];
   const target = META.dataDate || datesAll.at(-1);
   const idx = datesAll.filter(d => d <= target).length;
-  const dates = datesAll.slice(Math.max(0, idx - 30), idx);
+  // 盤中即時價已跨新交易日：圖表補上今日點（日期＝即時價日期），
+  // 不把今日市值掛在前一交易日日期下。
+  const liveDate = rows.map(r => { const q = liveQuoteOf(r.s); return q ? q.date : null; })
+    .filter(d => d && d > target).sort().at(-1) || null;
+  const dates = datesAll.slice(Math.max(0, idx - (liveDate ? 29 : 30)), idx)
+    .concat(liveDate ? [liveDate] : []);
   const series = dates.map((d, di) => {
     const i = datesAll.indexOf(d);
     let value = 0, ok = true;
     for (const r of rows) {
       const arr = (KLINE.series || {})[r.s.code] || [];
       let close = arr[i] && isNum(arr[i][3]) ? arr[i][3] : null;
-      if (di === dates.length - 1 && d === target && isNum(livePriceOf(r.s))) {
+      if (di === dates.length - 1 && (d === target || d === liveDate) && isNum(livePriceOf(r.s))) {
         // 今日點與彙總卡同一即時價（livePriceOf），不用 K 線檔裡
         // 盤中某輪抓取的舊收盤快照，兩處今日市值/增減才會一致
         close = livePriceOf(r.s);
@@ -6248,7 +6277,7 @@ function drawInventoryChart(rows) {
   // 今日增減改用與彙總卡相同的昨收基準（即時參考價優先），
   // 除權息日也不會與彙總「今日損益」金額/幅度不同
   const lastP = series[series.length - 1];
-  if (lastP && lastP.date === target) {
+  if (lastP && (lastP.date === target || lastP.date === liveDate)) {
     const tot = invTodayTotals(rows);
     if (tot && isNum(tot.diff)) {
       lastP.value = tot.value;
