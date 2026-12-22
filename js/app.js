@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dq";
+const APP_VERSION = "20261221dr";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -4361,19 +4361,12 @@ function digestKlineInfoHtml(code, idx) {
   const prevC = gi > 0 ? g.closes[gi - 1] : r.c;
   const chg = r.c - prevC, pct = prevC ? chg / prevC * 100 : 0;
   const dec = r.c >= 100 ? 1 : 2;
-  const maTxt = DIGEST_MA_DEFS.map(n => {
-    const v = g.maByN[n][gi];
-    return `<span style="color:${digestMaColor(n)}">${MA_LABEL[n]} ${isNum(v) ? fmt(v) : "—"}</span>`;
-  }).join("　");
-  const r5 = g.rsiByN[5][gi], r10 = g.rsiByN[10][gi];
   const lc = limitCls(pct);
+  /* 均線/RSI 數值與過熱提醒已在上方圖例列顯示，資訊列只留當天開高低收量，不重複 */
   return `<b>${esc(r.d)}</b>　開 ${isNum(r.o) ? fmt(r.o, dec) : "—"}　高 ${fmt(r.h, dec)}　低 ${fmt(r.l, dec)}　` +
     `收 <b class="${lc || cls(chg)}"${lc ? ` title="${lc === "limit-up" ? "漲停" : "跌停"}"` : ""}>${fmt(r.c, dec)}</b> ` +
     `<span class="${lc || cls(chg)}">${signed(chg, dec)}（${signed(pct)}%）</span>` +
-    (isNum(r.vol) ? `　量 ${fmtInt(r.vol)} 張` : "") +
-    `<br>${maTxt}　RSI5 ${isNum(r5) ? fmt(r5, 1) : "—"}　RSI10 ${isNum(r10) ? fmt(r10, 1) : "—"}` +
-    (((isNum(r5) && r5 > 90) || (isNum(r10) && r10 > 90))
-      ? `　<span class="rsi-risk">⚠ RSI 超過 90，短線過熱風險高，追高小心</span>` : "");
+    (isNum(r.vol) ? `　量 ${fmtInt(r.vol)} 張` : "");
 }
 
 /* 彙整策略股：左 K 線圖（近 66 個交易日＋月/季/半年/年線可開關＋成交量＋RSI副圖） */
@@ -4536,14 +4529,14 @@ function stockStarHtml(code) {
 function digestStockChartsHtml(st) {
   return `<div class="strategy-charts">
     <div class="digest-chart strategy-chart" data-digest-kline="${esc(st.code)}">
-      <h4>K線圖 <span class="hint">近 66 個交易日・均線可點選顯示/隱藏・滑鼠移動/點選看當天</span></h4>
+      <h4>${esc(st.name || "")}（${esc(st.code)}）K線圖 <span class="hint">近 66 個交易日・均線可點選顯示/隱藏・滑鼠移動/點選看當天</span></h4>
       ${digestMaLegendHtml(st.code)}
       ${digestRsiHtml(st.code)}
       <div class="chart-info digest-kline-info">${digestKlineInfoHtml(st.code)}</div>
       ${digestKlineSvg(st.code)}
     </div>
     <div class="digest-chart strategy-chart">
-      <h4>每月大戶持股 <span class="hint">近 10 個月・缺值顯示「—」</span></h4>
+      <h4>${esc(st.name || "")}（${esc(st.code)}）每月大戶持股 <span class="hint">近 10 個月・缺值顯示「—」</span></h4>
       ${digestHoldingsTableHtml(st.code)}
     </div>
   </div>`;
@@ -8614,10 +8607,17 @@ async function openStock(code) {
   if (cur) prevView = cur;
   detailCode = code;
   const etf = isEtfStock(s);
-  const setTitle = (id, etfText, text) => { const el = $(id); if (el) el.textContent = etf ? etfText : text; };
+  const who = `${s.name}（${s.code}）`;
+  const setTitle = (id, etfText, text) => { const el = $(id); if (el) el.textContent = who + " " + (etf ? etfText : text); };
+  setTitle("#detail-intraday-title", "當日即時走勢", "當日即時走勢");
+  setTitle("#detail-bigsmall-title", "大戶散戶", "大戶散戶");
+  setTitle("#detail-tech-title", "技術面K線", "技術面K線");
+  setTitle("#detail-holdings-title", "大戶持股變化", "大戶持股變化");
+  setTitle("#detail-activeetf-title", "主動ETF持有", "主動ETF持有");
   setTitle("#detail-fin-title", "ETF 完整分析", "財務圖表");
   setTitle("#detail-dividend-title", "配息紀錄", "股息政策");
   setTitle("#detail-intel-title", "ETF 營運重點", "公司營運重點");
+  setTitle("#detail-ir-title", "法說會", "法說會");
   const intelBox = $("#detail-intel");
   if (intelBox) intelBox.innerHTML = `<p class="hint">${etf ? "依公開資料自動整理，缺資料誠實標示。" : "依公開資料與財報自動整理，缺資料誠實標示。"}</p>`;
   stopStockIntraday(); STOCK_INTRADAY = null;
