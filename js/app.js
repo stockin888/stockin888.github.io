@@ -10837,6 +10837,22 @@ document.addEventListener("pointerdown", e => {
 /* 財報圖表顯示狀態：季（預設近兩年共8季）/年；法人買賣超天數 */
 const FIN_VIEW = {mode: "q", invMode: "q", instDays: 20, stock: null, revHiddenYears: new Set(), hiddenSeries: new Set()};
 document.addEventListener("click", e => {
+  const pr = e.target.closest && e.target.closest("[data-pe-range]");
+  if (pr) {
+    let mode = pr.dataset.peRange;
+    if (mode === "custom") {
+      const y = prompt("自訂顯示幾年？（1–10）", "5");
+      if (y == null) return;
+      mode = "y" + Math.max(1, Math.min(10, parseInt(y, 10) || 5));
+    }
+    PE_RANGE[pr.dataset.peKey] = mode;
+    const y0 = window.scrollY;
+    if (typeof currentView !== "undefined" && currentView === "watchlist"
+        && typeof renderWatchlist === "function") renderWatchlist();
+    else if (FIN_VIEW.stock) renderDetailFin(FIN_VIEW.stock);
+    requestAnimationFrame(() => window.scrollTo(0, y0));
+    return;
+  }
   const aq = e.target.closest && e.target.closest("[data-ana-qy]");
   if (aq) {
     ANA_QY[aq.dataset.anaQy] = aq.dataset.anaMode === "y" ? "y" : "q";
@@ -11072,39 +11088,99 @@ function anaRevChart(s, e, prefix, height) {
    如果點選年會顯示近六年」）：季＝近3年12季的季末月值（3/6/9/12月），
    年＝近6年每月；自選股/阿嘉式文章/完整分析共用同一張、同一種畫法。
    資料 PER_HIST.months 120 個月，夠近6年；缺值留空不編造。 */
-function anaPeChart(s, prefix, height, note, fallback) {
+const PE_RANGE = {};
+function pePbSeries(s) {
   const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
     ? PER_HIST.stocks[s.code] : null;
-  if (!perE || !perE.pe || !perE.pe.some(isNum)) return fallback || "";
-  const key = `${prefix}:${s.code}:pe`;
-  const mode = ANA_QY[key] === "y" ? "y" : "q";
-  const yearly = mode === "y";
-  const months = PER_HIST.months || [];
-  let lastI = perE.pe.length - 1;
-  while (lastI > 0 && !isNum(perE.pe[lastI])) lastI--;
-  let labels, peVals, pbVals;
-  if (yearly) {
-    labels = months.slice(Math.max(0, lastI - 71), lastI + 1).map(m => m.slice(2));
-    peVals = perE.pe.slice(Math.max(0, lastI - 71), lastI + 1);
-    pbVals = (perE.pb || []).slice(Math.max(0, lastI - 71), lastI + 1);
-  } else {
-    const idx = months.map((m, i) => [m, i])
-      .filter(([m, i]) => i <= lastI && ["03", "06", "09", "12"].includes(m.slice(5, 7)))
-      .slice(-12);
-    labels = idx.map(([m]) => `${m.slice(0, 4)}Q${+m.slice(5, 7) / 3}`);
-    peVals = idx.map(([, i]) => perE.pe[i]);
-    pbVals = idx.map(([, i]) => (perE.pb || [])[i]);
+  if (perE && perE.pe && perE.pe.some(isNum))
+    return {months: PER_HIST.months || [], pe: perE.pe, pb: perE.pb || [],
+            src: "證交所每月月底值"};
+  // 上櫃無 per_history：月收盤÷近四季EPS 算本益比；淨值比以目前每股淨值
+  // 錨定、逐季扣回 EPS 推算歷史每股淨值（未扣股利，標示推算）。
+  const fe = (typeof FIN !== "undefined" && FIN && FIN.stocks) ? FIN.stocks[s.code] : null;
+  const fq = (typeof FIN !== "undefined" && FIN && FIN.quarters) || [];
+  if (!fe || !fe.eps || typeof KLINE === "undefined" || !KLINE || !KLINE.dates) return null;
+  const mc = {}, karr = (KLINE.series || {})[s.code] || [];
+  KLINE.dates.forEach((d, i) => { const c = karr[i] && karr[i][3];
+    if (isNum(c)) mc[d.slice(0, 7)] = c; });
+  const months = Object.keys(mc).sort();
+  if (months.length < 6) return null;
+  const qiOf = m => fq.filter(q => `${q.slice(0,4)}-${String(+q.slice(-1)*3).padStart(2,"0")}` <= m).length - 1;
+  const pe = months.map(m => {
+    const qi = qiOf(m); if (qi < 3) return null;
+    const t = fe.eps.slice(qi - 3, qi + 1);
+    if (t.some(v => !isNum(v))) return null;
+    const sum = t.reduce((a, b) => a + b, 0);
+    return sum > 0 ? Math.round(mc[m] / sum * 10) / 10 : null;
+  });
+  let pb = months.map(() => null);
+  if (isNum(s.close) && isNum(s.pb) && s.pb > 0) {
+    const bvNow = s.close / s.pb, lastQi = qiOf(months.at(-1));
+    pb = months.map(m => {
+      const qi = qiOf(m); if (qi < 0) return null;
+      let bv = bvNow;
+      for (let k = qi + 1; k <= lastQi; k++) if (isNum(fe.eps[k])) bv -= fe.eps[k];
+      return bv > 0 ? Math.round(mc[m] / bv * 100) / 100 : null;
+    });
   }
-  if (!peVals.some(isNum)) return fallback || "";
-  return finChart({
-    title: `圖：${esc(s.name)}（${s.code}）本益比／淨值比走勢（${yearly ? "近6年，每月" : "近3年12季，季末"}）`,
-    head: anaQyHead(key, mode), labels, height: height || 205,
-    series: [
-      {name: "本益比（倍）", color: "#a78bfa", type: "line",
-       values: peVals, fmt: v => fmt(v, 1) + " 倍"},
-      {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
-       values: pbVals, fmt: v => fmt(v, 2) + " 倍"}],
-    note});
+  return pe.some(isNum) ? {months, pe, pb, src: "月收盤÷近四季EPS推算（上櫃無官方月歷史）"} : null;
+}
+function peMedian(vals) {
+  const a = vals.filter(v => isNum(v) && v > 0).sort((x, y) => x - y);
+  return a.length ? a[Math.floor(a.length / 2)] : null;
+}
+function peTrendOne(s, key, kind, data, height) {
+  const isPe = kind === "pe";
+  const valsAll = isPe ? data.pe : data.pb;
+  if (!valsAll || !valsAll.some(isNum)) return "";
+  let lastI = valsAll.length - 1;
+  while (lastI > 0 && !isNum(valsAll[lastI])) lastI--;
+  const hist = valsAll.slice(Math.max(0, lastI - 119), lastI + 1).filter(isNum);
+  const mean = hist.reduce((a, b) => a + b, 0) / hist.length;
+  const sd = Math.sqrt(hist.reduce((a, b) => a + (b - mean) ** 2, 0) / hist.length);
+  const yrs = Math.max(1, Math.round(hist.length / 12));
+  const mode = PE_RANGE[key] || "all";
+  const nMonths = mode === "recent" ? 36 : /^y\d+$/.test(mode) ? +mode.slice(1) * 12 : 9999;
+  const st = Math.max(0, lastI - nMonths + 1);
+  const labels = data.months.slice(st, lastI + 1).map(m => m.replace("-", "/"));
+  const vals = valsAll.slice(st, lastI + 1);
+  const name = isPe ? "本益比" : "股價淨值比";
+  const field = isPe ? "pe" : "pb";
+  const peerMed = peMedian(STOCKS.filter(x => x.industry === s.industry && x.code !== s.code
+    && !isEtfStock(x)).map(x => x[field]));
+  const allMed = peMedian(STOCKS.filter(x => !isEtfStock(x)).map(x => x[field]));
+  const head = `<div class="pe-med-head">
+      <div><span>同產業${name}（中位數）</span><b>${isNum(peerMed) ? fmt(peerMed, 1) + "（倍）" : "—"}</b></div>
+      <div><span>全台股${name}（中位數）</span><b>${isNum(allMed) ? fmt(allMed, 1) + "（倍）" : "—"}</b></div>
+    </div>
+    <div class="fin-toggle pe-range">` +
+    [["recent", "近期"], ["all", "全部"], ["custom", "自訂"]].map(([m, lb]) =>
+      `<button type="button" data-pe-range="${m}" data-pe-key="${esc(key)}" class="${(mode === m || (m === "custom" && /^y\d+$/.test(mode))) ? "on" : ""}">${lb}${m === "custom" && /^y\d+$/.test(mode) ? "（" + mode.slice(1) + "年）" : ""}</button>`).join("") +
+    `</div>`;
+  const hline = (label, v) => ({name: label, color: "#ec4899", type: "line",
+    values: labels.map(() => Math.round(v * 100) / 100),
+    fmt: x => fmt(x, isPe ? 1 : 2) + " 倍"});
+  const series = [{name, color: "#f59e0b", type: "line", values: vals,
+                   fmt: x => fmt(x, isPe ? 1 : 2) + " 倍"},
+    hline(`${name}（+2標準差）`, mean + 2 * sd),
+    hline(`${name}（+1標準差）`, mean + sd),
+    hline(`${name}-${yrs}年平均`, mean),
+    hline(`${name}（-1標準差）`, mean - sd)];
+  if (isPe || mean - 2 * sd > 0) series.push(hline(`${name}（-2標準差）`, mean - 2 * sd));
+  return finChart({title: `${esc(s.name)}（${s.code}）${name}走勢圖`, head, labels,
+    height: height || 260, series,
+    note: `橘線是每月${name}（${data.src}），粉紅線是近${yrs}年月值的平均與標準差帶；` +
+      (isPe ? "線在平均以下相對便宜、衝到 +2標準差以上相對昂貴，要搭配獲利能不能延續。"
+            : "1 倍以下代表股價低於帳面淨值；線在平均以下相對便宜。")});
+}
+function anaPeChart(s, prefix, height, note, fallback) {
+  if (isEtfStock(s)) return fallback || "";
+  const data = pePbSeries(s);
+  if (!data) return fallback || "";
+  const key = `${prefix}:${s.code}:pe`;
+  const html = peTrendOne(s, key, "pe", data, height) +
+               peTrendOne(s, key, "pb", data, height);
+  return html || fallback || "";
 }
 /* 財務圖表區每張圖自己的季／年按鈕（與上方「財報顯示」同步） */
 function finQyHead(label, yearly) {
@@ -12078,66 +12154,10 @@ function renderDetailFin(s) {
       {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1, values: currP.values,
        fmt: v => fmt(v) + " 倍"}],
     note: "負債比越低借錢越少；流動比 1.5 倍以上短期還款較沒壓力。"});
-  // 本益比/淨值比近10年（證交所每月月底值；上櫃無此檔時用月收盤÷近四季EPS）
+  // 本益比/淨值比走勢圖（優分析風格，Chia 2026-12-22）：同產業/全台股中位數、
+  // 近期/全部/自訂、橘線走勢、粉紅平均與標準差帶；與分析區共用 anaPeChart。
+  html += anaPeChart(s, "detail", 300);
   const perE = PER_HIST && PER_HIST.stocks ? PER_HIST.stocks[s.code] : null;
-  if (perE && perE.pe && perE.pe.some(isNum)) {
-    const pm = PER_HIST.months;
-    let lastI = perE.pe.length - 1;
-    while (lastI > 0 && !isNum(perE.pe[lastI])) lastI--;
-    let peLabels, peVals, pbVals;
-    if (yearly) {
-      peLabels = pm.slice(Math.max(0, lastI - 71), lastI + 1).map(m => m.slice(2));
-      peVals = perE.pe.slice(Math.max(0, lastI - 71), lastI + 1);
-      pbVals = (perE.pb || []).slice(Math.max(0, lastI - 71), lastI + 1);
-    } else {
-      const idx = pm.map((m, i) => [m, i])
-        .filter(([m, i]) => i <= lastI && ["03", "06", "09", "12"].includes(m.slice(5, 7)))
-        .slice(-12);
-      peLabels = idx.map(([m]) => `${m.slice(0, 4)}Q${+m.slice(5, 7) / 3}`);
-      peVals = idx.map(([, i]) => perE.pe[i]);
-      pbVals = idx.map(([, i]) => (perE.pb || [])[i]);
-    }
-    html += finChart({title: `${esc(s.name)}（${s.code}）本益比／淨值比走勢（${yearly ? "近6年，每月" : "近3年12季，季末"}）`,
-      head: finQyHead("本益比顯示", yearly),
-      labels: peLabels, toggleKey: "pe",
-      series: [
-        {name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals,
-         fmt: v => fmt(v, 1) + " 倍"},
-        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1, values: pbVals,
-         fmt: v => fmt(v, 2) + " 倍"}],
-      note: "本益比越低相對便宜；淨值比 1 倍以下代表股價低於帳面淨值。"});
-  } else {
-    const peVals = months.map(m => {
-      const close = monthClose[m];
-      if (!isNum(close)) return null;
-      const qi = qAll.filter(q => {
-        const y = +q.slice(0, 4), qq = +q.slice(-1);
-        return `${y}-${String(qq * 3).padStart(2, "0")}` <= m;
-      }).length - 1;
-      if (qi < 3) return null;
-      const ttm = e.eps.slice(qi - 3, qi + 1);
-      if (ttm.some(v => !isNum(v))) return null;
-      const sum = ttm.reduce((a, b) => a + b, 0);
-      return sum > 0 ? Math.round(close / sum * 10) / 10 : null;
-    });
-    let fbLabels, fbVals;
-    if (yearly) {
-      fbLabels = months.slice(-72).map(m => m.slice(2));
-      fbVals = peVals.slice(-72);
-    } else {
-      const idx = months.map((m, i) => [m, i])
-        .filter(([m]) => ["03", "06", "09", "12"].includes(m.slice(5, 7)))
-        .slice(-12);
-      fbLabels = idx.map(([m]) => `${m.slice(0, 4)}Q${+m.slice(5, 7) / 3}`);
-      fbVals = idx.map(([, i]) => peVals[i]);
-    }
-    html += finChart({title: `${esc(s.name)}（${s.code}）本益比走勢（${yearly ? "近6年，每月" : "近3年12季，季末"}；月收盤 ÷ 近四季 EPS）`,
-      head: finQyHead("本益比顯示", yearly),
-      labels: fbLabels, toggleKey: "pe",
-      series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: fbVals,
-                fmt: v => fmt(v, 1) + " 倍"}],
-      note: "本益比越低相對便宜；EPS 為負時不顯示。"});
-  }
   // 本益比河流圖：近10年月本益比分五等分帶 × 近四季EPS，黃線月收盤價（本益比×EPS推算）
   if (perE && perE.pe && perE.pe.filter(isNum).length >= 24) {
     const sorted = perE.pe.filter(isNum).slice().sort((a,b) => a-b);

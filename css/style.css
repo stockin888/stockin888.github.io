@@ -2084,3 +2084,8 @@ table.inventory-table td{overflow-wrap:normal;word-break:keep-all}
 .inv-risk-table{width:100%;border-collapse:collapse}
 .inv-risk-table th,.inv-risk-table td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 .inv-risk-table th:first-child,.inv-risk-table td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.pe-med-head{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 2px}
+.pe-med-head>div{flex:1 1 160px;text-align:center;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.pe-med-head span{display:block;font-size:13px;color:var(--muted)}
+.pe-med-head b{font-size:20px;color:#f59e0b}
+.pe-range{justify-content:flex-end}
