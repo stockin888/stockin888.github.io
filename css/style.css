@@ -1511,8 +1511,10 @@ body.in-astro .stock-link:hover{text-decoration:none}
 
 .interp-row td{white-space:normal;word-break:break-word;max-width:100%}
 .chip-table-wrap{overflow-x:auto}
-.sub-shot-thumb{width:150px;max-width:42vw;height:200px;object-fit:cover;object-position:top;border-radius:8px;margin:4px 4px 0 0;cursor:zoom-in;vertical-align:top}
-.sub-shot-thumb.sub-shot-small{width:72px;max-width:24vw;height:96px}
+/* 寬度上限用容器百分比不用 vw：特大字體 zoom 後 vw 不跟著縮，
+   150px 會變成一列一張；46% 在 360px 手機約 149px、特大時仍兩張一列 */
+.sub-shot-thumb{width:min(150px,46%);aspect-ratio:3/4;height:auto;object-fit:cover;object-position:top;border:1px solid var(--line);background:var(--panel2);border-radius:8px;margin:4px 4px 0 0;cursor:zoom-in;vertical-align:top}
+.sub-shot-thumb.sub-shot-small{width:min(72px,23%)}
 @media(max-width:720px){
   .admin-row .who{min-width:0;width:100%}
 }

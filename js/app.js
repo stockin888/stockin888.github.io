@@ -1241,7 +1241,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ez";
+const APP_VERSION = "20261221fa";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3658,7 +3658,18 @@ function applyLiveQuotesToDom() {
   });
   $$("[data-holding-result]").forEach(el => {
     const s = STOCKS.find(x => x.code === el.dataset.holdingResult);
-    if (s) el.innerHTML = holdingResultHtml(s);
+    if (!s) return;
+    el.innerHTML = holdingResultHtml(s);
+    // 自動帶入的成本跟即時價走：成本欄位與試算存值同步，不讓欄位停在舊價
+    const h = trialOf(s.code);
+    if (h.costAuto) {
+      const ac = autoCostOf(s);
+      const inp = document.querySelector(`[data-holding="cost"][data-code="${s.code}"]`);
+      if (ac && inp && document.activeElement !== inp) inp.value = ac;
+      if (ac && TRIAL[s.code] && TRIAL[s.code].cost !== ac) {
+        TRIAL[s.code] = {...TRIAL[s.code], cost: ac, costAuto: true}; saveTrial();
+      }
+    }
   });
   // 個股頁：標題即時價＋漲幅（盤中每 30 秒），標示行情日期時間，不冒充收盤
   $$("[data-live-detail]").forEach(el => {
@@ -3770,20 +3781,33 @@ function inInventory(code) {
   const h = HOLDINGS[code] || {};
   return ((Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0)) > 0 && (Number(h.cost) || 0) > 0;
 }
-/* 交易成本估算：手續費 0.1425%（未折讓、最低 20 元）、
-   證券交易稅賣出時課：一般股票 0.3%、ETF 0.1% */
+/* 交易成本估算：手續費 0.1425%（未折讓、最低 20 元，元以下捨去）、
+   證券交易稅賣出時課（元以下捨去）：一般股票 0.3%、ETF 0.1%；
+   被動式債券 ETF（代號 B 結尾）證交稅停徵 0%（延長至 2036 年底），
+   主動式債券 ETF（代號 D 結尾）2026 年仍 0.1%、2027/1/1 起停徵；
+   槓桿/反向債券 ETF（L/R 結尾）不適用停徵、照 0.1%。
+   以非當沖稅率估算（現股當沖 0.15% 未計）。 */
 function tradeCosts(s, shares, cost, price) {
-  const fee = amt => Math.max(20, Math.round(amt * 0.001425));
-  const taxRate = isEtfStock(s) ? 0.001 : 0.003;
+  const fee = amt => Math.max(20, Math.floor(amt * 0.001425));
+  const code = String((s && s.code) || "");
+  const bondExempt = /B$/.test(code) ||
+    (/D$/.test(code) && taipeiNowParts().date >= "2027-01-01");
+  const taxRate = bondExempt ? 0 : isEtfStock(s) ? 0.001 : 0.003;
   const buyFee = fee(shares * cost);
   const value = shares * price;
-  const sellFee = fee(value), tax = Math.round(value * taxRate);
+  const sellFee = fee(value), tax = Math.floor(value * taxRate);
   const costAmt = shares * cost + buyFee;
   const netValue = value - sellFee - tax;
   const profit = netValue - costAmt;
+  // 損益兩平價要把賣出手續費最低 20 元算進去：小額/零股時比例公式會低估
+  let breakeven = null;
+  if (shares > 0) {
+    breakeven = costAmt / (shares * (1 - 0.001425 - taxRate));
+    if (shares * breakeven * 0.001425 < 20)
+      breakeven = (costAmt + 20) / (shares * (1 - taxRate));
+  }
   return {buyFee, sellFee, tax, taxRate, value, costAmt, netValue, profit,
-    ret: costAmt ? profit / costAmt * 100 : null,
-    breakeven: shares ? costAmt / (shares * (1 - 0.001425 - taxRate)) : null};
+    ret: costAmt ? profit / costAmt * 100 : null, breakeven};
 }
 function autoCostOf(s) {
   const price = livePriceOf(s);
@@ -3791,7 +3815,7 @@ function autoCostOf(s) {
 }
 function holdingResultHtml(s) {
   const h = trialOf(s.code);
-  const shares = (Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0);
+  const shares = Math.max(0, (Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0));
   const price = livePriceOf(s);
   const autoCost = !(Number(h.cost) > 0) || h.costAuto;
   const cost = autoCost ? autoCostOf(s) : Number(h.cost);
@@ -3805,11 +3829,11 @@ function holdingResultHtml(s) {
   const money = v => Math.round(v).toLocaleString("zh-TW");
   return `持股 <b>${money(shares)} 股</b>・成本價 <b>${fmt(cost)} 元</b>${autoCost ? "（當下股價自動帶入）" : ""}` +
     `<br>成本金額 <b>${money(costAmt)} 元</b>（含買進手續費 ${money(tc.buyFee)} 元）・市值 <b>${money(value)} 元</b>` +
-    `<br>賣出預估手續費 <b>${money(tc.sellFee)} 元</b>・交易稅 <b>${money(tc.tax)} 元</b>（${fmt(tc.taxRate * 100, 2)}%）` +
+    `<br>賣出預估手續費 <b>${money(tc.sellFee)} 元</b>・交易稅 <b>${money(tc.tax)} 元</b>（${tc.taxRate ? fmt(tc.taxRate * 100, 2) + "%" : "債券ETF停徵"}）` +
     `<br>含費稅損益 <span class="${cls(profit)}"><b>${profit >= 0 ? "+" : ""}${money(profit)} 元</b></span>` +
     `・報酬率 <span class="${cls(ret)}"><b>${signed(ret, 2)}%</b></span>` +
     `・損益兩平價約 <b>${fmt(tc.breakeven)} 元</b>` +
-    `<br><span class="holding-hint">手續費以 0.1425% 未折讓、最低 20 元估算；實際依券商折讓為準</span>` +
+    `<br><span class="holding-hint">手續費以 0.1425% 未折讓、最低 20 元估算，交易稅以非當沖稅率估算（現股當沖 0.15% 未計）；實際依券商折讓為準</span>` +
     (estCash != null
       ? `<br>${isEtfStock(s) ? "預估配息" : "預估配發股息"} <b>${money(estCash)} 元</b>（每股 ${fmt(annualCash)} 元${s.dividendFreq ? "・" + esc(s.dividendFreq) : ""}，近一年合計）` +
         (estStockShares ? `・預估股票股利約 <b>${money(estStockShares)} 股</b>` : "")
@@ -3817,10 +3841,14 @@ function holdingResultHtml(s) {
 }
 function holdingHtml(s) {
   const h = {...trialOf(s.code)};
-  const shares0 = (Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0);
+  const shares0 = Math.max(0, (Number(h.lots) || 0) * 1000 + (Number(h.shares) || 0));
   if (shares0 > 0 && (!(Number(h.cost) > 0) || h.costAuto)) {
     const ac = autoCostOf(s);
-    if (ac) h.cost = ac;
+    if (ac) {
+      h.cost = ac;
+      // 自動成本跟當下股價走：同步存回試算，欄位/結果/加入庫存用同一個價
+      if (TRIAL[s.code]) { TRIAL[s.code] = {...TRIAL[s.code], cost: ac, costAuto: true}; saveTrial(); }
+    }
   }
   const inp = (field, label, step) =>
     `<label class="holding-field">${label}<input type="number" min="0" step="${step}" inputmode="decimal"
@@ -3959,10 +3987,11 @@ function renderWatchCards(box, rows) {
     btn.addEventListener("click", () => {
       const code = btn.dataset.addInventory;
       const h = trialOf(code);
-      const lots = Number(h.lots) || 0, shares = Number(h.shares) || 0;
+      const lots = Math.max(0, Number(h.lots) || 0), shares = Math.max(0, Number(h.shares) || 0);
       const s = STOCKS.find(x => x.code === code);
-      const cost = (Number(h.cost) > 0 && !h.costAuto) ? Number(h.cost)
-        : (s ? autoCostOf(s) : null) || Number(h.cost) || 0;
+      // 用畫面上顯示/已同步的成本價加入，不在按下瞬間換成另一個價
+      const cost = Number(h.cost) > 0 ? Number(h.cost)
+        : (s ? autoCostOf(s) : null) || 0;
       if (lots * 1000 + shares <= 0 || cost <= 0) {
         alert("請先填張數/股數，再加入庫存。");
         return;
@@ -7105,7 +7134,9 @@ function invPieHtml(items) {
    收盤價未還原權息，為估算；歷史不足60日不算、不編造。 */
 const INV_BETA_CACHE = {};
 function invBetaOf(code, idxRet) {
-  if (code in INV_BETA_CACHE) return INV_BETA_CACHE[code];
+  // 快取鍵含 K 線最後日期：資料刷新換了 KLINE 後不能沿用舊 Beta/舊空值
+  const cacheKey = code + "|" + (((KLINE && KLINE.dates) || []).at(-1) || "");
+  if (cacheKey in INV_BETA_CACHE) return INV_BETA_CACHE[cacheKey];
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
   const xs = [], ys = [];
@@ -7133,7 +7164,7 @@ function invBetaOf(code, idxRet) {
       allD.slice(-250).forEach((d,i,aa)=>out.rets.set(d, allR.slice(-250)[i]));
     }
   }
-  INV_BETA_CACHE[code] = out;
+  INV_BETA_CACHE[cacheKey] = out;
   return out;
 }
 function invRiskStats(items) {
@@ -7154,9 +7185,12 @@ function invRiskStats(items) {
     const b = invBetaOf(x.code, idxRet);
     if (b) return {...x, weight: x.value/tot, beta: b.beta, vol: b.vol,
       obs: b.obs, rets: b.rets, est: false};
-    // 槓桿/反向 ETF 多數不在 K 線歷史檔：以每日倍數推估 Beta 並標示推估
-    const mult = /正2|正向2|2倍/.test(x.name||"") || /L$/.test(x.code) ? 2
-      : /反1|反向/.test(x.name||"") || /R$/.test(x.code) ? -1 : null;
+    // 槓桿/反向 ETF 多數不在 K 線歷史檔：只有追蹤台股指數（台灣50/臺灣加權）
+    // 的才能以每日倍數推估對加權指數的 Beta；美債/美股/黃金/原油等
+    // 槓桿 ETF 的標的不是台股，不能把 Beta 編成 2 或 -1，不納入計算。
+    const twIndex = /台灣50|臺灣加權|台灣加權/.test(x.name || "");
+    const mult = twIndex && /L$/.test(x.code) ? 2
+      : twIndex && /R$/.test(x.code) ? -1 : null;
     if (mult === null) return {...x, weight: x.value/tot, beta: null, vol: null,
       obs: 0, rets: null, est: false};
     const rets = new Map([...idxRet].slice(-250).map(([d,r])=>[d, mult*r]));
@@ -7168,7 +7202,9 @@ function invRiskStats(items) {
   if (!covered.length || covW <= 0) return {rows, coverage:0, idxVol, obs: idxWin.length,
     from: series[Math.max(0,series.length-idxWin.length-1)].date, to: series.at(-1).date};
   const beta = covered.reduce((a,r)=>a+r.weight*r.beta,0)/covW;
-  covered.forEach(r=>r.contrib = r.weight/covW*r.beta);
+  // 貢獻＝佔比×Beta（對整體市值的實際貢獻），不做涵蓋正規化，
+  // 否則佔 50% 的持股會顯示貢獻 0.97、比佔比還大
+  covered.forEach(r=>r.contrib = r.weight*r.beta);
   // 組合每日報酬（目前權重、涵蓋持股正規化）→ 年化波動
   const portRets = [];
   for (const d of [...idxRet.keys()].slice(-250)) {
@@ -7187,7 +7223,8 @@ function invRiskStats(items) {
   }
   const sorted = [...rows].sort((a,b)=>b.weight-a.weight);
   const hhi = rows.reduce((a,r)=>a+r.weight*r.weight,0);
-  return {rows, beta, portVol, idxVol, coverage: covW*100, obs: idxWin.length,
+  const obsMin = Math.min(...covered.filter(r=>r.obs>0).map(r=>r.obs), idxWin.length);
+  return {rows, beta, portVol, idxVol, coverage: covW*100, covW, obs: idxWin.length, obsMin,
     from: series[Math.max(0,series.length-idxWin.length-1)].date, to: series.at(-1).date,
     top1: sorted[0], top4w: sorted.slice(0,4).reduce((a,r)=>a+r.weight,0)*100,
     effN: hhi ? 1/hhi : null, totValue: tot};
@@ -7196,15 +7233,20 @@ function invRiskHtml(items) {
   const st = invRiskStats(items);
   if (!st) return `<p class="hint">歷史資料不足，暫時無法計算 Beta（需至少 60 個交易日）。</p>`;
   const money = v => Math.round(v).toLocaleString("zh-TW");
-  if (!isNum(st.beta)) return `<p class="hint">持股歷史資料不足（上市未滿約 60 個交易日），暫時無法計算 Beta，不以估計值代替。</p>`;
+  if (!isNum(st.beta)) return `<p class="hint">持股不在歷史價格檔或歷史不足 60 個交易日（多數 ETF 尚未納入歷史檔），暫時無法計算 Beta，不以估計值代替。</p>`;
   const b = st.beta;
-  const level = b >= 1.3 ? "明顯比大盤更會晃" : b >= 1.1 ? "比大盤略為積極"
+  const level = b < 0 ? "與大盤反向" : b >= 1.3 ? "明顯比大盤更會晃" : b >= 1.1 ? "比大盤略為積極"
     : b >= 0.9 ? "跟大盤差不多" : b >= 0.6 ? "比大盤穩一些" : "明顯比大盤穩";
   const card = (label, value, sub) => `<div class="card"><div class="label">${label}</div>
     <div class="value">${value}</div><div class="sub">${sub||""}</div></div>`;
-  const scen = mv => st.totValue * b * mv;
+  // 情境金額只算涵蓋部分市值（涵蓋率<100% 時不能拿全市值乘涵蓋 Beta），
+  // 符號照實際方向：負 Beta 時大盤跌反而是賺，不能一律顯示「−」
+  const scen = mv => st.totValue * (st.covW ?? 1) * b * mv;
+  const scenTxt = mv => { const v = scen(mv);
+    return "約 " + (v >= 0 ? "+" : "−") + money(Math.abs(v)) + " 元"; };
+  const covNote = st.coverage < 99.95 ? `・僅涵蓋市值 ${fmt(st.coverage,1)}% 推估` : "";
   const advice = [];
-  advice.push(`組合 Beta ${fmt(b)}，${level}：大盤漲跌 1%，持股大約跟著${b>=0?"同方向":"反方向"}動 ${fmt(Math.abs(b))}% 左右。`);
+  advice.push(`${st.coverage < 99.95 ? "涵蓋部分" : ""}組合 Beta ${fmt(b)}，${level}：大盤漲跌 1%，${st.coverage < 99.95 ? "已涵蓋的持股" : "持股"}大約跟著${b>=0?"同方向":"反方向"}動 ${fmt(Math.abs(b))}% 左右。`);
   if (isNum(st.portVol) && isNum(st.idxVol))
     advice.push(st.portVol > st.idxVol * 1.15
       ? `年化波動 ${fmt(st.portVol,1)}%，比大盤 ${fmt(st.idxVol,1)}% 高，帳面起伏會比大盤大，心臟要比較大顆。`
@@ -7220,10 +7262,12 @@ function invRiskHtml(items) {
   const hi = [...st.rows].filter(r=>isNum(r.contrib)).sort((a,b2)=>Math.abs(b2.contrib)-Math.abs(a.contrib))[0];
   if (hi && Math.abs(hi.contrib) >= 0.25)
     advice.push(`風險貢獻最大的是「${esc(hi.name)}」（Beta ${fmt(hi.beta)}、佔 ${fmt(hi.weight*100,1)}%，貢獻組合 Beta ${fmt(hi.contrib)}），想降風險先從這一檔的比重下手最有效。`);
-  const lev = st.rows.filter(r=>/正2|正二|槓桿/.test(r.name||""));
+  const lev = st.rows.filter(r=>/[LR]$/.test(r.code || ""));
   if (lev.length)
-    advice.push(`持有槓桿型 ETF（${lev.map(r=>esc(r.name)).join("、")}），Beta 本來就約為大盤 2 倍，盤整震盪時會有耗損，不適合放著不管。`);
-  if (b >= 1.2)
+    advice.push(`持有槓桿/反向 ETF（${lev.map(r=>esc(r.name)).join("、")}），是每日倍數追蹤、不是長期倍數，盤整震盪時會有耗損，不適合放著不管。`);
+  if (b < 0)
+    advice.push(`整體與大盤反向：大盤上漲時持股反而容易下跌，這是避險/看空部位的特性，不要用「穩不穩」來看它。`);
+  else if (b >= 1.2)
     advice.push(`整體偏積極：若近期大盤轉弱，跌幅可能放大，建議預留現金部位或降低高 Beta 持股比重，而不是在急跌時被迫賣。`);
   else if (b <= 0.7)
     advice.push(`整體偏保守：大盤大漲時可能跟不上，若目標是跟上大盤，可考慮適度提高股票型部位；若以守成為主，維持現況即可。`);
@@ -7236,17 +7280,17 @@ function invRiskHtml(items) {
   return `<div class="cards inv-summary-cards">
       ${card("組合 Beta", fmt(b), level)}
       ${card("持股年化波動", isNum(st.portVol)?fmt(st.portVol,1)+"%":"—",
-        "大盤 " + fmt(st.idxVol,1) + "%")}
-      ${card("大盤跌 5% 情境", "約 −" + money(Math.abs(scen(-0.05))) + " 元",
-        "依 Beta 推估・市值 " + money(st.totValue) + " 元")}
-      ${card("大盤跌 10% 情境", "約 −" + money(Math.abs(scen(-0.10))) + " 元",
+        "大盤 " + fmt(st.idxVol,1) + "%" + covNote)}
+      ${card("大盤跌 5% 情境", scenTxt(-0.05),
+        "依 Beta 推估・市值 " + money(st.totValue) + " 元" + covNote)}
+      ${card("大盤跌 10% 情境", scenTxt(-0.10),
         "前4大佔 " + fmt(st.top4w,1) + "%・等效 " + fmt(st.effN,1) + " 檔")}
     </div>
     <ul class="inv-risk-advice">${advice.map(a=>`<li>${a}</li>`).join("")}</ul>
     <div class="table-wrap"><table class="inv-risk-table">
       <thead><tr><th>持股</th><th>佔比</th><th>Beta</th><th>貢獻組合 Beta</th><th>年化波動</th></tr></thead>
       <tbody>${trs}</tbody></table></div>
-    <p class="hint">算法：近 ${st.obs} 個交易日（${esc(st.from)}～${esc(st.to)}）個股日報酬對加權指數日報酬迴歸，組合 Beta 以市值權重加權，涵蓋市值 ${fmt(st.coverage,1)}%${st.coverage<99.95?"（歷史不足的持股未納入）":""}，槓桿/反向 ETF 無歷史序列者以每日倍數推估 Beta 並標示；收盤價未還原權息、假設持股不變，為風險估算不是預測，建議僅供參考、非投資買賣建議。</p>`;
+    <p class="hint">算法：近 ${st.obs} 個交易日（${esc(st.from)}～${esc(st.to)}）個股日報酬對加權指數日報酬迴歸${isNum(st.obsMin) && st.obsMin < st.obs ? `（部分持股歷史較短，實際配對最少 ${st.obsMin} 個交易日）` : ""}，組合 Beta 以市值權重加權，涵蓋市值 ${fmt(st.coverage,1)}%${st.coverage<99.95?"（不在歷史價格檔或歷史不足的持股未納入，情境金額只算涵蓋部分）":""}，追蹤台股指數的槓桿/反向 ETF 無歷史序列者以每日倍數推估 Beta 並標示、其他標的槓桿 ETF 不推估；貢獻組合 Beta＝佔比×Beta；收盤價未還原權息、假設持股不變，為風險估算不是預測，建議僅供參考、非投資買賣建議。</p>`;
 }
 function prevCloseFromKline(code, beforeDate) {
   const dates = (KLINE && KLINE.dates) || [];
@@ -7340,6 +7384,25 @@ function inventoryFormHtml() {
 function bindInventoryForm() {
   const input = $("#inv-search"), box = $("#inv-suggest"), msg = $("#inv-msg");
   if (!input || !box) return;
+  const pickStock = (s) => {
+    if (!s) return;
+    invForm.code = s.code;
+    input.value = s.code + " " + s.name;
+    box.hidden = true;
+    if (HOLDINGS[s.code] && invForm.editing !== s.code) {
+      const h = HOLDINGS[s.code];
+      $("#inv-lots").value = h.lots ?? "";
+      $("#inv-shares").value = h.shares ?? "";
+      $("#inv-cost").value = h.cost ?? "";
+      // 帶入原持股成本後清掉上一檔的自動帶入旗標，
+      // 否則 autoFillCost 會把原成本覆蓋成當下股價
+      const costEl = $("#inv-cost");
+      if (costEl) { delete costEl.dataset.auto; delete costEl.dataset.autoCode; }
+      const noteEl = $("#inv-note"); if (noteEl) noteEl.value = h.note || "";
+      if (msg) msg.textContent = `${s.code} ${s.name} 已在庫存，已帶入原持股，修改後按「加入庫存」即更新。`;
+    }
+    autoFillCost();
+  };
   const showSuggest = () => {
     const q = input.value.trim();
     if (!q) { box.hidden = true; box.innerHTML = ""; return; }
@@ -7353,20 +7416,7 @@ function bindInventoryForm() {
     box.hidden = false;
     box.querySelectorAll("[data-inv-pick]").forEach(btn =>
       btn.addEventListener("click", () => {
-        const s = STOCKS.find(x => x.code === btn.dataset.invPick);
-        if (!s) return;
-        invForm.code = s.code;
-        input.value = s.code + " " + s.name;
-        box.hidden = true;
-        if (HOLDINGS[s.code] && invForm.editing !== s.code) {
-          const h = HOLDINGS[s.code];
-          $("#inv-lots").value = h.lots ?? "";
-          $("#inv-shares").value = h.shares ?? "";
-          $("#inv-cost").value = h.cost ?? "";
-          const noteEl = $("#inv-note"); if (noteEl) noteEl.value = h.note || "";
-          if (msg) msg.textContent = `${s.code} ${s.name} 已在庫存，已帶入原持股，修改後按「加入庫存」即更新。`;
-        }
-        autoFillCost();
+        pickStock(STOCKS.find(x => x.code === btn.dataset.invPick));
         $("#inv-lots").focus();
       }));
   };
@@ -7379,16 +7429,18 @@ function bindInventoryForm() {
     if (lots * 1000 + shares <= 0) return;
     if (Number(costEl.value) > 0 && !costEl.dataset.auto) return;
     const ac = autoCostOf(s);
-    if (ac) { costEl.value = ac; costEl.dataset.auto = "1"; }
+    if (ac) { costEl.value = ac; costEl.dataset.auto = "1"; costEl.dataset.autoCode = s.code; }
   };
   ["#inv-lots", "#inv-shares"].forEach(sel => {
     const el = $(sel); if (el) el.addEventListener("input", autoFillCost);
   });
   const costEl0 = $("#inv-cost");
-  if (costEl0) costEl0.addEventListener("input", () => { delete costEl0.dataset.auto; });
+  if (costEl0) costEl0.addEventListener("input", () => {
+    delete costEl0.dataset.auto; delete costEl0.dataset.autoCode;
+  });
   input.addEventListener("input", () => { invForm.code = ""; showSuggest(); });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); const hits = watchSearch(input.value); if (hits.length) { invForm.code = hits[0].code; input.value = hits[0].code + " " + hits[0].name; box.hidden = true; } }
+    if (e.key === "Enter") { e.preventDefault(); const hits = watchSearch(input.value); if (hits.length) pickStock(hits[0]); }
     if (e.key === "Escape") box.hidden = true;
   });
   const cancel = $("#inv-cancel");
@@ -7402,12 +7454,14 @@ function bindInventoryForm() {
       if (hits.length) code = hits[0].code;
     }
     const s = STOCKS.find(x => x.code === code);
-    const lots = Number($("#inv-lots").value) || 0;
-    const shares = Number($("#inv-shares").value) || 0;
+    const lots = Math.max(0, Number($("#inv-lots").value) || 0);
+    const shares = Math.max(0, Number($("#inv-shares").value) || 0);
     let cost = Number($("#inv-cost").value) || 0;
     if (!s) { msg.textContent = "請先輸入代號／名稱並選取股票。"; input.focus(); return; }
     if (lots * 1000 + shares <= 0) { msg.textContent = "請輸入張數或股數。"; $("#inv-lots").focus(); return; }
-    if (cost <= 0 || $("#inv-cost").dataset.auto) cost = autoCostOf(s) || cost;
+    // 用畫面上顯示的成本價存入；只有沒填、或自動成本是上一檔股票的才重新帶入
+    if (cost <= 0 || ($("#inv-cost").dataset.auto && $("#inv-cost").dataset.autoCode !== s.code))
+      cost = autoCostOf(s) || cost;
     if (cost <= 0) { msg.textContent = "請輸入成本價。"; $("#inv-cost").focus(); return; }
     const note = ($("#inv-note") ? $("#inv-note").value.trim() : "");
     HOLDINGS[s.code] = {lots: lots || "", shares: shares || "", cost, note};
@@ -7660,7 +7714,7 @@ async function renderInventory() {
         <td data-label="備註"></td><td data-label="操作"></td></tr></tfoot>
       </table></div>
       <p class="hint">金額單位：元。盤中現價、市值、損益、報酬率與較前一交易日增減以即時價計算（每 30 秒自動更新，行情延遲以標示為準）；今日增減以昨日收盤價計算昨日市值比較；
-      總損益與報酬率含估算買進手續費、賣出手續費與證券交易稅（手續費 0.1425% 未折讓、最低 20 元；交易稅一般股票 0.3%、ETF 0.1%）。股息為依最近配發紀錄之預估，實際以公司公告為準；
+      總損益與報酬率含估算買進手續費、賣出手續費與證券交易稅（手續費 0.1425% 未折讓、最低 20 元；交易稅一般股票 0.3%、ETF 0.1%、債券 ETF 停徵，以非當沖稅率估算）。股息為依最近配發紀錄之預估，實際以公司公告為準；
       除息日來自除權息預告、現金股利發放日來自配發基準日重訊，未公告者標示尚未公告。</p>
     </div>
     <div class="panel"><h3>每日庫存市值與漲跌幅 <span class="hint">近 30 個交易日・以目前持股回推（假設持股不變）</span></h3>
