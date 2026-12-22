@@ -3983,7 +3983,7 @@ function applyAccumulation(stocks, cache) {
     else if (!Array.isArray(s.accBuy) || !s.accBuy.length) delete s.accBuy;
   }
 }
-function overnightNote(s) {
+function overnightNoteParts(s) {
   const parts = [];
   const branchDate = s.branchTopDate || "";
   const dataDate = (typeof META !== "undefined" && META && META.dataDate) || "";
@@ -4010,7 +4010,9 @@ function overnightNote(s) {
       (isNum(x.sharePct) ? `，約占股本 ${fmt(x.sharePct)}%` : "") +
       `（${esc(x.from || "")}～${esc(x.to || branchDate)}，當日再買 ${fmtInt(x.todayNet)} 張）`).join("、");
     const strong = s.accBuy.some(x => x.strong || x.days >= 3);
-    parts.push(`${strong ? "主力囤貨提醒" : "初步囤貨跡象"}（前${s.accBuy.length}名）：${names}。同一分點持續收籌碼、不是一日買盤，後續看是否續買；分點不等於單一主力，轉賣超時要留意。`);
+    parts.push(`${strong ? "主力囤貨提醒" : "初步囤貨跡象"}（前${s.accBuy.length}名）：`);
+    for (const n of names.split("、")) parts.push(n + "。");
+    parts.push("同一分點持續收籌碼、不是一日買盤，後續看是否續買；分點不等於單一主力，轉賣超時要留意。");
   } else if (branchDate) {
     parts.push(`${dayLabel}未見主力囤貨分點（無非隔日沖分點連續買超達自適應門檻；門檻依股本與成交量調整）。`);
   }
@@ -4019,8 +4021,9 @@ function overnightNote(s) {
       `${esc(x.n)}（${esc(s.odFlipPrevDate || "前一交易日")}買超 ${fmtInt(x.prevNet)} 張、${esc(branchDate || "當日")}賣超 ${fmtInt(Math.abs(x.sellNet))} 張）`).join("、");
     parts.push(`隔日反手跡象：${names}，前一交易日進場的短線買盤當日在出貨，籌碼穩定度要打折看。`);
   }
-  return parts.join("");
+  return parts;
 }
+function overnightNote(s){return overnightNoteParts(s).join("");}
 function interpretStock(s, peers) {
   const sampleTag = META.sample ? "（範例資料）" : "";
   const cp = s.changePct;
@@ -4200,11 +4203,28 @@ function interpretStock(s, peers) {
     ? `技術面：股價${techParts.join("，")}，${techVerdict}。`
     : "技術面：均線資料累積中，暫未提供。";
 
+  const hi = t => String(t)
+    .replace(/(\d{4}-\d{2}-\d{2})/g, "\u0001$1\u0002")
+    .replace(/([+-]?[\d,]+(?:\.\d+)?\s*(?:%|張|間|元|倍|個百分點)?)/g,
+      '<b class="plain-num">$1</b>')
+    .replace(/\u0001([\d-]+)\u0002/g, "$1");
+  const sec = (icon, title, body, cls="") => body
+    ? `<section class="plain-sec ${cls}"><h4>${icon} ${title}</h4>${body}</section>` : "";
+  const li = items => `<ul class="plain-list">${items.filter(Boolean)
+    .map(x => `<li>${hi(x)}</li>`).join("")}</ul>`;
+  const routeItems = routeParts.length ? routeParts.map(x => x + "。") : [chip];
+  if (summary) routeItems.push(`小結：${summary}。`);
+  if (etfNote) routeItems.push(etfNote);
+  if (brokerNote || instNote) routeItems.push(`${brokerNote}${instNote}`);
   return `<div class="plain-body">
-    <p>${head}${chip}${etfNote}${brokerNote}${instNote}${margin}${overnightNote(s)}</p>
-    <p class="plain-judge">${judgeText}</p>
-    <p>${holds}</p>
-    <p class="plain-tech">${tech}</p>
+    ${sec("📌", "重點判讀", `<p class="plain-judge">${hi(judgeText)}</p>`, "plain-key")}
+    ${sec("📊", "今日概況", li([head]))}
+    ${sec("💰", "誰在買、誰在賣", li(routeItems))}
+    ${sec("🏦", "融資融券", margin ? li(margin.replace(/。$/, "").split("、").map(x => x + "。")) : "")}
+    ${sec("⚠️", "隔日沖與囤貨分點", li(overnightNoteParts(s)))}
+    ${sec("👥", "持股結構", li(holds.replace(/。$/, "").split("，400張").map((x, i) =>
+      (i ? "400張" + x : x) + "。")))}
+    ${sec("📈", "技術面", `<p class="plain-tech">${hi(tech.replace(/^技術面：/, ""))}</p>`)}
   </div>`;
 }
 

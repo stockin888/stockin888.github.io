@@ -237,10 +237,17 @@ table.chip-table th:first-child,table.chip-table td:first-child{box-shadow:2px 0
 .chip-sort{cursor:pointer}
 .chip-sort:hover{color:var(--text)}
 
-/* 籌碼白話分析 */
-.plain-body{line-height:1.9;font-size:15px;max-width:860px}
-.plain-body p{margin:6px 0}
-.plain-judge{color:var(--text)}
+/* 籌碼白話分析：分段標題＋條列＋重點數字（Chia 2026-12-22 沒重點沒斷行） */
+.plain-body{line-height:1.75;font-size:15px;max-width:860px;display:grid;gap:10px}
+.plain-body p{margin:0}
+.plain-sec{background:var(--panel2,rgba(148,163,184,.08));border:1px solid var(--line,rgba(148,163,184,.25));
+  border-radius:12px;padding:10px 14px}
+.plain-sec h4{margin:0 0 6px;font-size:14px;font-weight:900;color:var(--accent,#2dd4bf);letter-spacing:.02em}
+.plain-key{border-color:var(--accent,#2dd4bf);border-width:1.5px}
+.plain-judge{color:var(--text);font-weight:700;font-size:15.5px}
+.plain-list{margin:0;padding-left:1.15em;display:grid;gap:4px}
+.plain-list li::marker{color:var(--accent,#2dd4bf)}
+.plain-num{color:var(--accent2,#fbbf24);font-weight:900;white-space:nowrap}
 .plain-tech{color:var(--muted)}
 
 /* 每日彙整（籌碼放大鏡版式） */
