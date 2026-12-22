@@ -1828,3 +1828,19 @@ table.inventory-table thead th:first-child{z-index:7;background:var(--sticky)!im
   background:rgba(15,23,42,.85);color:#f1f5f9;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 :root[data-theme="light"] .kline-fs-close{background:rgba(255,255,255,.9);color:#17203a}
 body.kline-fs-open{overflow:hidden}
+
+/* 持股佔比甜甜圈圖（Chia 2026-12-22 截圖：前4大＋其他，圖例名稱＋百分比） */
+.inv-pie-wrap{display:flex;align-items:center;gap:28px;margin-top:16px;flex-wrap:wrap}
+.inv-pie-svg{width:190px;height:190px;flex:none}
+.inv-pie-center{fill:var(--text);font-size:19px;font-weight:700}
+.inv-pie-legend{flex:1 1 220px;min-width:200px;display:flex;flex-direction:column;gap:12px}
+.inv-pie-row{display:flex;align-items:center;gap:10px;font-size:17px}
+.inv-pie-swatch{width:16px;height:16px;border-radius:3px;flex:none}
+.inv-pie-name{flex:1;overflow-wrap:anywhere}
+.inv-pie-pct{font-variant-numeric:tabular-nums}
+@media(max-width:720px){
+  .inv-pie-wrap{gap:16px}
+  .inv-pie-svg{width:150px;height:150px}
+  .inv-pie-row{font-size:16px}
+  .inv-pie-legend{min-width:150px;gap:10px}
+}

@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dt";
+const APP_VERSION = "20261221du";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3201,6 +3201,8 @@ function applyLiveQuotesToDom() {
       cls(r.profit));
     set(`weight:${r.code}`, (totValue ? fmt(r.value / totValue * 100, 1) : "—") + "%");
   });
+  const pieEl = document.querySelector("#inv-pie");
+  if (pieEl) pieEl.innerHTML = invPieHtml(per.map(r => ({name: r.name || r.code, value: r.value})));
 }
 
 /* 自選股持股試算：張數/股數＋成本價，存 localStorage；算報酬率與預估股息 */
@@ -5846,6 +5848,37 @@ function inventoryRows() {
     return {s, shares, cost, costAmt: shares * cost, value: shares * livePriceOf(s)};
   }).filter(Boolean).sort((a, b) => b.value - a.value);
 }
+/* 持股佔比甜甜圈圖（Chia 截圖：前4大＋其他）：以市值占比排序，
+   圖例列名稱與百分比（一位小數）；即時價刷新時同步重算 */
+const INV_PIE_COLORS = ["#38bdf8", "#f59e0b", "#f43f5e", "#f5e6d3", "#9ca3af"];
+function invPieHtml(items) {
+  const sorted = items.filter(x => isNum(x.value) && x.value > 0)
+    .sort((a, b) => b.value - a.value);
+  const tot = sorted.reduce((t, x) => t + x.value, 0);
+  if (!tot) return "";
+  const parts = sorted.slice(0, 4).map(x => ({name: x.name, value: x.value}));
+  const rest = sorted.slice(4).reduce((t, x) => t + x.value, 0);
+  if (rest > 0) parts.push({name: "其他", value: rest});
+  const R = 70, C = 2 * Math.PI * R;
+  let acc = 0;
+  const segs = parts.map((x, i) => {
+    const frac = x.value / tot;
+    const seg = `<circle cx="90" cy="90" r="${R}" fill="none" stroke="${INV_PIE_COLORS[i]}"
+      stroke-width="34" stroke-dasharray="${(frac * C).toFixed(2)} ${C.toFixed(2)}"
+      stroke-dashoffset="${(-acc * C).toFixed(2)}" transform="rotate(-90 90 90)"/>`;
+    acc += frac;
+    return seg;
+  }).join("");
+  const legend = parts.map((x, i) =>
+    `<div class="inv-pie-row"><span class="inv-pie-swatch" style="background:${INV_PIE_COLORS[i]}"></span>
+     <span class="inv-pie-name">${esc(x.name)}</span>
+     <span class="inv-pie-pct">${fmt(x.value / tot * 100, 1)}%</span></div>`).join("");
+  return `<div class="inv-pie-wrap">
+    <svg class="inv-pie-svg" viewBox="0 0 180 180" role="img" aria-label="持股佔比">${segs}
+      <text x="90" y="90" text-anchor="middle" dominant-baseline="middle"
+        class="inv-pie-center">持股佔比</text></svg>
+    <div class="inv-pie-legend">${legend}</div></div>`;
+}
 function prevCloseFromKline(code, beforeDate) {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[code]) || [];
@@ -6213,6 +6246,7 @@ async function renderInventory() {
           `<br>最近發放日 ${nextPayRow ? `${esc(nextPayRow.div.payDate)}（${esc(nextPayRow.s.name)}）` : "尚未公告"}` +
           `<br>近一年現金股利合計×持股預估`)}
       </div>
+      <div id="inv-pie">${invPieHtml(rows.map(r => ({name: r.s.name, value: r.value})))}</div>
     </div>
     <div class="panel"><h3>庫存明細 <span class="hint">點欄位名稱可排序，手機可左右滑看其他欄位</span></h3>
       <div class="table-wrap inventory-wrap"><table class="inventory-table">
@@ -6244,7 +6278,7 @@ async function renderInventory() {
       <p class="hint">折線＝庫存市值（左軸，元）；長條＝當日庫存漲跌幅（右軸，%，紅漲綠跌）。滑鼠移到或點選任何一天，可看該日市值與增減金額、增減幅。</p>
     </div>`;
   window.__invLiveState = {totCost, prevDate,
-    rows: rows.map(r => ({code: r.s.code, shares: r.shares, cost: r.cost,
+    rows: rows.map(r => ({code: r.s.code, name: r.s.name, shares: r.shares, cost: r.cost,
       costAmt: r.costAmt, close: r.s.close, prevClose: r.prevClose}))};
   bindInventoryForm();
   bindInventoryRows(box);
