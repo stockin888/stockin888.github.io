@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ds";
+const APP_VERSION = "20261221dt";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1409,6 +1409,25 @@ document.addEventListener("click", e => {
 /* ================= 市場總覽 ================= */
 
 /* 圖表 hover：十字線＋tooltip（滑鼠與觸控） */
+/* 事件座標 -> 畫布邏輯座標（全螢幕依螢幕重畫時邏輯尺寸≠畫布像素；
+   iPhone 不支援全螢幕 API 的旋轉放大模式也要換算回來） */
+function chartLocalXY(cv, e, st) {
+  const rect = cv.getBoundingClientRect();
+  const W = (st && st.geom && st.geom.W) || cv.width;
+  const H = (st && st.geom && st.geom.H) || cv.height;
+  if (cv.closest && cv.closest(".kline-rotated")) {
+    return [(e.clientY - rect.top) / Math.max(1, rect.height) * W,
+            (rect.right - e.clientX) / Math.max(1, rect.width) * H];
+  }
+  return [(e.clientX - rect.left) / Math.max(1, rect.width) * W,
+          (e.clientY - rect.top) / Math.max(1, rect.height) * H];
+}
+function chartCssScale(cv, st) { // 1 CSS px = 幾邏輯單位（觸控容忍範圍換算）
+  const rect = cv.getBoundingClientRect();
+  const W = (st && st.geom && st.geom.W) || cv.width;
+  const cssW = (cv.closest && cv.closest(".kline-rotated")) ? rect.height : rect.width;
+  return W / Math.max(1, cssW);
+}
 function attachChartHover(cv, tip, getState) {
   if (!cv || cv.dataset.hoverBound) return;
   cv.dataset.hoverBound = "1";
@@ -1418,7 +1437,7 @@ function attachChartHover(cv, tip, getState) {
     const st = getState();
     if (!st || !st.points.length) return;
     const rect = cv.getBoundingClientRect();
-    const px = (e.clientX - rect.left) * cv.width / rect.width;
+    const px = chartLocalXY(cv, e, st)[0];
     let best = 0, bd = Infinity;
     st.points.forEach((pt, i) => { const d = Math.abs(pt.x - px); if (d < bd) { bd = d; best = i; } });
     const pt = st.points[best];
@@ -1427,7 +1446,7 @@ function attachChartHover(cv, tip, getState) {
     if (cv.dataset.drawMode === "1" || cv.dataset.trendDragging === "1") { tip.hidden = true; return; }
     tip.innerHTML = pt.html;
     tip.hidden = false;
-    const sx = pt.x / cv.width * rect.width, sy = pt.y / cv.height * rect.height;
+    const sx = pt.x / ((st.geom && st.geom.W) || cv.width) * rect.width, sy = pt.y / ((st.geom && st.geom.H) || cv.height) * rect.height;
     const wrap = tip.offsetParent || cv.parentElement;
     const boundsW = wrap ? wrap.clientWidth : rect.width;
     const boundsH = wrap ? wrap.clientHeight : rect.height;
@@ -1653,9 +1672,8 @@ function attachTrendDraw(cv, kind) {
   // 事件座標 -> 圖表錨點（日期吸附最近一根K，價格依Y軸換算，夾在價格區內）
   const pointAt = (e, clamp=false) => {
     const st = getState(); if (!st || !st.geom) return null;
-    const g = st.geom, rect = cv.getBoundingClientRect();
-    let px = (e.clientX - rect.left) * cv.width / rect.width;
-    let py = (e.clientY - rect.top) * cv.height / rect.height;
+    const g = st.geom;
+    let [px, py] = chartLocalXY(cv, e, st);
     if (clamp) { px = Math.max(g.left, Math.min(g.R, px)); py = Math.max(g.T, Math.min(g.T + g.priceH, py)); }
     else if (px < g.left || px > g.R || py < g.T || py > g.T + g.priceH) return null;
     const i = Math.max(0, Math.min(g.view.length - 1, Math.round((px - g.L) / g.step - .5)));
@@ -1664,9 +1682,7 @@ function attachTrendDraw(cv, kind) {
     return {d: g.view[i].d, p: Math.round(price * 100) / 100,
             dx: Math.round(dx * 100) / 100};
   };
-  const eventXY = (e) => { const rect = cv.getBoundingClientRect();
-    return [(e.clientX - rect.left) * cv.width / rect.width,
-            (e.clientY - rect.top) * cv.height / rect.height]; };
+  const eventXY = (e) => chartLocalXY(cv, e, getState());
   // 水平吸附：終點接近起點水平（±3° 或垂直差很小）或按住 Shift，
   // 自動把價格吸附成與起點相同＝完全水平；同時記錄角度供提示顯示
   const snapHorizontal = (pt, anchor, e) => {
@@ -1677,7 +1693,7 @@ function attachTrendDraw(cv, kind) {
     const dx = px - A[0], dy = py - A[1];
     const angle = Math.abs(Math.atan2(-dy, dx) * 180 / Math.PI);
     const norm = angle > 90 ? 180 - angle : angle;
-    const rect = cv.getBoundingClientRect(), scale = cv.width / Math.max(1, rect.width);
+    const scale = chartCssScale(cv, st);
     const horizontal = !!(e && e.shiftKey) || norm <= TREND_SNAP_DEG || Math.abs(dy) <= 8 * scale;
     TREND_HINT = {key: trendKeyOf(kind), angle: horizontal ? 0 : norm, horizontal};
     return horizontal ? {...pt, p: anchor.p} : pt;
@@ -1685,7 +1701,7 @@ function attachTrendDraw(cv, kind) {
   const hitTest = (e) => { // 回傳 {idx, end} 拖端點 / {idx} 選線 / null
     const st = getState(); if (!st || !st.trendXY) return null;
     const [px, py] = eventXY(e), key = trendKeyOf(kind), lines = trendLinesFor(key);
-    const rect = cv.getBoundingClientRect(), scale = cv.width / Math.max(1, rect.width);
+    const scale = chartCssScale(cv, st);
     const endR = 24 * scale, lineR = 16 * scale;
     for (let idx = lines.length - 1; idx >= 0; idx--) {
       for (const end of ["a", "b"]) {
@@ -1791,10 +1807,22 @@ function drawProChart(cv, rows, days, opts) {
   // 副圖依開啟的指標動態堆疊，畫布高度跟著增減（主圖高度固定不被擠壓）
   const subKeys = ["vol", "kd", "macd", "rsi", "wr"]
     .filter(k => k === "vol" ? hasVol : IND_ON.has(k));
-  const W = cv.width, T = 14, priceH = 308, subH = 84, subGap = 24;
-  const H = T + priceH + subKeys.length * (subGap + subH) + 34;
-  if (cv.height !== H) cv.height = H;
-  const L = opts.profile ? 170 : 56, R = W - 76;
+  /* 全螢幕（opts.fit）：邏輯座標＝螢幕 CSS 尺寸、字體維持可讀大小，
+     畫布像素再乘 dpr 求清晰；一般模式維持 1180 寬 */
+  const fit = opts.fit && opts.fit.w > 200 && opts.fit.h > 150 ? opts.fit : null;
+  const dpr = fit ? Math.min(2, window.devicePixelRatio || 1) : 1;
+  const W = fit ? Math.round(fit.w) : 1180, T = 14;
+  let priceH = 308, subH = 84, subGap = 24;
+  let H = T + priceH + subKeys.length * (subGap + subH) + 34;
+  if (fit) {
+    H = Math.round(fit.h); subGap = 20;
+    const avail = H - T - 30;
+    subH = subKeys.length ? Math.max(30, Math.min(84, avail * .40 / subKeys.length - subGap)) : 84;
+    priceH = Math.max(110, avail - subKeys.length * (subGap + subH));
+  }
+  if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr);
+  if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
+  const L = opts.profile ? Math.min(170, Math.max(86, W * .16)) : 56, R = W - 64;
   const panels = {};
   subKeys.forEach((k, idx) => {
     panels[k] = {t: T + priceH + subGap + idx * (subGap + subH), h: subH};
@@ -1815,6 +1843,7 @@ function drawProChart(cv, rows, days, opts) {
   const dec = hi >= 1000 ? 0 : 2;
   function paint(hover) {
     const P = chartPalette();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
     ctx.font = "12px sans-serif";
@@ -1832,7 +1861,7 @@ function drawProChart(cv, rows, days, opts) {
         bv[b][up ? "up" : "dn"] += r.vol || 0; });
       const mb = Math.max(1, ...bv.map(b => b.up + b.dn));
       bv.forEach((b, i) => { const y = Y(lo + (i+1)/bins*(hi-lo)), h = Math.max(1, priceH/bins - 1.5);
-        const wu = b.up/mb*(L-58), wd = b.dn/mb*(L-58);
+        const pw = Math.max(20, L - 46), wu = b.up/mb*pw, wd = b.dn/mb*pw;
         ctx.fillStyle = P.upA; ctx.fillRect(8, y, wu, h);
         ctx.fillStyle = P.downA; ctx.fillRect(8+wu, y, wd, h); });
       ctx.fillStyle = P.text; ctx.fillText("量分布", 8, T + 10);
@@ -2059,7 +2088,7 @@ function drawProChart(cv, rows, days, opts) {
       `<button type="button" class="ind-toggle${IND_ON.has(d.id) ? " active" : ""}" data-ind="${d.id}" ` +
       `title="點選顯示/隱藏${d.label}">${d.label}</button>`).join("");
   return {
-    geom: {L, R, T, priceH, hi, lo, step, view, left: opts.profile ? 8 : L},
+    geom: {L, R, T, priceH, hi, lo, step, view, W, H, left: opts.profile ? 8 : L},
     trendXY: (pt) => { const gi = dateIdx.get(pt.d);
       return gi === undefined ? null : [X(gi - off) + (pt.dx || 0) * step, Y(pt.p)]; },
     points: view.map((r, i) => ({x: X(i), y: Y(r.c),
@@ -8811,6 +8840,63 @@ function renderBigSmall(s) {
     (isNum(s.brokerConcentration) ? `<p class="hint">籌碼集中度 ${fmt(s.brokerConcentration, 1)}%（主力買賣超÷成交量）</p>` : "");
 }
 
+/* 全螢幕K線（手機橫向放大，Chia 2026-12-22：用手機看很小）
+   Android/桌機走原生全螢幕＋鎖橫向；iPhone Safari 不支援元素全螢幕，
+   改固定覆蓋層，直向時自動旋轉 90° 變橫向放大，點 ✕ 離開 */
+let DETAIL_FS = false;
+function detailFsSync() {
+  const wrap = $("#detail-chart-wrap"); if (!wrap) return;
+  const portrait = window.innerHeight > window.innerWidth;
+  wrap.classList.toggle("kline-fs", DETAIL_FS);
+  wrap.classList.toggle("kline-rotated", DETAIL_FS && portrait && !document.fullscreenElement);
+  document.body.classList.toggle("kline-fs-open", DETAIL_FS);
+  const close = $("#detail-fs-close"), title = $("#detail-fs-title");
+  if (close) close.hidden = !DETAIL_FS;
+  if (title) { title.hidden = !DETAIL_FS;
+    title.textContent = ($("#detail-tech-title") || {}).textContent || ""; }
+}
+async function enterDetailFs() {
+  const wrap = $("#detail-chart-wrap"); if (!wrap) return;
+  DETAIL_FS = true; detailFsSync();
+  try {
+    if (wrap.requestFullscreen) await wrap.requestFullscreen();
+    if (screen.orientation && screen.orientation.lock)
+      await screen.orientation.lock("landscape").catch(() => {});
+  } catch (e) { /* 不支援就用覆蓋層＋旋轉 */ }
+  detailFsSync();
+  requestAnimationFrame(() => { try { drawDetailChart(); } catch (e) {} });
+}
+async function exitDetailFs() {
+  DETAIL_FS = false;
+  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+  detailFsSync();
+  requestAnimationFrame(() => { try { drawDetailChart(); } catch (e) {} });
+}
+document.addEventListener("click", e => {
+  if (e.target.closest && e.target.closest("#detail-fullscreen")) enterDetailFs();
+  else if (e.target.closest && e.target.closest("#detail-fs-close")) exitDetailFs();
+});
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && DETAIL_FS &&
+      !$("#detail-chart-wrap").classList.contains("kline-rotated")) {
+    /* 原生全螢幕被系統手勢退出（非 iPhone 覆蓋層模式） */
+    if (!window.matchMedia("(pointer: coarse)").matches || window.innerWidth > window.innerHeight)
+      exitDetailFs(); else detailFsSync();
+  } else detailFsSync();
+  if (DETAIL_FS) requestAnimationFrame(() => { try { drawDetailChart(); } catch (e) {} });
+});
+let _fsResizeT = null;
+window.addEventListener("resize", () => {
+  if (!DETAIL_FS) return;
+  clearTimeout(_fsResizeT);
+  _fsResizeT = setTimeout(() => { detailFsSync();
+    try { drawDetailChart(); } catch (e) {} }, 120);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && DETAIL_FS && !document.fullscreenElement) exitDetailFs();
+});
+
 function drawDetailChart() {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[detailCode]) || [];
@@ -8840,9 +8926,12 @@ function drawDetailChart() {
   }
   const seg = rows.slice(segStart);
   if (seg.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
+  const fsWrap = $("#detail-chart-wrap");
+  const fit = (DETAIL_FS && fsWrap)
+    ? {w: fsWrap.clientWidth, h: fsWrap.clientHeight} : null;
   DETAIL_STATE = drawProChart($("#detail-chart"), seg, detailDays,
     {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend"), indEl: $("#detail-ind"),
-     trendKey: "stock:" + detailCode});
+     trendKey: "stock:" + detailCode, fit});
   attachChartHover($("#detail-chart"), $("#detail-tip"), () => DETAIL_STATE);
   attachTrendDraw($("#detail-chart"), "detail"); refreshTrendUI("detail");
   const view = seg.slice(-detailDays);
