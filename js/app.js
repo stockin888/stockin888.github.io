@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dw";
+const APP_VERSION = "20261221dx";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1475,6 +1475,7 @@ function attachChartHover(cv, tip, getState) {
   cv.addEventListener("pointercancel", hide);
 }
 let TAIEX_STATE = null, DETAIL_STATE = null, TXF_STATE = null;
+let FS_KIND = null; // 目前全螢幕的K線："taiex" 加權 / "txf" 台指期 / "detail" 個股
 
 /* ===== 玩股網式專業圖表：K線實體＋MA5/10/20/60/120/240＋量＋RSI5/10 ===== */
 function chartPalette() {
@@ -1644,8 +1645,8 @@ function refreshTrendUI(kind) {
     : (TREND_SELECTED && TREND_SELECTED.key === key
         ? "已選取這條趨勢線（變粗）：按「刪除選取的線」只刪這一條；拖曳端點可調整，Delete 鍵也可刪"
         : (n ? `已畫 ${n} 條趨勢線（點任一條線選取後可指定刪除，拖端點可調整）` : ""));
-  if (kind === "detail") { // 全螢幕內工具列同步（按鈕在全螢幕外點不到）
-    const fb = $("#detail-fs-trend-draw"), fs2 = $("#detail-fs-trend-status"), fu = $("#detail-fs-trend-undo");
+  { // 全螢幕內工具列同步（按鈕在全螢幕外點不到；加權/台指期/個股共用）
+    const fb = $("#" + kind + "-fs-trend-draw"), fs2 = $("#" + kind + "-fs-trend-status"), fu = $("#" + kind + "-fs-trend-undo");
     if (fb) { fb.classList.toggle("active", drawing); fb.textContent = btn.textContent; }
     if (fu) fu.textContent = selHere ? "刪除選取的線" : "刪上一條";
     if (fs2) fs2.textContent = drawing
@@ -2270,8 +2271,11 @@ function taiexHistoryRows() {
 function drawTaiexHistory() {
   const rows = taiexHistoryRows();
   if (rows.length < 2) return false;
+  const fsWrap = $("#taiex-chart-wrap");
+  const fit = (typeof FS_KIND !== "undefined" && FS_KIND === "taiex" && fsWrap)
+    ? {w: fsWrap.clientWidth, h: fsWrap.clientHeight} : null;
   TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
-    {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex"});
+    {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex", fit});
   attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
   attachTrendDraw($("#taiex-chart"), "taiex"); refreshTrendUI("taiex");
   const live = liveTaiex();
@@ -2460,8 +2464,11 @@ function renderTxfHistory() {
     d:p.date,o:isNum(p.open)?p.open:null,h:isNum(p.high)?p.high:p.close,
     l:isNum(p.low)?p.low:p.close,c:p.close,vol:isNum(p.volume)?p.volume:null}));
   if (rows.length<2){ $("#txf-hist-hint").textContent="台指期歷史資料累積中（每日自動更新）。"; return; }
+  const fsWrap=$("#txf-chart-wrap");
+  const fit=(typeof FS_KIND!=="undefined"&&FS_KIND==="txf"&&fsWrap)
+    ?{w:fsWrap.clientWidth,h:fsWrap.clientHeight}:null;
   TXF_STATE=drawProChart(cv,rows,txfDays,
-    {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),indEl:$("#txf-ind"),trendKey:"txf"});
+    {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),indEl:$("#txf-ind"),trendKey:"txf",fit});
   attachChartHover(cv,$("#txf-hist-tip"),()=>TXF_STATE);
   attachTrendDraw(cv,"txf"); refreshTrendUI("txf");
   const last=(TXF_HIST.rows||[]).at(-1);
@@ -8921,65 +8928,82 @@ function renderBigSmall(s) {
 /* 全螢幕K線（手機橫向放大，Chia 2026-12-22：用手機看很小）
    Android/桌機走原生全螢幕＋鎖橫向；iPhone Safari 不支援元素全螢幕，
    改固定覆蓋層，直向時自動旋轉 90° 變橫向放大，點 ✕ 離開 */
-let DETAIL_FS = false;
-function detailFsSync() {
-  const wrap = $("#detail-chart-wrap"); if (!wrap) return;
+const FS_CONF = {
+  taiex: {wrap: "#taiex-chart-wrap", title: () => "加權指數歷史走勢", draw: () => drawTaiexHistory()},
+  txf: {wrap: "#txf-chart-wrap", title: () => "台指期歷史走勢（近月）", draw: () => renderTxfHistory()},
+  detail: {wrap: "#detail-chart-wrap",
+    title: () => ($("#detail-tech-title") || {}).textContent || "", draw: () => drawDetailChart()},
+};
+function fsSync() {
   const portrait = window.innerHeight > window.innerWidth;
-  wrap.classList.toggle("kline-fs", DETAIL_FS);
-  wrap.classList.toggle("kline-rotated", DETAIL_FS && portrait && !document.fullscreenElement);
-  document.body.classList.toggle("kline-fs-open", DETAIL_FS);
-  const close = $("#detail-fs-close"), title = $("#detail-fs-title");
-  if (close) close.hidden = !DETAIL_FS;
-  const tools = $("#detail-fs-tools"); if (tools) tools.hidden = !DETAIL_FS;
-  if (DETAIL_FS) refreshTrendUI("detail");
-  if (title) { title.hidden = !DETAIL_FS;
-    title.textContent = ($("#detail-tech-title") || {}).textContent || ""; }
+  for (const [kind, conf] of Object.entries(FS_CONF)) {
+    const wrap = $(conf.wrap); if (!wrap) continue;
+    const on = FS_KIND === kind;
+    wrap.classList.toggle("kline-fs", on);
+    wrap.classList.toggle("kline-rotated", on && portrait && !document.fullscreenElement);
+    const close = $("#" + kind + "-fs-close"), title = $("#" + kind + "-fs-title");
+    const tools = $("#" + kind + "-fs-tools");
+    if (close) close.hidden = !on;
+    if (tools) tools.hidden = !on;
+    if (title) { title.hidden = !on; if (on) title.textContent = conf.title(); }
+    if (on) refreshTrendUI(kind);
+  }
+  document.body.classList.toggle("kline-fs-open", !!FS_KIND);
 }
-async function enterDetailFs() {
-  const wrap = $("#detail-chart-wrap"); if (!wrap) return;
-  DETAIL_FS = true; detailFsSync();
+function fsRedraw() {
+  const conf = FS_KIND && FS_CONF[FS_KIND];
+  if (conf) requestAnimationFrame(() => { try { conf.draw(); } catch (e) {} });
+}
+async function enterFs(kind) {
+  const conf = FS_CONF[kind]; if (!conf) return;
+  const wrap = $(conf.wrap); if (!wrap) return;
+  FS_KIND = kind; fsSync();
   try {
     if (wrap.requestFullscreen) await wrap.requestFullscreen();
     if (screen.orientation && screen.orientation.lock)
       await screen.orientation.lock("landscape").catch(() => {});
   } catch (e) { /* 不支援就用覆蓋層＋旋轉 */ }
-  detailFsSync();
-  requestAnimationFrame(() => { try { drawDetailChart(); } catch (e) {} });
+  fsSync(); fsRedraw();
 }
-async function exitDetailFs() {
-  DETAIL_FS = false;
+async function exitFs() {
+  const kind = FS_KIND; FS_KIND = null;
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
   try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
-  detailFsSync();
-  requestAnimationFrame(() => { try { drawDetailChart(); } catch (e) {} });
+  fsSync();
+  const conf = kind && FS_CONF[kind];
+  if (conf) requestAnimationFrame(() => { try { conf.draw(); } catch (e) {} });
 }
 document.addEventListener("click", e => {
-  if (e.target.closest && e.target.closest("#detail-fullscreen")) enterDetailFs();
-  else if (e.target.closest && e.target.closest("#detail-fs-close")) exitDetailFs();
-  else if (e.target.closest && e.target.closest("#detail-fs-trend-draw")) $("#detail-trend-draw").click();
-  else if (e.target.closest && e.target.closest("#detail-fs-trend-undo")) $("#detail-trend-undo").click();
-  else if (e.target.closest && e.target.closest("#detail-fs-trend-clear")) $("#detail-trend-clear").click();
+  const fsBtn = e.target.closest && e.target.closest("[data-fs-kind]");
+  if (fsBtn) { enterFs(fsBtn.dataset.fsKind); return; }
+  if (e.target.closest && e.target.closest("[data-fs-close]")) { exitFs(); return; }
+  const tool = e.target.closest && e.target.closest("[data-fs-trend]");
+  if (tool && FS_KIND) {
+    const target = $("#" + FS_KIND + "-trend-" + tool.dataset.fsTrend);
+    if (target) target.click();
+  }
 });
 document.addEventListener("fullscreenchange", () => {
-  if (!document.fullscreenElement && DETAIL_FS &&
-      !$("#detail-chart-wrap").classList.contains("kline-rotated")) {
-    /* 原生全螢幕被系統手勢退出（非 iPhone 覆蓋層模式） */
-    if (!window.matchMedia("(pointer: coarse)").matches || window.innerWidth > window.innerHeight)
-      exitDetailFs(); else detailFsSync();
-  } else detailFsSync();
-  if (DETAIL_FS) requestAnimationFrame(() => { try { drawDetailChart(); } catch (e) {} });
+  if (!document.fullscreenElement && FS_KIND) {
+    const wrap = $(FS_CONF[FS_KIND].wrap);
+    if (wrap && !wrap.classList.contains("kline-rotated")) {
+      /* 原生全螢幕被系統手勢退出（非 iPhone 覆蓋層模式） */
+      if (!window.matchMedia("(pointer: coarse)").matches || window.innerWidth > window.innerHeight) {
+        exitFs(); return;
+      }
+    }
+  }
+  fsSync(); fsRedraw();
 });
 let _fsResizeT = null;
 window.addEventListener("resize", () => {
-  if (!DETAIL_FS) return;
+  if (!FS_KIND) return;
   clearTimeout(_fsResizeT);
-  _fsResizeT = setTimeout(() => { detailFsSync();
-    try { drawDetailChart(); } catch (e) {} }, 120);
+  _fsResizeT = setTimeout(() => { fsSync(); fsRedraw(); }, 120);
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && DETAIL_FS && !document.fullscreenElement) exitDetailFs();
+  if (e.key === "Escape" && FS_KIND && !document.fullscreenElement) exitFs();
 });
-
 function drawDetailChart() {
   const dates = (KLINE && KLINE.dates) || [];
   const arr = (KLINE && KLINE.series && KLINE.series[detailCode]) || [];
@@ -9010,7 +9034,7 @@ function drawDetailChart() {
   const seg = rows.slice(segStart);
   if (seg.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
   const fsWrap = $("#detail-chart-wrap");
-  const fit = (DETAIL_FS && fsWrap)
+  const fit = (FS_KIND === "detail" && fsWrap)
     ? {w: fsWrap.clientWidth, h: fsWrap.clientHeight} : null;
   DETAIL_STATE = drawProChart($("#detail-chart"), seg, detailDays,
     {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend"), indEl: $("#detail-ind"),
