@@ -760,11 +760,17 @@ def fetch_margin(stocks, data_date=None):
                 print(f"[warn] 融資融券（上市）{day} 覆蓋僅 {len(parsed)}/{eligible}，視為殘缺往前找",
                       file=sys.stderr)
     if data is None: raise ValueError("上市融資融券近10日皆無完整資料")
+    if data_date and used.isoformat() < data_date:
+        # TWSE 融資公布較晚時靜默退前一交易日曾造成整批落後一天卻無紀錄，
+        # fallback 必須留 log，尾段 refetch_lagging_margin_sbl 會再重抓一次。
+        print(f"[warn] 融資融券（上市）退用 {used}（資料日 {data_date} 尚未公布），"
+              f"{len(batch)} 檔標 {used}", file=sys.stderr)
     for code,entry in batch.items(): stocks[code].update(entry)
     # 手動補融資（玩股網瀏覽查詢）：官方日期落後時用補值，官方追上自動覆蓋
     for _code, _ov in load_json("manual_override.json", {}).items():
         _st = stocks.get(_code)
-        if _st and (_st.get("marginDate") or "") < (_ov.get("marginDate") or ""):
+        if _st and _ov.get("marginChange") is not None and \
+                (_st.get("marginDate") or "") < (_ov.get("marginDate") or ""):
             _st["marginChange"] = _ov["marginChange"]
             _st["marginDate"] = _ov["marginDate"]
             # 補值只有融資增減時，舊融券/餘額/券資比不得跟著標新日期
@@ -775,9 +781,11 @@ def fetch_margin(stocks, data_date=None):
 
 
 def _margin_totals_day(day):
-    """單日全市場融資融券合計（上市 MI_MARGN＋上櫃 margin/balance），回傳 dict 或 None。"""
+    """單日全市場融資融券合計（上市 MI_MARGN＋上櫃 margin/balance），回傳 dict 或 None。
+    日期守門：回應日期與請求日不符（來源忽略 date 回前一交易日）該市場整批不收；
+    兩市場都齊才回傳，缺一邊回 None 等下一輪重抓，不把半邊合計存成當日全市場。"""
     tot = {"marginChange": 0, "marginBalance": 0, "shortChange": 0, "shortBalance": 0}
-    got = 0
+    got = {"上市": 0, "上櫃": 0}
     def curl_json(url):
         import subprocess
         out = subprocess.run(["curl", "-s", "--http1.1", "--max-time", "25",
@@ -787,37 +795,45 @@ def _margin_totals_day(day):
     try:
         data = curl_json("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN"
                          f"?date={day:%Y%m%d}&selectType=ALL&response=json")
-        for table in data.get("tables", []):
-            fields = table.get("fields") or []
-            if "融資" not in (" ".join(map(str, fields)) + str(table.get("title") or "")) or "代號" not in fields:
-                continue
-            for row in table.get("data") or []:
-                if len(row) < 13: continue
-                m_prev, m_now, s_prev, s_now = num(row[5]), num(row[6]), num(row[11]), num(row[12])
-                if None in (m_prev, m_now, s_prev, s_now): continue
-                tot["marginChange"] += m_now - m_prev; tot["marginBalance"] += m_now
-                tot["shortChange"] += s_now - s_prev; tot["shortBalance"] += s_now; got += 1
-            break
-    except Exception:
-        pass
+        if not _resp_date_ok(data, day):
+            print(f"[warn] 融資融券合計（上市 {day}）回應日期不符，不收", file=sys.stderr)
+        else:
+            for table in data.get("tables", []):
+                fields = table.get("fields") or []
+                if "融資" not in (" ".join(map(str, fields)) + str(table.get("title") or "")) or "代號" not in fields:
+                    continue
+                for row in table.get("data") or []:
+                    if len(row) < 13: continue
+                    m_prev, m_now, s_prev, s_now = num(row[5]), num(row[6]), num(row[11]), num(row[12])
+                    if None in (m_prev, m_now, s_prev, s_now): continue
+                    tot["marginChange"] += m_now - m_prev; tot["marginBalance"] += m_now
+                    tot["shortChange"] += s_now - s_prev; tot["shortBalance"] += s_now; got["上市"] += 1
+                break
+    except Exception as e:
+        print(f"[warn] 融資融券合計（上市 {day}）失敗：{e}", file=sys.stderr)
     try:
         data = curl_json(
             "https://www.tpex.org.tw/www/zh-tw/margin/balance"
             f"?date={day.year}/{day.month:02d}/{day.day:02d}&response=json")
-        for table in data.get("tables", []):
-            fields = table.get("fields") or []; idx = {f: i for i, f in enumerate(fields)}
-            if "資餘額" not in idx: continue
-            for row in table.get("data") or []:
-                def g(name):
-                    return num(row[idx[name]]) if name in idx and idx[name] < len(row) else None
-                m_prev, m_now = g("前資餘額(張)"), g("資餘額")
-                s_prev, s_now = g("前券餘額(張)"), g("券餘額")
-                if None in (m_prev, m_now, s_prev, s_now): continue
-                tot["marginChange"] += m_now - m_prev; tot["marginBalance"] += m_now
-                tot["shortChange"] += s_now - s_prev; tot["shortBalance"] += s_now; got += 1
-    except Exception:
-        pass
-    if got < 500:
+        if not _resp_date_ok(data, day):
+            print(f"[warn] 融資融券合計（上櫃 {day}）回應日期不符，不收", file=sys.stderr)
+        else:
+            for table in data.get("tables", []):
+                fields = table.get("fields") or []; idx = {f: i for i, f in enumerate(fields)}
+                if "資餘額" not in idx: continue
+                for row in table.get("data") or []:
+                    def g(name):
+                        return num(row[idx[name]]) if name in idx and idx[name] < len(row) else None
+                    m_prev, m_now = g("前資餘額(張)"), g("資餘額")
+                    s_prev, s_now = g("前券餘額(張)"), g("券餘額")
+                    if None in (m_prev, m_now, s_prev, s_now): continue
+                    tot["marginChange"] += m_now - m_prev; tot["marginBalance"] += m_now
+                    tot["shortChange"] += s_now - s_prev; tot["shortBalance"] += s_now; got["上櫃"] += 1
+    except Exception as e:
+        print(f"[warn] 融資融券合計（上櫃 {day}）失敗：{e}", file=sys.stderr)
+    if got["上市"] < 500 or got["上櫃"] < 300:
+        print(f"[warn] 融資融券合計 {day} 覆蓋不足（上市 {got['上市']}、上櫃 {got['上櫃']}），"
+              "不存半邊合計，下一輪重抓", file=sys.stderr)
         return None
     return {k: int(round(v)) for k, v in tot.items()}
 
@@ -2053,10 +2069,24 @@ def fetch_sbl(stocks, data_date):
                     stocks[code].update(entry)
                 applied += len(batch)
                 print(f"[ok] 借券賣（{market}）資料日期 {day}，{len(batch)} 檔")
+                if data_date and day.isoformat() < data_date:
+                    print(f"[warn] 借券賣（{market}）退用 {day}（資料日 {data_date} "
+                          "尚未公布），fallback 留紀錄、尾段重抓", file=sys.stderr)
                 break
             if batch:
                 print(f"[warn] 借券賣（{market}）{day} 覆蓋僅 {len(batch)}/{eligible}，往前找",
                       file=sys.stderr)
+    # 手動補借券（manual_override）：官方日期落後時用補值，官方追上自動覆蓋
+    _ov_applied = 0
+    for _code, _ov in load_json("manual_override.json", {}).items():
+        _st = stocks.get(_code)
+        if _st and _ov.get("sblNet") is not None and \
+                (_st.get("sblDate") or "") < (_ov.get("sblDate") or ""):
+            _st["sblNet"] = _ov["sblNet"]
+            _st["sblDate"] = _ov["sblDate"]
+            _ov_applied += 1
+    if _ov_applied:
+        print(f"[ok] 借券賣 manual_override 補值套用 {_ov_applied} 檔")
     print(f"[ok] 借券賣 {applied} 檔")
     return applied
 
@@ -2104,6 +2134,7 @@ def fetch_tpex_margin(stocks, data_date):
             for _code, _ov in load_json("manual_override.json", {}).items():
                 _st = stocks.get(_code)
                 if _st and _st.get("market") == "上櫃" and \
+                        _ov.get("marginChange") is not None and \
                         (_st.get("marginDate") or "") < (_ov.get("marginDate") or ""):
                     _st["marginChange"] = _ov["marginChange"]
                     _st["marginDate"] = _ov["marginDate"]
@@ -2111,6 +2142,9 @@ def fetch_tpex_margin(stocks, data_date):
                                "shortMarginRatio"):
                         _st[_k] = _ov.get(_k)
             print(f"[ok] 融資融券（上櫃）資料日期 {day}，{len(batch)} 檔")
+            if data_date and day.isoformat() < data_date:
+                print(f"[warn] 融資融券（上櫃）退用 {day}（資料日 {data_date} "
+                      "尚未公布），fallback 留紀錄", file=sys.stderr)
             return len(batch)
         if batch:
             print(f"[warn] 融資融券（上櫃）{day} 覆蓋僅 {len(batch)}/{eligible}，往前找",
@@ -3051,15 +3085,67 @@ def carry_forward_previous(stocks, data_date):
     return filled
 
 
+def refetch_lagging_margin_sbl(stocks, data_date, errors=None):
+    """存檔前尾段重抓：上市融資/借券整批日期落後資料日時各重抓一次。
+    根因（2026-12-22）：上市融資/借券在管線前段抓，TWSE 公布較晚就靜默
+    退前一交易日，上櫃已進當日、上市整批停前日，來源晚間已公布也沒人再抓。
+    重抓結果逐檔日期守門：新抓日期比現有舊的整組不覆蓋（不倒退）。"""
+    twse = [s for s in stocks.values() if s.get("market") == "上市"]
+    if not twse or not data_date:
+        return
+    groups = [
+        ("融資融券", ["marginChange", "shortChange", "marginBalance",
+                      "shortBalance", "shortMarginRatio"], "marginDate",
+         lambda: fetch_margin(stocks, data_date)),
+        ("借券賣", ["sblNet"], "sblDate",
+         lambda: fetch_sbl(stocks, data_date)),
+    ]
+    for label, fields, date_key, fn in groups:
+        cur_max = max((s.get(date_key) or "" for s in twse), default="")
+        if cur_max >= data_date:
+            continue
+        print(f"[warn] 上市{label}日期 {cur_max or '無'} < 資料日 {data_date}，"
+              "存檔前重抓一次", file=sys.stderr)
+        snap = {code: (s.get(date_key), {f: s.get(f) for f in fields})
+                for code, s in stocks.items()}
+        try:
+            fn()
+        except Exception as e:
+            print(f"[warn] 上市{label}尾段重抓失敗：{e}，保留現有日期",
+                  file=sys.stderr)
+            if errors is not None:
+                errors.append(f"上市{label}尾段重抓: {e}")
+            continue
+        restored = 0
+        for code, s in stocks.items():
+            old_date, old_vals = snap[code]
+            if old_date and (s.get(date_key) or "") < old_date:
+                s[date_key] = old_date
+                s.update(old_vals)
+                restored += 1
+        new_max = max((s.get(date_key) or "" for s in twse), default="")
+        lagging = sum(1 for s in twse if (s.get(date_key) or "") < data_date)
+        if new_max < data_date:
+            print(f"[warn] 上市{label}重抓後仍落後：最新 {new_max or '無'}、"
+                  f"落後 {lagging}/{len(twse)} 檔（來源尚未公布或覆蓋不足），"
+                  "照實際日期標示、下一輪續抓", file=sys.stderr)
+        else:
+            print(f"[ok] 上市{label}尾段重抓補齊 {new_max}，"
+                  f"落後 {lagging}/{len(twse)} 檔"
+                  + (f"，防倒退還原 {restored} 檔" if restored else ""))
+
+
 def audit_chip_data(stocks, data_date):
     """自動勾稽檢查（每輪排程執行）：
     1) 三大法人 = 外資+投信+自營自行+自營避險（四捨五入容差 2 張）
     2) 集中度 = 主力/主力日成交量（容差 0.02%）
     3) 中實戶 = 主力-三大法人（前端同日期才顯示，此處驗算可算性）
-    4) 主力/家數差/法人日期落後資料日 -> 標示並靠排程短間隔重抓
+    4) 主力/家數差/法人/融資/借券日期落後資料日 -> 計數標示並靠排程短間隔重抓
+       （融資/借券整批落後曾靜默發生，audit 必須看得見）
     異常寫入 s["dataAuditIssue"] 供前端標示，彙總回傳供 meta。"""
     anomalies = []
-    lag = {"brokerDate": 0, "brokerDiffDate": 0, "instDate": 0}
+    lag = {"brokerDate": 0, "brokerDiffDate": 0, "instDate": 0,
+           "marginDate": 0, "sblDate": 0}
     for s in stocks.values():
         issues = []
         if is_etf_code(s["code"]):
@@ -3089,7 +3175,8 @@ def audit_chip_data(stocks, data_date):
         else:
             s.pop("dataAuditIssue", None)
     print(f"[audit] 勾稽檢查 {len(stocks)} 檔，異常 {len(anomalies)} 檔，"
-          f"日期落後 主力{lag['brokerDate']} 家數差{lag['brokerDiffDate']} 法人{lag['instDate']}")
+          f"日期落後 主力{lag['brokerDate']} 家數差{lag['brokerDiffDate']} 法人{lag['instDate']} "
+          f"融資{lag['marginDate']} 借券{lag['sblDate']}")
     return {"checked": len(stocks), "anomalyCount": len(anomalies),
             "anomalies": anomalies[:50], "lag": lag, "dataDate": data_date}
 
@@ -3940,6 +4027,9 @@ def main():
     # 營收動能策略欄位：法人近5日買超＋月營收近5年新高
     apply_inst_net_5d(stocks)
     apply_revenue_new_high(stocks)
+    # 存檔前尾段重抓：上市融資/借券前段抓取時 TWSE 可能尚未公布而退前日，
+    # 管線跑到尾段來源多半已公布，落後就各重抓一次再 audit/存檔。
+    refetch_lagging_margin_sbl(stocks, data_date, errors)
     data_audit = audit_chip_data(stocks, data_date)
 
     for s in stocks.values():

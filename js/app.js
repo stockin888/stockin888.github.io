@@ -1241,7 +1241,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221fb";
+const APP_VERSION = "20261221fc";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
