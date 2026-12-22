@@ -78,6 +78,9 @@ def main():
     us, errors = [], []
     for symbol, name in SYMBOLS:
         got = fetch_index(symbol)
+        if got and symbol in old and (got.get("date") or "") < (old[symbol].get("date") or ""):
+            got = None  # 來源回舊快照，不倒退
+            errors.append(f"{name} 本輪資料較舊，保留 {old[symbol].get('date', '')} 數值")
         if got:
             us.append({"symbol": symbol, "name": name, **got})
         elif symbol in old:  # 抓不到保留上一版，前端以日期標示

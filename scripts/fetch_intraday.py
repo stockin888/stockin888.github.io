@@ -64,9 +64,27 @@ def fetch_realtime():
             "note": "盤中每 30 秒自動更新，行情延遲約 1 分鐘內"}
 
 
+def _existing():
+    try:
+        with open(OUT, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def _is_newer(out, old):
+    """新資料日期/最後時間不得比既有舊（來源偶回舊快照時不倒退）。"""
+    if not old.get("date"):
+        return True
+    if (out.get("date") or "") != old["date"]:
+        return (out.get("date") or "") > old["date"]
+    return (out.get("updatedAt") or "") >= (old.get("updatedAt") or "")
+
 def main():
     try:
         out = fetch_realtime()
+        if not _is_newer(out, _existing()):
+            print("[warn] 即時分時比既有舊，保留既有檔案", file=sys.stderr)
+            return 0
         os.makedirs(DATA_DIR, exist_ok=True)
         with open(OUT, "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False)
@@ -141,6 +159,9 @@ def main():
         "delayMinutes": delay,
         "note": "盤中每 5 分鐘自動更新，行情延遲以 delayMinutes 為準",
     }
+    if not _is_newer(out, _existing()):
+        print("[warn] 延遲分時比既有舊，保留既有檔案", file=sys.stderr)
+        return 0
     os.makedirs(DATA_DIR, exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)

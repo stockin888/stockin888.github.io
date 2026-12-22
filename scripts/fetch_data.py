@@ -182,6 +182,36 @@ def trading_day_candidates(data_date, back=10):
         if day.weekday()<5: out.append(day)
     return out
 
+def _resp_date(raw):
+    """來源回應日期正規化為 ISO：支援 20261222、2026/12/22、1151217、115/12/22。
+    無法判讀回 None（不猜日期）。"""
+    s = str(raw or "").strip().replace("/", "").replace("-", "")
+    if len(s) == 8 and s.isdigit():
+        iso = f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    elif len(s) == 7 and s.isdigit():
+        iso = f"{int(s[:3]) + 1911:04d}-{s[3:5]}-{s[5:7]}"
+    else:
+        return None
+    return iso if parse_iso_date(iso) else None
+
+def _resp_date_ok(payload, day):
+    """回應若帶日期必須等於請求日；來源忽略 date 參數回前一交易日時，
+    不得把前一日數值標成請求日（法人/融資/借券/指數共用守門）。
+    回應完全沒帶日期欄位時放行（舊格式相容），由覆蓋檔數守門把關。"""
+    if not isinstance(payload, dict):
+        return True
+    raw = payload.get("date")
+    if raw in (None, ""):
+        tables = payload.get("tables") or []
+        if tables and isinstance(tables[0], dict):
+            raw = tables[0].get("date")
+    if raw in (None, ""):
+        return True
+    parsed = _resp_date(raw)
+    # 日期欄格式無法判讀時放行（覆蓋守門把關），不因格式未知整批擋掉；
+    # 可判讀但與請求日不符才拒絕（來源回前一交易日的典型形狀）。
+    return parsed is None or parsed == day.isoformat()
+
 # ---------------- 各資料來源 ----------------
 
 def fetch_twse_stocks(stocks):
@@ -206,13 +236,14 @@ def fetch_twse_stocks(stocks):
             if rows and str(rows[0].get("日期", "")).strip().strip('"') not in (roc, day.strftime("%Y%m%d")):
                 continue
             got = 0
+            batch = {}
             for r in rows:
                 code = str(r.get("證券代號", "")).strip().strip('"')
                 if not is_stock_or_etf(code):
                     continue
                 close, change = num(r.get("收盤價")), num(r.get("漲跌價差"))
                 prev = close - change if None not in (close, change) else None
-                stocks.setdefault(code, {"code": code}).update({
+                batch.setdefault(code, {"code": code}).update({
                     "name": str(r.get("證券名稱", code)).strip().strip('"'),
                     "market": "上市", "close": close,
                     "changePct": round(change / prev * 100, 2) if prev else None,
@@ -220,22 +251,28 @@ def fetch_twse_stocks(stocks):
                     "turnoverValue": round((num(r.get("成交金額")) or 0) / 1e8, 2),
                     "open": num(r.get("開盤價")),
                     "high": num(r.get("最高價")), "low": num(r.get("最低價")),
+                    "priceDate": day.isoformat(),
                 })
                 got += 1
             if got > 500:
+                # 覆蓋夠才整批併入：殘缺回應不得先污染 stocks 再往前一天找，
+                # 否則少數檔停在新日期、多數檔舊日期卻共用一個 dataDate。
+                for code, entry in batch.items():
+                    stocks.setdefault(code, {"code": code}).update(entry)
                 print(f"[ok] 上市個股（盤後檔 {day}，{got} 檔）")
                 return day.isoformat()
         except Exception:
             continue
     rows = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL")
     date = None
+    batch = {}
     for r in rows:
         code = str(r.get("Code", "")).strip()
         if not is_stock_or_etf(code):
             continue
         close, change = num(r.get("ClosingPrice")), num(r.get("Change"))
         prev = close - change if close is not None and change is not None else None
-        s = stocks.setdefault(code, {"code": code})
+        s = batch.setdefault(code, {"code": code})
         s.update({
             "name": r.get("Name", code), "market": "上市",
             "close": close,
@@ -244,8 +281,13 @@ def fetch_twse_stocks(stocks):
             "turnoverValue": round((num(r.get("TradeValue")) or 0) / 1e8, 2),  # 億元
             "open": num(r.get("OpeningPrice")),
             "high": num(r.get("HighestPrice")), "low": num(r.get("LowestPrice")),
+            "priceDate": roc_date_to_iso(r.get("Date")),
         })
         date = roc_date_to_iso(r.get("Date")) or date
+    if len(batch) <= 500 or not date:
+        raise ValueError(f"上市個股備援覆蓋不足（{len(batch)} 檔，日期 {date}），不併入")
+    for code, entry in batch.items():
+        stocks.setdefault(code, {"code": code}).update(entry)
     return date
 
 
@@ -262,12 +304,16 @@ def fetch_tpex_stocks(stocks):
             day = today - timedelta(days=back)
             if day.weekday() >= 5:
                 continue
-            data = json.loads(_fetch_retry(
-                "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
-                f"?date={day.year}/{day.month:02d}/{day.day:02d}&id=&response=json", timeout=40))
+            try:
+                data = json.loads(_fetch_retry(
+                    "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
+                    f"?date={day.year}/{day.month:02d}/{day.day:02d}&id=&response=json", timeout=40))
+            except Exception:
+                continue  # 單日失敗往前找/退備援，不得整段上櫃放棄
             if str(data.get("date") or "") not in ("", day.strftime("%Y%m%d")):
                 continue
             got = 0
+            batch = {}
             for table in data.get("tables", []):
                 fields = table.get("fields") or []
                 if "代號" not in fields or "收盤" not in fields:
@@ -280,7 +326,7 @@ def fetch_tpex_stocks(stocks):
                     close = num(row[idx["收盤"]])
                     chg = num(row[idx["漲跌"]]) if "漲跌" in idx else None
                     prev = close - chg if None not in (close, chg) else None
-                    stocks.setdefault(code, {"code": code}).update({
+                    batch.setdefault(code, {"code": code}).update({
                         "name": row[idx["名稱"]] if "名稱" in idx else code,
                         "market": "上櫃", "close": close,
                         "changePct": round(chg / prev * 100, 2) if prev else None,
@@ -289,20 +335,25 @@ def fetch_tpex_stocks(stocks):
                         "open": num(row[idx["開盤"]]) if "開盤" in idx else None,
                         "high": num(row[idx["最高"]]) if "最高" in idx else None,
                         "low": num(row[idx["最低"]]) if "最低" in idx else None,
+                        "priceDate": day.isoformat(),
                     })
                     got += 1
             if got > 500:
+                for code, entry in batch.items():
+                    stocks.setdefault(code, {"code": code}).update(entry)
                 print(f"[ok] 上櫃個股（dailyQuotes {day}，{got} 檔）")
-                return
+                return day.isoformat()
             # 當日未公布（0 家/太少）不收，往前一天找，避免空表覆蓋
         rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes")
+    batch = {}
+    date = None
     for r in rows:
         code = str(r.get("SecuritiesCompanyCode", "")).strip()
         if not is_stock_or_etf(code):
             continue
         close, change = num(r.get("Close")), num(r.get("Change"))
         prev = close - change if close is not None and change is not None else None
-        s = stocks.setdefault(code, {"code": code})
+        s = batch.setdefault(code, {"code": code})
         s.update({
             "name": r.get("CompanyName", code), "market": "上櫃",
             "close": close,
@@ -311,7 +362,14 @@ def fetch_tpex_stocks(stocks):
             "turnoverValue": round((num(r.get("TransactionAmount")) or 0) / 1e8, 2),
             "open": num(r.get("Open")),
             "high": num(r.get("High")), "low": num(r.get("Low")),
+            "priceDate": _resp_date(r.get("Date")),
         })
+        date = _resp_date(r.get("Date")) or date
+    if len(batch) <= 500:
+        raise ValueError(f"上櫃個股備援覆蓋不足（{len(batch)} 檔），不併入")
+    for code, entry in batch.items():
+        stocks.setdefault(code, {"code": code}).update(entry)
+    return date
 
 
 def fetch_valuation(stocks):
@@ -324,6 +382,8 @@ def fetch_valuation(stocks):
                 "pe": num(r.get("PEratio")),
                 "dividendYield": num(r.get("DividendYield")),
                 "pb": num(r.get("PBratio")),
+                # 估值以其資料日收盤計算；來源落後時標實際日期，不冒充今日
+                "valuationDate": _resp_date(r.get("Date")),
             })
     try:
         rows = fetch_json(
@@ -335,6 +395,7 @@ def fetch_valuation(stocks):
                     "pe": num(r.get("PriceEarningRatio")),
                     "dividendYield": num(r.get("YieldRatio")),
                     "pb": num(r.get("PriceBookRatio")),
+                    "valuationDate": _resp_date(r.get("Date")),
                 })
     except Exception as e:
         print(f"[warn] 上櫃本益比/淨值比失敗：{e}", file=sys.stderr)
@@ -617,7 +678,8 @@ def fetch_institutional(stocks, data_date=None):
                     f"https://www.twse.com.tw/en/fund/T86?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json"):
             try: cand=fetch_json(url)
             except Exception as e: last=e; continue
-            if cand.get("data"): data,rows=cand,cand["data"]; break
+            if cand.get("data") and _resp_date_ok(cand, day):
+                data,rows=cand,cand["data"]; break
         if not rows: continue
         fields=data.get("fields") or []; idx={n:i for i,n in enumerate(fields)}
         def col(row,*names):
@@ -627,7 +689,7 @@ def fetch_institutional(stocks, data_date=None):
                 elif n in idx: return num(row[idx[n]])
             return None
         en = "Security Code" in idx  # 英文版位置：外資淨3 投信淨9 自營自行淨13 避險淨16 合計17
-        applied=0
+        applied=0; batch={}
         for row in rows:
             code=str(row[0]).strip()
             if code not in stocks: continue
@@ -639,28 +701,24 @@ def fetch_institutional(stocks, data_date=None):
             hedge=col(row,16) if en else col(row,"自營商買賣超股數(避險)")
             total=col(row,17) if en else col(row,"三大法人買賣超股數")
             def lots(v): return int(round(v/1000)) if v is not None else None
-            stocks[code].update({
+            batch[code]={
                 "foreignNet": lots(foreign), "trustNet": lots(trust),
                 "dealerNet": lots(dealer), "dealerHedgeNet": lots(hedge),
                 "instNet": lots(total), "instDate": day.isoformat(),
-            }); applied+=1
-        if applied:
+            }; applied+=1
+        eligible=sum(1 for s in stocks.values() if s.get("market")=="上市")
+        if applied and (eligible<=200 or applied>=eligible*0.5):
+            for code,entry in batch.items(): stocks[code].update(entry)
             print(f"[ok] 三大法人（上市）資料日期 {day}，{applied} 檔")
             return day.isoformat()
+        if applied:
+            print(f"[warn] 三大法人（上市）{day} 覆蓋僅 {applied}/{eligible}，視為殘缺往前找",
+                  file=sys.stderr)
     raise ValueError(f"上市三大法人近10日皆無資料：{last}")
 
-def fetch_margin(stocks, data_date=None):
-    """融資融券增減與券資比（上市，MI_MARGN）。當日未發布往前抓最近交易日。"""
-    data=None; used=None
-    for day in trading_day_candidates(data_date):
-        url=("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN"
-             f"?date={day:%Y%m%d}&selectType=ALL&response=json")
-        try: cand=fetch_json(url)
-        except Exception: continue
-        if any((t.get("data") for t in cand.get("tables",[]))):
-            data,used=cand,day; break
-    if data is None: raise ValueError("上市融資融券近10日皆無資料")
-    # tables 結構隨版本不同，盡力解析含「融資」字樣的表格
+def _parse_twse_margin(data, stocks, day):
+    """解析上市 MI_MARGN 為 {code: 欄位}，不直接寫 stocks（覆蓋驗證後才併入）。"""
+    batch={}
     for table in data.get("tables", []):
         fields = table.get("fields") or []
         flat = " ".join(str(f) for f in fields) + " " + str(table.get("title") or "")
@@ -670,24 +728,49 @@ def fetch_margin(stocks, data_date=None):
             code = str(row[0]).strip()
             if code not in stocks or len(row) < 13:
                 continue
-            # 依證交所欄位：融資買進/賣出/現金償還/前日餘額/今日餘額 ... 融券同理
             m_prev, m_now = num(row[5]), num(row[6])
             s_prev, s_now = num(row[11]), num(row[12])
-            stocks[code].update({
+            batch[code]={
                 "marginChange": int(m_now - m_prev) if None not in (m_now, m_prev) else None,
                 "shortChange": int(s_now - s_prev) if None not in (s_now, s_prev) else None,
                 "marginBalance": int(m_now) if m_now is not None else None,
                 "shortBalance": int(s_now) if s_now is not None else None,
                 "shortMarginRatio": round(s_now / m_now * 100, 1) if m_now else None,
-                "marginDate": used.isoformat() if used else None,
-            })
+                "marginDate": day.isoformat(),
+            }
         break
+    return batch
+
+def fetch_margin(stocks, data_date=None):
+    """融資融券增減與券資比（上市，MI_MARGN）。當日未發布往前抓最近交易日。"""
+    data=None; used=None; batch={}
+    eligible=sum(1 for s in stocks.values() if s.get("market")=="上市")
+    for day in trading_day_candidates(data_date):
+        url=("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN"
+             f"?date={day:%Y%m%d}&selectType=ALL&response=json")
+        try: cand=fetch_json(url)
+        except Exception: continue
+        if not _resp_date_ok(cand, day):
+            continue
+        if any((t.get("data") for t in cand.get("tables",[]))):
+            parsed=_parse_twse_margin(cand, stocks, day)
+            if parsed and (eligible<=200 or len(parsed)>=eligible*0.5):
+                data,used,batch=cand,day,parsed; break
+            if parsed:
+                print(f"[warn] 融資融券（上市）{day} 覆蓋僅 {len(parsed)}/{eligible}，視為殘缺往前找",
+                      file=sys.stderr)
+    if data is None: raise ValueError("上市融資融券近10日皆無完整資料")
+    for code,entry in batch.items(): stocks[code].update(entry)
     # 手動補融資（玩股網瀏覽查詢）：官方日期落後時用補值，官方追上自動覆蓋
     for _code, _ov in load_json("manual_override.json", {}).items():
         _st = stocks.get(_code)
         if _st and (_st.get("marginDate") or "") < (_ov.get("marginDate") or ""):
             _st["marginChange"] = _ov["marginChange"]
             _st["marginDate"] = _ov["marginDate"]
+            # 補值只有融資增減時，舊融券/餘額/券資比不得跟著標新日期
+            for _k in ("shortChange", "marginBalance", "shortBalance",
+                       "shortMarginRatio"):
+                _st[_k] = _ov.get(_k)
 
 
 
@@ -790,6 +873,8 @@ def fetch_indices(data_date=None):
             data = fetch_json(
                 "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
                 f"?date={day:%Y%m%d}&type=IND&response=json")
+            if not _resp_date_ok(data, day):
+                continue
             out = []
             for table in data.get("tables", []):
                 fields = table.get("fields") or []
@@ -838,7 +923,8 @@ def fetch_institutional_amount(data_date=None):
                     f"https://www.twse.com.tw/en/fund/BFI82U?dayDate={day:%Y%m%d}&type=day&response=json"):
             try: cand=fetch_json(url)
             except Exception: continue
-            if cand.get("data"): data=cand; found_day=day; break
+            if cand.get("data") and _resp_date_ok(cand, day):
+                data=cand; found_day=day; break
         if found_day: break
     # 自營商＝自行＋避險（同官方合計口徑）；合計直接用官方合計列
     rename = {"外資及陸資(不含外資自營商)": "外資", "投信": "投信",
@@ -905,10 +991,11 @@ def fetch_tpex_institutional(stocks, data_date=None):
              f"&date={day:%Y/%m/%d}&response=json")
         try: data=fetch_json(url, timeout=40)
         except Exception as e: last=e; continue
+        if not _resp_date_ok(data, day): continue
         tables=data.get("tables") or []
         rows=tables[0].get("data") if tables else []
         if not rows: continue
-        applied=0
+        applied=0; batch={}
         for row in rows:
             if len(row)<24: continue
             code=str(row[0]).strip()
@@ -916,13 +1003,18 @@ def fetch_tpex_institutional(stocks, data_date=None):
             def lots(i):
                 v=num(row[i]); return int(round(v/1000)) if v is not None else None
             # idx16 自營自行、idx19 自營避險、idx22 自營合計、idx23 三大合計
-            stocks[code].update({"foreignNet":lots(10),"trustNet":lots(13),
+            batch[code]={"foreignNet":lots(10),"trustNet":lots(13),
                 "dealerNet":lots(16),"dealerHedgeNet":lots(19),
-                "instNet":lots(23),"instDate":day.isoformat()})
+                "instNet":lots(23),"instDate":day.isoformat()}
             applied+=1
-        if applied:
+        eligible=sum(1 for s in stocks.values() if s.get("market")=="上櫃")
+        if applied and (eligible<=200 or applied>=eligible*0.5):
+            for code,entry in batch.items(): stocks[code].update(entry)
             print(f"[ok] 三大法人（上櫃）資料日期 {day}，{applied} 檔")
             return day.isoformat()
+        if applied:
+            print(f"[warn] 三大法人（上櫃）{day} 覆蓋僅 {applied}/{eligible}，視為殘缺往前找",
+                  file=sys.stderr)
     raise ValueError(f"上櫃三大法人近10日皆無資料：{last}")
 
 def parse_qfiis(data):
@@ -1159,16 +1251,20 @@ def compute_indicators(stocks, history, data_date):
     """
     for code, s in stocks.items():
         hist = history.setdefault(code, [])
-        if s.get("close") is not None:
-            entry = {"date": data_date, "close": s["close"], "open": s.get("open"),
+        # 價格日期以該市場實際公布日為準：上市/上櫃公布不同步時，
+        # 落後市場的收盤不得寫進 data_date 那一列污染歷史K與均線。
+        pdate = s.get("priceDate") or data_date
+        if s.get("close") is not None and parse_iso_date(pdate):
+            entry = {"date": pdate, "close": s["close"], "open": s.get("open"),
                      "high": s.get("high"), "low": s.get("low"),
                      "volume": s.get("volume")}
-            if hist and hist[-1]["date"] == data_date:
+            existing = next((h for h in hist if h.get("date") == pdate), None)
+            if existing is not None:
                 # 同日重跑以最新值覆蓋（盤後正確收盤覆蓋盤中占位列），缺值不洗掉舊值
                 for k, v in entry.items():
                     if v is not None:
-                        hist[-1][k] = v
-            elif not hist or hist[-1]["date"] < data_date:
+                        existing[k] = v
+            elif not hist or hist[-1]["date"] < pdate:
                 hist.append(entry)
                 del hist[:-500]
         closes = [h["close"] for h in hist if h.get("close") is not None]
@@ -1238,22 +1334,27 @@ SNAPSHOT_MIN_CODES = 100
 
 
 def record_holdings_snapshot(stocks, history, data_date):
-    """把本次抓到的外資持股比／集保大戶比存成快照（以資料本身日期為準）。"""
-    foreign, holders = {}, {}
-    foreign_date = holder_date = None
+    """把本次抓到的外資持股比／集保大戶比存成快照（以資料本身日期為準）。
+
+    上市/上櫃公布日期可能不同，必須依個股實際日期分組存快照；
+    舊版用迴圈最後一檔的日期當全市場快照日，會把另一市場的舊值
+    寫進新日期快照、污染上月比較基準。"""
+    foreign_by_date, holders_by_date = {}, {}
     for code, s in stocks.items():
         if s.get("foreignHoldingRatio") is not None:
-            foreign[code] = s["foreignHoldingRatio"]
-            foreign_date = s.get("foreignHoldingDate") or foreign_date
-        if s.get("bigHolder400Ratio") is not None:
-            holders[code] = [s["bigHolder400Ratio"], s.get("bigHolder1000Ratio"),
-                             s.get("smallHolder10Ratio"), s.get("shareholderCount")]
-            holder_date = s.get("holderDate") or holder_date
-    if len(foreign) >= SNAPSHOT_MIN_CODES:
-        # 合併不覆蓋：單次抓取可能只有上市或上櫃，覆蓋會把另一半洗成空白
-        history.setdefault("foreign", {}).setdefault(foreign_date or data_date, {}).update(foreign)
-    if len(holders) >= SNAPSHOT_MIN_CODES and holder_date:
-        history.setdefault("holders", {}).setdefault(holder_date, {}).update(holders)
+            d = s.get("foreignHoldingDate") or data_date
+            foreign_by_date.setdefault(d, {})[code] = s["foreignHoldingRatio"]
+        if s.get("bigHolder400Ratio") is not None and s.get("holderDate"):
+            holders_by_date.setdefault(s["holderDate"], {})[code] = [
+                s["bigHolder400Ratio"], s.get("bigHolder1000Ratio"),
+                s.get("smallHolder10Ratio"), s.get("shareholderCount")]
+    for d, snap in foreign_by_date.items():
+        if len(snap) >= SNAPSHOT_MIN_CODES:
+            # 合併不覆蓋：單次抓取可能只有上市或上櫃，覆蓋會把另一半洗成空白
+            history.setdefault("foreign", {}).setdefault(d, {}).update(snap)
+    for d, snap in holders_by_date.items():
+        if len(snap) >= SNAPSHOT_MIN_CODES:
+            history.setdefault("holders", {}).setdefault(d, {}).update(snap)
     prune_holdings_history(history)
 
 
@@ -1801,15 +1902,15 @@ def fetch_revenue_history(stocks, data_date):
     """月營收 12 個月歷史（快取，缺的月份才抓），算 3 月/12 月平均與近月年增。"""
     cache = load_json("revenue_history.json", {})
     d = parse_iso_date(data_date) or datetime.now(TPE).date()
-    # 最新營收月份：每月 10 日後公布上月
+    # 最新營收月份候選＝上月：公司每月 10 日前陸續公布，1~9 日已公布者
+    # 就要用（舊版等到 10 日才整批換月，營收動能慢一週）。取 13 個月，
+    # 逐檔以其最新已公布月為準算平均，未公布者自動用前一月窗口。
     y, m = d.year, d.month - 1
-    if d.day < 10:
-        m -= 1
     if m <= 0:
         y, m = y - 1, m + 12
     months = []
     yy, mm = y, m
-    for _ in range(12):
+    for _ in range(13):
         months.append((yy, mm))
         mm -= 1
         if mm == 0:
@@ -1841,21 +1942,28 @@ def fetch_revenue_history(stocks, data_date):
     save_json_compact("revenue_history.json", cache)
     applied = 0
     for code, s in stocks.items():
-        series = []
+        entries = []
         for (yy, mm) in reversed(months):  # 舊→新
-            entry = (cache.get(f"{yy}-{mm:02d}") or {}).get(code)
-            series.append(entry["rev"] if entry else None)
-        if series[-1] is not None:
-            latest = (cache.get(f"{months[0][0]}-{months[0][1]:02d}") or {}).get(code) or {}
-            if latest.get("yoy") is not None:
-                s["revenueMonthYoY"] = round(latest["yoy"], 2)
-            if latest.get("cumYoy") is not None:
-                s["revenueCumYoY"] = round(latest["cumYoy"], 2)
-            if latest.get("mom") is not None:
-                s["revenueMonthMoM"] = round(latest["mom"], 2)
-            elif len(series) >= 2 and series[-2]:
-                s["revenueMonthMoM"] = round((series[-1] / series[-2] - 1) * 100, 2)
-            s["revenueMonthLabel"] = f"{months[0][0]}/{months[0][1]:02d}"
+            entries.append(((yy, mm),
+                            (cache.get(f"{yy}-{mm:02d}") or {}).get(code)))
+        # 逐檔最新已公布月（上月未公布者退前一月，標籤照實寫該月）
+        latest_idx = next((i for i in range(len(entries) - 1, -1, -1)
+                           if entries[i][1] and entries[i][1].get("rev") is not None),
+                          None)
+        if latest_idx is None:
+            continue
+        window = entries[max(0, latest_idx - 11):latest_idx + 1]
+        series = [e["rev"] if e else None for _ym, e in window]
+        (ly, lm), latest = entries[latest_idx]
+        if latest.get("yoy") is not None:
+            s["revenueMonthYoY"] = round(latest["yoy"], 2)
+        if latest.get("cumYoy") is not None:
+            s["revenueCumYoY"] = round(latest["cumYoy"], 2)
+        if latest.get("mom") is not None:
+            s["revenueMonthMoM"] = round(latest["mom"], 2)
+        elif len(series) >= 2 and series[-2]:
+            s["revenueMonthMoM"] = round((series[-1] / series[-2] - 1) * 100, 2)
+        s["revenueMonthLabel"] = f"{ly}/{lm:02d}"
         last3 = [v for v in series[-3:] if v is not None]
         last12 = [v for v in series if v is not None]
         if len(last3) == 3 and len(last12) >= 10:
@@ -1885,78 +1993,119 @@ def fetch_shares_tdcc(stocks):
 
 # --- 借券賣：證交所 TWT93U＋櫃買 margin/sbl（當日賣出－還券，張） ---
 def fetch_sbl(stocks, data_date):
+    """借券賣（上市 TWT93U＋上櫃 margin/sbl）：當日未發布往前找最近交易日，
+    回應日期不符不收，避免把前一日借券標成 data_date。"""
     applied = 0
-    ymd = data_date.replace("-", "")
-    try:
-        data = json.loads(_fetch_retry(
-            f"https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U?date={ymd}&response=json"))
-        fields = data.get("fields") or []
-        # 借券欄位在後半：當日賣出/當日還券 取最後出現者
-        sell_idx = max(i for i, f in enumerate(fields) if f == "當日賣出")
-        ret_idx = max(i for i, f in enumerate(fields) if f == "當日還券")
-        for row in data.get("data") or []:
-            code = str(row[0]).strip()
-            if code in stocks:
-                sell, ret = num(row[sell_idx]) or 0, num(row[ret_idx]) or 0
-                stocks[code]["sblNet"] = int(round((sell - ret) / 1000))
-                stocks[code]["sblDate"] = data_date
-                applied += 1
-    except Exception as e:
-        print(f"[warn] 借券賣（上市）失敗：{e}", file=sys.stderr)
-    try:
-        d = parse_iso_date(data_date)
-        data = json.loads(_fetch_retry(
-            "https://www.tpex.org.tw/www/zh-tw/margin/sbl"
-            f"?date={d.year}/{d.month:02d}/{d.day:02d}&response=json"))
-        for table in data.get("tables", []):
-            fields = table.get("fields") or []
-            if "當日賣出" not in fields:
+    for market in ("上市", "上櫃"):
+        eligible = sum(1 for s in stocks.values() if s.get("market") == market)
+        for day in trading_day_candidates(data_date):
+            batch = {}
+            try:
+                if market == "上市":
+                    data = json.loads(_fetch_retry(
+                        "https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U"
+                        f"?date={day:%Y%m%d}&response=json"))
+                    if not _resp_date_ok(data, day):
+                        continue
+                    fields = data.get("fields") or []
+                    sell_idx = max(i for i, f in enumerate(fields) if f == "當日賣出")
+                    ret_idx = max(i for i, f in enumerate(fields) if f == "當日還券")
+                    rows = data.get("data") or []
+                    for row in rows:
+                        code = str(row[0]).strip()
+                        if code in stocks:
+                            sell, ret = num(row[sell_idx]) or 0, num(row[ret_idx]) or 0
+                            batch[code] = {"sblNet": int(round((sell - ret) / 1000)),
+                                           "sblDate": day.isoformat()}
+                else:
+                    data = json.loads(_fetch_retry(
+                        "https://www.tpex.org.tw/www/zh-tw/margin/sbl"
+                        f"?date={day.year}/{day.month:02d}/{day.day:02d}&response=json"))
+                    if not _resp_date_ok(data, day):
+                        continue
+                    for table in data.get("tables", []):
+                        fields = table.get("fields") or []
+                        if "當日賣出" not in fields:
+                            continue
+                        sell_idx = max(i for i, f in enumerate(fields) if f == "當日賣出")
+                        ret_idx = max(i for i, f in enumerate(fields) if f == "當日還券")
+                        for row in table.get("data") or []:
+                            code = str(row[0]).strip()
+                            if code in stocks:
+                                sell, ret = num(row[sell_idx]) or 0, num(row[ret_idx]) or 0
+                                batch[code] = {"sblNet": int(round((sell - ret) / 1000)),
+                                               "sblDate": day.isoformat()}
+            except Exception as e:
+                print(f"[warn] 借券賣（{market} {day}）失敗：{e}", file=sys.stderr)
                 continue
-            sell_idx = max(i for i, f in enumerate(fields) if f == "當日賣出")
-            ret_idx = max(i for i, f in enumerate(fields) if f == "當日還券")
-            for row in table.get("data") or []:
-                code = str(row[0]).strip()
-                if code in stocks:
-                    sell, ret = num(row[sell_idx]) or 0, num(row[ret_idx]) or 0
-                    stocks[code]["sblNet"] = int(round((sell - ret) / 1000))
-                    stocks[code]["sblDate"] = data_date
-                    applied += 1
-    except Exception as e:
-        print(f"[warn] 借券賣（上櫃）失敗：{e}", file=sys.stderr)
+            if batch and (eligible <= 200 or len(batch) >= eligible * 0.5):
+                for code, entry in batch.items():
+                    stocks[code].update(entry)
+                applied += len(batch)
+                print(f"[ok] 借券賣（{market}）資料日期 {day}，{len(batch)} 檔")
+                break
+            if batch:
+                print(f"[warn] 借券賣（{market}）{day} 覆蓋僅 {len(batch)}/{eligible}，往前找",
+                      file=sys.stderr)
     print(f"[ok] 借券賣 {applied} 檔")
     return applied
 
 # --- 上櫃融資融券（櫃買 margin/balance） ---
 def fetch_tpex_margin(stocks, data_date):
-    d = parse_iso_date(data_date)
-    data = json.loads(_fetch_retry(
-        "https://www.tpex.org.tw/www/zh-tw/margin/balance"
-        f"?date={d.year}/{d.month:02d}/{d.day:02d}&response=json"))
-    applied = 0
-    for table in data.get("tables", []):
-        fields = table.get("fields") or []
-        idx = {f: i for i, f in enumerate(fields)}
-        if "資餘額" not in idx:
+    """上櫃融資融券：當日未發布往前找最近交易日（同上市口徑），
+    回應日期不符/覆蓋殘缺不收，marginDate 標實際日期。"""
+    eligible = sum(1 for s in stocks.values() if s.get("market") == "上櫃")
+    for day in trading_day_candidates(data_date):
+        try:
+            data = json.loads(_fetch_retry(
+                "https://www.tpex.org.tw/www/zh-tw/margin/balance"
+                f"?date={day.year}/{day.month:02d}/{day.day:02d}&response=json"))
+        except Exception as e:
+            print(f"[warn] 融資融券（上櫃 {day}）失敗：{e}", file=sys.stderr)
             continue
-        for row in table.get("data") or []:
-            code = str(row[0]).strip()
-            if code not in stocks:
+        if not _resp_date_ok(data, day):
+            continue
+        batch = {}
+        for table in data.get("tables", []):
+            fields = table.get("fields") or []
+            idx = {f: i for i, f in enumerate(fields)}
+            if "資餘額" not in idx:
                 continue
-            def g(name):
-                return num(row[idx[name]]) if name in idx and idx[name] < len(row) else None
-            m_prev, m_now = g("前資餘額(張)"), g("資餘額")
-            s_prev, s_now = g("前券餘額(張)"), g("券餘額")
-            stocks[code].update({
-                "marginChange": int(m_now - m_prev) if None not in (m_now, m_prev) else None,
-                "shortChange": int(s_now - s_prev) if None not in (s_now, s_prev) else None,
-                "marginBalance": int(m_now) if m_now is not None else None,
-                "shortBalance": int(s_now) if s_now is not None else None,
-                "shortMarginRatio": round(s_now / m_now * 100, 1) if m_now else None,
-                "marginDate": data_date,
-            })
-            applied += 1
-    print(f"[ok] 融資融券（上櫃）{applied} 檔")
-    return applied
+            for row in table.get("data") or []:
+                code = str(row[0]).strip()
+                if code not in stocks:
+                    continue
+                def g(name, row=row, idx=idx):
+                    return num(row[idx[name]]) if name in idx and idx[name] < len(row) else None
+                m_prev, m_now = g("前資餘額(張)"), g("資餘額")
+                s_prev, s_now = g("前券餘額(張)"), g("券餘額")
+                batch[code] = {
+                    "marginChange": int(m_now - m_prev) if None not in (m_now, m_prev) else None,
+                    "shortChange": int(s_now - s_prev) if None not in (s_now, s_prev) else None,
+                    "marginBalance": int(m_now) if m_now is not None else None,
+                    "shortBalance": int(s_now) if s_now is not None else None,
+                    "shortMarginRatio": round(s_now / m_now * 100, 1) if m_now else None,
+                    "marginDate": day.isoformat(),
+                }
+        if batch and (eligible <= 200 or len(batch) >= eligible * 0.5):
+            for code, entry in batch.items():
+                stocks[code].update(entry)
+            # 手動補融資同上市：官方落後時用補值（只補融資增減，舊融券欄清掉）
+            for _code, _ov in load_json("manual_override.json", {}).items():
+                _st = stocks.get(_code)
+                if _st and _st.get("market") == "上櫃" and \
+                        (_st.get("marginDate") or "") < (_ov.get("marginDate") or ""):
+                    _st["marginChange"] = _ov["marginChange"]
+                    _st["marginDate"] = _ov["marginDate"]
+                    for _k in ("shortChange", "marginBalance", "shortBalance",
+                               "shortMarginRatio"):
+                        _st[_k] = _ov.get(_k)
+            print(f"[ok] 融資融券（上櫃）資料日期 {day}，{len(batch)} 檔")
+            return len(batch)
+        if batch:
+            print(f"[warn] 融資融券（上櫃）{day} 覆蓋僅 {len(batch)}/{eligible}，往前找",
+                  file=sys.stderr)
+    raise ValueError("上櫃融資融券近10日皆無完整資料")
 
 # --- 歷史日K回補（證交所 MI_INDEX＋櫃買 dailyQuotes，全市場逐日） ---
 def backfill_price_history(stocks, history, data_date, target_days=500, max_fetch=90):
@@ -2219,6 +2368,9 @@ def _cmoney_diff(code):
             and int(buyer) - int(seller) != int(diff):
         raise ValueError("CMoney 家數差買賣家數不符")
     date_s = str(last.get("Date") or "")
+    if len(date_s) != 8 or not date_s.isdigit() or not parse_iso_date(
+            f"{date_s[:4]}-{date_s[4:6]}-{date_s[6:8]}"):
+        raise ValueError(f"CMoney 家數差日期格式異常：{date_s!r}")
     diffs = [int(r["TraderSum"]) for r in rows[-5:]
              if isinstance(r.get("TraderSum"), (int, float))]
     out = {"brokerBuySellDiff": int(diff),
@@ -2293,6 +2445,8 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         if (_e.get("brokerDiffDate") or "") < (_ov.get("brokerDiffDate") or ""):
             _e["brokerBuySellDiff"] = _ov["brokerBuySellDiff"]
             _e["brokerDiffDate"] = _ov["brokerDiffDate"]
+            # 近5日合計是舊日期的加總，補值進來後清掉重算，不混日
+            _e.pop("brokerDiff5d", None); _e.pop("brokerDiffDays", None)
     preset = _preset_codes(stocks)
     priority3 = _priority3_codes(stocks)
     now = _time.time()
@@ -2380,8 +2534,9 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
             entry["branchFetchedAt"] = _time.time()
             try:
                 ym = _yahoo_main(code, s.get("market"))
-                if ((ym.get("brokerDate") or "") <= data_date
-                        and (ym.get("brokerDate") or "")
+                if (ym.get("brokerDate")
+                        and ym["brokerDate"] <= data_date
+                        and ym["brokerDate"]
                         >= (entry.get("brokerDate") or "")):
                     entry.update({k: v for k, v in ym.items()
                                   if not k.startswith("_")}); gm = 1
@@ -2438,6 +2593,8 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         if (_e.get("brokerDiffDate") or "") < (_ov.get("brokerDiffDate") or ""):
             _e["brokerBuySellDiff"] = _ov["brokerBuySellDiff"]
             _e["brokerDiffDate"] = _ov["brokerDiffDate"]
+            # 近5日合計是舊日期的加總，補值進來後清掉重算，不混日
+            _e.pop("brokerDiff5d", None); _e.pop("brokerDiffDays", None)
     # 快取套用到全市場（歷次排程抓過的股票都填值並標日期）
     for s in stocks.values():
         entry = cache.get(s["code"]) or {}
@@ -2840,8 +2997,9 @@ def export_holdings_monthly(holdings_history, data_date, stocks=None):
                        "directors": holdings_history.get("directors") or {}})
 
 def carry_forward_previous(stocks, data_date):
-    """仍空白的籌碼欄位用上一版 data/stocks.json 的最近值補上並標日期。
-    涵蓋法人/融資融券/借券賣（無自動來源時至少顯示最近一筆，不空白）。"""
+    """籌碼欄位整組以日期新者為準：本輪抓到較舊日期、上一版有較新值時
+    整組沿用上一版；本輪只有部分欄位時不拿舊值補缺口再標新日期
+    （舊版混日：法人外資是今日、避險是昨日卻共用今日 instDate）。"""
     prev=load_json("stocks.json",{})
     prev_meta=prev.get("meta") or {}
     prev_map={str(x.get("code")):x for x in prev.get("stocks") or []}
@@ -2857,13 +3015,22 @@ def carry_forward_previous(stocks, data_date):
         old=prev_map.get(code)
         if not old: continue
         for fields,date_key in groups:
-            if any(s.get(f) is None and old.get(f) is not None for f in fields):
-                for f in fields:
-                    if s.get(f) is None: s[f]=old.get(f)
-                if s.get(date_key) is None:
-                    s[date_key]=old.get(date_key) or prev_meta.get("dataDate")
+            old_date=old.get(date_key) or prev_meta.get("dataDate") or ""
+            cur_date=s.get(date_key) or ""
+            cur_any=any(s.get(f) is not None for f in fields)
+            old_any=any(old.get(f) is not None for f in fields)
+            if not old_any: continue
+            if not cur_any:
+                for f in fields: s[f]=old.get(f)
+                s[date_key]=old.get(date_key) or prev_meta.get("dataDate")
                 filled+=1
-    if filled: print(f"[ok] 前一日資料補齊 {filled} 組欄位")
+            elif date_key != "quarterLabel" and old_date and cur_date and old_date>cur_date:
+                # 上一版整組較新（如法人快速通道先進站、完整管線這輪抓到舊日）：
+                # 整組換新，不讓完整管線把法人/融資/借券日期倒退。
+                for f in fields: s[f]=old.get(f)
+                s[date_key]=old.get(date_key)
+                filled+=1
+    if filled: print(f"[ok] 前一版較新欄位整組沿用 {filled} 組")
     return filled
 
 
@@ -3013,6 +3180,8 @@ def _inst_day(day):
         data = fetch_json("https://www.twse.com.tw/rwd/zh/fund/T86"
                           f"?date={day:%Y%m%d}&selectType=ALLBUT0999&response=json",
                           timeout=40)
+        if not _resp_date_ok(data, day):
+            raise ValueError(f"T86 回應日期不符 {data.get('date')} != {day}")
         fields = data.get("fields") or []
         idx = {n: i for i, n in enumerate(fields)}
         def col(row, *names):
@@ -3036,6 +3205,8 @@ def _inst_day(day):
         data = fetch_json("https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade"
                           f"?type=Daily&sect=EW&date={day:%Y/%m/%d}&response=json",
                           timeout=40)
+        if not _resp_date_ok(data, day):
+            raise ValueError(f"dailyTrade 回應日期不符 != {day}")
         tables = data.get("tables") or []
         for row in (tables[0].get("data") if tables else []) or []:
             if len(row) < 24:
@@ -3507,10 +3678,7 @@ def fetch_etf_profile(stocks):
                     prem = (num(r.get("e")) / nav - 1) * 100
                 if prem is not None:
                     s["etfPremium"] = round(prem, 2)
-                d = str(r.get("i") or "").strip()
-                if len(d) == 8 and d.isdigit():
-                    d = f"{d[:4]}-{d[4:6]}-{d[6:]}"
-                s["etfNavDate"] = d or None
+                s["etfNavDate"] = _resp_date(r.get("i"))
                 n += 1
         print(f"[ok] ETF預估淨值折溢價 {n} 檔")
     except Exception as e:
@@ -3635,6 +3803,7 @@ def main():
     stocks = {}
     errors = []
     data_date = datetime.now(TPE).strftime("%Y-%m-%d")
+    market_dates = {}  # 上市/上櫃各自實際價格日期（公布不同步時分開標示）
 
     steps = [
         ("上市個股", lambda: fetch_twse_stocks(stocks)),
@@ -3652,8 +3821,12 @@ def main():
     for name, fn in steps:
         try:
             result = fn()
-            if name == "上市個股" and result:
-                data_date = result
+            if name in ("上市個股", "上櫃個股") and result:
+                market_dates[name] = result
+                # data_date 取兩市場較新者；落後市場個股以 priceDate 標實際日期，
+                # 後續法人/融資候選日由新往舊找，不會漏抓新日。第一個成功市場
+                # 先定基準，避免盤前把「今天」誤當資料日。
+                data_date = max(market_dates.values())
             print(f"[ok] {name}")
         except Exception as e:  # 單一來源失敗不中斷
             errors.append(f"{name}: {e}")
@@ -3661,6 +3834,27 @@ def main():
 
     if not stocks:
         print("所有個股來源皆失敗，保留既有 data/*.json 不覆蓋。", file=sys.stderr)
+        return 1
+    # 防回退/防殘缺發布：資料日倒退、未來日期、或宇宙檔數驟減（單一市場
+    # 來源失敗只剩半邊）時整輪不發布，保留站上既有完整資料等下一輪重抓。
+    # 回傳非 0 讓 workflow 停在 commit 前，半成品不會進站。
+    _prev = load_json("stocks.json", {})
+    _prev_meta = _prev.get("meta") or {}
+    _prev_count = len(_prev.get("stocks") or [])
+    _today = datetime.now(TPE).strftime("%Y-%m-%d")
+    if not parse_iso_date(data_date) or data_date > _today:
+        print(f"資料日期異常（{data_date}，今天 {_today}），保留既有資料不覆蓋。",
+              file=sys.stderr)
+        return 1
+    if (not _prev_meta.get("sample") and _prev_meta.get("dataDate")
+            and data_date < _prev_meta["dataDate"]):
+        print(f"資料日期倒退（本輪 {data_date} < 站上 {_prev_meta['dataDate']}），"
+              "保留既有資料不覆蓋。", file=sys.stderr)
+        return 1
+    if (not _prev_meta.get("sample") and _prev_count > 1000
+            and len(stocks) < _prev_count * 0.8):
+        print(f"個股宇宙驟減（本輪 {len(stocks)} 檔 < 站上 {_prev_count} 檔的 80%），"
+              "疑單一市場來源失敗，保留既有資料不覆蓋。", file=sys.stderr)
         return 1
 
     # 持股比例快照：先記錄本次自動抓到的值（手動備援值不入快照，避免污染比較基準），
@@ -3741,6 +3935,16 @@ def main():
 
     meta = {
         "dataDate": data_date,
+        "twseDate": market_dates.get("上市個股"),
+        "tpexDate": market_dates.get("上櫃個股"),
+        "valuationDate": max((s["valuationDate"] for s in stocks.values()
+                              if s.get("valuationDate")), default=None),
+        "marginDate": max((s["marginDate"] for s in stocks.values()
+                           if s.get("marginDate")), default=None),
+        "marginDateMin": min((s["marginDate"] for s in stocks.values()
+                              if s.get("marginDate")), default=None),
+        "sblDate": max((s["sblDate"] for s in stocks.values()
+                        if s.get("sblDate")), default=None),
         "updatedAt": datetime.now(TPE).strftime("%Y-%m-%d %H:%M") + " (Asia/Taipei)",
         "sample": False,
         "sourceErrors": errors,

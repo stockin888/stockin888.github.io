@@ -57,8 +57,11 @@ def summarize_market(market, stocks):
     margin_rows = [s for s in stocks if is_num(s.get("marginChange"))]
     margin = None
     if margin_rows:
+        _mdates = [s["marginDate"] for s in margin_rows if s.get("marginDate")]
         margin = {
             "covered": len(margin_rows),
+            "date": max(_mdates) if _mdates else None,
+            "dateMin": min(_mdates) if _mdates else None,
             "marginChange": sum(s["marginChange"] for s in margin_rows),
             "shortChange": sum(s.get("shortChange") or 0 for s in margin_rows
                                if is_num(s.get("shortChange"))),
@@ -839,15 +842,22 @@ def build_article(summary, stocks, date_str):
         chips_paras.append(
             f"融資{'增加' if margin['marginChange'] >= 0 else '減少'} "
             f"{abs(margin['marginChange']):,} 張"
-            f"（餘額 {margin['marginBalance']:,} 張，涵蓋 {margin['covered']} 檔），"
+            f"（餘額 {margin['marginBalance']:,} 張，涵蓋 {margin['covered']} 檔"
+            + (f"，融資券資料 {margin['dateMin']}～{margin['date']}"
+               if margin.get("date") and margin.get("dateMin") != margin["date"]
+               else f"，融資券資料 {margin['date']}" if margin.get("date") else "")
+            + "），"
             f"融券{'增加' if margin['shortChange'] >= 0 else '減少'} "
             f"{abs(margin['shortChange']):,} 張"
             f"（餘額 {margin['shortBalance']:,} 張）。")
     # 分點主力／家數差／借券賣：整批抓到的結果一併寫入文章（標實際日期）
     main_rows = [x for x in stocks if is_num(x.get("brokerMainNet"))]
     if main_rows:
-        top_main = sorted(main_rows, key=lambda x: -x["brokerMainNet"])[:3]
         bdate = max(str(x.get("brokerDate") or "") for x in main_rows)
+        # 排行只取最新分點日同日者，舊日期主力不得混進「今日」排行
+        main_rows = [x for x in main_rows
+                     if str(x.get("brokerDate") or "") == bdate] or main_rows
+        top_main = sorted(main_rows, key=lambda x: -x["brokerMainNet"])[:3]
         chips_paras.append(
             "分點主力（買賣超前15名）買超領先："
             + "、".join(f"{x['name']}（{x['code']}）{x['brokerMainNet']:+,} 張"
@@ -855,9 +865,11 @@ def build_article(summary, stocks, date_str):
             + f"（分點資料 {bdate or '—'}，涵蓋 {len(main_rows)} 檔）。")
     diff_rows = [x for x in stocks if is_num(x.get("brokerBuySellDiff"))]
     if diff_rows:
+        ddate = max(str(x.get("brokerDiffDate") or "") for x in diff_rows)
+        diff_rows = [x for x in diff_rows
+                     if str(x.get("brokerDiffDate") or "") == ddate] or diff_rows
         top_diff = sorted(diff_rows,
                           key=lambda x: x["brokerBuySellDiff"])[:3]
-        ddate = max(str(x.get("brokerDiffDate") or "") for x in diff_rows)
         chips_paras.append(
             "買賣家數差最集中："
             + "、".join(f"{x['name']}（{x['code']}）{x['brokerBuySellDiff']:+,} 間"
@@ -866,8 +878,11 @@ def build_article(summary, stocks, date_str):
               "負值代表籌碼集中）。")
     sbl_rows = [x for x in stocks if is_num(x.get("sblNet"))]
     if sbl_rows:
-        sbl_total = sum(x["sblNet"] for x in sbl_rows)
         sdate = max(str(x.get("sblDate") or "") for x in sbl_rows)
+        # 合計只加最新借券日同日者，跨日合計會重複計算不同交易日
+        sbl_rows = [x for x in sbl_rows
+                    if str(x.get("sblDate") or "") == sdate] or sbl_rows
+        sbl_total = sum(x["sblNet"] for x in sbl_rows)
         chips_paras.append(
             f"借券賣出合計{'增加' if sbl_total >= 0 else '減少'} "
             f"{abs(sbl_total):,} 張（借券資料 {sdate or '—'}，"
@@ -1113,6 +1128,17 @@ def build_digest():
 
 def main():
     digest = build_digest()
+    previous = load_json("digest.json", {})
+    # 防回退：本輪 stocks/market 較舊（舊 checkout 重產、來源異常）時
+    # 不得把站上較新彙整蓋回舊日期；同日重產照常（家數差補齊靠它）。
+    if (previous.get("date") and digest.get("date")
+            and digest["date"] < previous["date"]):
+        print(f"彙整日期倒退（本輪 {digest['date']} < 站上 {previous['date']}），"
+              "保留既有 digest.json 不覆蓋。", file=sys.stderr)
+        return 0
+    if not (load_json("stocks.json", {}) or {}).get("stocks") and previous.get("date"):
+        print("stocks.json 無資料，保留既有 digest.json 不覆蓋。", file=sys.stderr)
+        return 0
     os.makedirs(DATA, exist_ok=True)
     with open(os.path.join(DATA, "digest.json"), "w", encoding="utf-8") as f:
         json.dump(digest, f, ensure_ascii=False, indent=1)

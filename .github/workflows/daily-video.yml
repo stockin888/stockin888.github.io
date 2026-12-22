@@ -1,6 +1,7 @@
 name: 每日彙整重點短片（22:00）
 
-# 台灣時間每天 22:00（UTC 14:00，含週末假日）依 data/digest.json 產生重點短片，
+# 台灣時間每天 22:02（UTC 14:02，錯開整點；含週末假日）依 data/digest.json 產生重點短片，
+# 23:07 補產一輪：22:02 那輪失敗/彙整未就緒時補上，已產好則跳過不重產。
 # 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json；也可手動觸發。
 # 週六/日（及休市日）產週末回顧版：本週 vs 上週變化＋週五收盤後國際市場，
 # 不重述週五盤勢；策略週快照 data/weekend_snapshot.json 一併 commit 供下週比較。
@@ -8,7 +9,8 @@ name: 每日彙整重點短片（22:00）
 # 避免 videos/ 佔用 repo 與 GitHub Pages 容量無限累積。
 on:
   schedule:
-    - cron: "0 14 * * *"
+    - cron: "2 14 * * *"
+    - cron: "7 15 * * *"  # 台北23:07 補產（已 ready 跳過）
   workflow_dispatch:
 
 permissions:
@@ -21,6 +23,7 @@ concurrency:
 jobs:
   daily-video:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: 取出程式碼
         uses: actions/checkout@v4
@@ -30,21 +33,39 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 補產守門（今日影片已 ready 則跳過後續步驟）
+        id: guard
+        run: |
+          TODAY="$(TZ=Asia/Taipei date +%F)"
+          if [ "${{ github.event_name }}" = "schedule" ] && \
+             [ "$(TZ=Asia/Taipei date +%H)" -ge 23 ] && \
+             python3 -c "import json,sys; m=json.load(open('data/video.json')); sys.exit(0 if m.get('date')=='$TODAY' and m.get('status')=='ready' else 1)" 2>/dev/null; then
+            echo "今日影片已 ready，補產輪跳過"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=0" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 安裝 ffmpeg 與中文字型
+        if: steps.guard.outputs.skip != '1' 
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
 
       - name: 安裝旁白與繪圖套件
+        if: steps.guard.outputs.skip != '1'
         run: pip install --quiet edge-tts pillow
 
       - name: 產生重點短片（讀 data/digest.json）
+        if: steps.guard.outputs.skip != '1'
         run: python3 scripts/make_digest_video.py
 
       - name: 清理超過 7 天的舊影片（保留最近 7 天）
+        if: steps.guard.outputs.skip != '1'
         run: python3 scripts/make_digest_video.py --cleanup-only
 
       - name: 若影片/manifest 有變動則 commit 回 repo
+        if: steps.guard.outputs.skip != '1'
         run: |
           git config user.name "tidebot-data-bot"
           git config user.email "actions@github.com"
@@ -84,6 +105,8 @@ jobs:
             git rebase --abort || true
             git fetch origin
             git reset --hard origin/main
+            ORIGIN_DATA="$(mktemp -d)"
+            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
             if [ -s "$SNAP.files" ]; then
               cp -a "$SNAP"/. ./
             fi
@@ -92,6 +115,8 @@ jobs:
                 rm -f "$f"
               fi
             done < "$SNAP.deleted"
+            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
+            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
           done
           echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
           exit 1

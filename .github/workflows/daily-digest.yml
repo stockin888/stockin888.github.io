@@ -1,10 +1,10 @@
 name: 每日彙整（盤勢＋策略）
 
-# 台灣時間每日 20:00（UTC 12:00）執行，產生 data/digest.json；也可手動觸發
+# 台灣時間每日 20:02（UTC 12:02，錯開整點降低 GitHub 排程延遲/略過）執行，產生 data/digest.json；也可手動觸發
 # 盤勢彙總讀 15:45 盤後更新的 data/market.json + data/stocks.json，
 on:
   schedule:
-    - cron: "0 12 * * *"
+    - cron: "2 12 * * *"
   workflow_dispatch:
 
 permissions:
@@ -88,6 +88,8 @@ jobs:
               echo "注意：data/manual_override.json 在本輪執行期間被更新，本輪產出未套用新版補值，下一輪管線將套用；不還原舊版 override 蓋掉新版"
             fi
             git reset --hard origin/main
+            ORIGIN_DATA="$(mktemp -d)"
+            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
             if [ -s "$SNAP.files" ]; then
               cp -a "$SNAP"/. ./
             fi
@@ -96,6 +98,8 @@ jobs:
                 rm -f "$f"
               fi
             done < "$SNAP.deleted"
+            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
+            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
           done
           echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
           exit 1

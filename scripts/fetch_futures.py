@@ -25,6 +25,13 @@ def fetch_history():
              "close": v["close"], "volume": v["volume"], "contract": v["contract_date"]}
             for k, v in sorted(by.items())]
     if len(rows) < 60: raise ValueError(f"history too few {len(rows)}")
+    try:
+        old_rows = json.load(open(os.path.join(DATA, "txf_history.json"),
+                                  encoding="utf-8")).get("rows") or []
+    except Exception:
+        old_rows = []
+    if old_rows and rows[-1]["date"] < old_rows[-1]["date"]:
+        raise ValueError(f"history regressed {rows[-1]['date']} < {old_rows[-1]['date']}")
     out = {"rows": rows, "updatedAt": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")}
     with open(os.path.join(DATA, "txf_history.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
@@ -59,6 +66,14 @@ def fetch_intraday(hist):
     out = {"date": sdate, "session": "夜盤" if night else "日盤", "prevClose": ref,
            "points": points, "updatedAt": last.strftime("%Y-%m-%d %H:%M:%S"),
            "delayMinutes": max(0, round((time.time() - seg[-1][0]) / 60))}
+    try:
+        old = json.load(open(os.path.join(DATA, "txf_intraday.json"),
+                             encoding="utf-8"))
+    except Exception:
+        old = {}
+    if old.get("updatedAt") and out["updatedAt"] < old["updatedAt"]:
+        print("[warn] 台指期即時比既有舊，保留既有檔案", file=sys.stderr)
+        return
     with open(os.path.join(DATA, "txf_intraday.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     print(f"[ok] 台指期{out['session']} {sdate} {points[0]['t']}~{points[-1]['t']} 共{len(points)}根 最後{points[-1]['close']} 參考{ref} 延遲{out['delayMinutes']}分")

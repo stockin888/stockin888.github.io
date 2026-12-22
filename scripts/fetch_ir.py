@@ -119,6 +119,7 @@ def main():
             backfilled += 1
 
     fetched_months = []
+    any_ok = False
     for (y, m) in targets:
         ok = True
         got = 0
@@ -141,7 +142,14 @@ def main():
                     lst.append(item)
                 got += 1
             time.sleep(0.5)
+        # 過去月份抓到 0 場多半是被擋/版面變動的空頁，不得標已涵蓋後永遠不補；
+        # 本月/下月可能真的還沒公告，0 場仍算抓取成功（每輪都會重抓）。
+        is_past = (y, m) < (now.year, now.month)
+        if ok and is_past and got == 0:
+            ok = False
+            print(f"法說會 {month_key(y, m)} 過去月份 0 場，疑空頁，不標涵蓋下輪續抓")
         if ok:
+            any_ok = True
             covered.add(month_key(y, m))
             fetched_months.append(month_key(y, m))
         print(f"法說會 {month_key(y, m)}：{got} 場{'（已涵蓋）' if ok else '（部分失敗，下輪續抓）'}")
@@ -161,6 +169,9 @@ def main():
     floor = month_key(*shift_month(now.year, now.month, -KEEP_MONTHS))
     covered = sorted(k for k in covered if k >= floor)
 
+    if not any_ok and old.get("updatedAt"):
+        print("法說會全部月份抓取失敗，保留既有 ir_conferences.json 不覆蓋。")
+        return
     obj = {
         "updatedAt": now.strftime("%Y-%m-%d %H:%M"),
         "monthsCovered": covered,

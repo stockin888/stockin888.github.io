@@ -26,8 +26,16 @@ def pick(row, *names):
 
 def norm_date(v):
     s = str(v or "").strip().replace("/", "-")
-    if len(s) == 8 and s.isdigit(): return f"{s[:4]}-{s[4:6]}-{s[6:]}"
-    return s[:10]
+    if len(s) == 8 and s.isdigit(): s = f"{s[:4]}-{s[4:6]}-{s[6:]}"
+    else: s = s[:10]
+    try:
+        d = _date.fromisoformat(s)
+    except ValueError:
+        return ""
+    # 未來日期/異常日期不收，避免一筆壞資料把累積序列推到未來
+    if d > datetime.now(TAIPEI).date():
+        return ""
+    return s
 
 def main():
     os.makedirs(DATA, exist_ok=True)
@@ -103,7 +111,7 @@ def main():
     except Exception as e: print(f"[warn] 選擇權大額交易人失敗保留既有：{e}", file=sys.stderr)
     # 期貨三大法人歷史回補（期交所下載 CSV，Big5；TXF/MXF/TMF 近 120 日）
     try:
-        end = _date.today()
+        end = datetime.now(TAIPEI).date()  # runner 是 UTC，不可用 date.today()
         while end.weekday() >= 5: end -= timedelta(days=1)
         cmap = {"TXF": "TX", "MXF": "MTX", "TMF": "TMF"}
         for cid, code in cmap.items():
@@ -127,7 +135,7 @@ def main():
     except Exception as e: print(f"[warn] 期貨法人歷史回補失敗保留既有：{e}", file=sys.stderr)
     # 期貨總未平倉（散戶多空比分母）＋台指期近月收盤：每日行情下載 CSV
     try:
-        end = _date.today()
+        end = datetime.now(TAIPEI).date()
         while end.weekday() >= 5: end -= timedelta(days=1)
         for cid in ["TX", "MTX", "TMF"]:
          for back in (0, 30):
@@ -150,6 +158,10 @@ def main():
                 got.append(date)
     except Exception as e: print(f"[warn] 期貨總未平倉回補失敗保留既有：{e}", file=sys.stderr)
     days = [by_date[d] for d in sorted(by_date)][-120:]
+    if not got and days:
+        print("[warn] 期權籌碼全部來源失敗，保留既有 derivatives.json 不覆蓋",
+              file=sys.stderr)
+        return 0
     out = {"days": days, "updatedAt": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")}
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)

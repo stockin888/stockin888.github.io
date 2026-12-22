@@ -7,8 +7,8 @@ name: 歷史資料回補（週末）
 # 自動跑，也可手動觸發；與盤後更新同 concurrency group，不會同時寫 data/。
 on:
   schedule:
-    - cron: "0 18 * * 5"
-    - cron: "0 18 * * 0-4"  # 台灣平日凌晨02:00續補空白欄位
+    - cron: "2 18 * * 5"  # 台北週六02:02（錯開整點）
+    - cron: "2 18 * * 0-4"  # 台灣平日凌晨02:02續補空白欄位
   workflow_dispatch:
 
 permissions:
@@ -87,6 +87,8 @@ jobs:
               echo "注意：data/manual_override.json 在本輪執行期間被更新，本輪產出未套用新版補值，下一輪管線將套用；不還原舊版 override 蓋掉新版"
             fi
             git reset --hard origin/main
+            ORIGIN_DATA="$(mktemp -d)"
+            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
             if [ -s "$SNAP.files" ]; then
               cp -a "$SNAP"/. ./
             fi
@@ -95,6 +97,8 @@ jobs:
                 rm -f "$f"
               fi
             done < "$SNAP.deleted"
+            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
+            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
           done
           echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
           exit 1

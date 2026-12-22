@@ -5,7 +5,7 @@ name: 加權與台指期即時K線更新
 on:
   schedule:
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 1-5 * * 1-5"
-    - cron: "0 6 * * 1-5"
+    - cron: "2 6 * * 1-5"  # 台北14:02 收盤最後一筆（錯開整點）
     # 台指期夜盤備援（台北 15:00-05:00 = UTC 07:00-21:00，每 15 分鐘；前端另每30秒直抓）
     - cron: "3,18,33,48 7-21 * * 1-5"
   workflow_dispatch:
@@ -20,6 +20,7 @@ permissions:
 jobs:
   intraday:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,6 +71,8 @@ jobs:
             git rebase --abort || true
             git fetch origin
             git reset --hard origin/main
+            ORIGIN_DATA="$(mktemp -d)"
+            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
             if [ -s "$SNAP.files" ]; then
               cp -a "$SNAP"/. ./
             fi
@@ -78,6 +81,8 @@ jobs:
                 rm -f "$f"
               fi
             done < "$SNAP.deleted"
+            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
+            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
           done
           echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
           exit 1

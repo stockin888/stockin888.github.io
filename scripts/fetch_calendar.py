@@ -176,6 +176,9 @@ def fetch_detail_body(typek, params):
     return clean_body(m.group(1)) if m else ""
 
 
+_SOURCE_OK = {"realtime": False, "batch": False, "exdiv": False}
+
+
 def fetch_realtime_announcements(old_bodies=None):
     """MOPS 即時重大訊息：上市(sii)/上櫃(otc)當日全量，含假日與盤後。
 
@@ -229,6 +232,8 @@ def fetch_realtime_announcements(old_bodies=None):
             out.append(item)
             rows += 1
         print(f"即時重大訊息{market} {rows} 筆")
+        if rows:
+            _SOURCE_OK["realtime"] = True
     return out
 
 
@@ -247,6 +252,8 @@ def fetch_announcements(old_bodies=None):
         except Exception as e:
             print(f"重大訊息{market}抓取失敗：{e}")
             continue
+        if rows:
+            _SOURCE_OK["batch"] = True
         dividend_pay += parse_dividend_pay(rows, code_key, name_key)
         for r in rows or []:
             date = roc_to_iso(r.get("發言日期"))
@@ -278,6 +285,7 @@ def main():
 
     try:
         exdiv = fetch_exdiv()
+        _SOURCE_OK["exdiv"] = True
     except Exception as e:
         print(f"除權息預告抓取失敗，保留既有：{e}")
         exdiv = old.get("exdiv") or []
@@ -316,15 +324,24 @@ def main():
         seen[k]=x; merged.append(x)
     merged.sort(key=lambda x:(x.get("date",""),x.get("time","")),reverse=True)
     announcements=merged[:10000]
-    # 除權息同樣累積（保留近90天已除息+未來預告）
+    # 除權息累積近90天已除息；未來預告以本輪全量清單為準——本輪抓取成功時，
+    # 已取消/改期的舊預告不得靠累積永遠留著（改期會同時出現舊+新兩筆）。
+    _today = datetime.now(TPE).strftime("%Y-%m-%d")
     seen=set(); merged=[]
     for x in exdiv+(old.get("exdiv") or []):
         k=(x.get("date"),x.get("code"))
         if k in seen or (x.get("date") or "")<cutoff: continue
+        if (_SOURCE_OK["exdiv"] and (x.get("date") or "") >= _today
+                and x not in exdiv):
+            continue
         seen.add(k); merged.append(x)
     merged.sort(key=lambda x:(x.get("date",""),x.get("code","")))
     exdiv=merged
 
+    if not any(_SOURCE_OK.values()) and old.get("updatedAt"):
+        # 全部來源失敗：不寫檔、不把 updatedAt 刷成現在冒充剛更新
+        print("重訊行事曆全部來源失敗，保留既有 calendar.json 不覆蓋。")
+        return
     obj = {
         "updatedAt": datetime.now(TPE).strftime("%Y-%m-%d %H:%M"),
         "exdiv": exdiv,
