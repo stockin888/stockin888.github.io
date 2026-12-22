@@ -4487,7 +4487,7 @@ function computeAccumulation(s, entry) {
   const thresh = accThreshold(s), out = [];
   for (const [name, todayNet] of Object.entries(byDate[entry.branchTopDate])) {
     if (isOvernightBranch(name)) continue;
-    let days = 0, cum = 0, weighted = 0, priced = 0;
+    let days = 0, cum = 0, weighted = 0, priced = 0; const daily = [];
     for (let i = dates.length - 1; i >= 0; i--) {
       const net = byDate[dates[i]][name];
       if (!net) break;
@@ -4495,14 +4495,14 @@ function computeAccumulation(s, entry) {
         const gap = (Date.parse(dates[i + 1]) - Date.parse(dates[i])) / 86400000;
         if (gap > 4) break;
       }
-      days++; cum += net;
+      days++; cum += net; daily.unshift([dates[i], net]);
       if (isNum(closes[dates[i]])) { weighted += closes[dates[i]] * net; priced += net; }
     }
     if (days < 2) continue;
     // 前三名都顯示；自適應門檻決定標「主力囤貨」或「初步跡象」
     const item = {n: name, days, net: cum, todayNet,
       from: dates[dates.length - days], to: entry.branchTopDate,
-      strong: days >= 3 && cum >= thresh};
+      strong: days >= 3 && cum >= thresh, daily};
     if (isNum(s.sharesOutstanding) && s.sharesOutstanding > 0)
       item.sharePct = Math.round(cum / s.sharesOutstanding * 10000) / 100;
     if (priced === cum && cum > 0)
@@ -4511,6 +4511,36 @@ function computeAccumulation(s, entry) {
   }
   out.sort((a, b) => (b.net / thresh - a.net / thresh) || (b.days - a.days));
   return out.slice(0, 3);
+}
+
+/* 囤貨估算均價：囤貨期間每日收盤價以當日買超張數加權（K線收盤優先，
+   當日/前一日以現價與漲跌幅補）；缺任一日收盤就不給均價、不推估。 */
+function accAvgPrice(s, x) {
+  if (!Array.isArray(x.daily) || !x.daily.length)
+    return isNum(x.avgPrice) ? x.avgPrice : null;
+  const closes = {};
+  if (typeof KLINE !== "undefined" && KLINE && KLINE.dates && KLINE.series) {
+    const arr = KLINE.series[s.code] || [];
+    KLINE.dates.forEach((d, i) => { if (arr[i] && isNum(arr[i][3])) closes[d] = arr[i][3]; });
+  }
+  if (isNum(s.close)) {
+    closes[x.to] = s.close;
+    if (isNum(s.changePct) && s.changePct > -100 && x.daily.length >= 2)
+      closes[x.daily[x.daily.length - 2][0]] = s.close / (1 + s.changePct / 100);
+  }
+  let w = 0, t = 0;
+  for (const [d, net] of x.daily) {
+    if (!isNum(closes[d])) return isNum(x.avgPrice) ? x.avgPrice : null;
+    w += closes[d] * net; t += net;
+  }
+  return t > 0 ? Math.round(w / t * 100) / 100 : null;
+}
+function accAvgText(s, x) {
+  const avg = accAvgPrice(s, x);
+  if (!isNum(avg)) return "";
+  const vs = isNum(s.close) && avg ? (s.close / avg - 1) * 100 : null;
+  return `估算均價 ${fmt(avg)} 元` +
+    (isNum(vs) ? `（現價${vs >= 0 ? "高於" : "低於"}均價 ${fmt(Math.abs(vs), 1)}%）` : "");
 }
 function applyAccumulation(stocks, cache) {
   for (const s of stocks || []) {
@@ -4542,7 +4572,7 @@ function overnightNoteParts(s) {
   if (Array.isArray(s.accBuy) && s.accBuy.length) {
     const names = s.accBuy.map(x =>
       `${esc(x.n)}連續 ${fmtInt(x.days)} 個交易日買超、已囤貨 ${fmtInt(x.net)} 張` +
-      (isNum(x.avgPrice) ? `（估計均價約 ${fmt(x.avgPrice)} 元，以各日收盤價加權、非實際成交均價）` : "") +
+      (accAvgText(s, x) ? `（${accAvgText(s, x)}，估算均價以每日收盤加權、非實際成交均價）` : "") +
       (isNum(x.sharePct) ? `，約占股本 ${fmt(x.sharePct)}%` : "") +
       `（${esc(x.from || "")}～${esc(x.to || branchDate)}，當日再買 ${fmtInt(x.todayNet)} 張）`).join("、");
     const strong = s.accBuy.some(x => x.strong || x.days >= 3);
@@ -5007,8 +5037,9 @@ function interpretStock(s, peers) {
   const branchChart = (Array.isArray(s.accBuy) && s.accBuy.length)
     ? anaBars(`圖：${nm}主力囤貨分點累計買超（張）`,
         s.accBuy.map(x => ({label: x.n, value: isNum(x.net) ? x.net : null,
-          text: isNum(x.net) ? fmtInt(x.net) + " 張・" + fmtInt(x.days) + "日" : ""})),
-        "同一分點連續多日買超累計的張數；柱子越長、連續天數越多，囤貨跡象越明確。")
+          text: isNum(x.net) ? fmtInt(x.net) + " 張・" + fmtInt(x.days) + "日" +
+            (accAvgText(s, x) ? "・" + accAvgText(s, x) : "") : ""})),
+        "同一分點連續多日買超累計的張數；柱子越長、連續天數越多，囤貨跡象越明確。估算均價（以每日收盤加權，非實際成交均價），現價高於均價代表這批買盤目前帳面獲利。")
     : (Array.isArray(s.odBuy) && s.odBuy.length)
     ? anaBars(`圖：${nm}隔日沖分點買超（張）`,
         s.odBuy.map(x => ({label: x.n, value: isNum(x.net) ? x.net : null,
@@ -11818,8 +11849,9 @@ function renderFullReport(s, e) {
   const accChart = Array.isArray(s.accBuy) && s.accBuy.length
     ? anaBars(`圖：${esc(s.name)}（${s.code}）囤貨分點已囤貨（張）`,
         s.accBuy.map(x => ({label: x.n, value: isNum(x.net) ? x.net : null,
-          text: isNum(x.net) ? fmtInt(x.net) + " 張" : "", color: "#34d399"})),
-        "同一分點連續多天買超累積的張數；分點不等於單一主力，轉賣超時要留意。",
+          text: isNum(x.net) ? fmtInt(x.net) + " 張・" + fmtInt(x.days) + "日" +
+            (accAvgText(s, x) ? "・" + accAvgText(s, x) : "") : "", color: "#34d399"})),
+        "同一分點連續多天買超累積的張數；估算均價（以每日收盤加權，非實際成交均價）。分點不等於單一主力，轉賣超時要留意。",
         {positive: true}) : "";
   const odChart = Array.isArray(s.odBuy) && s.odBuy.length
     ? anaBars(`圖：${esc(s.name)}（${s.code}）隔日沖分點買超（張）`,
