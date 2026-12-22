@@ -4051,6 +4051,19 @@ function anaList(text) {
   return `<ul class="plain-list ana-list">${out.map(x =>
     `<li>${anaHi(x.replace(/[；]$/, "。"))}</li>`).join("")}</ul>`;
 }
+/* 講一段、一個圖表（Chia 2026-12-22）：文字與圖交錯，不要文字全在前、圖全在後。
+   anaSplitBefore 把內文在指定關鍵字前拆開；anaMix 依序交錯渲染 文字/圖/文字/圖… */
+function anaSplitBefore(body, needles) {
+  const t = String(body || "");
+  for (const n of (Array.isArray(needles) ? needles : [needles])) {
+    const i = t.indexOf(n);
+    if (i > 0) return [t.slice(0, i).replace(/[；。]$/, "。"), t.slice(i)];
+  }
+  return [t, ""];
+}
+function anaMix(...parts) {
+  return parts.map((part, i) => !part ? "" : (i % 2 ? part : anaList(part))).join("");
+}
 
 function interpretStock(s, peers) {
   const sampleTag = META.sample ? "（範例資料）" : "";
@@ -9788,7 +9801,7 @@ function etfLeverage(s) {
   return "無槓桿（1 倍）";
 }
 function renderEtfReport(s) {
-  const sec = (t2, body, chart) => `<div class="watch-analysis-sec plain-sec"><h4>${t2}</h4>${anaList(body)}${chart || ""}</div>`;
+  const secMix = (t2, ...parts) => `<div class="watch-analysis-sec plain-sec"><h4>${t2}</h4>${anaMix(...parts)}</div>`;
   const etfChart = (title, labels, series, note) =>
     series.some(s2 => s2.values.some(isNum))
       ? finChart({title, labels, series, note, height: 200}) : "";
@@ -9885,9 +9898,15 @@ function renderEtfReport(s) {
       `<div class="chart-info digest-kline-info">${digestKlineInfoHtml(s.code)}</div>` +
       `${digestKlineSvg(s.code)}<p class="hint">紅漲綠跌，含均線、成交量與 RSI；滑鼠移動或點選看當天。</p></div>`
     : "";
+  const [introA, introB] = anaSplitBefore(intro, "今日成交量");
+  const [navA, navB] = anaSplitBefore(navSec, ["淨值日期", "槓桿/反向 ETF 折溢價"]);
+  const [holdA, holdB] = anaSplitBefore(holdSec, "占比越高");
+  const [divA, divB] = anaSplitBefore(divSec, "配息來自");
+  const [chipA, chipB] = anaSplitBefore(chip, "400張大戶持股");
+  const [techA, techB] = anaSplitBefore(tech, "月線在");
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析（ETF）</div>` +
-    `<div class="watch-analysis-grid">${sec("ETF 簡介", intro, introChart)}${sec("淨值與折溢價", navSec, navChart)}` +
-    `${sec("成分股", holdSec, holdChart)}${sec("配息", divSec, divChart)}${sec("籌碼面", chip, chipChart)}${sec("技術面", tech, techChart)}</div>` +
+    `<div class="watch-analysis-grid">${secMix("ETF 簡介", introA, introChart, introB)}${secMix("淨值與折溢價", navA, navChart, navB)}` +
+    `${secMix("成分股", holdA, holdChart, holdB)}${secMix("配息", divA, divChart, divB)}${secMix("籌碼面", chipA, chipChart, chipB)}${secMix("技術面", techA, techChart, techB)}</div>` +
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }
 
@@ -10020,7 +10039,7 @@ function renderFullReport(s, e) {
   const ocfL = last(e.ocf), debtL = last(e.debtR), currL = last(e.currR), clL = last(e.cl), clP = prev(e.cl);
   const maVals = [s.ma5, s.ma20, s.ma60, s.ma120, s.ma240].filter(isNum);
   const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
-  const sec = (t, body, chart) => `<div class="watch-analysis-sec plain-sec"><h4>${t}</h4>${anaList(body)}${chart || ""}</div>`;
+  const secMix = (t, ...parts) => `<div class="watch-analysis-sec plain-sec"><h4>${t}</h4>${anaMix(...parts)}</div>`;
   const prof = (typeof PROFILE !== "undefined" && PROFILE && PROFILE[s.code]) || {};
   const fmtDate = d => d && String(d).length >= 8
     ? `${String(d).slice(0,4)} 年 ${+String(d).slice(4,6)} 月 ${+String(d).slice(6,8)} 日` : "";
@@ -10192,9 +10211,22 @@ function renderFullReport(s, e) {
         values: peerPe.map(x => x.pe), fmt: v => fmt(v, 1) + " 倍"}],
       `同業本益比由低到高；${esc(s.name)}目前 ${isNum(s.pe) ? fmt(s.pe, 1) : "—"} 倍，同業中位數 ${isNum(peMed) ? fmt(peMed, 1) : "—"} 倍。`);
   }
+  /* 講一段、一個圖表：營收段接營收圖、EPS 段接 EPS 圖，其餘段落同理交錯 */
+  const [introA, introB] = anaSplitBefore(intro, "產品營收占比");
+  const [opsA, opsRest] = anaSplitBefore(ops, "最新單季 EPS");
+  const [opsB, opsC] = anaSplitBefore(opsRest,
+    ["最新單季營業現金流", "負債比", "跟去年比"]);
+  const [futureA, futureB] = anaSplitBefore(future,
+    ["最近一場法說會", "公司展望與擴產計畫"]);
+  const [chipA, chipB] = anaSplitBefore(chip, "外資持股");
+  const [techA, techB] = anaSplitBefore(tech, "月線在");
+  const [valA, valB] = anaSplitBefore(val, "毛利率同業中位數");
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析</div>` +
-    `<div class="watch-analysis-grid">${sec("公司簡介", intro, introChart)}${sec("最近營運", ops, revChart + epsChart)}` +
-    `${sec("未來發展", future, clChart + icfChart)}${sec("籌碼面", chip, chipChart)}${sec("技術面", tech, techChart)}${sec("估值", val, valChart)}</div>` +
+    `<div class="watch-analysis-grid">${secMix("公司簡介", introA, introChart, introB)}` +
+    `${secMix("最近營運", opsA, revChart, opsB, epsChart, opsC)}` +
+    `${secMix("未來發展", futureA, clChart || icfChart, futureB)}` +
+    `${secMix("籌碼面", chipA, chipChart, chipB)}${secMix("技術面", techA, techChart, techB)}` +
+    `${secMix("估值", valA, valChart, valB)}</div>` +
     peerTable +
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }
