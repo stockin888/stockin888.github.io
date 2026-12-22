@@ -1948,3 +1948,20 @@ main,footer{box-sizing:border-box;min-width:0}
 .fin-toggle,.ind-bar,.trend-bar{flex-wrap:wrap;max-width:100%}
 .fin-toggle button,.ind-toggle{max-width:100%;white-space:normal}
 img,svg,canvas,video{max-width:100%}
+
+/* 首頁專區卡右邊被切（Chia 2026-12-22 16:51 小/大/特大截圖）：
+   .zone-cards 原本 1fr 欄寬的最小值是內容 min-content，.zone-head 又
+   nowrap，太空人長標題把欄寬撐得比面板還寬，卡片右邊超出螢幕被切。
+   欄寬改 minmax(0,1fr)、卡片/標題 min-width:0，標題與內文可換行，
+   所有字體倍率下卡片都貼齊面板內寬、不切右邊。 */
+.home-hero{min-width:0;max-width:100%}
+.zone-cards{grid-template-columns:repeat(3,minmax(0,1fr));width:100%;min-width:0}
+.zone-card{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.zone-head{min-width:0;max-width:100%;white-space:normal}
+.zone-head h3{min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.zone-card p{overflow-wrap:anywhere}
+.zone-card .btn-primary{max-width:100%;white-space:normal}
+@media(max-width:760px){
+  .zone-cards{grid-template-columns:minmax(0,1fr)}
+  .zone-card{padding:18px 16px}
+}
