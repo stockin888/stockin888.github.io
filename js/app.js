@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dx";
+const APP_VERSION = "20261221dy";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -8943,13 +8943,29 @@ function fsSync() {
     wrap.classList.toggle("kline-rotated", on && portrait && !document.fullscreenElement);
     const close = $("#" + kind + "-fs-close"), title = $("#" + kind + "-fs-title");
     const tools = $("#" + kind + "-fs-tools");
+    const bar = $("#" + kind + "-fs-bar");
     if (close) close.hidden = !on;
     if (tools) tools.hidden = !on;
+    if (bar) { bar.hidden = !on; if (on) fsBarHTML(kind, bar); }
     if (title) { title.hidden = !on; if (on) title.textContent = conf.title(); }
     if (on) refreshTrendUI(kind);
   }
   document.body.classList.toggle("kline-fs-open", !!FS_KIND);
 }
+function fsDaysOf(kind){return kind==="taiex"?taiexDays:kind==="txf"?txfDays:detailDays;}
+function fsBarHTML(kind, bar){
+  const info=$("#"+(kind==="txf"?"txf-hist-info":kind+"-info"));
+  const legend=$("#"+kind+"-legend");
+  bar.innerHTML =
+    [[66,"3個月"],[132,"6個月"],[260,"12個月"]].map(([d,l])=>
+      `<button type="button" class="fs-period${fsDaysOf(kind)===d?" active":""}" data-fs-days="${d}">${l}</button>`).join("") +
+    `<span class="fs-sep"></span>` +
+    IND_DEFS.map(d=>`<button type="button" class="ind-toggle${IND_ON.has(d.id)?" active":""}" data-ind="${d.id}">${d.label}</button>`).join("") +
+    `<div class="kline-fs-info">${info?info.innerHTML:""}</div>` +
+    `<div class="kline-fs-legend">${legend?legend.innerHTML:""}</div>`;
+}
+setInterval(()=>{ if(!FS_KIND) return; const bar=$("#"+FS_KIND+"-fs-bar");
+  if(bar && !bar.hidden && !bar.querySelector(":hover")) fsBarHTML(FS_KIND, bar); }, 600);
 function fsRedraw() {
   const conf = FS_KIND && FS_CONF[FS_KIND];
   if (conf) requestAnimationFrame(() => { try { conf.draw(); } catch (e) {} });
@@ -8977,6 +8993,12 @@ document.addEventListener("click", e => {
   const fsBtn = e.target.closest && e.target.closest("[data-fs-kind]");
   if (fsBtn) { enterFs(fsBtn.dataset.fsKind); return; }
   if (e.target.closest && e.target.closest("[data-fs-close]")) { exitFs(); return; }
+  const fsPer = e.target.closest && e.target.closest("[data-fs-days]");
+  if (fsPer && FS_KIND) { const d=Number(fsPer.dataset.fsDays);
+    if (FS_KIND==="taiex") taiexDays=d; else if (FS_KIND==="txf") txfDays=d; else detailDays=d;
+    const per=$("#"+FS_KIND+"-periods");
+    if (per) per.querySelectorAll("button[data-days]").forEach(b=>b.classList.toggle("active",Number(b.dataset.days)===d));
+    FS_CONF[FS_KIND].draw(); fsSync(); return; }
   const tool = e.target.closest && e.target.closest("[data-fs-trend]");
   if (tool && FS_KIND) {
     const target = $("#" + FS_KIND + "-trend-" + tool.dataset.fsTrend);
@@ -10422,18 +10444,18 @@ document.addEventListener("click", e => {
     return;
   }
   if (e.target.id === "btn-detail-back") showView(prevView);
-  const xper = e.target.closest("#txf-periods button");
+  const xper = e.target.closest("#txf-periods button[data-days]");
   if (xper) { txfDays = Number(xper.dataset.days);
-    $$("#txf-periods button").forEach(b => b.classList.toggle("active", b === xper));
+    $$("#txf-periods button[data-days]").forEach(b => b.classList.toggle("active", b === xper));
     renderTxfHistory(); }
-  const tper = e.target.closest("#taiex-periods button");
+  const tper = e.target.closest("#taiex-periods button[data-days]");
   if (tper) { taiexDays = Number(tper.dataset.days);
-    $$("#taiex-periods button").forEach(b => b.classList.toggle("active", b === tper));
+    $$("#taiex-periods button[data-days]").forEach(b => b.classList.toggle("active", b === tper));
     renderOverview(); }
-  const per = e.target.closest("#detail-periods button");
+  const per = e.target.closest("#detail-periods button[data-days]");
   if (per) {
     detailDays = Number(per.dataset.days);
-    $$("#detail-periods button").forEach(b => b.classList.toggle("active", b === per));
+    $$("#detail-periods button[data-days]").forEach(b => b.classList.toggle("active", b === per));
     drawDetailChart();
   }
 });
