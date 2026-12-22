@@ -1577,11 +1577,21 @@ def apply_branch_fields(stocks, branch_history, data_date):
         dates = [s.get(key) for s in stocks.values() if s.get(key)]
         return Counter(dates).most_common(1)[0][0] if dates else None
     main_date = _mode_date("brokerDate")
-    latest_date = _mode_date("brokerDiffDate") or latest_date
+    # date/diffDate/mainDate 是眾數日期，不能拿來宣稱涵蓋檔數全是該日；
+    # 另給當日檔數與落後檔數，顯示端以這組為準。
+    diff_today = sum(1 for s in stocks.values()
+                     if s.get("brokerBuySellDiff") is not None
+                     and s.get("brokerDiffDate") == data_date)
+    main_today = sum(1 for s in stocks.values()
+                     if s.get("brokerMainNet") is not None
+                     and s.get("brokerDate") == data_date)
     return {"covered": covered, "diffCovered": covered,
             "mainCovered": main_covered, "bothCovered": both,
-            "total": len(stocks), "date": latest_date,
-            "diffDate": latest_date, "mainDate": main_date,
+            "total": len(stocks), "date": data_date,
+            "diffDate": _mode_date("brokerDiffDate") or latest_date,
+            "mainDate": main_date,
+            "diffToday": diff_today, "diffLagging": covered - diff_today,
+            "mainToday": main_today, "mainLagging": main_covered - main_today,
             "source": "manual" if covered else None}
 
 
@@ -2498,11 +2508,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         code = s["code"]
         entry = dict(cache.get(code) or {})  # 保留舊值，失敗不清空
         entry["fetchDate"] = data_date
-        entry["fetchedAt"] = _time.time()
+        # 節流時間戳只在成功抓到當日資料時才寫（見下方各來源）：
+        # 失敗或來源回舊日就寫 fetchedAt，會把重抓鎖住 30 分~1 小時，
+        # 來源公布後也補不進來。
         gm = gd = fm = fd = 0
         cm = None
         if need_diff or need_main:
-            entry["diffFetchedAt"] = _time.time()
             try:
                 cm = _cmoney_diff(code)
                 # 只進不退：來源偶爾回舊日期時，不得覆蓋已抓到的較新家數差
@@ -2514,6 +2525,9 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                     entry.update({k: v for k, v in cm.items()
                                   if not k.startswith("_")})
                     entry.pop("brokerDiffManual", None)
+                    if cm.get("brokerDiffDate") == data_date:
+                        entry["diffFetchedAt"] = _time.time()
+                        entry["fetchedAt"] = _time.time()
                 # 同一回應含同日主力買賣超：日期較新時必須同步更新主力，
                 # 不可只更新家數差、把主力留在前一日（7765 事故主因：
                 # 家數差 12/18、主力仍 12/17 的 +1,635，實際 12/18 為 -1,094）。
@@ -2524,14 +2538,13 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                     entry["brokerMainNet"] = cm["_cmoneyMain"]
                     entry["brokerDate"] = cm.get("brokerDiffDate")
                     entry["brokerSource"] = "CMoney主力"
-                    entry["mainFetchedAt"] = _time.time()
+                    if cm.get("brokerDiffDate") == data_date:
+                        entry["mainFetchedAt"] = _time.time()
                     gm = 1
             except Exception as e:
                 fd = 1
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
         if (need_main and (entry.get("brokerDate") or "") < data_date) or need_branch:
-            entry["mainFetchedAt"] = _time.time()
-            entry["branchFetchedAt"] = _time.time()
             try:
                 ym = _yahoo_main(code, s.get("market"))
                 if (ym.get("brokerDate")
@@ -2540,6 +2553,8 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                         >= (entry.get("brokerDate") or "")):
                     entry.update({k: v for k, v in ym.items()
                                   if not k.startswith("_")}); gm = 1
+                    if ym["brokerDate"] == data_date:
+                        entry["mainFetchedAt"] = _time.time()
                 # 分點名稱只進不退；換日時舊買超榜存為前一日，供隔日反手偵測
                 if ((ym.get("brokerDate") or "") <= data_date
                         and (ym.get("brokerDate") or "")
@@ -2552,6 +2567,8 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                     entry["branchBuyTop"] = ym["_branchBuy"][:15]
                     entry["branchSellTop"] = ym["_branchSell"][:15]
                     entry["branchTopDate"] = ym["brokerDate"]
+                    if ym["brokerDate"] == data_date:
+                        entry["branchFetchedAt"] = _time.time()
                     # 囤貨偵測用：保存近7個揭露日買超榜（含舊前一日榜種子）
                     entry["branchBuyHistory"] = _branch_buy_history(entry)
             except Exception as e:

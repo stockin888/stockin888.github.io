@@ -816,8 +816,11 @@ def compute_active_etf(history, data_date):
             (no_prev if dates else missing).append(etf)
             continue
         prev, cur = snaps[dates[-2]], snaps[dates[-1]]
-        if cur["date"] < data_date:
+        # 快照非最新交易日（stale）：不計入當日增減總額與 covered 當日數，
+        # 持股明細仍由前端依快照顯示並標實際日期，不混日加總冒充今日。
+        if cur["date"] != data_date:
             stale.append(f"{etf}({cur['date']})")
+            continue
         covered.append(etf)
         latest_dates.append(cur["date"])
         ratio = None

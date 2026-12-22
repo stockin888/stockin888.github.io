@@ -34,7 +34,25 @@ document.addEventListener("click", async e => {
   try {
     if (app && !app.disabled) {
       app.disabled = true;
-      await db.collection("users").doc(app.dataset.approve).update({status: "approved"});
+      const ref = db.collection("users").doc(app.dataset.approve);
+      const snap = await ref.get();
+      const u = snap.exists ? snap.data() : null;
+      if (!u) { alert("找不到此帳號紀錄，請重新整理審核頁。"); renderAdmin(); return; }
+      const updData = {status: "approved"};
+      // 核准不得全開：無範本且 perms 未設定時，依訂閱課程寫入對應權限；
+      // 課程空或對應不到就擋下，請管理員先選範本/手動勾選（既有已核准帳號不動）。
+      if (!u.permTemplate && !(u.perms && typeof u.perms === "object")) {
+        const alias = {"訂閱致富軌跡": "致富軌跡", "A+課程": "A+課程(尚未開課)"};
+        const courses = String(u.subCourse || "").split("、")
+          .map(x => alias[x.trim()] || x.trim()).filter(c => COURSE_PERMS[c]);
+        if (!courses.length) {
+          alert("此帳號尚未填寫可對應的訂閱課程，無法自動套用課程權限。\n請先在該帳號選會員範本（或手動勾選權限並儲存），再按核准，避免核准後全部開放。");
+          app.disabled = false;
+          return;
+        }
+        updData.perms = coursePermsUnion(courses, null);
+      }
+      await ref.update(updData);
       renderAdmin();
     } else if (rej && !rej.disabled) {
       if (!confirm("確定拒絕此帳號？")) return;
@@ -382,6 +400,7 @@ function updateCurrentAccount() {
   el.title = email ? "目前登入帳號：" + email : "目前登入帳號";
 }
 function showGate(which) {
+  document.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} });
   document.body.classList.remove("in-astro");
   $$(".theme-toggle").forEach(b => b.textContent = currentTheme() === "dark" ? "淡色系" : "深色系");
   const tip = document.getElementById("bubble-tip"); if (tip) tip.style.display = "none";
@@ -733,8 +752,9 @@ async function applyPreData(user) {
 
 
 /* 線上人數：presence 心跳，2 分鐘內有心跳算線上 */
-let presenceTimer = null, presenceUnsub = null, presenceUid = null;
+let presenceTimer = null, presenceUnsub = null, presenceUid = null, presenceRetryTimer = null;
 function stopPresence() {
+  if (presenceRetryTimer) { clearTimeout(presenceRetryTimer); presenceRetryTimer = null; }
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
   if (presenceUnsub) { presenceUnsub(); presenceUnsub = null; }
   // 登出/切帳號/被撤銷時刪掉自己的心跳，不留 2 分鐘幽靈人數（auth 還在時呼叫才刪得掉）
@@ -757,14 +777,28 @@ function startPresence() {
     snap.forEach(d => { if ((d.data().ts || 0) > cutoff) n++; });
     const el = $("#online-count");
     if (el) el.textContent = "線上人數：" + n;
-  }, () => {});
+  }, () => {
+    // 監聽失敗（規則未發布等）清掉 unsub 與計時 key，20 秒後重新訂閱，
+    // 規則後發布不用重新登入就能恢復線上人數。
+    if (presenceUid !== uid) return;
+    if (presenceUnsub) { presenceUnsub(); presenceUnsub = null; }
+    if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+    presenceUid = null;
+    if (presenceRetryTimer) clearTimeout(presenceRetryTimer);
+    presenceRetryTimer = setTimeout(() => {
+      presenceRetryTimer = null;
+      if (currentUser && currentUser.uid === uid) startPresence();
+    }, 20000);
+  });
 }
 
 /* 登入世代：切帳號/登出後，舊帳號還在飛的 checkApproval/範本讀取一律作廢，
    不能把舊帳號的權限套到新帳號身上。 */
 let authGen = 0, checkSeq = 0, userDocUnsub = null;
 let tplUnsub = null, tplSubKey = "", currentTplPerms = null, expiryTimer = null;
+let tplRetryTimer = null, userDocRetryTimer = null;
 function stopTemplateWatch() {
+  if (tplRetryTimer) { clearTimeout(tplRetryTimer); tplRetryTimer = null; }
   if (tplUnsub) { tplUnsub(); tplUnsub = null; }
   tplSubKey = ""; currentTplPerms = null;
 }
@@ -784,9 +818,31 @@ function watchTemplate(uid, name) {
         currentUserDoc.permTemplate !== name || currentUserDoc.status !== "approved") return;
     const tpls = (tdoc.exists && tdoc.data().templates) || {};
     currentTplPerms = tpls[name] ? copyPerms(tpls[name]) : null;
-    currentPerms = unionPerms(currentTplPerms || storedBasePerms(), currentUserDoc.extraPerms);
+    // 範本讀不到且帳號無 perms 副本：fail-closed（只剩加開），不可退回全開；
+    // 有副本照用副本（選範本時有同步寫入，正常範本會員不會被鎖死）。
+    currentPerms = unionPerms(currentTplPerms || storedBasePerms() || {astro: [], aplus: []},
+      currentUserDoc.extraPerms);
     if (!$("#app").hidden) applyPerms();
-  }, () => { /* 規則未發布/讀不到範本：維持儲存的 perms 副本 */ });
+  }, () => {
+    // 監聽失敗清掉 unsub 與 key 並排重訂閱，規則後發布能自動恢復；
+    // 無 perms 副本時先 fail-closed（只剩加開），不全開。
+    if (tplSubKey !== key) return;
+    if (tplUnsub) { tplUnsub(); tplUnsub = null; }
+    tplSubKey = ""; currentTplPerms = null;
+    if (currentUser && currentUser.uid === uid && currentUserDoc &&
+        currentUserDoc.permTemplate === name && currentUserDoc.status === "approved") {
+      currentPerms = unionPerms(storedBasePerms() || {astro: [], aplus: []},
+        currentUserDoc.extraPerms);
+      if (!$("#app").hidden) applyPerms();
+      if (tplRetryTimer) clearTimeout(tplRetryTimer);
+      tplRetryTimer = setTimeout(() => {
+        tplRetryTimer = null;
+        if (currentUser && currentUser.uid === uid && currentUserDoc &&
+            currentUserDoc.permTemplate === name &&
+            currentUserDoc.status === "approved") watchTemplate(uid, name);
+      }, 20000);
+    }
+  });
 }
 function scheduleExpiryCheck(user, data) {
   if (expiryTimer) { clearTimeout(expiryTimer); expiryTimer = null; }
@@ -843,7 +899,10 @@ async function checkApproval(user) {
         watchTemplate(user.uid, doc.permTemplate);
         // 範本監聽還沒回來前先用快取/儲存副本；extraPerms 變更時也靠這行即時聯集
         const cached = (tplSubKey === user.uid + "|" + doc.permTemplate) ? currentTplPerms : null;
-        currentPerms = unionPerms(cached || storedBasePerms(), doc.extraPerms);
+        // 範本還沒讀到/讀不到且無 perms 副本：先 fail-closed（只剩加開），
+        // 範本監聽回來後再套範本權限；有副本照用副本。
+        currentPerms = unionPerms(cached || storedBasePerms() || {astro: [], aplus: []},
+          doc.extraPerms);
       } else {
         stopTemplateWatch();
         currentPerms = unionPerms(storedBasePerms(), doc.extraPerms);
@@ -887,7 +946,17 @@ async function checkApproval(user) {
       return;
     }
     applyDoc(d.data());
-  }, () => {});
+  }, () => {
+    // 監聽失敗清掉 unsub，20 秒後重新確認審核狀態並重新訂閱，
+    // 規則後發布不用重新登入就能恢復（被拒絕/刪除/到期也才擋得住）。
+    if (stale()) return;
+    if (userDocUnsub) { userDocUnsub(); userDocUnsub = null; }
+    if (userDocRetryTimer) clearTimeout(userDocRetryTimer);
+    userDocRetryTimer = setTimeout(() => {
+      userDocRetryTimer = null;
+      if (currentUser && currentUser.uid === user.uid) checkApproval(currentUser);
+    }, 20000);
+  });
   if (applyDoc(data)) return;
   if (data.status === "pending" || data.status === "rejected") applyPreData(user);
 }
@@ -1088,6 +1157,11 @@ function resetAuthState() {
   const panel = $("#extra-apply-panel");
   if (panel) { panel.hidden = true; delete panel.dataset.sig; }
   const body = $("#extra-apply-body"); if (body) body.innerHTML = "";
+  // 管理員登出換會員登入：審核清單/範本/改版紀錄的 email、截圖不能留在隱藏 DOM
+  ["#admin-list", "#admin-templates", "#changelog-list"].forEach(sel => {
+    const el = $(sel); if (el) el.innerHTML = "";
+  });
+  if (userDocRetryTimer) { clearTimeout(userDocRetryTimer); userDocRetryTimer = null; }
 }
 const doLogout = async () => {
   resetAuthState();
@@ -1167,7 +1241,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ev";
+const APP_VERSION = "20261221ew";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1186,10 +1260,10 @@ async function checkAppVersion() {
    有新版（updatedAt/dataDate/instDate 變）才重畫，保留勾選條件、排序、
    展開列；使用者正在輸入時延到下一輪，不洗掉輸入。 */
 let coreRefreshing = false;
-async function refreshCoreData() {
+async function refreshCoreData(force) {
   if (coreRefreshing || !STOCKS.length) return false;
   const ae = document.activeElement;
-  if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return false;
+  if (!force && ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return false;
   coreRefreshing = true;
   try {
     const [mr, sr] = await Promise.all([
@@ -1203,7 +1277,7 @@ async function refreshCoreData() {
     const changed = newMeta.updatedAt !== META.updatedAt
       || newMeta.dataDate !== META.dataDate
       || newMeta.instDate !== META.instDate;
-    if (!changed || !(sj.stocks || []).length) return false;
+    if ((!changed && !force) || !(sj.stocks || []).length) return false;
     const checkedIds = [...$$("#condition-groups input[type=checkbox]:checked")
       .map(cb => cb.value), ...(typeof HIDDEN_ACTIVE_CONDS !== "undefined"
       ? HIDDEN_ACTIVE_CONDS : [])];
@@ -1411,10 +1485,10 @@ async function loadActiveEtf() {
     const byCode = new Map(d.rows.map(r => [r.code, r]));
     for (const st of STOCKS) {
       const r = byCode.get(st.code);
-      st.activeEtfBuyLots = r ? Math.round(r.netDiffLots * 10) / 10 : null;
+      st.activeEtfBuyLots = r && r.todayComparable ? Math.round(r.netDiffLots * 10) / 10 : null;
       st.activeEtfAdjLots = null; // 前端重算無單位數調整，避免舊值誤標
       st.activeEtfDate = d.compDates.at(-1) || null;
-      st.activeEtfDetail = r ? r.holders.filter(h => isNum(h.diffLots) && h.diffLots)
+      st.activeEtfDetail = r ? r.holders.filter(h => h.date === d.compDates.at(-1) && isNum(h.diffLots) && h.diffLots)
         .map(h => ({etf: h.etf, lots: Math.round(h.diffLots * 10) / 10}))
         .sort((a, b) => Math.abs(b.lots) - Math.abs(a.lots)).slice(0, 6) : null;
     }
@@ -1433,12 +1507,18 @@ function computeActiveEtf() {
   const names = {...ACTIVE_ETF_NAMES, ...(cov.names || {})};
   const stockMap = new Map(STOCKS.map(s => [s.code, s]));
   const per = new Map(), etfRows = [];
+  // 最新交易日以 stocks 資料日為準；快照非當日（stale）只顯示持股與其日期，
+  // 不計入當日增減總額、加減碼檔數與 covered 當日數，避免混日加總冒充今日。
+  const latestDay = META.dataDate || [...Object.values(hist)]
+    .flatMap(snaps => Object.keys(snaps || {})).sort().at(-1) || "";
   for (const [etf, snaps] of Object.entries(hist)) {
     const dates = Object.keys(snaps || {}).sort();
     if (!dates.length) continue;
     const cur = snaps[dates.at(-1)], prev = dates.length > 1 ? snaps[dates.at(-2)] : null;
-    etfRows.push({etf, name: names[etf] || etf, date: cur.date || dates.at(-1),
-      prevDate: prev ? (prev.date || dates.at(-2)) : null, comparable: !!prev});
+    const curDate = cur.date || dates.at(-1);
+    const isToday = !!prev && curDate === latestDay;
+    etfRows.push({etf, name: names[etf] || etf, date: curDate,
+      prevDate: prev ? (prev.date || dates.at(-2)) : null, comparable: isToday});
     const codes = new Set([...Object.keys(cur.holdings || {}),
       ...Object.keys((prev && prev.holdings) || {})]);
     for (const code of codes) {
@@ -1455,7 +1535,7 @@ function computeActiveEtf() {
       if (!row) { row = {code, name: s.name, close: price, changePct: s.changePct,
         holders: [], totalShares: 0, totalValue: 0, addCount: 0, cutCount: 0,
         netDiffShares: 0, addDiffShares: 0, cutDiffShares: 0,
-        netAddValue: 0, grossAddValue: 0, comparableHolders: 0,
+        netAddValue: 0, grossAddValue: 0, comparableHolders: 0, todayComparable: false,
         outShares}; per.set(code, row); }
       // 明細列出仍持有者＋今日全數賣出者（shares=0 但 diff<0），賣光的也要看得到賣出張數
       if (shares > 0 || (diff !== null && diff < 0)) {
@@ -1469,7 +1549,8 @@ function computeActiveEtf() {
         row.totalShares += shares;
         if (value) row.totalValue += value;
       }
-      if (diff !== null && diff !== 0) {
+      if (isToday) row.todayComparable = true;
+      if (isToday && diff !== null && diff !== 0) {
         row.comparableHolders++;
         row.netDiffShares += diff;
         if (price) {
@@ -1569,7 +1650,8 @@ function renderActiveEtf() {
   const shown = list.slice(0, 50);
   const dateTxt = d.compDates.length
     ? (d.compDates.length === 1 ? d.compDates[0]
-      : d.compDates[0] + "～" + d.compDates.at(-1)) : "—";
+      : d.compDates[0] + "～" + d.compDates.at(-1))
+    : (d.dates.at(-1) || "—");
   box.innerHTML = `<div class="panel">
     <h3>主動ETF今日加碼排行 <span class="hint">最新揭露日 ${esc(dateTxt)}・主要主動式基金最新揭露</span></h3>
     <p class="hint">點個股名稱進個股分析，點卡片其他地方看持有它的 ETF 明細。</p>
@@ -4914,13 +4996,19 @@ function mfRankPanel(title, rows, valueFn, formatFn) {
 /* 買賣家數差／分點主力排行：自動抓取候選股，面板標示覆蓋範圍 */
 function branchPanels(top) {
   const covered = STOCKS.filter(s => isNum(s.brokerBuySellDiff));
-  const cov = META.branchCoverage || {};
-  const dateNote = cov.date ? `，資料日期 ${esc(cov.date)}` : "";
+  // 誠實顯示：涵蓋總檔數含落後日期，當日檔數與落後檔數分開寫，
+  // 不用眾數日期宣稱全部涵蓋都是當日。
+  const today = META.dataDate || "";
+  const todayN = today ? covered.filter(s => s.brokerDiffDate === today).length : 0;
+  const lagN = covered.length - todayN;
+  const dateNote = today
+    ? `，其中 ${esc(today)} 當日 ${fmtInt(todayN)} 檔、落後 ${fmtInt(lagN)} 檔`
+    : "";
   const head = `<div class="panel mf-panel"><h3>買賣家數差／分點主力</h3>
     <p class="hint" style="font-size:13px;line-height:1.8">
     家數差（負＝集中、正＝分散）、主力買賣超（分點前 15 名）、
     集中度（主力買賣超÷成交量）自動更新：
-    目前涵蓋 ${covered.length}／${STOCKS.length} 檔${dateNote}。</p></div>`;
+    目前涵蓋 ${fmtInt(covered.length)}／${fmtInt(STOCKS.length)} 檔${dateNote}。</p></div>`;
   if (!covered.length) return head;
   return head +
     mfRankPanel("買賣家數差排行（負＝最集中）", top(s => s.brokerBuySellDiff, 1),
@@ -6432,6 +6520,8 @@ function permBoxHtml(u, disabled) {
     </div>
     <p class="hint">${tpl ? "範本實際權限" : "目前儲存的權限"}：太空人 ${(cur.astro||[]).length} 個、A+ ${(cur.aplus||[]).length} 個${u.extraPerms ? `；另加開太空人 ${copyPerms(u.extraPerms).astro.length} 個、A+ ${copyPerms(u.extraPerms).aplus.length} 個（第二次申請核准，儲存範本/勾選不影響加開）` : ""}${u.role === "admin" ? "；此帳號是管理員，管理員一律全部開放，範本不限制管理員" : ""}</p>
     <p class="hint" data-perm-tpl-note ${u.permTemplate ? "" : 'style="display:none"'}>已用範本「${esc(u.permTemplate || "")}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。</p>
+    ${!disabled && u.extraPerms && (copyPerms(u.extraPerms).astro.length || copyPerms(u.extraPerms).aplus.length)
+      ? `<div class="admin-actions"><button type="button" class="btn btn-reject" data-clear-extra="${esc(u.id)}">清除加開</button></div>` : ""}
   </div>`;
 }
 function renderChangelog() {
@@ -6587,12 +6677,13 @@ async function renderAdmin() {
       </div>`;
     }).join("");
     if (scrollY) window.scrollTo(0, scrollY);
-    const upd = async (id, data, btn) => {
+    const upd = async (id, data, btn, redrawOnFail) => {
       if (btn) btn.disabled = true;
       try { await db.collection("users").doc(id).update(data); renderAdmin(); }
       catch (e) {
         if (btn) btn.disabled = false;
         alert("更新失敗：" + e.message + "\n請確認已發布新版 Firestore 規則（管理員權限/備註/到期日/功能權限）。");
+        if (redrawOnFail) renderAdmin(); // 畫面已先變（選範本收勾選）時重繪與資料一致
       }
     };
     const searchInput = box.querySelector("#admin-email-search");
@@ -6720,7 +6811,7 @@ async function renderAdmin() {
         aplus: [...row.querySelectorAll('[data-perm-zone="aplus"]:checked')].map(x => x.value)
       };
       sel.disabled = true;
-      upd(row.dataset.row, {permTemplate: name, perms}, sel);
+      upd(row.dataset.row, {permTemplate: name, perms}, sel, true);
     }));
     box.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", () => {
       const row = b.closest(".admin-row");
@@ -6742,9 +6833,21 @@ async function renderAdmin() {
         data.perms = copyPerms(PERM_TEMPLATES[data.permTemplate]); // 隱藏的勾選是舊值，不能蓋掉範本
       upd(b.dataset.save, data, b);
     }));
+    box.querySelectorAll("[data-clear-extra]").forEach(b => b.addEventListener("click", () => {
+      const u = users.find(x => x.id === b.dataset.clearExtra);
+      if (!u) return;
+      if (confirm("確定清除此帳號的加開權限？原範本/手動權限不受影響，加開的專區會立刻關閉。"))
+        upd(u.id, {extraPerms: firebase.firestore.FieldValue.delete()}, b, true);
+    }));
     box.querySelectorAll("[data-extra-approve]").forEach(b => b.addEventListener("click", () => {
       const u = users.find(x => x.id === b.dataset.extraApprove);
       if (!u || !u.extraApply) return;
+      if (u.status !== "approved" || isExpiredUser(u)) {
+        alert("此帳號目前不是已核准且未到期狀態（" +
+          (u.status !== "approved" ? "狀態：" + (u.status || "未知") : "已到期") +
+          "），不能核准加開。請先核准帳號或延長到期日，再核准加開。");
+        return;
+      }
       const courses = (Array.isArray(u.extraApply.courses) ? u.extraApply.courses : [])
         .filter(c => COURSES.includes(c));
       if (!courses.length) { alert("加開申請的課程不正確，無法核准。"); return; }
@@ -7511,10 +7614,11 @@ function drawInventoryChart(rows) {
 /* ================= 太空人專區（自建盤後雷達，資料用本站全市場資料） ================= */
 let astroChartCode = ""; // ""=加權指數
 function astroStocks() {
-  return STOCKS.filter(x => x.industry && x.industry !== "ETF" && !String(x.code).startsWith("00") && isNum(x.changePct));
+  return STOCKS.filter(x => !isEtfStock(x) && x.industry && x.industry !== "ETF" && !String(x.code).startsWith("00") && isNum(x.changePct));
 }
 function astroOrdinary() {
-  return STOCKS.filter(x => /^\d{4}$/.test(String(x.code)) && isNum(x.changePct));
+  // 普通股母體：四位數還不夠，0050 等 8 檔四位數 ETF 必須排除
+  return STOCKS.filter(x => /^\d{4}$/.test(String(x.code)) && !isEtfStock(x) && isNum(x.changePct));
 }
 function astroIndustries() {
   const map = new Map();
@@ -7531,12 +7635,32 @@ function astroIndustries() {
     .sort((a,b) => b.turnover - a.turnover);
 }
 function astroDateLabel() { return META.dataDate ? `資料日期 ${META.dataDate}` : ""; }
+/* 「⟳ 更新」真重抓：重抓 market/stocks（force，不因未變就跳過）＋K線後重繪，
+   不是只重繪舊資料。K線只進不退，抓失敗保留舊資料照常重繪。 */
+async function astroManualRefresh(btn, renderFn) {
+  if (btn) { btn.disabled = true; btn.textContent = "⟳ 更新中…"; }
+  try {
+    await refreshCoreData(true);
+    try {
+      const r = await fetch("data/kline.json?t=" + Date.now(), {cache: "no-store"});
+      if (r.ok) {
+        const k = await r.json();
+        const nd = ((k && k.dates) || []).at(-1) || "";
+        const od = ((KLINE && KLINE.dates) || []).at(-1) || "";
+        if (nd && nd >= od) KLINE = k;
+      }
+    } catch (e) {}
+    ASTRO_PREV_TURN = null;
+  } finally {
+    if (renderFn) renderFn();
+  }
+}
 
 /* ===== 太空人：籌碼強勢股／法人＋融資券／大戶持股／籌碼選股／期權籌碼 ===== */
 let ASTRO_STRONG = {turn: 10, vol: 10000, pct: 3, date: "", q: "", showAll: false};
 function astroStrongRows() {
   // 盤後報告查詢：指定日期時以日K回算（成交量/漲幅/周轉率），否則用最新盤後資料
-  const ordinary = STOCKS.filter(s => /^\d{4}$/.test(s.code));
+  const ordinary = STOCKS.filter(s => /^\d{4}$/.test(s.code) && !isEtfStock(s));
   if (!ASTRO_STRONG.date || ASTRO_STRONG.date === (MARKET.meta || {}).dataDate) {
     return ordinary.map(s => ({...s, _turn: s.turnoverRate, _vol: s.volume, _pct: s.changePct,
       _close: s.close, _chg: isNum(s.close) && isNum(s.changePct) && s.changePct > -100
@@ -7637,7 +7761,7 @@ function renderAstroStrong() {
   };
   if (q) q.onkeydown = e => { if (e.key === "Enter") go(); };
   const gb = $("#as-go"); if (gb) gb.onclick = go;
-  const rf = $("#as-refresh"); if (rf) rf.onclick = () => renderAstroStrong();
+  const rf = $("#as-refresh"); if (rf) rf.onclick = () => astroManualRefresh(rf, renderAstroStrong);
   const al = $("#as-all"); if (al) al.onchange = () => { ASTRO_STRONG.showAll = al.checked; renderAstroStrong(); };
   el.querySelectorAll("[data-report]").forEach(b => b.onclick = () => showStockReport(b.dataset.report));
   const rs = $("#as-reset"); if (rs) rs.onclick = () => { ASTRO_STRONG = {turn: 10, vol: 10000, pct: 3, date: "", q: "", showAll: false}; renderAstroStrong(); };
@@ -7753,7 +7877,7 @@ function astroMiniTable(title, rows, cols) {
 const astroName = s => `${esc(s.code)} <b>${esc(s.name)}</b>`; // 太空人名稱不連結
 function renderAstroInstMargin() {
   const el = $("#astro-instmargin-body"); if (!el || !STOCKS.length) return;
-  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code));
+  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code) && !isEtfStock(s));
   const sum = k => ord.reduce((a, s) => a + (isNum(s[k]) ? s[k] : 0), 0);
   const top = (k, n, dir) => ord.filter(s => isNum(s[k])).sort((a, b) => dir * (b[k] - a[k])).slice(0, n);
   const inst = MARKET.institutional || [];
@@ -7778,7 +7902,7 @@ function renderAstroInstMargin() {
 }
 function renderAstroBigHolder() {
   const el = $("#astro-bigholder-body"); if (!el || !STOCKS.length) return;
-  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code));
+  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code) && !isEtfStock(s));
   const top = (k, n, dir) => ord.filter(s => isNum(s[k])).sort((a, b) => dir * (b[k] - a[k])).slice(0, n);
   const cols = k => [["股票", astroName], ["400張大戶%", s => fmt(s.bigHolder400Ratio)],
     ["月增減(pp)", s => `<span class="${cls(s.bigHolder400ChangePp)}">${signed(s.bigHolder400ChangePp)}</span>`],
@@ -8450,7 +8574,7 @@ const ASTRO_RANKS = [
 function renderAstroInstMargin() {
   const el = $("#astro-instmargin-body"); if (!el || !STOCKS.length) return;
   if (!ASTRO_INST_HIST) astroLoadHist();
-  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code));
+  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code) && !isEtfStock(s));
   const sum = k => ord.reduce((a,s) => a + (isNum(s[k]) ? s[k] : 0), 0);
   const inst = MARKET.institutional || [];
   const amt = name => { const r = inst.find(x => x.name === name); return r ? r.amount : null; };
@@ -8501,7 +8625,7 @@ function renderAstroInstMargin() {
     .sort((a,b) => tab[3] * (tab[2](b) - tab[2](a)) || (tab[5](b)||0) - (tab[5](a)||0)).slice(0, 30);
   el.innerHTML = `<div class="panel">${astroHead("CHIP 01","三大法人＋融資融券",
       "上市櫃三大法人買賣超與融資融券餘額，每個交易日盤後更新。免費查看。")}
-    <p class="hint" style="text-align:right">法人 ${esc(MARKET.institutionalDate || META.dataDate || "")}｜融資券 ${esc(META.marginDate ? (META.marginDateMin && META.marginDateMin !== META.marginDate ? META.marginDateMin + "～" + META.marginDate : META.marginDate) : (META.dataDate || ""))}</p>
+    <p class="hint" style="text-align:right">法人 ${esc(MARKET.institutionalDate || "—")}｜融資券 ${esc(META.marginDate ? (META.marginDateMin && META.marginDateMin !== META.marginDate ? META.marginDateMin + "～" + META.marginDate : META.marginDate) : "—")}</p>
     <div class="astro-statgrid chip-stats">
       <div class="astro-stat"><span>外資買賣超</span><b class="${cls(amt("外資"))}">${signed(amt("外資"))}<small> 億</small></b></div>
       <div class="astro-stat"><span>投信買賣超</span><b class="${cls(amt("投信"))}">${signed(amt("投信"))}<small> 億</small></b></div>
@@ -8542,9 +8666,10 @@ function renderAstroInstMargin() {
   const iq = el.querySelector("#inst-q"), ig = el.querySelector("#inst-go");
   const doInstQuery = () => {
     const v = (iq.value || "").trim();
-    const hit = ord.find(x => x.code === v) || ord.find(x => x.name === v) ||
-      ord.find(x => x.name.includes(v));
     const out = el.querySelector("#inst-stock-result");
+    if (!v) { out.innerHTML = '<p class="hint">請輸入股票代號或名稱。</p>'; return; }
+    const hit = STOCKS.find(x => x.code === v) || STOCKS.find(x => x.name === v) ||
+      STOCKS.find(x => x.name.includes(v));
     if (!hit) { out.innerHTML = '<p class="hint">找不到這檔股票，請輸入代號或名稱。</p>'; return; }
     const ser = ((ASTRO_INST_HIST || {}).series || {})[hit.code] || {};
     const dates = Object.keys(ser).sort().slice(-60).reverse();
@@ -8567,7 +8692,7 @@ function renderAstroInstMargin() {
 let ASTRO_HOLDER_TAB = "weekUp";
 function renderAstroBigHolder() {
   const el = $("#astro-bigholder-body"); if (!el || !STOCKS.length) return;
-  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code) && isNum(s.bigHolder400Ratio));
+  const ord = STOCKS.filter(s => /^\d{4}$/.test(s.code) && !isEtfStock(s) && isNum(s.bigHolder400Ratio));
   const wk = s => isNum(s.bigHolder400WeekChangePp) ? s.bigHolder400WeekChangePp : s.bigHolder400ChangePp;
   const tabs = [
     ["weekUp","大戶持股增加", s => wk(s), 1],
@@ -8613,9 +8738,10 @@ function renderAstroBigHolder() {
   const hq = el.querySelector("#holder-q"), hg = el.querySelector("#holder-go");
   const doHolderQuery = () => {
     const v = (hq.value || "").trim();
-    const hit = ord.find(x => x.code === v) || ord.find(x => x.name === v) ||
-      ord.find(x => x.name.includes(v));
     const out = el.querySelector("#holder-result");
+    if (!v) { out.innerHTML = '<p class="hint">請輸入股票代號或名稱。</p>'; return; }
+    const hit = STOCKS.find(x => x.code === v) || STOCKS.find(x => x.name === v) ||
+      STOCKS.find(x => x.name.includes(v));
     if (!hit) { out.innerHTML = '<p class="hint">找不到這檔股票，請輸入代號或名稱。</p>'; return; }
     out.innerHTML = `<h4>${esc(hit.code)} ${esc(hit.name)}</h4>
       <div class="table-wrap"><table class="astro-table"><thead><tr>
@@ -8656,7 +8782,7 @@ function renderAstroChipScreen() {
   const el = $("#astro-chipscreen-body"); if (!el || !STOCKS.length) return;
   if (!ASTRO_INST_HIST) astroLoadHist();
   const active = ASTRO_SCREEN_CONDS.filter(c => ASTRO_SCREEN.conds[c[0]]);
-  let rows = STOCKS.filter(s => /^\d{4}$/.test(s.code) && active.every(c => c[2](s)));
+  let rows = STOCKS.filter(s => /^\d{4}$/.test(s.code) && !isEtfStock(s) && active.every(c => c[2](s)));
   const sorters = {turnoverValue:(a,b)=>(b.turnoverValue||0)-(a.turnoverValue||0),
     changePct:(a,b)=>(b.changePct||-99)-(a.changePct||-99),
     foreignNet:(a,b)=>(b.foreignNet||0)-(a.foreignNet||0),
@@ -8758,7 +8884,7 @@ async function renderAstroDerivatives() {
       optEl.innerHTML = `<div class="panel opt-panel">
         <div class="opt-title"><span class="opt-kicker">TAIEX OPTIONS ・ CHIP OBSERVATORY</span>
           <h2>籌碼觀測站</h2><p>台指選擇權籌碼動向 ・ 週三選 / 週五選 / 月選</p></div>
-        <div class="opt-updated">資料更新時間 <b>${esc((DERIV && DERIV.updatedAt) || last.date)}</b>
+        <div class="opt-updated">資料日期 <b>${esc(last.date)}</b>・資料更新時間 <b>${esc((DERIV && DERIV.updatedAt) || "—")}</b>
           <span>・ 每個交易日自動更新</span></div>
         <div class="opt-reload"><button type="button" class="astro-btn" id="opt-reload">⟳ 手動重新讀取</button></div>
         <div class="opt-grid">
@@ -8781,7 +8907,7 @@ async function renderAstroDerivatives() {
         </div>
         ${(dow === 0 || dow === 6) ? '<div class="opt-holiday">假日無交易，可利用此時間覆核下週建倉規劃</div>' : ""}
         <div class="opt-query"><div class="opt-query-head"><span>個股籌碼查詢</span>
-          <em>更新於 ${esc((DERIV && DERIV.updatedAt) || last.date)}</em></div>
+          <em>資料日期 ${esc(last.date)}</em></div>
           <input id="opt-stock-q" class="black-input" type="search" placeholder="輸入股票代號或名稱，例如 2330 或 台積電" autocomplete="off">
           <button type="button" class="astro-btn" id="opt-stock-go">查詢</button>
           <div id="opt-stock-result"></div></div>
@@ -8791,9 +8917,10 @@ async function renderAstroDerivatives() {
       const q = $("#opt-stock-q");
       const doOptQuery = () => {
         const v = q.value.trim();
+        const box = $("#opt-stock-result");
+        if (!v) { box.innerHTML = '<p class="hint">請輸入股票代號或名稱。</p>'; return; }
         const hit = STOCKS.find(x => x.code === v.split(/\s+/)[0]) ||
                     STOCKS.find(x => x.name === v) || STOCKS.find(x => x.name.includes(v));
-        const box = $("#opt-stock-result");
         if (!hit) { box.innerHTML = '<p class="hint">找不到這檔股票，請輸入股號或名稱。</p>'; return; }
         box.innerHTML = `<div class="opt-stock-row">
           <span>${esc(hit.code)}　${esc(hit.name)}</span>
@@ -9094,7 +9221,7 @@ function astroSharePp(turn, codes) {
   return turn / prev.todayTotal * 100 - prevTurn / prev.total * 100;
 }
 function astroAgg(name, list, category) {
-  const rows = list.filter(x => isNum(x.turnoverValue) && x.turnoverValue > 0);
+  const rows = list.filter(x => !isEtfStock(x) && isNum(x.turnoverValue) && x.turnoverValue > 0);
   const turn = rows.reduce((a,x) => a+x.turnoverValue, 0);
   if (!turn) return null;
   return {name, category: category || "", turnover: turn, count: rows.length,
@@ -9106,12 +9233,12 @@ function astroAgg(name, list, category) {
 }
 function astroConceptMembers(c) {
   const [, , inds, keys] = c;
-  return STOCKS.filter(x => !String(x.code).startsWith("00") && isNum(x.changePct) &&
+  return STOCKS.filter(x => !isEtfStock(x) && !String(x.code).startsWith("00") && isNum(x.changePct) &&
     (keys.length ? keys.some(k => x.name.includes(k)) : inds.includes(x.industry)));
 }
 function astroGroupRows(tab) {
   if (tab === "group") return ASTRO_GROUPS.map(([n,keys]) =>
-    astroAgg(n, STOCKS.filter(x => isNum(x.changePct) && keys.some(k => x.name.startsWith(k))), "集團股"))
+    astroAgg(n, STOCKS.filter(x => !isEtfStock(x) && isNum(x.changePct) && keys.some(k => x.name.startsWith(k))), "集團股"))
     .filter(Boolean).sort((a,b)=>b.turnover-a.turnover);
   if (tab === "sub" || tab === "concept") return ASTRO_CONCEPTS.map(c =>
     astroAgg(c[1], astroConceptMembers(c), c[0])).filter(Boolean)
@@ -9209,10 +9336,11 @@ function showAstroConceptOverview() {
       <td>${fmt(x.turnoverValue,2)}</td></tr>`).join("")}</tbody></table></div>`;
   const render = q => {
     q = (q||"").trim();
-    const hitConcept = c => !q || c.name.includes(q) || c.cat.includes(q) ||
-      c.members.some(x => x.code === q || x.name.includes(q));
-    const hitGroup = g => !q || g.name.includes(q) ||
-      g.members.some(x => x.code === q || x.name.includes(q));
+    const inc = txt => String(txt || "").toLowerCase().includes(q.toLowerCase());
+    const hitConcept = c => !q || inc(c.name) || inc(c.cat) ||
+      c.members.some(x => x.code === q || inc(x.name));
+    const hitGroup = g => !q || inc(g.name) ||
+      g.members.some(x => x.code === q || inc(x.name));
     const shownCats = cats.map(cat => [cat, concepts.filter(c => c.cat===cat && hitConcept(c))])
       .filter(([,list]) => list.length);
     const shownGroups = groups.filter(hitGroup);
@@ -9220,7 +9348,7 @@ function showAstroConceptOverview() {
       <h4 class="concept-cat-title">概念股 <span>依產業分類，點開查看</span></h4>
       ${shownCats.length ? shownCats.map(([cat,list]) => `<details class="concept-cat" ${q?"open":""}>
         <summary>▶ <b>${esc(cat)}</b> <span>概念股・${list.length} 個概念</span></summary>
-        ${list.map(c => `<details class="concept-item" ${q && (c.name.includes(q)||c.members.some(x=>x.code===q||x.name.includes(q)))?"open":""}>
+        ${list.map(c => `<details class="concept-item" ${q && (inc(c.name)||c.members.some(x=>x.code===q||inc(x.name)))?"open":""}>
           <summary><b>${esc(c.name)}</b> <span>${c.members.length} 檔</span></summary>
           ${memberTable(c.members)}</details>`).join("")}</details>`).join("")
         : '<p class="hint">找不到符合的概念。</p>'}
@@ -9314,7 +9442,8 @@ function renderAstroRadar(el) {
   const ov = el.querySelector("[data-concept-overview]");
   if (ov) ov.onclick = showAstroConceptOverview;
   const rf = el.querySelector("[data-radar-refresh]");
-  if (rf) rf.onclick = () => renderAstroRadar(el);
+  if (rf) rf.onclick = () => astroManualRefresh(rf,
+    () => renderAstroRadar($("#home-radar") || el));
   el.querySelectorAll("[data-members]").forEach(b => b.onclick = () => {
     const a = inds[+b.dataset.members];
     showAstroMembers(a.name, a.members, "", a.category);

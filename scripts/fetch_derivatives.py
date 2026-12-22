@@ -40,10 +40,14 @@ def norm_date(v):
 def main():
     os.makedirs(DATA, exist_ok=True)
     out_path = os.path.join(DATA, "derivatives.json")
-    try: days = json.load(open(out_path, encoding="utf-8")).get("days") or []
-    except Exception: days = []
+    try:
+        prev_out = json.load(open(out_path, encoding="utf-8"))
+        days = prev_out.get("days") or []
+    except Exception:
+        prev_out, days = {}, []
     by_date = {d["date"]: d for d in days if d.get("date")}
     got = []
+    errors = []  # 失敗要留下可見紀錄，不能只印 stderr 被吞掉
     # 期貨：三大法人區分各期貨契約
     try:
         rows = get("MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate")
@@ -59,7 +63,9 @@ def main():
             day["futures"].append({"contract": code, "item": str(pick(r, "Item") or ""),
                 "oiNet": num(pick(r, "OpenInterest(Net)")), "tradeNet": num(pick(r, "TradingVolume(Net)"))})
             got.append(date)
-    except Exception as e: print(f"[warn] 期貨三大法人失敗保留既有：{e}", file=sys.stderr)
+    except Exception as e:
+        errors.append(f"期貨三大法人: {e}")
+        print(f"[warn] 期貨三大法人失敗保留既有：{e}", file=sys.stderr)
     # 選擇權：買賣權分計
     try:
         rows = get("MarketDataOfMajorInstitutionalTradersDetailsOfCallsAndPutsBytheDate")
@@ -78,7 +84,9 @@ def main():
                 "oiValue": num(pick(r, "ContractValueofOpenInterest(Net)(Thousands)", "ContractValueOfOpenInterest(Net)(Thousands)")),
                 "tradeNet": num(pick(r, "TradingVolume(Net)"))})
             got.append(date)
-    except Exception as e: print(f"[warn] 選擇權買賣權分計失敗保留既有：{e}", file=sys.stderr)
+    except Exception as e:
+        errors.append(f"選擇權買賣權分計: {e}")
+        print(f"[warn] 選擇權買賣權分計失敗保留既有：{e}", file=sys.stderr)
     # Put/Call 比
     try:
         rows = get("PutCallRatio")
@@ -90,7 +98,9 @@ def main():
                 "volRatio": num(pick(r, "PutCallVolumeRatio%")), "putOi": num(pick(r, "PutOI")),
                 "callOi": num(pick(r, "CallOI")), "oiRatio": num(pick(r, "PutCallOIRatio%"))}
             got.append(date)
-    except Exception as e: print(f"[warn] PutCallRatio 失敗保留既有：{e}", file=sys.stderr)
+    except Exception as e:
+        errors.append(f"PutCallRatio: {e}")
+        print(f"[warn] PutCallRatio 失敗保留既有：{e}", file=sys.stderr)
 
     # 選擇權大額交易人（臺指 TXO，前十大買方/賣方；999912=所有到期別合計）
     try:
@@ -108,7 +118,9 @@ def main():
                           "top5Buy": num(r.get("Top5Buy")), "top5Sell": num(r.get("Top5Sell")),
                           "oi": num(r.get("OIOfMarket"))}
             got.append(date)
-    except Exception as e: print(f"[warn] 選擇權大額交易人失敗保留既有：{e}", file=sys.stderr)
+    except Exception as e:
+        errors.append(f"選擇權大額交易人: {e}")
+        print(f"[warn] 選擇權大額交易人失敗保留既有：{e}", file=sys.stderr)
     # 期貨三大法人歷史回補（期交所下載 CSV，Big5；TXF/MXF/TMF 近 120 日）
     try:
         end = datetime.now(TAIPEI).date()  # runner 是 UTC，不可用 date.today()
@@ -132,7 +144,9 @@ def main():
                     "oiNet": num(row[13]), "tradeNet": num(row[7]),
                     "oiLong": num(row[9]), "oiShort": num(row[11])})
                 got.append(date)
-    except Exception as e: print(f"[warn] 期貨法人歷史回補失敗保留既有：{e}", file=sys.stderr)
+    except Exception as e:
+        errors.append(f"期貨法人歷史回補: {e}")
+        print(f"[warn] 期貨法人歷史回補失敗保留既有：{e}", file=sys.stderr)
     # 期貨總未平倉（散戶多空比分母）＋台指期近月收盤：每日行情下載 CSV
     try:
         end = datetime.now(TAIPEI).date()
@@ -156,13 +170,25 @@ def main():
                 if cid == "TX" and vol >= best.get(date, -1):
                     best[date] = vol; day["txfClose"] = num(row[6])
                 got.append(date)
-    except Exception as e: print(f"[warn] 期貨總未平倉回補失敗保留既有：{e}", file=sys.stderr)
+    except Exception as e:
+        errors.append(f"期貨總未平倉回補: {e}")
+        print(f"[warn] 期貨總未平倉回補失敗保留既有：{e}", file=sys.stderr)
     days = [by_date[d] for d in sorted(by_date)][-120:]
-    if not got and days:
-        print("[warn] 期權籌碼全部來源失敗，保留既有 derivatives.json 不覆蓋",
+    now_str = datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")
+    if not got:
+        # 全失敗：保留既有 days 與原 updatedAt（不刷時間冒充更新），
+        # 但把失敗寫進檔案的 errors/lastAttemptAt，事後看得到。
+        print("[warn] 期權籌碼全部來源失敗，保留既有資料並記錄錯誤",
               file=sys.stderr)
+        out = {"days": days,
+               "updatedAt": prev_out.get("updatedAt"),
+               "errors": errors or ["期權籌碼全部來源無資料"],
+               "lastAttemptAt": now_str}
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
         return 0
-    out = {"days": days, "updatedAt": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")}
+    out = {"days": days, "updatedAt": now_str,
+           "errors": errors, "lastAttemptAt": now_str}
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     print(f"[ok] 期權籌碼 累積{len(days)}日 最新{days[-1]['date'] if days else '無'} 本次抓到{sorted(set(got))}")

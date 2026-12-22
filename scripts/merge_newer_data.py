@@ -18,6 +18,8 @@ origin/main 後把本輪產出整批蓋回去——本輪 checkout 較舊時，�
   - active_etf_history.json：逐 ETF 逐揭露日聯集，同日 origin 勝
     （專用深驗證通道的修正不得被完整管線舊快取蓋回）。
   - broker_cache.json：主力/家數差/分點榜三組依各自日期新者勝。
+  - derivatives/inst_history/branch_history/txf_history 逐日聯集、
+    txf_intraday 新者勝，避免本輪舊快取蓋掉別人剛進站的期權/歷史資料。
   - manual_override.json 永遠以 origin 為準（輸入不是產出）。
 任何一檔解析失敗就跳過該檔、不擋 commit（下一輪排程會再補）。
 """
@@ -215,6 +217,109 @@ def main():
         if changed:
             save(dpath("active_etf_history.json"), c_ae, compact=True)
             print(f"[merge-guard] active_etf_history 保留 origin 快照 {changed} 筆")
+
+    # derivatives.json 逐日聯集：同日取欄位較完整者（平手 origin 勝），
+    # updatedAt 取較新者，errors 跟著較新的一次嘗試走。
+    o_dv, c_dv = load(opath("derivatives.json")), load(dpath("derivatives.json"))
+    if isinstance(o_dv, dict) and isinstance(c_dv, dict):
+        def day_rich(d):
+            return sum(1 for k in ("futures", "options", "putCall",
+                                   "largeOpt", "futOi", "txfClose")
+                       if d.get(k))
+        merged_days = {}
+        for d in c_dv.get("days") or []:
+            if isinstance(d, dict) and d.get("date"):
+                merged_days[d["date"]] = d
+        changed = 0
+        for d in o_dv.get("days") or []:
+            if not isinstance(d, dict) or not d.get("date"):
+                continue
+            cur = merged_days.get(d["date"])
+            if cur is None or day_rich(d) >= day_rich(cur):
+                if cur != d:
+                    merged_days[d["date"]] = d
+                    changed += 1
+        out = dict(c_dv)
+        out["days"] = [merged_days[d] for d in sorted(merged_days)][-120:]
+        if (o_dv.get("updatedAt") or "") > (c_dv.get("updatedAt") or ""):
+            out["updatedAt"] = o_dv.get("updatedAt")
+            if "errors" in o_dv:
+                out["errors"] = o_dv["errors"]
+            if "lastAttemptAt" in o_dv:
+                out["lastAttemptAt"] = o_dv["lastAttemptAt"]
+        if out != c_dv:
+            save(dpath("derivatives.json"), out, compact=True)
+            print(f"[merge-guard] derivatives 逐日聯集（origin 補 {changed} 日）")
+
+    # inst_history.json 逐股逐日聯集，同日 origin 勝
+    o_ih, c_ih = load(opath("inst_history.json")), load(dpath("inst_history.json"))
+    if isinstance(o_ih, dict) and isinstance(c_ih, dict):
+        changed = 0
+        series = c_ih.setdefault("series", {})
+        for code, days_map in (o_ih.get("series") or {}).items():
+            if not isinstance(days_map, dict):
+                continue
+            cur = series.setdefault(code, {})
+            for day, val in days_map.items():
+                if cur.get(day) != val:
+                    cur[day] = val
+                    changed += 1
+        dates = sorted(set(c_ih.get("dates") or []) |
+                       set(o_ih.get("dates") or []))
+        if changed or dates != (c_ih.get("dates") or []):
+            c_ih["dates"] = dates
+            save(dpath("inst_history.json"), c_ih, compact=True)
+            print(f"[merge-guard] inst_history 聯集（origin 補 {changed} 筆）")
+
+    # branch_history.json 逐股逐日聯集，同日 origin 勝，保留近 10 日
+    o_bh, c_bh = load(opath("branch_history.json")), load(dpath("branch_history.json"))
+    if isinstance(o_bh, dict) and isinstance(c_bh, dict):
+        changed = 0
+        for code, rows in o_bh.items():
+            if not isinstance(rows, list):
+                continue
+            by_day = {r["date"]: r for r in c_bh.get(code) or []
+                      if isinstance(r, dict) and r.get("date")}
+            for r in rows:
+                if isinstance(r, dict) and r.get("date") and \
+                        by_day.get(r["date"]) != r:
+                    by_day[r["date"]] = r
+                    changed += 1
+            c_bh[code] = [by_day[d] for d in sorted(by_day)][-10:]
+        if changed:
+            save(dpath("branch_history.json"), c_bh, compact=True)
+            print(f"[merge-guard] branch_history 聯集（origin 補 {changed} 筆）")
+
+    # txf_history.json 逐日聯集，同日 origin 勝；txf_intraday 新者勝
+    o_tx, c_tx = load(opath("txf_history.json")), load(dpath("txf_history.json"))
+    if isinstance(o_tx, dict) and isinstance(c_tx, dict):
+        by_day = {}
+        for r in c_tx.get("rows") or []:
+            if isinstance(r, dict) and r.get("date"):
+                by_day[(r["date"], r.get("contract") or "")] = r
+        changed = 0
+        for r in o_tx.get("rows") or []:
+            if not isinstance(r, dict) or not r.get("date"):
+                continue
+            key = (r["date"], r.get("contract") or "")
+            if by_day.get(key) != r:
+                by_day[key] = r
+                changed += 1
+        out = dict(c_tx)
+        out["rows"] = [by_day[k] for k in sorted(by_day)]
+        out["updatedAt"] = max(c_tx.get("updatedAt") or "",
+                               o_tx.get("updatedAt") or "")
+        if out != c_tx:
+            save(dpath("txf_history.json"), out, compact=True)
+            print(f"[merge-guard] txf_history 聯集（origin 補 {changed} 筆）")
+    o_ti, c_ti = load(opath("txf_intraday.json")), load(dpath("txf_intraday.json"))
+    if isinstance(o_ti, dict) and isinstance(c_ti, dict):
+        o_key = (o_ti.get("date") or "", o_ti.get("updatedAt") or "")
+        c_key = (c_ti.get("date") or "", c_ti.get("updatedAt") or "")
+        if o_key > c_key:
+            shutil.copyfile(opath("txf_intraday.json"),
+                            dpath("txf_intraday.json"))
+            print("[merge-guard] txf_intraday 保留 origin 較新版")
 
     # broker_cache.json 三組新者勝
     o_bc, c_bc = load(opath("broker_cache.json")), load(dpath("broker_cache.json"))
