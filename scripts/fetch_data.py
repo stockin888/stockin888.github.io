@@ -3318,8 +3318,13 @@ def fetch_fin_charts(stocks, history, data_date):
         if d.weekday() < 5:
             want.append(d)
         d -= timedelta(days=1)
+    # 最近 3 個交易日每輪重抓覆寫：法人歷史可能先抓到未定版數字
+    # （例：達欣工 2535 12/21 外資歷史 283 張、定版 35,587 張），
+    # 只補缺日會把未定版永久留在圖表/同業近五日，與個股最新欄位不一致。
+    refresh = want[:3]
     missing = [day for day in want if day.isoformat() not in idates]
-    missing = missing[:_cap("INST_HIST_CAP", 3, 25)]
+    missing = refresh + [day for day in missing if day not in refresh]
+    missing = missing[:_cap("INST_HIST_CAP", 3, 25) + len(refresh)]
     if missing:
         with ThreadPoolExecutor(max_workers=4) as ex:
             for day, rows in zip(missing, ex.map(_inst_day, missing)):

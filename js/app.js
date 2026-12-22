@@ -9164,14 +9164,42 @@ function finChangeExtra(values, periodLabel) {
   });
 }
 /* ===== 完整分析報告：公司簡介→營運→未來→籌碼→技術→估值同業→結論（白話） ===== */
+/* 法人歷史序列與個股最新法人欄位對齊（Chia 2026-12-22 達欣工 2535）：
+   fin_charts 的法人歷史可能先抓到未定版數字（如 12/21 外資 283 張），
+   stocks.json 的最新法人欄位後來已更新為定版（35,587 張，證交所 T86 核對）。
+   同一日期一律以 stocks 最新欄位覆寫歷史列，日期較新就接在最後，
+   同業近五日、法人圖、平均囤貨價全部共用這份對齊後序列，不再各看各的。 */
+function effectiveInstSeries(s, e) {
+  const datesAll = (typeof FIN !== "undefined" && FIN && FIN.instDates) || [];
+  const hist = (e && Array.isArray(e.inst)) ? e.inst : [];
+  const n = Math.min(hist.length, datesAll.length);
+  const dates = datesAll.slice(datesAll.length - n);
+  const rows = hist.slice(hist.length - n).map(r => Array.isArray(r) ? r.slice() : r);
+  const dealer = (isNum(s.dealerNet) || isNum(s.dealerHedgeNet))
+    ? (isNum(s.dealerNet) ? s.dealerNet : 0) + (isNum(s.dealerHedgeNet) ? s.dealerHedgeNet : 0)
+    : null;
+  if (s.instDate && (isNum(s.foreignNet) || isNum(s.trustNet) || isNum(dealer))) {
+    const row = [isNum(s.foreignNet) ? s.foreignNet : null,
+                 isNum(s.trustNet) ? s.trustNet : null, dealer];
+    const at = dates.indexOf(s.instDate);
+    if (at >= 0) rows[at] = row;
+    else if (!dates.length || s.instDate > dates[dates.length - 1]) {
+      dates.push(s.instDate); rows.push(row);
+    }
+  }
+  return {dates, rows};
+}
 function instTotal(x) {
   const e = (typeof FIN !== "undefined" && FIN && FIN.stocks) ? FIN.stocks[x.code] : null;
-  if (e && e.inst && e.inst.length) {
+  const eff = effectiveInstSeries(x, e);
+  if (eff.rows.length >= 5) {
     let sum = 0, any = false;
-    e.inst.slice(-5).forEach(r => { if (r) r.forEach(v => { if (isNum(v)) { sum += v; any = true; } }); });
+    eff.rows.slice(-5).forEach(r => { if (r) r.forEach(v => { if (isNum(v)) { sum += v; any = true; } }); });
     if (any) return sum;
   }
-  const v = [x.foreignNet, x.trustNet, x.dealerNet].filter(isNum);
+  if (isNum(x.instNet5d)) return x.instNet5d;
+  if (isNum(x.instNet)) return x.instNet;
+  const v = [x.foreignNet, x.trustNet, x.dealerNet, x.dealerHedgeNet].filter(isNum);
   return v.length ? v.reduce((a,b) => a+b, 0) : null;
 }
 
@@ -9179,12 +9207,12 @@ function instTotal(x) {
    以買超日的收盤價按當日買超張數加權估計（非實際成交均價；
    賣超日不計入加權，累計賣超則不算囤貨、不給均價）。 */
 function instAvgCost(s, e, days) {
-  if (!e || !Array.isArray(e.inst) || !e.inst.length) return null;
-  const datesAll = (typeof FIN !== "undefined" && FIN && FIN.instDates) || [];
-  const n = Math.min(days, e.inst.length, datesAll.length || days);
+  const eff = effectiveInstSeries(s, e);
+  if (!eff.rows.length) return null;
+  const n = Math.min(days, eff.rows.length);
   if (!n) return null;
-  const rows = e.inst.slice(-n);
-  const dates = datesAll.slice(-n);
+  const rows = eff.rows.slice(-n);
+  const dates = eff.dates.slice(-n);
   const closeOf = {};
   if (typeof KLINE !== "undefined" && KLINE && KLINE.dates && KLINE.series) {
     const karr = KLINE.series[s.code] || [];
@@ -9219,8 +9247,7 @@ function instAvgCostTxt(s, e, days) {
     return `${x.name}累計買超 ${fmtInt(x.cum)} 張、平均囤貨價約 ${isNum(x.avg) ? fmt(x.avg) + " 元" : "—"}` +
       (isNum(x.vsPct) ? `（現價${x.vsPct >= 0 ? "高於" : "低於"}囤貨價 ${fmt(Math.abs(x.vsPct))}%）` : "");
   });
-  const actual = Math.min(days, e.inst.length,
-    ((typeof FIN !== "undefined" && FIN && FIN.instDates) || []).length || days);
+  const actual = Math.min(days, effectiveInstSeries(s, e).rows.length);
   return `近${actual}日法人囤貨：${parts.join("；")}。平均囤貨價以買超日收盤價按買超張數加權估計，非實際成交均價。`;
 }
 
@@ -9866,9 +9893,10 @@ function renderDetailFin(s) {
               extra: pickExtra(e.cl, "last")}],
     note: `點選看本${yearly ? "年" : "季"}較上${yearly ? "年" : "季"}增減率；流動＋非流動合約負債，無此科目或回補中顯示空白。`});
   // 法人買賣超：5/10/20/40 天可選，顯示累計買賣超
-  const instDates = FIN.instDates || [];
+  const effInst = effectiveInstSeries(s, e);
+  const instDates = effInst.dates;
   const days = Math.min(FIN_VIEW.instDays, instDates.length || FIN_VIEW.instDays);
-  const instSlice = e.inst.slice(-days);
+  const instSlice = effInst.rows.slice(-days);
   const cum = [0, 1, 2].map(k =>
     instSlice.reduce((a, r) => a + (r && isNum(r[k]) ? r[k] : 0), 0));
   const instNames = ["外資", "投信", "自營商"];
