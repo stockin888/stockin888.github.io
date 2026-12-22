@@ -2045,3 +2045,35 @@ body.in-astro .flow-row{grid-template-columns:min(150px,26%) minmax(0,1fr) min(1
 @media(max-width:560px){
   .div-metrics{grid-template-columns:minmax(0,1fr)}
 }
+
+/* 數字不斷字（ev，Chia 2026-12-22 19:07 截圖合勤控股價相對各均線位置：
+   右側「+13.9%（49.0）」的右括號被擠到下一行）：根因是 ep 為防撐破把
+   .flow-row>* 設 overflow-wrap:anywhere，右側 .amt 又是固定寬＋flex 可縮，
+   大字體時欄寬不夠就把數字/括號拆行。修法：數值欄改依內容寬、不縮、
+   不換行，改由中間條圖（flex:1、min-width:0）吸收寬度；全站同類數值
+   （資金流 amt、太空人 flow 數值/占比、卡片 value、配息/報告/選擇權/
+   主動ETF/自選股欄位值、持股佔比%）一律數字不斷字，長標題/名稱仍可換行。 */
+.flow-row .amt,.ana-bars .flow-row .amt,.digest-market-side .flow-row .amt{
+  width:auto;flex:0 0 auto;white-space:nowrap;overflow-wrap:normal;
+  word-break:keep-all;font-variant-numeric:tabular-nums}
+.flow-row .flow-bar-wrap{flex:1 1 auto;min-width:0}
+.flow-row .name{min-width:0}
+body.in-astro .flow-row{grid-template-columns:min(150px,26%) minmax(0,1fr) max-content minmax(0,min(240px,38%))}
+body.in-astro .flow-row .amt{white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
+.flow-meta{overflow-wrap:normal;word-break:keep-all}
+.astro-bucket{grid-template-columns:min(110px,30%) minmax(0,1fr) max-content}
+.card .value,.inv-summary-cards .card .value,.ae-holder-value,
+.watch-field-value{overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.opt-big,.report-cell b,.div-metric b,.ae-row-value,
+.inv-pie-pct,.astro-stat b,.opt-rows b,.opt-bar-row b,.watch-card-price{
+  overflow-wrap:normal;word-break:keep-all;font-variant-numeric:tabular-nums}
+.opt-big,.report-cell b,.div-metric b,.ae-row-value,.inv-pie-pct,
+.astro-stat b,.opt-rows b,.opt-bar-row b{white-space:nowrap}
+table.mf-table td:nth-child(3),table.mf-table td:nth-child(4),
+table.inventory-table td{overflow-wrap:normal;word-break:keep-all}
+@media(max-width:900px){
+  body.in-astro .flow-row{grid-template-columns:min(110px,30%) minmax(0,1fr) max-content}
+  .table-wrap tbody td,.chip-table-wrap tbody td{overflow-wrap:normal;word-break:keep-all}
+  .table-wrap tbody td .stock-link,.chip-table-wrap tbody td .stock-link,
+  .chip-tag,.cell-sub{overflow-wrap:anywhere;word-break:normal}
+}
