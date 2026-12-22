@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ei";
+const APP_VERSION = "20261221ej";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3936,9 +3936,9 @@ function watchAnalysis(s) {
     if (/^融資/.test(t)) return anaBars(`圖：${nm}融資增減（張）`,
       [lotsRow("融資增減", s.marginChange)],
       "紅柱是融資增加（散戶借錢買進變多）、綠柱是融資減少（借錢買的部位在退場）。");
-    if (/持有/.test(t)) return anaBars(`圖：${nm}持股結構（%）`, holdingsRows(),
+    if (/持有/.test(t)) return anaHoldingsTable(s, anaBars(`圖：${nm}持股結構（%）`, holdingsRows(),
       "外資與 400 張以上大戶各持有多少比例；大戶占比越高，籌碼越集中在大戶手上。",
-      {positive: true});
+      {positive: true}));
     return "";
   };
   const mixSentences = (sentences, chartOf, tail) => {
@@ -4253,6 +4253,31 @@ function anaBars(title, rows, note, opts) {
     (note ? `<p class="hint">${note}</p>` : "") + `</div>`;
 }
 
+/* 持股結構改與個股頁「大戶持股變化」同一張歷月表（Chia 2026-12-22
+   截圖：這個要跟第二張一樣）：年度/月份｜外資｜董監｜400張以上，
+   月份新到舊、缺值「—」不推估。歷月資料未載入/全缺時退回原橫條圖，
+   ETF 無董監不套用（維持原圖）。 */
+function anaHoldingsTable(s, fallback) {
+  try {
+    if (!s || isEtfStock(s)) return fallback || "";
+    const h = monthlyHoldings(s.code, META.dataDate);
+    const has = [...h.foreign, ...h.directors, ...h.big400].some(isNum);
+    if (!has) return fallback || "";
+    const cell = v => isNum(v) ? fmt(v) + "%" : "—";
+    const order = h.months.map((m, i) => i).reverse();
+    return `<div class="fin-box ana-holdings"><h4>圖：${esc(s.name)}（${s.code}）大戶持股變化（歷月，%）</h4>` +
+      `<div class="table-wrap strategy-holdings-wrap">` +
+      `<table class="detail-holdings strategy-holdings">` +
+      `<thead><tr><th>年度/月份</th><th>外資持股比率</th><th>董監持股比率</th><th>400張以上持股比率</th></tr></thead>` +
+      `<tbody>${order.map(i => `<tr><td>${h.months[i]}</td><td>${cell(h.foreign[i])}</td>` +
+        `<td>${cell(h.directors[i])}</td><td>${cell(h.big400[i])}</td></tr>`).join("")}</tbody>` +
+      `</table></div>` +
+      (h.directors.at(-1) == null
+        ? `<p class="hint">當月董監持股尚未申報公布（次月中申報），顯示「—」。</p>` : "") +
+      `<p class="hint">歷月外資、董監與 400 張以上大戶持股比率；大戶占比越高，籌碼越集中在大戶手上。</p></div>`;
+  } catch (e) { return fallback || ""; }
+}
+
 function interpretStock(s, peers) {
   const sampleTag = META.sample ? "（範例資料）" : "";
   const cp = s.changePct;
@@ -4479,7 +4504,7 @@ function interpretStock(s, peers) {
           text: isNum(x.net) ? fmtInt(x.net) + " 張" : ""})),
         "已知隔日沖分點（市場慣稱、無官方名單）當日買超張數；這批買盤常隔天反手賣出。")
     : "";
-  const holdChart = anaBars(`圖：${nm}持股結構（%）`,
+  const holdChart = anaHoldingsTable(s, anaBars(`圖：${nm}持股結構（%）`,
     [{label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
       text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
       color: "#38bdf8"},
@@ -4493,7 +4518,7 @@ function interpretStock(s, peers) {
       text: isNum(s.bigHolder400PrevRatio) ? fmt(s.bigHolder400PrevRatio) + "%" : "",
       color: "#64748b"}],
     "彩色柱是目前持股比、灰柱是上月/上期；彩色比灰色長，代表持股在增加。",
-    {positive: true});
+    {positive: true}));
   const techChart = anaBars(`圖：${nm}股價相對各均線位置（%）`,
     maLines.map(l => {
       const dev = isNum(s.close) && isNum(l.value) && l.value
@@ -10426,7 +10451,7 @@ function renderArticle(s, e) {
     P.push(`<p>400 張以上大戶持股 ${fmt(s.bigHolder400Ratio)}%` +
       (isNum(s.bigHolder400ChangePp) ? `，較前期${s.bigHolder400ChangePp>=0?"回升":"退潮"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點，${s.bigHolder400ChangePp>=0?"籌碼不再單邊流失":"籌碼有鬆動跡象"}` : "") + `。</p>`);
   if (isNum(s.foreignHoldingRatio) || isNum(s.bigHolder400Ratio))
-    P.push(anaBars(`圖：${esc(s.name)}（${s.code}）持股結構（%）`, [
+    P.push(anaHoldingsTable(s, anaBars(`圖：${esc(s.name)}（${s.code}）持股結構（%）`, [
       {label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
        text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
        color: "#38bdf8"},
@@ -10434,7 +10459,7 @@ function renderArticle(s, e) {
        text: isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "",
        color: "#f59e0b"}],
       "外資與 400 張以上大戶各持有多少比例；大戶占比越高，籌碼越集中在大戶手上。",
-      {positive: true}));
+      {positive: true})));
   P.push(`<p>這是什麼公司??</p>`);
   P.push(`<p>${esc(prof.name || s.name)}（${s.code}）屬於${esc(s.industry||"")}` +
     (biz ? `，主要經營業務：${esc(biz)}` : "") + `。</p>`);
@@ -10721,7 +10746,7 @@ function renderFullReport(s, e) {
        text: isNum(s.rev12mAvg) ? fmt(s.rev12mAvg) + " 億" : "", color: "#38bdf8"}],
     "近3月平均高於近12月平均，代表最近營收跑得比過去一年快，動能在往上。",
     {positive: true});
-  const holdChart = anaBars(`圖：${esc(s.name)}（${s.code}）持股結構（%）`, [
+  const holdChart = anaHoldingsTable(s, anaBars(`圖：${esc(s.name)}（${s.code}）持股結構（%）`, [
     {label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
      text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
      color: "#38bdf8"},
@@ -10729,7 +10754,7 @@ function renderFullReport(s, e) {
      text: isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "",
      color: "#f59e0b"}],
     "外資與 400 張以上大戶各持有多少比例；大戶占比越高，籌碼越集中在大戶手上。",
-    {positive: true});
+    {positive: true}));
   const marginChart = anaBars(`圖：${esc(s.name)}（${s.code}）融資與借券增減（張）`, [
     {label: "融資增減", value: isNum(s.marginChange) ? s.marginChange : null,
      text: isNum(s.marginChange) ? signed(s.marginChange, 0) + " 張" : ""},
