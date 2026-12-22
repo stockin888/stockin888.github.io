@@ -9788,7 +9788,10 @@ function etfLeverage(s) {
   return "無槓桿（1 倍）";
 }
 function renderEtfReport(s) {
-  const sec = (t2, body) => `<div class="watch-analysis-sec plain-sec"><h4>${t2}</h4>${anaList(body)}</div>`;
+  const sec = (t2, body, chart) => `<div class="watch-analysis-sec plain-sec"><h4>${t2}</h4>${anaList(body)}${chart || ""}</div>`;
+  const etfChart = (title, labels, series, note) =>
+    series.some(s2 => s2.values.some(isNum))
+      ? finChart({title, labels, series, note, height: 200}) : "";
   const [kind, kindNote] = etfKind(s);
   const mcap = isNum(s.close) && isNum(s.sharesOutstanding) ? s.close * s.sharesOutstanding / 1e5 : null;
   const intro = `${esc(s.name)}（${s.code}）是${kind}，${kindNote}。` +
@@ -9840,9 +9843,51 @@ function renderEtfReport(s) {
     (isNum(rsi5) ? `；RSI5 ${fmt(rsi5, 1)}${rsi5 > 80 ? "，短線漲太快容易回檔" : rsi5 < 30 ? "，短線跌深" : "，不算過熱也不算超跌"}` : "") +
     (isNum(s.volumeRatio) ? `，量比 ${fmt(s.volumeRatio)} 倍${s.volumeRatio > 1.5 ? "，今天量明顯放大" : ""}` : "") +
     (isNum(s.ma20) ? `；月線在 ${fmt(s.ma20, 1)} 元，守住月線是短線多空分界` : "") + "。";
+  /* ETF 各段配圖（Chia 2026-12-22：分析都要搭配圖表）；缺資料不畫、不編造 */
+  const etfMcap = x => isNum(x.close) && isNum(x.sharesOutstanding)
+    ? Math.round(x.close * x.sharesOutstanding / 1e5) : null;
+  const etfPeers = (typeof STOCKS !== "undefined" ? STOCKS : [])
+    .filter(x => isEtfStock(x) && isNum(etfMcap(x)))
+    .sort((a, b) => etfMcap(b) - etfMcap(a)).slice(0, 6);
+  if (isNum(etfMcap(s)) && !etfPeers.some(x => x.code === s.code)) etfPeers.push(s);
+  const introChart = etfPeers.length >= 2 ? etfChart(
+    `圖：${esc(s.name)}（${s.code}）規模與大型 ETF 比較（億元）`,
+    etfPeers.map(x => x.name), [{name: "規模（億）", color: "#38bdf8", type: "bar",
+      values: etfPeers.map(etfMcap), fmt: v => fmtInt(v) + " 億"}],
+    `規模越大通常流動性越好；${esc(s.name)}目前約 ${isNum(mcap) ? fmtInt(mcap) : "—"} 億元。`) : "";
+  const navChart = isNum(s.etfNav) && isNum(s.close) ? etfChart(
+    `圖：${esc(s.name)}（${s.code}）市價 vs 預估淨值（元）`, ["市價", "預估淨值"],
+    [{name: "價格", color: "#f59e0b", type: "bar", values: [s.close, s.etfNav],
+      fmt: v => fmt(v) + " 元"}],
+    "市價高於淨值是溢價（買貴）、低於淨值是折價；差距越大越要小心。") : "";
+  const holdChart = tops.some(h => isNum(h.weight)) ? etfChart(
+    `圖：${esc(s.name)}（${s.code}）前十大成分股權重（%）`,
+    tops.map(h => h.name || h.code), [{name: "權重%", color: "#34d399", type: "bar",
+      values: tops.map(h => isNum(h.weight) ? h.weight : null),
+      fmt: v => fmt(v, 1) + "%"}],
+    "權重越高的成分股，對這檔 ETF 漲跌影響越大。") : "";
+  const divChart = isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0 ? etfChart(
+    `圖：${esc(s.name)}（${s.code}）配息（元）`,
+    isNum(s.dividendCash) ? ["近一年合計", "最近一次"] : ["近一年合計"],
+    [{name: "配息", color: "#a78bfa", type: "bar",
+      values: isNum(s.dividendCash) ? [s.dividendCashAnnual, s.dividendCash]
+        : [s.dividendCashAnnual], fmt: v => fmt(v) + " 元"}],
+    "配息不保證每次一樣多，也要看除息後有沒有填息。") : "";
+  const chipChart = etfChart(
+    `圖：${esc(s.name)}（${s.code}）法人買賣超（張）`, ["外資", "投信", "自營商"],
+    [{name: "買賣超", color: "#e11d48", type: "bar", colorBySign: true,
+      values: [s.foreignNet, s.trustNet, s.dealerNet].map(v => isNum(v) ? v : null),
+      fmt: v => fmtInt(v) + " 張"}],
+    "紅柱買超、綠柱賣超；自營商多為造市避險，不代表看多看空。");
+  const techChart = digestKlineGeom(s.code)
+    ? `<div class="fin-box" data-digest-kline="${esc(s.code)}"><h4>圖：${esc(s.name)}（${s.code}）K線圖（近66個交易日）</h4>` +
+      `${digestMaLegendHtml(s.code)}${digestRsiHtml(s.code)}` +
+      `<div class="chart-info digest-kline-info">${digestKlineInfoHtml(s.code)}</div>` +
+      `${digestKlineSvg(s.code)}<p class="hint">紅漲綠跌，含均線、成交量與 RSI；滑鼠移動或點選看當天。</p></div>`
+    : "";
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析（ETF）</div>` +
-    `<div class="watch-analysis-grid">${sec("ETF 簡介", intro)}${sec("淨值與折溢價", navSec)}` +
-    `${sec("成分股", holdSec)}${sec("配息", divSec)}${sec("籌碼面", chip)}${sec("技術面", tech)}</div>` +
+    `<div class="watch-analysis-grid">${sec("ETF 簡介", intro, introChart)}${sec("淨值與折溢價", navSec, navChart)}` +
+    `${sec("成分股", holdSec, holdChart)}${sec("配息", divSec, divChart)}${sec("籌碼面", chip, chipChart)}${sec("技術面", tech, techChart)}</div>` +
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }
 
@@ -9975,7 +10020,7 @@ function renderFullReport(s, e) {
   const ocfL = last(e.ocf), debtL = last(e.debtR), currL = last(e.currR), clL = last(e.cl), clP = prev(e.cl);
   const maVals = [s.ma5, s.ma20, s.ma60, s.ma120, s.ma240].filter(isNum);
   const aboveMa = isNum(s.close) ? maVals.filter(v => s.close > v).length : 0;
-  const sec = (t, body) => `<div class="watch-analysis-sec plain-sec"><h4>${t}</h4>${anaList(body)}</div>`;
+  const sec = (t, body, chart) => `<div class="watch-analysis-sec plain-sec"><h4>${t}</h4>${anaList(body)}${chart || ""}</div>`;
   const prof = (typeof PROFILE !== "undefined" && PROFILE && PROFILE[s.code]) || {};
   const fmtDate = d => d && String(d).length >= 8
     ? `${String(d).slice(0,4)} 年 ${+String(d).slice(4,6)} 月 ${+String(d).slice(6,8)} 日` : "";
@@ -10066,9 +10111,90 @@ function renderFullReport(s, e) {
       `<td>${isNum(s.dividendYield) ? fmt(s.dividendYield) + "%" : "—"}</td>` +
       `<td class="${cls(instTotal(s))}">${isNum(instTotal(s)) ? signed(instTotal(s),0) : "—"}</td></tr>${peerRows}</tbody></table></div></div>`
     : "";
+  /* 各段配對應圖表（Chia 2026-12-22：分析都要搭配圖表）：
+     簡介配同業市值、營運配月營收/EPS、未來配合約負債、籌碼配法人買賣超、
+     技術配K線、估值配本益比走勢；缺資料的圖不畫、不編造。 */
+  const pctF = v => fmt(v) + "%", yiF = v => fmt(v) + " 億";
+  const qLb = ((typeof FIN !== "undefined" && FIN && FIN.quarters) || []).slice(-8);
+  const anaChart = (title, labels, series, note) =>
+    labels.length && series.some(s2 => s2.values.some(isNum))
+      ? finChart({title, labels, series, note, height: 205}) : "";
+  const peerMcap = [s, ...peers]
+    .map(x => ({x, v: isNum(x.close) && isNum(x.sharesOutstanding)
+      ? Math.round(x.close * x.sharesOutstanding / 1e5) : null}))
+    .filter(o => isNum(o.v)).sort((a, b) => b.v - a.v).slice(0, 7);
+  const introChart = peerMcap.length >= 2 ? anaChart(
+    `圖：${esc(s.name)}（${s.code}）市值與同業比較（億元）`,
+    peerMcap.map(o => o.x.name),
+    [{name: "市值（億）", color: "#38bdf8", type: "bar",
+      values: peerMcap.map(o => o.v), fmt: v => fmtInt(v) + " 億"}],
+    `同產業市值前幾名；${esc(s.name)}目前約 ${isNum(mcap) ? fmtInt(mcap) : "—"} 億元，市值越大在同業份量越重。`) : "";
+  const mLb = ((typeof FIN !== "undefined" && FIN && FIN.months) || []).slice(-12);
+  const revChart = anaChart(
+    `圖：${esc(s.name)}（${s.code}）月營收與年增率（近12月）`, mLb.map(m => m.slice(2)), [
+      {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yiF,
+       values: (e.rev || []).slice(-12).map(r => r && r[0])},
+      {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pctF,
+       values: (e.rev || []).slice(-12).map(r => r && r[1])}],
+    "藍柱是每月營收（左軸），橘線是年增率（右軸）；柱子變高、橘線往上，營收動能在加速。");
+  const epsChart = anaChart(
+    `圖：${esc(s.name)}（${s.code}）單季 EPS（近8季，元）`, qLb, [
+      {name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
+       values: (e.eps || []).slice(-8), fmt: v => fmt(v) + " 元"}],
+    "每一根柱子是一季賺的錢（紅正綠負）；一季比一季高，獲利在成長。");
+  const clChart = anaChart(
+    `圖：${esc(s.name)}（${s.code}）合約負債（近8季季末，億元）`, qLb, [
+      {name: "合約負債", color: "#34d399", type: "bar",
+       values: (e.cl || []).slice(-8), fmt: yiF}],
+    "合約負債是客戶先付的錢；柱子變高，代表在手訂單在累積，之後要交貨認列營收。");
+  const icfChart = clChart ? "" : anaChart(
+    `圖：${esc(s.name)}（${s.code}）投資現金流（近8季，億元）`, qLb, [
+      {name: "投資現金流", color: "#38bdf8", type: "bar", colorBySign: true,
+       values: (e.icf || []).slice(-8), fmt: yiF}],
+    "負值（綠柱）代表花錢擴產/投資；持續大額流出要看之後營收有沒有跟上。");
+  const effInst = effectiveInstSeries(s, e);
+  const instDays = Math.min(20, effInst.rows.length);
+  const chipChart = instDays >= 2 ? anaChart(
+    `圖：${esc(s.name)}（${s.code}）法人每日買賣超（近${instDays}日，張）`,
+    effInst.dates.slice(-instDays).map(d => d.slice(5)),
+    ["外資", "投信", "自營商"].map((nm, k) => ({
+      name: nm, color: ["#e11d48", "#f59e0b", "#38bdf8"][k], type: "bar",
+      values: effInst.rows.slice(-instDays).map(r => r ? r[k] : null),
+      fmt: v => fmtInt(v) + " 張"})),
+    "柱在零軸上方是買超、下方是賣超；同一法人連續多天同方向，籌碼方向比較明確。") : "";
+  const techChart = digestKlineGeom(s.code)
+    ? `<div class="fin-box" data-digest-kline="${esc(s.code)}"><h4>圖：${esc(s.name)}（${s.code}）K線圖（近66個交易日）</h4>` +
+      `${digestMaLegendHtml(s.code)}${digestRsiHtml(s.code)}` +
+      `<div class="chart-info digest-kline-info">${digestKlineInfoHtml(s.code)}</div>` +
+      `${digestKlineSvg(s.code)}<p class="hint">紅漲綠跌，含均線、成交量與 RSI；滑鼠移動或點選看當天，雙指/滾輪可縮放。</p></div>`
+    : "";
+  const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
+    ? PER_HIST.stocks[s.code] : null;
+  let valChart = "";
+  if (perE && perE.pe && perE.pe.some(isNum)) {
+    const pm = PER_HIST.months.slice(-60);
+    valChart = anaChart(
+      `圖：${esc(s.name)}（${s.code}）本益比／淨值比走勢（近5年，每月）`,
+      pm.map(m => m.slice(2)), [
+        {name: "本益比（倍）", color: "#a78bfa", type: "line",
+         values: perE.pe.slice(-60), fmt: v => fmt(v, 1) + " 倍"},
+        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
+         values: (perE.pb || []).slice(-60), fmt: v => fmt(v, 2) + " 倍"}],
+      "跟自己過去比：本益比在低檔相對便宜、在高檔相對昂貴，要搭配獲利成長一起看。");
+  }
+  if (!valChart) {
+    const peerPe = [s, ...peers].filter(x => isNum(x.pe))
+      .sort((a, b) => a.pe - b.pe).slice(0, 7);
+    if (peerPe.length >= 2) valChart = anaChart(
+      `圖：${esc(s.name)}（${s.code}）本益比與同業比較（倍）`,
+      peerPe.map(x => x.name),
+      [{name: "本益比", color: "#a78bfa", type: "bar",
+        values: peerPe.map(x => x.pe), fmt: v => fmt(v, 1) + " 倍"}],
+      `同業本益比由低到高；${esc(s.name)}目前 ${isNum(s.pe) ? fmt(s.pe, 1) : "—"} 倍，同業中位數 ${isNum(peMed) ? fmt(peMed, 1) : "—"} 倍。`);
+  }
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析</div>` +
-    `<div class="watch-analysis-grid">${sec("公司簡介", intro)}${sec("最近營運", ops)}` +
-    `${sec("未來發展", future)}${sec("籌碼面", chip)}${sec("技術面", tech)}${sec("估值", val)}</div>` +
+    `<div class="watch-analysis-grid">${sec("公司簡介", intro, introChart)}${sec("最近營運", ops, revChart + epsChart)}` +
+    `${sec("未來發展", future, clChart + icfChart)}${sec("籌碼面", chip, chipChart)}${sec("技術面", tech, techChart)}${sec("估值", val, valChart)}</div>` +
     peerTable +
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }

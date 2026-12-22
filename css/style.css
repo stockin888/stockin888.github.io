@@ -1893,3 +1893,8 @@ svg.fin-chart,svg.div-chart,svg.astro-svg,.digest-taiex-chart svg{touch-action:p
 .article-body .ana-list{margin:8px 0}
 .digest-section .ana-list{margin:6px 0}
 .digest-verdict .ana-list{margin:4px 0}
+
+/* 完整分析各段配圖（Chia 2026-12-22：分析都要搭配圖表） */
+.plain-sec .fin-box{margin:10px 0 2px;padding:2px 10px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.plain-sec .fin-box h4{font-size:13.5px;margin:8px 0 4px}
+.plain-sec svg{width:100%;height:auto;display:block}
