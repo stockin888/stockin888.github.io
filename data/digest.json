@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-22 12:11 (Asia/Taipei)",
+ "generatedAt": "2026-12-22 12:35 (Asia/Taipei)",
  "date": "2026-12-21",
  "sample": false,
  "summary": {
@@ -1007,8 +1007,8 @@
       "foreignHoldingPrevRatio": 38.04,
       "foreignHoldingChangePp": 0.34,
       "bigHolder400Ratio": 52.53,
-      "bigHolder400PrevRatio": null,
-      "bigHolder400ChangePp": null,
+      "bigHolder400PrevRatio": 52.52,
+      "bigHolder400ChangePp": 0.01,
       "holderDate": "2026-12-18",
       "ma5": 26.3,
       "ma20": 26.67,
