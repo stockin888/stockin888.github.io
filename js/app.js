@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221es";
+const APP_VERSION = "20261221et";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3858,19 +3858,9 @@ function watchAnalysis(s) {
       "賣 100 元最後留下多少：毛利率看產品賺不賺錢，淨利率看扣完所有費用剩多少。",
       v => fmt(v) + "%");
     if (/^本益比/.test(t)) {
-      const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
-        ? PER_HIST.stocks[s.code] : null;
-      if (perE && perE.pe && perE.pe.some(isNum)) {
-        const pm = PER_HIST.months.slice(-72);
-        return finChart({title: `圖：${nm}本益比／淨值比走勢（近6年，每月）`,
-          labels: pm.map(m => m.slice(2)), height: 205,
-          series: [
-            {name: "本益比（倍）", color: "#a78bfa", type: "line",
-             values: perE.pe.slice(-72), fmt: v => fmt(v, 1) + " 倍"},
-            {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
-             values: (perE.pb || []).slice(-72), fmt: v => fmt(v, 2) + " 倍"}],
-          note: "跟自己過去比：本益比在低檔相對便宜、在高檔相對昂貴，要搭配獲利能不能延續一起看。"});
-      }
+      const peChart = anaPeChart(s, "watch", 205,
+        "跟自己過去比：本益比在低檔相對便宜、在高檔相對昂貴，要搭配獲利能不能延續一起看。");
+      if (peChart) return peChart;
       return anaVertical(`圖：${nm}本益比（倍）`,
       [{label: "本益比", value: isNum(s.pe) ? s.pe : null, color: "#a78bfa"}],
       "照現在獲利速度約幾年回本；數字越低通常越便宜，但要搭配獲利能不能延續。",
@@ -10148,11 +10138,11 @@ document.addEventListener("click", e => {
   const aq = e.target.closest && e.target.closest("[data-ana-qy]");
   if (aq) {
     ANA_QY[aq.dataset.anaQy] = aq.dataset.anaMode === "y" ? "y" : "q";
-    if (FIN_VIEW.stock) {
-      const y = window.scrollY;
-      renderDetailFin(FIN_VIEW.stock);
-      requestAnimationFrame(() => window.scrollTo(0, y));
-    }
+    const y = window.scrollY;
+    if (typeof currentView !== "undefined" && currentView === "watchlist"
+        && typeof renderWatchlist === "function") renderWatchlist();
+    else if (FIN_VIEW.stock) renderDetailFin(FIN_VIEW.stock);
+    requestAnimationFrame(() => window.scrollTo(0, y));
     return;
   }
   const mb = e.target.closest && e.target.closest("[data-fin-mode]");
@@ -10375,6 +10365,44 @@ function anaRevChart(s, e, prefix, height) {
       {name: "年增率%", color: "#f59e0b", type: "line", axis: 1,
        fmt: pctF, values: yoy}],
     note: `藍柱是${yearly ? "年" : "季"}營收（月營收加總，左軸），橘線是跟去年同期的年增率（右軸）；未滿${yearly ? "年" : "季"}標示前幾月，年增率用相同月份比。讀法：柱子變高且橘線往上時，營收動能在加速；柱子變矮或橘線往下時，動能在放緩。`});
+}
+/* 本益比/淨值比也季／年自己選（Chia 2026-12-22「全部改成近三年（季），
+   如果點選年會顯示近六年」）：季＝近3年12季的季末月值（3/6/9/12月），
+   年＝近6年每月；自選股/阿嘉式文章/完整分析共用同一張、同一種畫法。
+   資料 PER_HIST.months 120 個月，夠近6年；缺值留空不編造。 */
+function anaPeChart(s, prefix, height, note, fallback) {
+  const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
+    ? PER_HIST.stocks[s.code] : null;
+  if (!perE || !perE.pe || !perE.pe.some(isNum)) return fallback || "";
+  const key = `${prefix}:${s.code}:pe`;
+  const mode = ANA_QY[key] === "y" ? "y" : "q";
+  const yearly = mode === "y";
+  const months = PER_HIST.months || [];
+  let lastI = perE.pe.length - 1;
+  while (lastI > 0 && !isNum(perE.pe[lastI])) lastI--;
+  let labels, peVals, pbVals;
+  if (yearly) {
+    labels = months.slice(Math.max(0, lastI - 71), lastI + 1).map(m => m.slice(2));
+    peVals = perE.pe.slice(Math.max(0, lastI - 71), lastI + 1);
+    pbVals = (perE.pb || []).slice(Math.max(0, lastI - 71), lastI + 1);
+  } else {
+    const idx = months.map((m, i) => [m, i])
+      .filter(([m, i]) => i <= lastI && ["03", "06", "09", "12"].includes(m.slice(5, 7)))
+      .slice(-12);
+    labels = idx.map(([m]) => `${m.slice(0, 4)}Q${+m.slice(5, 7) / 3}`);
+    peVals = idx.map(([, i]) => perE.pe[i]);
+    pbVals = idx.map(([, i]) => (perE.pb || [])[i]);
+  }
+  if (!peVals.some(isNum)) return fallback || "";
+  return finChart({
+    title: `圖：${esc(s.name)}（${s.code}）本益比／淨值比走勢（${yearly ? "近6年，每月" : "近3年12季，季末"}）`,
+    head: anaQyHead(key, mode), labels, height: height || 205,
+    series: [
+      {name: "本益比（倍）", color: "#a78bfa", type: "line",
+       values: peVals, fmt: v => fmt(v, 1) + " 倍"},
+      {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
+       values: pbVals, fmt: v => fmt(v, 2) + " 倍"}],
+    note});
 }
 /* 財務圖表區每張圖自己的季／年按鈕（與上方「財報顯示」同步） */
 function finQyHead(label, yearly) {
@@ -10727,17 +10755,8 @@ function renderArticle(s, e) {
     P.push(`<p>${esc(s.name)}（${s.code}）股價 ${fmt(s.close)} 元，對照近四季 EPS ${ttmEps} 元，本益比約 <b>${fmt(peNow,1)} 倍</b>。` +
       `若給 12~15 倍，合理價約 <b>${fmtInt(ttmEps*12)}~${fmtInt(ttmEps*15)} 元</b>（此為推論，前提是獲利能延續）。</p>`);
   if (isNum(peNow) && ttmEps) {
-    const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
-      ? PER_HIST.stocks[s.code] : null;
-    const peHist = perE && perE.pe && perE.pe.some(isNum) ? finChart({
-      title: `圖：${esc(s.name)}（${s.code}）本益比／淨值比走勢（近6年，每月）`,
-      labels: PER_HIST.months.slice(-72).map(m => m.slice(2)), height: 215,
-      series: [
-        {name: "本益比（倍）", color: "#a78bfa", type: "line",
-         values: perE.pe.slice(-72), fmt: v => fmt(v, 1) + " 倍"},
-        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
-         values: (perE.pb || []).slice(-72), fmt: v => fmt(v, 2) + " 倍"}],
-      note: `目前股價 ${fmt(s.close)} 元、本益比約 ${fmt(peNow, 1)} 倍；以近四季 EPS 乘上 12~15 倍推估合理價約 ${fmtInt(ttmEps * 12)}~${fmtInt(ttmEps * 15)} 元（前提是獲利能延續）。跟自己過去比，本益比在低檔相對便宜、在高檔相對昂貴。`}) : "";
+    const peHist = anaPeChart(s, "art", 215,
+      `目前股價 ${fmt(s.close)} 元、本益比約 ${fmt(peNow, 1)} 倍；以近四季 EPS 乘上 12~15 倍推估合理價約 ${fmtInt(ttmEps * 12)}~${fmtInt(ttmEps * 15)} 元（前提是獲利能延續）。跟自己過去比，本益比在低檔相對便宜、在高檔相對昂貴。`);
     P.push(peHist || anaVertical(`圖：${esc(s.name)}（${s.code}）股價 vs 合理價區間（元）`, [
       {label: "目前股價", value: isNum(s.close) ? s.close : null,
        text: isNum(s.close) ? fmt(s.close) + " 元" : "", color: "#f59e0b"},
@@ -10949,13 +10968,33 @@ function renderFullReport(s, e) {
         fmt: v => fmt(v) + " " + unit}],
       note: `灰柱去年同季 ${fmt(pr[0])} ${unit}、${d >= 0 ? "紅" : "綠"}柱今年同季 ${fmt(pr[1])} ${unit}，增減 ${signed(d)} ${unit}。` + note});
   };
+  /* 跟去年比也全部近3年季、點年近6年（Chia 2026-12-22 18:07 截圖宇隆
+     三張只有去年/今年兩根柱，18:09「全部改成近三年（季），如果點選年
+     會顯示近六年」）：三張都改完整序列直柱+季/年切換，圖說保留最新
+     一季跟去年同季的增減數字；歷史不足才退回兩根柱。 */
+  const yoySeriesChart = (key, name, a, unit, how, color, read) => {
+    const pr = yoyPair(a);
+    const d = pr ? pr[1] - pr[0] : null;
+    const chart = anaQyChart({key: `full:${s.code}:${key}`,
+      quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+      title: m => `圖：${esc(s.name)}（${s.code}）${name}跟去年比（${m === "y" ? "近6年" : "近3年12季"}，${unit}）`,
+      series: [{name, color, type: "bar", colorBySign: how === "sum",
+        values: a, fmt: v => fmt(v) + " " + unit, how}],
+      note: m => (pr
+        ? `最新一季 ${fmt(pr[1])} ${unit}、去年同季 ${fmt(pr[0])} ${unit}，增減 ${signed(d)} ${unit}。`
+        : "") +
+        (m === "y" ? (how === "sum" ? "年為各季加總（未滿四季標示前幾季）；" : "年為各季平均；") : "") +
+        read});
+    return chart || yoyVertical(
+      `圖：${esc(s.name)}（${s.code}）${name}跟去年同季比（${unit}）`, a, unit, read);
+  };
   const yoyChart =
-    yoyVertical(`圖：${esc(s.name)}（${s.code}）單季 EPS 跟去年同季比（元）`,
-      e.eps, "元", "今年柱子比去年高是多賺、比去年矮是少賺。") +
-    yoyVertical(`圖：${esc(s.name)}（${s.code}）毛利率跟去年同季比（%）`,
-      e.gm, "%", "今年柱子比去年高是毛利率上升、比去年矮是下降，增減單位是百分點。") +
-    yoyVertical(`圖：${esc(s.name)}（${s.code}）營業現金流跟去年同季比（億元）`,
-      e.ocf, "億", "今年柱子比去年高是多收現金、比去年矮是少收；跟 EPS 一起看，才知道獲利有沒有變成現金。");
+    yoySeriesChart("yoy-eps", "單季 EPS", e.eps, "元", "sum", "#f59e0b",
+      "每一根柱子是一季賺的錢（紅正綠負），跟去年同一季的柱子比，高是多賺、矮是少賺。") +
+    yoySeriesChart("yoy-gm", "毛利率", e.gm, "%", "avg", "#38bdf8",
+      "每一根柱子是一季毛利率，跟去年同一季比，高是上升、矮是下降，增減單位是百分點。") +
+    yoySeriesChart("yoy-ocf", "營業現金流", e.ocf, "億", "sum", "#34d399",
+      "紅柱現金淨流入、綠柱淨流出，跟去年同一季比高是多收現金、矮是少收；跟 EPS 一起看，才知道獲利有沒有變成現金。");
   const clRatio = anaClRatio(e);
   const clChart = anaQyChart({key: `full:${s.code}:cl`,
     quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
@@ -11026,20 +11065,8 @@ function renderFullReport(s, e) {
       `<div class="chart-info digest-kline-info">${digestKlineInfoHtml(s.code)}</div>` +
       `${digestKlineSvg(s.code)}<p class="hint">紅漲綠跌，含均線、成交量與 RSI；滑鼠移動或點選看當天，雙指/滾輪可縮放。</p></div>`
     : "";
-  const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
-    ? PER_HIST.stocks[s.code] : null;
-  let valChart = "";
-  if (perE && perE.pe && perE.pe.some(isNum)) {
-    const pm = PER_HIST.months.slice(-72);
-    valChart = anaChart(
-      `圖：${esc(s.name)}（${s.code}）本益比／淨值比走勢（近6年，每月）`,
-      pm.map(m => m.slice(2)), [
-        {name: "本益比（倍）", color: "#a78bfa", type: "line",
-         values: perE.pe.slice(-72), fmt: v => fmt(v, 1) + " 倍"},
-        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
-         values: (perE.pb || []).slice(-72), fmt: v => fmt(v, 2) + " 倍"}],
-      "跟自己過去比：本益比在低檔相對便宜、在高檔相對昂貴，要搭配獲利成長一起看。");
-  }
+  let valChart = anaPeChart(s, "full", 205,
+    "跟自己過去比：本益比在低檔相對便宜、在高檔相對昂貴，要搭配獲利成長一起看。");
   if (!valChart) {
     const peerPe = [s, ...peers].filter(x => isNum(x.pe))
       .sort((a, b) => a.pe - b.pe).slice(0, 7);
@@ -11210,7 +11237,7 @@ function renderDetailFin(s) {
     epsSeries.push({name: yearly ? "股價（年末收盤）" : "股價（季末收盤）",
       color: "#a78bfa", type: "line", axis: 2, fmt: v => fmt(v) + " 元",
       values: epsPrice, extra: epsPriceExtra});
-  html += finChart({title: `${esc(s.name)}（${s.code}）每股盈餘 EPS VS 股價（${yearly ? "年" : "單季"}，元）`,
+  html += finChart({title: `${esc(s.name)}（${s.code}）每股盈餘 EPS VS 股價（${yearly ? "近6年" : "近3年12季單季"}，元）`,
     head: finQyHead("EPS 顯示", yearly),
     labels: eps.labels, series: epsSeries,
     note: yearly ? "年 EPS 為該年各季加總；未滿四季的年度標示前幾季。紫線為年末股價。" : "紫線為季末股價，點選看股價季增減。"});
@@ -11326,7 +11353,7 @@ function renderDetailFin(s) {
   const perShare = v => isNum(v) && isNum(s.sharesOutstanding) && s.sharesOutstanding > 0
     ? v * 1e5 / s.sharesOutstanding : null;
   const ocfPs = ocfP.values.map(perShare);
-  html += finChart({title: `${esc(s.name)}（${s.code}）稅後淨利VS營業現金流（${yearly ? "年" : "季，近三年"}）`,
+  html += finChart({title: `${esc(s.name)}（${s.code}）稅後淨利VS營業現金流（${yearly ? "近6年" : "近3年12季"}）`,
     head: finQyHead("現金流顯示", yearly),
     labels: ocfP.labels, toggleKey: "cf",
     series: [
@@ -11341,7 +11368,7 @@ function renderDetailFin(s) {
     <tr><td>每股營業現金流（元）</td>${ocfPs.map(v => `<td>${isNum(v) ? fmt(v) : "—"}</td>`).join("")}</tr>
     </tbody></table></div>`;
   const debtP = pick(e.debtR || [], "last"), currP = pick(e.currR || [], "last");
-  html += finChart({title: `${esc(s.name)}（${s.code}）財務體質（${yearly ? "年末" : "季末"}）`,
+  html += finChart({title: `${esc(s.name)}（${s.code}）財務體質（${yearly ? "近6年年末" : "近3年12季季末"}）`,
     head: finQyHead("財務體質顯示", yearly),
     labels: debtP.labels, toggleKey: "bs",
     series: [
@@ -11353,14 +11380,28 @@ function renderDetailFin(s) {
   const perE = PER_HIST && PER_HIST.stocks ? PER_HIST.stocks[s.code] : null;
   if (perE && perE.pe && perE.pe.some(isNum)) {
     const pm = PER_HIST.months;
-    const st = Math.max(0, perE.pe.findIndex(v => isNum(v)));
-    const peSt = Math.max(st, pm.length - 72);
-    html += finChart({title: `${esc(s.name)}（${s.code}）本益比／淨值比走勢（近6年，每月）`,
-      labels: pm.slice(peSt).map(m => m.slice(2)), toggleKey: "pe",
+    let lastI = perE.pe.length - 1;
+    while (lastI > 0 && !isNum(perE.pe[lastI])) lastI--;
+    let peLabels, peVals, pbVals;
+    if (yearly) {
+      peLabels = pm.slice(Math.max(0, lastI - 71), lastI + 1).map(m => m.slice(2));
+      peVals = perE.pe.slice(Math.max(0, lastI - 71), lastI + 1);
+      pbVals = (perE.pb || []).slice(Math.max(0, lastI - 71), lastI + 1);
+    } else {
+      const idx = pm.map((m, i) => [m, i])
+        .filter(([m, i]) => i <= lastI && ["03", "06", "09", "12"].includes(m.slice(5, 7)))
+        .slice(-12);
+      peLabels = idx.map(([m]) => `${m.slice(0, 4)}Q${+m.slice(5, 7) / 3}`);
+      peVals = idx.map(([, i]) => perE.pe[i]);
+      pbVals = idx.map(([, i]) => (perE.pb || [])[i]);
+    }
+    html += finChart({title: `${esc(s.name)}（${s.code}）本益比／淨值比走勢（${yearly ? "近6年，每月" : "近3年12季，季末"}）`,
+      head: finQyHead("本益比顯示", yearly),
+      labels: peLabels, toggleKey: "pe",
       series: [
-        {name: "本益比（倍）", color: "#a78bfa", type: "line", values: perE.pe.slice(peSt),
+        {name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals,
          fmt: v => fmt(v, 1) + " 倍"},
-        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1, values: perE.pb.slice(peSt),
+        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1, values: pbVals,
          fmt: v => fmt(v, 2) + " 倍"}],
       note: "本益比越低相對便宜；淨值比 1 倍以下代表股價低於帳面淨值。"});
   } else {
@@ -11377,10 +11418,21 @@ function renderDetailFin(s) {
       const sum = ttm.reduce((a, b) => a + b, 0);
       return sum > 0 ? Math.round(close / sum * 10) / 10 : null;
     });
-    const peStart = Math.max(0, peVals.findIndex(v => isNum(v)));
-    html += finChart({title: `${esc(s.name)}（${s.code}）本益比走勢（月收盤 ÷ 近四季 EPS）`,
-      labels: months.slice(peStart).map(m => m.slice(2)), toggleKey: "pe",
-      series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: peVals.slice(peStart),
+    let fbLabels, fbVals;
+    if (yearly) {
+      fbLabels = months.slice(-72).map(m => m.slice(2));
+      fbVals = peVals.slice(-72);
+    } else {
+      const idx = months.map((m, i) => [m, i])
+        .filter(([m]) => ["03", "06", "09", "12"].includes(m.slice(5, 7)))
+        .slice(-12);
+      fbLabels = idx.map(([m]) => `${m.slice(0, 4)}Q${+m.slice(5, 7) / 3}`);
+      fbVals = idx.map(([, i]) => peVals[i]);
+    }
+    html += finChart({title: `${esc(s.name)}（${s.code}）本益比走勢（${yearly ? "近6年，每月" : "近3年12季，季末"}；月收盤 ÷ 近四季 EPS）`,
+      head: finQyHead("本益比顯示", yearly),
+      labels: fbLabels, toggleKey: "pe",
+      series: [{name: "本益比（倍）", color: "#a78bfa", type: "line", values: fbVals,
                 fmt: v => fmt(v, 1) + " 倍"}],
       note: "本益比越低相對便宜；EPS 為負時不顯示。"});
   }
@@ -11399,7 +11451,8 @@ function renderDetailFin(s) {
       const t = e.eps.slice(qi-3, qi+1);
       return t.some(v => !isNum(v)) ? null : t.reduce((a,b) => a+b, 0);
     });
-    const st = Math.max(0, ttmEps.findIndex(v => isNum(v) && v > 0));
+    const stAll = Math.max(0, ttmEps.findIndex(v => isNum(v) && v > 0));
+    const st = Math.max(stAll, pm.length - (yearly ? 72 : 36));
     const labels = pm.slice(st).map(m => m.slice(2));
     const bandColors = ["#f59e0b","#34d399","#ec4899","#60a5fa","#84cc16"];
     const bandSeries = [];
@@ -11425,9 +11478,10 @@ function renderDetailFin(s) {
       <div><span>個股本益比中位數</span><b>${fmt(med,1)}（倍）</b></div>
       <div><span>同產業本益比（中位數）</span><b>${isNum(peerMed) ? fmt(peerMed,1) : "—"}（倍）</b></div>
     </div>`;
-    html += finChart({title: `${esc(s.name)}（${s.code}）本益比河流圖（PE Band）`,
+    html += finChart({title: `${esc(s.name)}（${s.code}）本益比河流圖（PE Band，${yearly ? "近6年" : "近3年"}）`,
+      head: finQyHead("河流圖顯示", yearly),
       labels, toggleKey: "peband", series: bandSeries,
-      note: "五條色帶是近10年本益比由低到高五等分換算的股價區間；黃線在最下層＝相對便宜，在最上層＝相對昂貴。"});
+      note: `顯示${yearly ? "近6年" : "近3年"}每月；五條色帶是近10年本益比由低到高五等分換算的股價區間；黃線在最下層＝相對便宜，在最上層＝相對昂貴。`});
   }
   const invYearly = FIN_VIEW.invMode === "y";
   const inv = invYearly ? finAggYear(qAll, e.inv, "last")
@@ -11443,7 +11497,7 @@ function renderDetailFin(s) {
     isNum(v) && isNum(invRev[i]) && invRev[i] ? Math.round(v / invRev[i] * 100) / 100 : null);
   const invRatioExtra = invRatio.map(r => isNum(r)
     ? `存貨約可賣 ${fmt(r * (invYearly ? 12 : 3), 1)} 個月` : "");
-  html += finChart({title: `${esc(s.name)}（${s.code}）存貨 VS 營收 VS 存銷比（${invYearly ? "年" : "季"}）`,
+  html += finChart({title: `${esc(s.name)}（${s.code}）存貨 VS 營收 VS 存銷比（${invYearly ? "近6年" : "近3年12季"}）`,
     head: invHead, labels: inv.labels, toggleKey: "inv",
     series: [
       {name: "存貨", color: "#38bdf8", type: "bar", values: inv.values, fmt: yi,
