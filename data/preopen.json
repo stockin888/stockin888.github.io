@@ -1,53 +1,53 @@
 {
- "generatedAt": "2026-12-23 00:54 (Asia/Taipei)",
+ "generatedAt": "2026-12-23 01:48 (Asia/Taipei)",
  "us": [
   {
    "symbol": "^DJI",
    "name": "道瓊工業",
-   "date": "2026-12-22 11:54",
-   "close": 49715.39,
-   "change": -84.44,
-   "changePct": -0.17
+   "date": "2026-12-22 12:48",
+   "close": 49657.78,
+   "change": -142.05,
+   "changePct": -0.29
   },
   {
    "symbol": "^GSPC",
    "name": "S&P 500",
-   "date": "2026-12-22 11:54",
-   "close": 7300.63,
-   "change": -48.53,
-   "changePct": -0.66
+   "date": "2026-12-22 12:48",
+   "close": 7291.44,
+   "change": -57.72,
+   "changePct": -0.79
   },
   {
    "symbol": "^IXIC",
    "name": "那斯達克",
-   "date": "2026-12-22 11:54",
-   "close": 24666.32,
-   "change": -350.97,
-   "changePct": -1.4
+   "date": "2026-12-22 12:48",
+   "close": 24624.13,
+   "change": -393.16,
+   "changePct": -1.57
   },
   {
    "symbol": "^SOX",
    "name": "費城半導體",
-   "date": "2026-12-22 11:54",
-   "close": 9582.01,
-   "change": -543.6,
-   "changePct": -5.37
+   "date": "2026-12-22 12:48",
+   "close": 9561.36,
+   "change": -564.26,
+   "changePct": -5.57
   },
   {
    "symbol": "TSM",
    "name": "台積電 ADR",
-   "date": "2026-12-22 11:54",
-   "close": 343.06,
-   "change": -14.98,
-   "changePct": -4.18
+   "date": "2026-12-22 12:48",
+   "close": 342.73,
+   "change": -15.31,
+   "changePct": -4.28
   },
   {
    "symbol": "^VIX",
    "name": "VIX 恐慌指數",
-   "date": "2026-12-22 10:39",
-   "close": 17.65,
-   "change": 0.26,
-   "changePct": 1.5
+   "date": "2026-12-22 11:33",
+   "close": 18.13,
+   "change": 0.74,
+   "changePct": 4.26
   }
  ],
  "errors": []
