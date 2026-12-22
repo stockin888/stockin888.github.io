@@ -1511,10 +1511,10 @@ body.in-astro .stock-link:hover{text-decoration:none}
 
 .interp-row td{white-space:normal;word-break:break-word;max-width:100%}
 .chip-table-wrap{overflow-x:auto}
-.sub-shot-thumb{max-width:min(200px,100%)!important;height:auto}
+.sub-shot-thumb{width:150px;max-width:42vw;height:200px;object-fit:cover;object-position:top;border-radius:8px;margin:4px 4px 0 0;cursor:zoom-in;vertical-align:top}
+.sub-shot-thumb.sub-shot-small{width:72px;max-width:24vw;height:96px}
 @media(max-width:720px){
   .admin-row .who{min-width:0;width:100%}
-  .sub-shot-thumb{max-width:100%!important;width:100%}
 }
 
 /* 登入頁科技感 */

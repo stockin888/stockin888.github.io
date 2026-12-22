@@ -1241,7 +1241,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ey";
+const APP_VERSION = "20261221ez";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -6677,9 +6677,9 @@ async function renderAdmin() {
         <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
         <div class="meta">訂閱課程：${u.subCourse ? esc(u.subCourse) : "尚未填寫"}</div>
         ${shotList.length
-          ? `<div class="meta">訂閱紀錄截圖 ${shotList.length} 張：<br>` +
+          ? `<div class="meta">訂閱紀錄截圖 ${shotList.length} 張（點圖放大）：<br>` +
             shotList.map(x =>
-              `<img src="${esc(x)}" alt="訂閱紀錄截圖" class="sub-shot-thumb" style="max-width:200px;border-radius:8px;margin:4px 4px 0 0;cursor:zoom-in">`).join("") + `</div>`
+              `<img src="${esc(x)}" alt="訂閱紀錄截圖" title="點圖放大" class="sub-shot-thumb${u.status === "pending" ? "" : " sub-shot-small"}">`).join("") + `</div>`
           : `<div class="meta">尚未上傳訂閱紀錄截圖</div>`}
         <div class="meta">申請時間：${when}${u.role === "admin" ? '・<b class="admin-badge">管理員</b>' : ""}${exp ? `・到期日：${exp}${expired ? "（已到期）" : ""}` : "・不限期"}</div></div>
         <span class="status ${expired ? "rejected" : esc(u.status || "")}">${expired ? "已到期" : esc(label[u.status] || u.status || "")}</span>
@@ -6701,8 +6701,8 @@ async function renderAdmin() {
         ${permBoxHtml(u, rowDisabled)}
         ${u.extraApply ? `<div class="perm-box extra-apply-box"><h4>第二次申請（加開課程）</h4>
           <div class="meta">申請課程：${esc((Array.isArray(u.extraApply.courses) ? u.extraApply.courses : []).join("、"))}・狀態：${{pending:"待審核",approved:"已核准加開",rejected:"已拒絕"}[u.extraApply.status] || esc(u.extraApply.status || "")}${u.extraApply.appliedAt ? "・" + new Date(u.extraApply.appliedAt).toLocaleString("zh-TW") + " 送出" : ""}</div>
-          ${(Array.isArray(u.extraApply.shots) ? u.extraApply.shots.filter(x => typeof x === "string" && x) : []).length ? `<div class="meta">訂閱紀錄截圖 ${u.extraApply.shots.filter(x => typeof x === "string" && x).length} 張：<br>` +
-            u.extraApply.shots.filter(x => typeof x === "string" && x).map(x => `<img src="${esc(x)}" alt="加開申請截圖" class="sub-shot-thumb" style="max-width:200px;border-radius:8px;margin:4px 4px 0 0;cursor:zoom-in">`).join("") + `</div>`
+          ${(Array.isArray(u.extraApply.shots) ? u.extraApply.shots.filter(x => typeof x === "string" && x) : []).length ? `<div class="meta">訂閱紀錄截圖 ${u.extraApply.shots.filter(x => typeof x === "string" && x).length} 張（點圖放大）：<br>` +
+            u.extraApply.shots.filter(x => typeof x === "string" && x).map(x => `<img src="${esc(x)}" alt="加開申請截圖" title="點圖放大" class="sub-shot-thumb${u.extraApply.status === "pending" ? "" : " sub-shot-small"}">`).join("") + `</div>`
             : `<div class="meta">尚未上傳訂閱紀錄截圖</div>`}
           ${u.extraApply.status === "pending" && !rowDisabled && !isOwnerRow ? `<div class="admin-actions">
             ${(Array.isArray(u.extraApply.shots) ? u.extraApply.shots.filter(x => typeof x === "string" && x).length : 0) >= (Array.isArray(u.extraApply.courses) ? u.extraApply.courses.length : 0) && (Array.isArray(u.extraApply.courses) ? u.extraApply.courses.length : 0)
