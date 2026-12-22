@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221du";
+const APP_VERSION = "20261221dv";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1641,6 +1641,13 @@ function refreshTrendUI(kind) {
     : (TREND_SELECTED && TREND_SELECTED.key === key
         ? "已選取趨勢線：拖曳端點調整（接近水平自動吸附，Shift 強制水平），按 Delete 刪除"
         : (n ? `已畫 ${n} 條趨勢線（拖端點可調整，點線可選取刪除）` : ""));
+  if (kind === "detail") { // 全螢幕內工具列同步（按鈕在全螢幕外點不到）
+    const fb = $("#detail-fs-trend-draw"), fs2 = $("#detail-fs-trend-status");
+    if (fb) { fb.classList.toggle("active", drawing); fb.textContent = btn.textContent; }
+    if (fs2) fs2.textContent = drawing
+      ? (pending && pending.a ? "點第二點完成趨勢線" : "點圖上任一點選起點")
+      : (n ? `已畫 ${n} 條（拖端點可調整）` : "");
+  }
 }
 function attachTrendDraw(cv, kind) {
   if (!cv || cv.dataset.trendBound) return;
@@ -8886,6 +8893,8 @@ function detailFsSync() {
   document.body.classList.toggle("kline-fs-open", DETAIL_FS);
   const close = $("#detail-fs-close"), title = $("#detail-fs-title");
   if (close) close.hidden = !DETAIL_FS;
+  const tools = $("#detail-fs-tools"); if (tools) tools.hidden = !DETAIL_FS;
+  if (DETAIL_FS) refreshTrendUI("detail");
   if (title) { title.hidden = !DETAIL_FS;
     title.textContent = ($("#detail-tech-title") || {}).textContent || ""; }
 }
@@ -8910,6 +8919,9 @@ async function exitDetailFs() {
 document.addEventListener("click", e => {
   if (e.target.closest && e.target.closest("#detail-fullscreen")) enterDetailFs();
   else if (e.target.closest && e.target.closest("#detail-fs-close")) exitDetailFs();
+  else if (e.target.closest && e.target.closest("#detail-fs-trend-draw")) $("#detail-trend-draw").click();
+  else if (e.target.closest && e.target.closest("#detail-fs-trend-undo")) $("#detail-trend-undo").click();
+  else if (e.target.closest && e.target.closest("#detail-fs-trend-clear")) $("#detail-trend-clear").click();
 });
 document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement && DETAIL_FS &&
