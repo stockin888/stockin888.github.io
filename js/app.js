@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ea";
+const APP_VERSION = "20261221eh";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -9973,6 +9973,16 @@ document.addEventListener("pointerdown", e => {
 /* 財報圖表顯示狀態：季（預設近兩年共8季）/年；法人買賣超天數 */
 const FIN_VIEW = {mode: "q", invMode: "q", instDays: 20, stock: null, revHiddenYears: new Set(), hiddenSeries: new Set()};
 document.addEventListener("click", e => {
+  const aq = e.target.closest && e.target.closest("[data-ana-qy]");
+  if (aq) {
+    ANA_QY[aq.dataset.anaQy] = aq.dataset.anaMode === "y" ? "y" : "q";
+    if (FIN_VIEW.stock) {
+      const y = window.scrollY;
+      renderDetailFin(FIN_VIEW.stock);
+      requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+    return;
+  }
   const mb = e.target.closest && e.target.closest("[data-fin-mode]");
   const ib = e.target.closest && e.target.closest("[data-fin-inst]");
   const yb = e.target.closest && e.target.closest("[data-rev-year]");
@@ -9992,7 +10002,11 @@ document.addEventListener("click", e => {
     if (FIN_VIEW.revHiddenYears.has(y)) FIN_VIEW.revHiddenYears.delete(y);
     else FIN_VIEW.revHiddenYears.add(y);
   }
-  if (FIN_VIEW.stock) renderDetailFin(FIN_VIEW.stock);
+  if (FIN_VIEW.stock) {
+    const y = window.scrollY;
+    renderDetailFin(FIN_VIEW.stock);
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  }
 });
 /* 季資料彙總成年：sum=全年加總（EPS）、avg=季平均（三率/ROE/ROA）、last=年末值（存貨/合約負債） */
 function finAggYear(quarters, values, how) {
@@ -10021,6 +10035,107 @@ function finChangeExtra(values, periodLabel) {
     return `較${periodLabel} <b class="${cls(d)}">${d >= 0 ? "+" : ""}${fmt(d)}%</b>` +
       `（${fmt(values[i - 1])} → ${fmt(v)} 億）`;
   });
+}
+
+/* 分析圖表季／年自己選（Chia 2026-12-22「要有季也要有年可以自己選」）：
+   每張季資料圖各自一組「季（近8季）／年（近6年）」按鈕，互不干擾；
+   年值彙總方式跟財務圖表一致：EPS/現金流全年加總、三率/ROE/ROA 季平均、
+   合約負債/財務體質年末值。未滿四季的年度由 finAggYear 標示前幾季。 */
+const ANA_QY = {};
+function anaQyHead(key, mode) {
+  return `<div class="fin-toggle"><span>顯示</span>` +
+    `<button type="button" data-ana-qy="${esc(key)}" data-ana-mode="q" class="${mode === "y" ? "" : "on"}">季（近8季）</button>` +
+    `<button type="button" data-ana-qy="${esc(key)}" data-ana-mode="y" class="${mode === "y" ? "on" : ""}">年（近6年）</button></div>`;
+}
+function anaQyChart(o) {
+  const quarters = o.quarters || [];
+  if (!quarters.length || !o.series.some(s2 => (s2.values || []).some(isNum))) return "";
+  const mode = ANA_QY[o.key] === "y" ? "y" : "q";
+  const yearly = mode === "y";
+  const labels = yearly
+    ? finAggYear(quarters, o.series[0].values || [], o.series[0].how || "avg").labels
+    : quarters.slice(-8);
+  const series = o.series.map(s2 => {
+    const values = yearly
+      ? finAggYear(quarters, s2.values || [], s2.how || "avg").values
+      : (s2.values || []).slice(-8);
+    const out = {...s2, values};
+    delete out.how;
+    if (s2.extraChange) {
+      out.extra = yearly
+        ? finChangeExtra(values, "上年")
+        : finChangeExtra(s2.values || [], "上季").slice(-8);
+      delete out.extraChange;
+    }
+    return out;
+  });
+  if (!series.some(s2 => s2.values.some(isNum))) return "";
+  return finChart({
+    title: typeof o.title === "function" ? o.title(mode) : o.title,
+    head: anaQyHead(o.key, mode), labels, series,
+    note: typeof o.note === "function" ? o.note(mode) : o.note,
+    height: o.height || 205});
+}
+/* 營收圖季／年：月營收加總成季營收／年營收，年增率跟去年同期同月份數比
+   （未滿季/年標示前幾月，不拿不完整期間跟完整期間硬比）。 */
+function anaRevChart(s, e, prefix, height) {
+  const months = (typeof FIN !== "undefined" && FIN && FIN.months) || [];
+  const rev = e.rev || [];
+  if (!months.length || !rev.some(r => r && isNum(r[0]))) return "";
+  const key = `${prefix}:${s.code}:rev`;
+  const mode = ANA_QY[key] === "y" ? "y" : "q";
+  const yearly = mode === "y";
+  const groups = [];
+  months.forEach((m, i) => {
+    const y = m.slice(0, 4), mo = +m.slice(5, 7);
+    const id = yearly ? y : `${y}Q${Math.ceil(mo / 3)}`;
+    if (!groups.length || groups.at(-1).id !== id)
+      groups.push({id, y, months: [], total: 0, any: false});
+    const g = groups.at(-1);
+    g.months.push(mo);
+    if (rev[i] && isNum(rev[i][0])) { g.total += rev[i][0]; g.any = true; }
+  });
+  const byId = {};
+  groups.forEach(g => { byId[g.id] = g; });
+  const full = yearly ? 12 : 3;
+  const usable = groups.filter((g, gi) =>
+    !(gi === 0 && g.months.length < full && groups.length > 1));
+  const kept = usable.slice(yearly ? -6 : -8);
+  const labels = kept.map(g => {
+    const base = yearly ? g.id + "年" : g.id;
+    return g.months.length < full ? `${base}（前${g.months.length}月）` : base;
+  });
+  const values = kept.map(g => g.any ? Math.round(g.total * 100) / 100 : null);
+  const yoy = kept.map(g => {
+    const prevId = yearly ? String(+g.y - 1)
+      : `${+g.y - 1}${g.id.slice(4)}`;
+    const prev = byId[prevId];
+    if (!g.any || !prev || !prev.any || !prev.total) return null;
+    // 去年同期只取相同月份加總，期間長短一致才比
+    let prevTotal = 0, ok = true;
+    g.months.forEach(mo => {
+      const j = months.indexOf(`${+g.y - 1}-${String(mo).padStart(2, "0")}`);
+      const v = j >= 0 && rev[j] ? rev[j][0] : null;
+      if (!isNum(v)) ok = false; else prevTotal += v;
+    });
+    return ok && prevTotal ? Math.round((g.total / prevTotal - 1) * 10000) / 100 : null;
+  });
+  const pctF = v => fmt(v) + "%", yiF = v => fmt(v) + " 億";
+  return finChart({
+    title: `圖：${esc(s.name)}（${s.code}）${yearly ? "年" : "季"}營收與年增率（${yearly ? "近6年" : "近8季"}）`,
+    head: anaQyHead(key, mode), labels, height: height || 205,
+    series: [
+      {name: `${yearly ? "年" : "季"}營收（億）`, color: "#38bdf8", type: "bar",
+       fmt: yiF, values},
+      {name: "年增率%", color: "#f59e0b", type: "line", axis: 1,
+       fmt: pctF, values: yoy}],
+    note: `藍柱是${yearly ? "年" : "季"}營收（月營收加總，左軸），橘線是跟去年同期的年增率（右軸）；未滿${yearly ? "年" : "季"}標示前幾月，年增率用相同月份比。柱子變高、橘線往上，營收動能在加速。`});
+}
+/* 財務圖表區每張圖自己的季／年按鈕（與上方「財報顯示」同步） */
+function finQyHead(label, yearly) {
+  return `<div class="fin-toggle"><span>${label}</span>` +
+    `<button type="button" data-fin-mode="q" class="${yearly ? "" : "on"}">季（近8季）</button>` +
+    `<button type="button" data-fin-mode="y" class="${yearly ? "on" : ""}">年（近6年）</button></div>`;
 }
 /* ===== 完整分析報告：公司簡介→營運→未來→籌碼→技術→估值同業→結論（白話） ===== */
 /* 法人歷史序列與個股最新法人欄位對齊（Chia 2026-12-22 達欣工 2535）：
@@ -10327,30 +10442,31 @@ function renderArticle(s, e) {
     P.push(`<p><b>${esc(s.revenueMonthLabel||"最新月")}營收年增 ${fmt(s.revenueMonthYoY)}%，累積營收年增 ${isNum(s.revenueCumYoY)?fmt(s.revenueCumYoY)+"%":"—"}，月增 ${isNum(s.revenueMonthMoM)?fmt(s.revenueMonthMoM)+"%":"—"}</b></p>`);
   if (isNum(s.rev3mAvg) && isNum(s.rev12mAvg))
     P.push(`<p><b>近三個月的平均營收${s.rev3mAvg>=s.rev12mAvg?"大於":"小於"}近12月的平均營收</b>，營收動能${s.rev3mAvg>=s.rev12mAvg?"在往上":"在放緩"}。</p>`);
-  if (isNum(s.revenueMonthYoY) || (isNum(s.rev3mAvg) && isNum(s.rev12mAvg))) {
-    const mLb = (typeof FIN !== "undefined" && FIN && FIN.months || []).slice(-12);
-    P.push(artChart(`圖：${esc(s.name)}（${s.code}）月營收與年增率（近12月）`, mLb.map(m => m.slice(2)), [
-      {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yiF,
-       values: (e.rev || []).slice(-12).map(r => r[0])},
-      {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pctF,
-       values: (e.rev || []).slice(-12).map(r => r[1])}],
-      "藍柱是每月營收（億元，左軸），橘線是年增率（右軸）；柱子變高、橘線往上，代表營收動能在加速，反之就是在放緩。"));
-  }
+  if (isNum(s.revenueMonthYoY) || (isNum(s.rev3mAvg) && isNum(s.rev12mAvg)))
+    P.push(anaRevChart(s, e, "art", 215));
   const gm = last(e.gm), om = last(e.om);
   if (isNum(gm)) {
     P.push(`<p>最新單季毛利率 ${fmt(gm)}%${s.grossMarginUp2Q?"，連續兩季改善":""}，營業利益率 ${isNum(om)?fmt(om)+"%":"—"}。</p>`);
-    P.push(artChart(`圖：${esc(s.name)}（${s.code}）三率走勢（近8季，%）`, qLb, [
-      {name: "毛利率", color: "#38bdf8", type: "line", values: qVals(e.gm), fmt: pctF},
-      {name: "營業利益率", color: "#f59e0b", type: "line", values: qVals(e.om), fmt: pctF},
-      {name: "淨利率", color: "#34d399", type: "line", values: qVals(e.nm), fmt: pctF}],
-      "三條線一起往上，代表不只賣得多、賺的比例也在變好；毛利率先掉，通常是價格或成本先出問題。"));
+    P.push(anaQyChart({key: `art:${s.code}:rates`, quarters: FIN.quarters || [],
+      title: m => `圖：${esc(s.name)}（${s.code}）三率走勢（${m === "y" ? "近6年平均" : "近8季"}，%）`,
+      series: [
+        {name: "毛利率", color: "#38bdf8", type: "line", values: e.gm, fmt: pctF, how: "avg"},
+        {name: "營業利益率", color: "#f59e0b", type: "line", values: e.om, fmt: pctF, how: "avg"},
+        {name: "淨利率", color: "#34d399", type: "line", values: e.nm, fmt: pctF, how: "avg"}],
+      note: m => (m === "y" ? "年三率為該年各季平均；" : "") +
+        "三條線一起往上，代表不只賣得多、賺的比例也在變好；毛利率先掉，通常是價格或成本先出問題。",
+      height: 215}));
   }
   if (isNum(last(e.eps))) {
     P.push(`<p>最新單季 EPS ${fmt(last(e.eps))} 元${isNum(s.epsYoY)?`，年增 ${fmt(s.epsYoY)}%`:""}；近四季 EPS 合計 ${ttmEps ?? "—"} 元。</p>`);
-    P.push(artChart(`圖：${esc(s.name)}（${s.code}）單季 EPS（近8季，元）`, qLb, [
-      {name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
-       values: qVals(e.eps), fmt: v => fmt(v) + " 元"}],
-      "每一根柱子是一季賺的錢（紅正綠負）；柱子一季比一季高，獲利在成長，本益比的「本」才站得住。"));
+    P.push(anaQyChart({key: `art:${s.code}:eps`, quarters: FIN.quarters || [],
+      title: m => `圖：${esc(s.name)}（${s.code}）${m === "y" ? "年" : "單季"} EPS（${m === "y" ? "近6年" : "近8季"}，元）`,
+      series: [{name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
+        values: e.eps, fmt: v => fmt(v) + " 元", how: "sum"}],
+      note: m => m === "y"
+        ? "每一根柱子是一年賺的錢（各季加總，紅正綠負；未滿四季標示前幾季）；一年比一年高，獲利在成長。"
+        : "每一根柱子是一季賺的錢（紅正綠負）；柱子一季比一季高，獲利在成長，本益比的「本」才站得住。",
+      height: 215}));
   }
   if (isNum(s.dividendYield)) {
     P.push(`<p>目前殖利率 ${fmt(s.dividendYield)}%。</p>`);
@@ -10367,18 +10483,25 @@ function renderArticle(s, e) {
   }
   if (isNum(last(e.roe)) || isNum(last(e.roa))) {
     P.push(`<p>觀察 ROA 及 ROE：最新單季 ROE（年化）${isNum(last(e.roe))?fmt(last(e.roe))+"%":"—"}、ROA ${isNum(last(e.roa))?fmt(last(e.roa))+"%":"—"}，表現${isNum(last(e.roe)) && last(e.roe) > 10 ? "不錯" : "要再觀察"}。</p>`);
-    P.push(artChart(`圖：${esc(s.name)}（${s.code}）ROE / ROA（近8季單季年化，%）`, qLb, [
-      {name: "ROE", color: "#a78bfa", type: "line", values: qVals(e.roe), fmt: pctF},
-      {name: "ROA", color: "#38bdf8", type: "line", values: qVals(e.roa), fmt: pctF}],
-      "ROE 是股東的錢賺錢的效率，ROA 是全部資產的效率；兩條線穩定在高檔，代表這家公司用錢的本事不錯。"));
+    P.push(anaQyChart({key: `art:${s.code}:roe`, quarters: FIN.quarters || [],
+      title: m => `圖：${esc(s.name)}（${s.code}）ROE / ROA（${m === "y" ? "近6年平均" : "近8季單季年化"}，%）`,
+      series: [
+        {name: "ROE", color: "#a78bfa", type: "line", values: e.roe, fmt: pctF, how: "avg"},
+        {name: "ROA", color: "#38bdf8", type: "line", values: e.roa, fmt: pctF, how: "avg"}],
+      note: m => (m === "y" ? "年為各季平均；" : "") +
+        "ROE 是股東的錢賺錢的效率，ROA 是全部資產的效率；兩條線穩定在高檔，代表這家公司用錢的本事不錯。",
+      height: 215}));
   }
   if (isNum(last(e.debtR))) {
     P.push(`<p>負債比 ${fmt(last(e.debtR))}%，${last(e.debtR) < 50 ? "借錢比例不高，財務狀況穩健" : "借錢比例偏高，要留意償債能力"}。</p>`);
-    P.push(artChart(`圖：${esc(s.name)}（${s.code}）財務體質（近8季季末）`, qLb, [
-      {name: "負債比%", color: "#e11d48", type: "line", values: qVals(e.debtR), fmt: pctF},
-      {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1,
-       values: qVals(e.currR), fmt: v => fmt(v) + " 倍"}],
-      "紅線負債比越低借錢越少；藍線流動比（右軸）1.5 倍以上，短期還款比較沒壓力。"));
+    P.push(anaQyChart({key: `art:${s.code}:debt`, quarters: FIN.quarters || [],
+      title: m => `圖：${esc(s.name)}（${s.code}）財務體質（${m === "y" ? "近6年年末" : "近8季季末"}）`,
+      series: [
+        {name: "負債比%", color: "#e11d48", type: "line", values: e.debtR, fmt: pctF, how: "last"},
+        {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1,
+         values: e.currR, fmt: v => fmt(v) + " 倍", how: "last"}],
+      note: "紅線負債比越低借錢越少；藍線流動比（右軸）1.5 倍以上，短期還款比較沒壓力。",
+      height: 215}));
   }
   if (isNum(peNow) && ttmEps)
     P.push(`<p>${esc(s.name)}（${s.code}）股價 ${fmt(s.close)} 元，對照近四季 EPS ${ttmEps} 元，本益比約 <b>${fmt(peNow,1)} 倍</b>。` +
@@ -10523,47 +10646,47 @@ function renderFullReport(s, e) {
     [{name: "市值（億）", color: "#38bdf8", type: "bar",
       values: peerMcap.map(o => o.v), fmt: v => fmtInt(v) + " 億"}],
     `同產業市值前幾名；${esc(s.name)}目前約 ${isNum(mcap) ? fmtInt(mcap) : "—"} 億元，市值越大在同業份量越重。`) : "";
-  const mLb = ((typeof FIN !== "undefined" && FIN && FIN.months) || []).slice(-12);
-  const revChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）月營收與年增率（近12月）`, mLb.map(m => m.slice(2)), [
-      {name: "月營收（億）", color: "#38bdf8", type: "bar", fmt: yiF,
-       values: (e.rev || []).slice(-12).map(r => r && r[0])},
-      {name: "年增率%", color: "#f59e0b", type: "line", axis: 1, fmt: pctF,
-       values: (e.rev || []).slice(-12).map(r => r && r[1])}],
-    "藍柱是每月營收（左軸），橘線是年增率（右軸）；柱子變高、橘線往上，營收動能在加速。");
-  const epsChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）單季 EPS（近8季，元）`, qLb, [
-      {name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
-       values: (e.eps || []).slice(-8), fmt: v => fmt(v) + " 元"}],
-    "每一根柱子是一季賺的錢（紅正綠負）；一季比一季高，獲利在成長。");
-  const ratesChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）三率走勢（近8季，%）`, qLb, [
-      {name: "毛利率", color: "#38bdf8", type: "line",
-       values: (e.gm || []).slice(-8), fmt: pctF},
-      {name: "營業利益率", color: "#f59e0b", type: "line",
-       values: (e.om || []).slice(-8), fmt: pctF},
-      {name: "淨利率", color: "#34d399", type: "line",
-       values: (e.nm || []).slice(-8), fmt: pctF}],
-    "三條線一起往上，代表不只賣得多、賺的比例也在變好；毛利率先掉，通常是價格或成本先出問題。");
-  const roeChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）ROE / ROA（近8季單季年化，%）`, qLb, [
-      {name: "ROE", color: "#a78bfa", type: "line",
-       values: (e.roe || []).slice(-8), fmt: pctF},
-      {name: "ROA", color: "#38bdf8", type: "line",
-       values: (e.roa || []).slice(-8), fmt: pctF}],
-    "ROE 是股東的錢賺錢的效率，ROA 是全部資產的效率；穩定在高檔，代表用錢的本事不錯。");
-  const ocfChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）營業現金流（近8季，億元）`, qLb, [
-      {name: "營業現金流", color: "#38bdf8", type: "bar", colorBySign: true,
-       values: (e.ocf || []).slice(-8), fmt: yiF}],
-    "紅柱是本業現金淨流入、綠柱是淨流出；賺錢又收得到現金，獲利品質比較扎實。");
-  const debtChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）財務體質（近8季季末）`, qLb, [
-      {name: "負債比%", color: "#e11d48", type: "line",
-       values: (e.debtR || []).slice(-8), fmt: pctF},
+  const revChart = anaRevChart(s, e, "full");
+  const epsChart = anaQyChart({key: `full:${s.code}:eps`,
+    quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+    title: m => `圖：${esc(s.name)}（${s.code}）${m === "y" ? "年" : "單季"} EPS（${m === "y" ? "近6年" : "近8季"}，元）`,
+    series: [{name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
+      values: e.eps, fmt: v => fmt(v) + " 元", how: "sum"}],
+    note: m => m === "y"
+      ? "每一根柱子是一年賺的錢（各季加總，紅正綠負；未滿四季標示前幾季）；一年比一年高，獲利在成長。"
+      : "每一根柱子是一季賺的錢（紅正綠負）；一季比一季高，獲利在成長。"});
+  const ratesChart = anaQyChart({key: `full:${s.code}:rates`,
+    quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+    title: m => `圖：${esc(s.name)}（${s.code}）三率走勢（${m === "y" ? "近6年平均" : "近8季"}，%）`,
+    series: [
+      {name: "毛利率", color: "#38bdf8", type: "line", values: e.gm, fmt: pctF, how: "avg"},
+      {name: "營業利益率", color: "#f59e0b", type: "line", values: e.om, fmt: pctF, how: "avg"},
+      {name: "淨利率", color: "#34d399", type: "line", values: e.nm, fmt: pctF, how: "avg"}],
+    note: m => (m === "y" ? "年三率為該年各季平均；" : "") +
+      "三條線一起往上，代表不只賣得多、賺的比例也在變好；毛利率先掉，通常是價格或成本先出問題。"});
+  const roeChart = anaQyChart({key: `full:${s.code}:roe`,
+    quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+    title: m => `圖：${esc(s.name)}（${s.code}）ROE / ROA（${m === "y" ? "近6年平均" : "近8季單季年化"}，%）`,
+    series: [
+      {name: "ROE", color: "#a78bfa", type: "line", values: e.roe, fmt: pctF, how: "avg"},
+      {name: "ROA", color: "#38bdf8", type: "line", values: e.roa, fmt: pctF, how: "avg"}],
+    note: m => (m === "y" ? "年為各季平均；" : "") +
+      "ROE 是股東的錢賺錢的效率，ROA 是全部資產的效率；穩定在高檔，代表用錢的本事不錯。"});
+  const ocfChart = anaQyChart({key: `full:${s.code}:ocf`,
+    quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+    title: m => `圖：${esc(s.name)}（${s.code}）營業現金流（${m === "y" ? "近6年" : "近8季"}，億元）`,
+    series: [{name: "營業現金流", color: "#38bdf8", type: "bar", colorBySign: true,
+      values: e.ocf, fmt: yiF, how: "sum"}],
+    note: m => (m === "y" ? "年為各季加總（未滿四季標示前幾季）；" : "") +
+      "紅柱是本業現金淨流入、綠柱是淨流出；賺錢又收得到現金，獲利品質比較扎實。"});
+  const debtChart = anaQyChart({key: `full:${s.code}:debt`,
+    quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+    title: m => `圖：${esc(s.name)}（${s.code}）財務體質（${m === "y" ? "近6年年末" : "近8季季末"}）`,
+    series: [
+      {name: "負債比%", color: "#e11d48", type: "line", values: e.debtR, fmt: pctF, how: "last"},
       {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1,
-       values: (e.currR || []).slice(-8), fmt: v => fmt(v) + " 倍"}],
-    "紅線負債比越低借錢越少；藍線流動比（右軸）1.5 倍以上，短期還款比較沒壓力。");
+       values: e.currR, fmt: v => fmt(v) + " 倍", how: "last"}],
+    note: "紅線負債比越低借錢越少；藍線流動比（右軸）1.5 倍以上，短期還款比較沒壓力。"});
   const yoyOf = a => {
     if (!a || a.length < 5) return null;
     const cur = a[a.length - 1], ly = a[a.length - 5];
@@ -10577,16 +10700,19 @@ function renderFullReport(s, e) {
     {label: "營業現金流（億）", value: yoyOf(e.ocf),
      text: isNum(yoyOf(e.ocf)) ? signed(yoyOf(e.ocf)) + " 億" : ""}],
     "紅柱比去年同季好、綠柱比去年同季差；三項一起看，才知道成長有沒有變成現金。");
-  const clChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）合約負債（近8季季末，億元）`, qLb, [
-      {name: "合約負債", color: "#34d399", type: "bar",
-       values: (e.cl || []).slice(-8), fmt: yiF}],
-    "合約負債是客戶先付的錢；柱子變高，代表在手訂單在累積，之後要交貨認列營收。");
-  const icfChart = anaChart(
-    `圖：${esc(s.name)}（${s.code}）投資現金流（近8季，億元）`, qLb, [
-      {name: "投資現金流", color: "#38bdf8", type: "bar", colorBySign: true,
-       values: (e.icf || []).slice(-8), fmt: yiF}],
-    "負值（綠柱）代表花錢擴產/投資；持續大額流出要看之後營收有沒有跟上。");
+  const clChart = anaQyChart({key: `full:${s.code}:cl`,
+    quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+    title: m => `圖：${esc(s.name)}（${s.code}）合約負債（${m === "y" ? "近6年年末" : "近8季季末"}，億元）`,
+    series: [{name: "合約負債", color: "#34d399", type: "bar",
+      values: e.cl, fmt: yiF, how: "last", extraChange: true}],
+    note: m => `合約負債是客戶先付的錢；柱子變高，代表在手訂單在累積，之後要交貨認列營收。點選看較上${m === "y" ? "年" : "季"}增減。`});
+  const icfChart = anaQyChart({key: `full:${s.code}:icf`,
+    quarters: (typeof FIN !== "undefined" && FIN && FIN.quarters) || [],
+    title: m => `圖：${esc(s.name)}（${s.code}）投資現金流（${m === "y" ? "近6年" : "近8季"}，億元）`,
+    series: [{name: "投資現金流", color: "#38bdf8", type: "bar", colorBySign: true,
+      values: e.icf, fmt: yiF, how: "sum"}],
+    note: m => (m === "y" ? "年為各季加總（未滿四季標示前幾季）；" : "") +
+      "負值（綠柱）代表花錢擴產/投資；持續大額流出要看之後營收有沒有跟上。"});
   const momChart = anaBars(
     `圖：${esc(s.name)}（${s.code}）營收動能（平均月營收，億元）`, [
       {label: "近3月平均", value: isNum(s.rev3mAvg) ? s.rev3mAvg : null,
@@ -10808,6 +10934,7 @@ function renderDetailFin(s) {
       color: "#a78bfa", type: "line", axis: 2, fmt: v => fmt(v) + " 元",
       values: epsPrice, extra: epsPriceExtra});
   html += finChart({title: `${esc(s.name)}（${s.code}）每股盈餘 EPS VS 股價（${yearly ? "年" : "單季"}，元）`,
+    head: finQyHead("EPS 顯示", yearly),
     labels: eps.labels, series: epsSeries,
     note: yearly ? "年 EPS 為該年各季加總；未滿四季的年度標示前幾季。紫線為年末股價。" : "紫線為季末股價，點選看股價季增減。"});
   // 月營收三圖（近 5 年，不受年/季切換影響）
@@ -10934,6 +11061,7 @@ function renderDetailFin(s) {
     ? v * 1e5 / s.sharesOutstanding : null;
   const ocfPs = ocfP.values.map(perShare);
   html += finChart({title: `${esc(s.name)}（${s.code}）稅後淨利VS營業現金流（${yearly ? "年" : "季，近三年"}）`,
+    head: finQyHead("現金流顯示", yearly),
     labels: ocfP.labels, toggleKey: "cf",
     series: [
       {name: "每股盈餘", color: "#f59e0b", type: "bar", values: epsP.values,
@@ -10948,6 +11076,7 @@ function renderDetailFin(s) {
     </tbody></table></div>`;
   const debtP = pick(e.debtR || [], "last"), currP = pick(e.currR || [], "last");
   html += finChart({title: `${esc(s.name)}（${s.code}）財務體質（${yearly ? "年末" : "季末"}）`,
+    head: finQyHead("財務體質顯示", yearly),
     labels: debtP.labels, toggleKey: "bs",
     series: [
       {name: "負債比%", color: "#e11d48", type: "line", values: debtP.values, fmt: pct},
@@ -11058,7 +11187,8 @@ function renderDetailFin(s) {
        values: invRatio, fmt: v => fmt(v) + " 倍", extra: invRatioExtra}],
     note: `存銷比＝存貨÷${invYearly ? "年" : "季"}營收，越高代表存貨相對賣得慢；點選看增減率，缺季顯示空白。`});
   const cl = pick(e.cl, "last");
-  html += finChart({title: `${esc(s.name)}（${s.code}）合約負債（${yearly ? "年末" : "季末"}，億元）`, labels: cl.labels,
+  html += finChart({title: `${esc(s.name)}（${s.code}）合約負債（${yearly ? "年末" : "季末"}，億元）`,
+    head: finQyHead("合約負債顯示", yearly), labels: cl.labels,
     series: [{name: "合約負債", color: "#34d399", type: "bar", values: cl.values, fmt: yi,
               extra: pickExtra(e.cl, "last")}],
     note: `點選看本${yearly ? "年" : "季"}較上${yearly ? "年" : "季"}增減率；流動＋非流動合約負債，無此科目或回補中顯示空白。`});
