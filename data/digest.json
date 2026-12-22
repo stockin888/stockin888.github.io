@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-22 19:10 (Asia/Taipei)",
+ "generatedAt": "2026-12-22 19:53 (Asia/Taipei)",
  "date": "2026-12-22",
  "sample": false,
  "summary": {
@@ -687,13 +687,13 @@
   ],
   "headline": "加權指數 38,667.49（▼853.20）；上漲 833 檔／下跌 916 檔；三大法人賣超 191.3 億元",
   "futuresNight": {
-   "value": 38524.0,
-   "change": -428.0,
-   "changePct": -1.0987882522078456,
+   "value": 38330.0,
+   "change": -622.0,
+   "changePct": -1.5968371328814952,
    "prevClose": 38952.0,
-   "time": "19:10",
+   "time": "19:50",
    "date": "2026-12-22",
-   "updatedAt": "2026-12-22 19:10:00"
+   "updatedAt": "2026-12-22 19:52:00"
   }
  },
  "article": {
@@ -717,7 +717,7 @@
     "subtitle": "日盤收 38,952 點下跌 921 點，期現貨維持正價差 285 點",
     "paragraphs": [
      "【最新期貨日盤收盤數據（12/22）】臺指期終場收在 38,952 點，較前一交易日下跌 921 點，盤中高 39,850 點、低 38,743 點，成交量 51,958 口。與加權指數現貨收盤價（38,667.49 點）相比，臺指期維持約 284.51 點的正價差，顯示期貨市場氣氛仍比現貨略微偏多。",
-     "【夜盤最新】台指期夜盤 19:10 報 38,524 點，較日盤收盤下跌 428 點（-1.10%）（夜盤日期 2026-12-22，資料時間 2026-12-22 19:10:00）。"
+     "【夜盤最新】台指期夜盤 19:50 報 38,330 點，較日盤收盤下跌 622 點（-1.60%）（夜盤日期 2026-12-22，資料時間 2026-12-22 19:52:00）。"
     ],
     "verdict": "夜盤偏弱就像隔日開盤先下毛毛雨，留意賣壓，現貨法人方向確認前不要急著接。"
    },
@@ -751,9 +751,9 @@
    {
     "key": "calendar",
     "title": "5. 重大訊息與除權息預告",
-    "subtitle": "重訊 1043 則・除權息預告 14 檔",
+    "subtitle": "重訊 1045 則・除權息預告 14 檔",
     "paragraphs": [
-     "最新重大訊息（共累積 1043 則，更新 2026-12-22 19:03）：2026-12-22 19:01 王道銀行（2897）王道銀行公告購置不動產；2026-12-22 19:01 王道銀行（2897）公告本行董事會通過發行次順位金融債券額度新臺幣 肆拾億元整（或等值外幣）。；2026-12-22 18:58 臻鼎-KY（4958）代子公司禮鼎半導體科技(深圳)股份有限公司公告取得機器設備；2026-12-22 18:53 中環（2323）公告本公司處分有價證券；2026-12-22 18:53 中環（2323）公告本公司取得有價證券。",
+     "最新重大訊息（共累積 1045 則，更新 2026-12-22 19:43）：2026-12-22 19:11 大同（2371）本公司董事會通過解除經理人競業禁止之限制；2026-12-22 19:10 大同（2371）公告本公司經理人異動；2026-12-22 19:01 王道銀行（2897）王道銀行公告購置不動產；2026-12-22 19:01 王道銀行（2897）公告本行董事會通過發行次順位金融債券額度新臺幣 肆拾億元整（或等值外幣）。；2026-12-22 18:58 臻鼎-KY（4958）代子公司禮鼎半導體科技(深圳)股份有限公司公告取得機器設備。",
      "近期除權息預告：2026-12-22 中華化（1727）除權・現金增資配股率 0.107796・認購價 48 元；2026-12-22 穎漢（4562）除權・現金增資配股率 0.149064・認購價 18 元；2026-12-22 榮惠-KY創（6924）除權・現金增資配股率 0.0790341・認購價 90 元；2026-12-23 可成（2474）除息・現金股利 3.32 元；2026-12-23 八方雲集（2753）除息・現金股利 4.95 元。"
     ],
     "verdict": "重訊與除權息是隔日個股波動的引線，先看有沒有持股在名單上，再決定要不要調整。"
@@ -762,7 +762,7 @@
   "watchPoints": [
    {
     "title": "今晚夜盤與美股續航力",
-    "body": "台指期夜盤最新 38,524 點（-428 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
+    "body": "台指期夜盤最新 38,330 點（-622 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
    },
    {
     "title": "法人賣壓是否收斂",
@@ -2100,10 +2100,10 @@
       "changePct": -0.72,
       "volume": 18090,
       "foreignNet": -2376,
-      "trustNet": 3099,
+      "trustNet": 2643,
       "dealerNet": -119,
       "dealerHedgeNet": 55,
-      "instNet": 659,
+      "instNet": 203,
       "marginChange": null,
       "shortChange": null,
       "shortMarginRatio": null,
@@ -2564,10 +2564,10 @@
       "changePct": -0.72,
       "volume": 18090,
       "foreignNet": -2376,
-      "trustNet": 3099,
+      "trustNet": 2643,
       "dealerNet": -119,
       "dealerHedgeNet": 55,
-      "instNet": 659,
+      "instNet": 203,
       "marginChange": null,
       "shortChange": null,
       "shortMarginRatio": null,
@@ -3126,10 +3126,10 @@
       "changePct": -0.72,
       "volume": 18090,
       "foreignNet": -2376,
-      "trustNet": 3099,
+      "trustNet": 2643,
       "dealerNet": -119,
       "dealerHedgeNet": 55,
-      "instNet": 659,
+      "instNet": 203,
       "marginChange": null,
       "shortChange": null,
       "shortMarginRatio": null,
@@ -3620,68 +3620,6 @@
       "activeEtfDate": "2026-12-22"
      },
      {
-      "code": "3231",
-      "name": "緯創",
-      "industry": "電腦及週邊設備業",
-      "close": 148.0,
-      "changePct": -2.95,
-      "volume": 20677,
-      "foreignNet": -1788,
-      "trustNet": 1654,
-      "dealerNet": -1699,
-      "dealerHedgeNet": 8,
-      "instNet": -1826,
-      "marginChange": 60,
-      "shortChange": 31,
-      "shortMarginRatio": 1.3,
-      "brokerMainNet": -3945,
-      "brokerBuySellDiff": 120,
-      "brokerConcentration": -19.08,
-      "chipConcentration": -19.08,
-      "brokerDiffDate": "2026-12-22",
-      "instDate": "2026-12-22",
-      "marginDate": "2026-12-21",
-      "sblNet": 294,
-      "sblDate": "2026-12-21",
-      "turnoverRate": 0.6,
-      "brokerDiff5d": 66,
-      "brokerDiffDays": 5,
-      "brokerDate": "2026-12-22",
-      "brokerSource": "Yahoo股市主力進出",
-      "foreignHoldingRatio": 33.91,
-      "foreignHoldingPrevRatio": 33.68,
-      "foreignHoldingChangePp": 0.23,
-      "bigHolder400Ratio": 68.71,
-      "bigHolder400PrevRatio": 69.47,
-      "bigHolder400ChangePp": -0.76,
-      "holderDate": "2026-12-18",
-      "ma5": 147.2,
-      "ma20": 155.57,
-      "ma60": 170.47,
-      "ma240": 157.33,
-      "rsi": 33.0,
-      "rsi1": 0.0,
-      "rsi5": 45.2,
-      "prevVolume": 23832,
-      "activeEtfBuyLots": 964.0,
-      "activeEtfAdjLots": null,
-      "activeEtfDetail": [
-       {
-        "etf": "00992A",
-        "lots": 1553.0
-       },
-       {
-        "etf": "00406A",
-        "lots": -1000.0
-       },
-       {
-        "etf": "00412A",
-        "lots": 411.0
-       }
-      ],
-      "activeEtfDate": "2026-12-22"
-     },
-     {
       "code": "6531",
       "name": "愛普*",
       "industry": "半導體業",
@@ -3897,6 +3835,64 @@
        {
         "etf": "00985A",
         "lots": 730.0
+       }
+      ],
+      "activeEtfDate": "2026-12-22"
+     },
+     {
+      "code": "3231",
+      "name": "緯創",
+      "industry": "電腦及週邊設備業",
+      "close": 148.0,
+      "changePct": -2.95,
+      "volume": 20677,
+      "foreignNet": -1788,
+      "trustNet": 1654,
+      "dealerNet": -1699,
+      "dealerHedgeNet": 8,
+      "instNet": -1826,
+      "marginChange": 60,
+      "shortChange": 31,
+      "shortMarginRatio": 1.3,
+      "brokerMainNet": -3945,
+      "brokerBuySellDiff": 120,
+      "brokerConcentration": -19.08,
+      "chipConcentration": -19.08,
+      "brokerDiffDate": "2026-12-22",
+      "instDate": "2026-12-22",
+      "marginDate": "2026-12-21",
+      "sblNet": 294,
+      "sblDate": "2026-12-21",
+      "turnoverRate": 0.6,
+      "brokerDiff5d": 66,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-22",
+      "brokerSource": "Yahoo股市主力進出",
+      "foreignHoldingRatio": 33.91,
+      "foreignHoldingPrevRatio": 33.68,
+      "foreignHoldingChangePp": 0.23,
+      "bigHolder400Ratio": 68.71,
+      "bigHolder400PrevRatio": 69.47,
+      "bigHolder400ChangePp": -0.76,
+      "holderDate": "2026-12-18",
+      "ma5": 147.2,
+      "ma20": 155.57,
+      "ma60": 170.47,
+      "ma240": 157.33,
+      "rsi": 33.0,
+      "rsi1": 0.0,
+      "rsi5": 45.2,
+      "prevVolume": 23832,
+      "activeEtfBuyLots": 553.0,
+      "activeEtfAdjLots": 516.6,
+      "activeEtfDetail": [
+       {
+        "etf": "00992A",
+        "lots": 1553.0
+       },
+       {
+        "etf": "00406A",
+        "lots": -1000.0
        }
       ],
       "activeEtfDate": "2026-12-22"
