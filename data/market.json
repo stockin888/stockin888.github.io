@@ -1,9 +1,13 @@
 {
  "meta": {
   "dataDate": "2026-12-22",
-  "updatedAt": "2026-12-22 15:16 (Asia/Taipei)",
+  "updatedAt": "2026-12-22 15:22 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [],
+  "sourceErrors": [
+   "上櫃個股: Expecting value: line 1 column 1 (char 0)",
+   "三大法人（上櫃）: 上櫃三大法人近10日皆無資料：None",
+   "外資持股比（上櫃）: 上櫃外資持股無可用資料列"
+  ],
   "foreignHoldingDate": "2026-12-21",
   "holderDate": "2026-12-18",
   "holdingsHistory": {
@@ -11,11 +15,11 @@
    "holderSnapshots": 11
   },
   "branchCoverage": {
-   "covered": 2003,
-   "diffCovered": 2003,
-   "mainCovered": 2003,
-   "bothCovered": 2003,
-   "total": 2328,
+   "covered": 1103,
+   "diffCovered": 1103,
+   "mainCovered": 1103,
+   "bothCovered": 1103,
+   "total": 1318,
    "date": "2026-12-21",
    "diffDate": "2026-12-21",
    "mainDate": "2026-12-21",
@@ -95,7 +99,7 @@
     "00993A(2026-12-21)",
     "00994A(2026-12-21)",
     "00995A(2026-12-21)",
-    "00997A(2026-12-18)",
+    "00997A(2026-12-21)",
     "00998A(2026-12-21)",
     "00999A(2026-12-21)"
    ],
@@ -152,8 +156,8 @@
    "snapshotDropped": []
   },
   "dataAudit": {
-   "checked": 2328,
-   "anomalyCount": 1995,
+   "checked": 1318,
+   "anomalyCount": 1095,
    "anomalies": [
     {
      "code": "1101",
@@ -457,26 +461,26 @@
     }
    ],
    "lag": {
-    "brokerDate": 1996,
-    "brokerDiffDate": 1996,
-    "instDate": 1996
+    "brokerDate": 1096,
+    "brokerDiffDate": 1096,
+    "instDate": 1096
    },
    "dataDate": "2026-12-22"
   },
-  "instDate": "2026-12-22",
-  "instDateMin": "2026-12-17",
+  "instDate": "2026-12-21",
+  "instDateMin": "2026-12-18",
   "blankCoverage": {
-   "foreignHoldingRatio": 1996,
-   "bigHolder400Ratio": 1996,
-   "bigHolder400PrevRatio": 1028,
-   "foreignNet": 1916,
-   "marginBalance": 1875,
-   "sblNet": 1887,
-   "industry": 1986,
-   "epsQuarter": 1971,
-   "grossMargin": 1966,
-   "dividendCashAnnual": 1471,
-   "pe": 1554
+   "foreignHoldingRatio": 1096,
+   "bigHolder400Ratio": 1096,
+   "bigHolder400PrevRatio": 581,
+   "foreignNet": 1088,
+   "marginBalance": 1064,
+   "sblNet": 1066,
+   "industry": 1089,
+   "epsQuarter": 1074,
+   "grossMargin": 1076,
+   "dividendCashAnnual": 853,
+   "pe": 880
   }
  },
  "indices": [
@@ -4150,97 +4154,87 @@
  ],
  "institutionalDate": "2026-12-22",
  "breadth": {
-  "up": 1044,
-  "down": 749,
-  "flat": 203,
-  "limitUp": 59,
-  "limitDown": 10
+  "up": 453,
+  "down": 526,
+  "flat": 117,
+  "limitUp": 20,
+  "limitDown": 6
  },
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 2794.2,
-   "changePct": -0.17
+   "turnoverValue": 2166.9,
+   "changePct": -0.6
   },
   {
    "name": "電子零組件業",
-   "turnoverValue": 1320.1,
-   "changePct": -4.57
+   "turnoverValue": 1249.1,
+   "changePct": -5.02
   },
   {
    "name": "通信網路業",
-   "turnoverValue": 774.0,
-   "changePct": 1.44
+   "turnoverValue": 600.8,
+   "changePct": 0.42
   },
   {
    "name": "電腦及週邊設備業",
-   "turnoverValue": 677.9,
-   "changePct": -1.0
+   "turnoverValue": 598.2,
+   "changePct": -1.88
   },
   {
    "name": "金融保險業",
-   "turnoverValue": 407.6,
-   "changePct": -2.11
+   "turnoverValue": 409.3,
+   "changePct": -2.12
   },
   {
    "name": "電機機械",
-   "turnoverValue": 366.9,
-   "changePct": 2.54
+   "turnoverValue": 360.1,
+   "changePct": 2.83
   },
   {
    "name": "其他電子業",
-   "turnoverValue": 350.4,
-   "changePct": -1.16
-  },
-  {
-   "name": "光電業",
-   "turnoverValue": 205.4,
-   "changePct": 1.45
-  },
-  {
-   "name": "資訊服務業",
-   "turnoverValue": 183.9,
-   "changePct": 2.04
+   "turnoverValue": 291.0,
+   "changePct": -2.04
   },
   {
    "name": "塑膠工業",
-   "turnoverValue": 170.5,
+   "turnoverValue": 172.3,
    "changePct": -4.82
   },
   {
+   "name": "光電業",
+   "turnoverValue": 169.9,
+   "changePct": 0.7
+  },
+  {
+   "name": "資訊服務業",
+   "turnoverValue": 110.1,
+   "changePct": 1.23
+  },
+  {
    "name": "數位雲端",
-   "turnoverValue": 125.3,
-   "changePct": 7.83
+   "turnoverValue": 88.3,
+   "changePct": 7.87
   },
   {
    "name": "航運業",
-   "turnoverValue": 83.6,
+   "turnoverValue": 84.2,
    "changePct": 0.26
   },
   {
    "name": "電子通路業",
-   "turnoverValue": 75.7,
-   "changePct": 0.99
+   "turnoverValue": 75.1,
+   "changePct": 0.96
   },
   {
    "name": "生技醫療業",
-   "turnoverValue": 70.3,
-   "changePct": 1.36
-  },
-  {
-   "name": "其他",
-   "turnoverValue": 56.2,
-   "changePct": 2.72
+   "turnoverValue": 59.9,
+   "changePct": 1.72
   },
   {
    "name": "玻璃陶瓷",
-   "turnoverValue": 54.0,
+   "turnoverValue": 54.3,
    "changePct": -1.83
-  },
-  {
-   "name": "文化創意業",
-   "turnoverValue": 32.4,
-   "changePct": 2.66
   },
   {
    "name": "油電燃氣業",
@@ -4248,34 +4242,44 @@
    "changePct": 1.19
   },
   {
-   "name": "建材營造",
-   "turnoverValue": 20.0,
-   "changePct": 1.15
+   "name": "其他",
+   "turnoverValue": 27.7,
+   "changePct": 3.54
   },
   {
    "name": "汽車工業",
-   "turnoverValue": 19.5,
-   "changePct": 2.99
+   "turnoverValue": 19.9,
+   "changePct": 2.98
+  },
+  {
+   "name": "建材營造",
+   "turnoverValue": 19.3,
+   "changePct": 1.19
   },
   {
    "name": "紡織纖維",
-   "turnoverValue": 16.5,
-   "changePct": 1.0
+   "turnoverValue": 16.7,
+   "changePct": 1.01
   },
   {
    "name": "鋼鐵工業",
-   "turnoverValue": 14.3,
-   "changePct": 0.51
+   "turnoverValue": 12.8,
+   "changePct": 0.67
   },
   {
    "name": "食品工業",
-   "turnoverValue": 12.7,
+   "turnoverValue": 12.6,
    "changePct": 0.31
   },
   {
    "name": "橡膠工業",
    "turnoverValue": 11.4,
    "changePct": -0.67
+  },
+  {
+   "name": "運動休閒",
+   "turnoverValue": 11.1,
+   "changePct": 1.15
   }
  ]
 }

@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-22 15:03 (Asia/Taipei)",
+ "generatedAt": "2026-12-22 15:22 (Asia/Taipei)",
  "date": "2026-12-22",
  "sample": false,
  "summary": {
@@ -13,14 +13,14 @@
     "changePct": -2.16
    }
   ],
-  "turnover": 8468.9,
+  "turnover": 7206.6,
   "turnoverNote": "上市＋上櫃個股成交值加總",
   "breadth": {
-   "up": 1044,
-   "down": 749,
-   "flat": 203,
-   "limitUp": 59,
-   "limitDown": 10
+   "up": 453,
+   "down": 526,
+   "flat": 117,
+   "limitUp": 20,
+   "limitDown": 6
   },
   "institutional": [
    {
@@ -41,106 +41,106 @@
    }
   ],
   "margin": {
-   "covered": 2201,
-   "marginChange": 14875,
-   "shortChange": 5517,
-   "marginBalance": 10208574,
-   "shortBalance": 218524
+   "covered": 1281,
+   "marginChange": -5150,
+   "shortChange": 5026,
+   "marginBalance": 8298429,
+   "shortBalance": 191503
   },
   "sectorStrong": [
    {
     "name": "數位雲端",
-    "turnoverValue": 125.3,
-    "changePct": 7.83
-   },
-   {
-    "name": "汽車工業",
-    "turnoverValue": 19.5,
-    "changePct": 2.99
+    "turnoverValue": 88.3,
+    "changePct": 7.87
    },
    {
     "name": "其他",
-    "turnoverValue": 56.2,
-    "changePct": 2.72
+    "turnoverValue": 27.7,
+    "changePct": 3.54
    },
    {
-    "name": "文化創意業",
-    "turnoverValue": 32.4,
-    "changePct": 2.66
+    "name": "汽車工業",
+    "turnoverValue": 19.9,
+    "changePct": 2.98
    },
    {
     "name": "電機機械",
-    "turnoverValue": 366.9,
-    "changePct": 2.54
+    "turnoverValue": 360.1,
+    "changePct": 2.83
+   },
+   {
+    "name": "生技醫療業",
+    "turnoverValue": 59.9,
+    "changePct": 1.72
    }
   ],
   "sectorWeak": [
    {
+    "name": "電子零組件業",
+    "turnoverValue": 1249.1,
+    "changePct": -5.02
+   },
+   {
     "name": "塑膠工業",
-    "turnoverValue": 170.5,
+    "turnoverValue": 172.3,
     "changePct": -4.82
    },
    {
-    "name": "電子零組件業",
-    "turnoverValue": 1320.1,
-    "changePct": -4.57
-   },
-   {
     "name": "金融保險業",
-    "turnoverValue": 407.6,
-    "changePct": -2.11
-   },
-   {
-    "name": "玻璃陶瓷",
-    "turnoverValue": 54.0,
-    "changePct": -1.83
+    "turnoverValue": 409.3,
+    "changePct": -2.12
    },
    {
     "name": "其他電子業",
-    "turnoverValue": 350.4,
-    "changePct": -1.16
+    "turnoverValue": 291.0,
+    "changePct": -2.04
+   },
+   {
+    "name": "電腦及週邊設備業",
+    "turnoverValue": 598.2,
+    "changePct": -1.88
    }
   ],
   "leadingByChange": [
    {
-    "code": "7801",
-    "name": "華芸科技",
-    "close": 71.1,
-    "changePct": 54.57,
-    "turnoverValue": 0.54,
-    "instNet": 80
-   },
-   {
-    "code": "7872",
-    "name": "登豐",
-    "close": 33.2,
-    "changePct": 22.96,
-    "turnoverValue": 0.17,
-    "instNet": 6
-   },
-   {
-    "code": "4565",
-    "name": "宏偉",
-    "close": 93.0,
-    "changePct": 10.19,
-    "turnoverValue": 0.45,
-    "instNet": 189
-   },
-   {
-    "code": "3163",
-    "name": "波若威",
-    "close": 379.5,
+    "code": "7823",
+    "name": "奧義賽博-KY創",
+    "close": 121.0,
     "changePct": 10.0,
-    "turnoverValue": 15.27,
-    "instNet": 236
+    "turnoverValue": 0.12,
+    "instNet": 74
    },
    {
-    "code": "3691",
-    "name": "碩禾",
-    "close": 132.0,
-    "changePct": 10.0,
-    "turnoverValue": 6.13,
-    "instNet": 333
+    "code": "4968",
+    "name": "立積",
+    "close": 89.2,
+    "changePct": 9.99,
+    "turnoverValue": 2.39,
+    "instNet": 154
+   },
+   {
+    "code": "6526",
+    "name": "達發",
+    "close": 925.0,
+    "changePct": 9.99,
+    "turnoverValue": 76.46,
+    "instNet": 372
+   },
+   {
+    "code": "2374",
+    "name": "佳能",
+    "close": 64.0,
+    "changePct": 9.97,
+    "turnoverValue": 14.57,
+    "instNet": -598
+   },
+   {
+    "code": "2379",
+    "name": "瑞昱",
+    "close": 850.0,
+    "changePct": 9.96,
+    "turnoverValue": 175.65,
+    "instNet": -970
    }
   ],
   "leadingByTurnover": [
@@ -149,7 +149,7 @@
     "name": "台積電",
     "close": 2145.0,
     "changePct": -2.28,
-    "turnoverValue": 472.96,
+    "turnoverValue": 497.99,
     "instNet": 8944
    },
    {
@@ -157,32 +157,32 @@
     "name": "聯發科",
     "close": 3730.0,
     "changePct": -2.61,
-    "turnoverValue": 289.91,
+    "turnoverValue": 308.41,
     "instNet": 2306
-   },
-   {
-    "code": "6285",
-    "name": "啟碁",
-    "close": 279.5,
-    "changePct": 0.9,
-    "turnoverValue": 215.07,
-    "instNet": 14972
    },
    {
     "code": "3037",
     "name": "欣興",
     "close": 586.0,
     "changePct": -9.98,
-    "turnoverValue": 210.84,
+    "turnoverValue": 218.89,
     "instNet": 696
    },
    {
-    "code": "3105",
-    "name": "穩懋",
-    "close": 579.0,
-    "changePct": -1.19,
-    "turnoverValue": 192.87,
-    "instNet": -4804
+    "code": "6285",
+    "name": "啟碁",
+    "close": 279.5,
+    "changePct": 0.9,
+    "turnoverValue": 217.73,
+    "instNet": 14972
+   },
+   {
+    "code": "2379",
+    "name": "瑞昱",
+    "close": 850.0,
+    "changePct": 9.96,
+    "turnoverValue": 175.65,
+    "instNet": -970
    }
   ],
   "leadingByInstBuy": [
@@ -191,7 +191,7 @@
     "name": "群益臺灣加權正2",
     "close": 7.79,
     "changePct": -5.23,
-    "turnoverValue": 34.34,
+    "turnoverValue": 34.67,
     "instNet": 133020
    },
    {
@@ -199,7 +199,7 @@
     "name": "元大台灣50正2",
     "close": 24.16,
     "changePct": -5.29,
-    "turnoverValue": 93.44,
+    "turnoverValue": 94.18,
     "instNet": 113827
    },
    {
@@ -207,7 +207,7 @@
     "name": "元大台灣50",
     "close": 90.45,
     "changePct": -2.9,
-    "turnoverValue": 85.18,
+    "turnoverValue": 90.48,
     "instNet": 54017
    },
    {
@@ -215,7 +215,7 @@
     "name": "達欣工",
     "close": 92.1,
     "changePct": 1.66,
-    "turnoverValue": 0.66,
+    "turnoverValue": 0.68,
     "instNet": 35586
    },
    {
@@ -223,11 +223,11 @@
     "name": "主動國泰動能高息",
     "close": 10.65,
     "changePct": -3.53,
-    "turnoverValue": 3.2,
+    "turnoverValue": 3.22,
     "instNet": 21419
    }
   ],
-  "stockCount": 2328,
+  "stockCount": 1318,
   "taiexIntraday": {
    "date": "2026-12-22",
    "prevClose": 39224.14,
@@ -676,36 +676,36 @@
    "updatedAt": "2026-12-22 13:30:00"
   },
   "tomorrowWatch": [
-   "漲跌家數接近（上漲 1044／下跌 749），盤面偏向個股表現，明日觀察資金集中族群",
-   "漲停家數 59 檔，短線情緒偏熱，明日留意漲停股開盤承接與追高風險",
+   "漲跌家數接近（上漲 453／下跌 526），盤面偏向個股表現，明日觀察資金集中族群",
+   "漲停家數 20 檔，短線情緒偏熱，明日留意漲停股開盤承接與追高風險",
    "外資賣超 158.1 億、投信賣超 33.3 億，法人同步調節，明日觀察賣壓是否減輕",
-   "融資增加 14,875 張（涵蓋 2201 檔），散戶追價進場，明日留意籌碼凌亂的震盪",
-   "今日強勢產業：數位雲端、汽車工業、其他，明日觀察是否續強或輪動",
-   "RSI 過熱（≥75）個股 101 檔，短線追高風險升高"
+   "融資減少 5,150 張（涵蓋 1281 檔），浮額退場，明日觀察籌碼沉澱後的承接",
+   "今日強勢產業：數位雲端、其他、汽車工業，明日觀察是否續強或輪動",
+   "RSI 過熱（≥75）個股 46 檔，短線追高風險升高"
   ],
-  "headline": "加權指數 38,667.49（▼853.20）；上漲 1044 檔／下跌 749 檔；三大法人賣超 191.3 億元",
+  "headline": "加權指數 38,667.49（▼853.20）；上漲 453 檔／下跌 526 檔；三大法人賣超 191.3 億元",
   "futuresNight": {
-   "value": 38688.0,
-   "change": -264.0,
-   "changePct": -0.6777572396796057,
+   "value": 38706.0,
+   "change": -246.0,
+   "changePct": -0.6315465187923599,
    "prevClose": 38952.0,
-   "time": "15:00",
+   "time": "15:20",
    "date": "2026-12-22",
-   "updatedAt": "2026-12-22 15:03:00"
+   "updatedAt": "2026-12-22 15:21:00"
   }
  },
  "article": {
   "title": "1222籌碼放大鏡",
   "headline": "指數下跌 853 點，外資賣超 158.1 億，法人站在賣方",
-  "intro": "今天的市場演了一齣「空頭重擊＋法人站在賣方」的重頭戲！台股加權指數下跌 853 點（-2.16%）、收在 38,667.49 點。成交金額 8,468.9 億元。籌碼面三大法人合計賣超 191.3 億元，其中外資賣超 158.1 億元、投信賣超 33.3 億元。",
+  "intro": "今天的市場演了一齣「空頭重擊＋法人站在賣方」的重頭戲！台股加權指數下跌 853 點（-2.16%）、收在 38,667.49 點。成交金額 7,206.6 億元。籌碼面三大法人合計賣超 191.3 億元，其中外資賣超 158.1 億元、投信賣超 33.3 億元。",
   "sections": [
    {
     "key": "taiex",
     "title": "1. 台股大盤",
-    "subtitle": "重挫 853 點收 38,667 點，上市櫃 59 檔亮燈漲停",
+    "subtitle": "重挫 853 點收 38,667 點，上市櫃 20 檔亮燈漲停",
     "paragraphs": [
-     "【今日收盤與盤勢結構（12/22）】終場收跌 853 點（-2.16%）、收在 38,667.49 點，仍在月線（20日均線 39,033 點）下方。收盤時上漲 1044 家、下跌 749 家，上市櫃合計 59 檔收漲停、10 檔收跌停。",
-     "【量能與權值表現】今日成交金額 8,468.9 億元；權王台積電（2330）盤中高 2,180 元、收在 2,145 元（下跌 2.28%）。綜觀本週，加權指數週線強彈 2,565 點（+7.11%），週線翻紅。【族群輪動】漲停亮燈以成交值計領先：瑞昱、達發、力旺、中磊、合勤控、新代、新唐、智易 等 59 檔，資金輪動快速、追價前先看隔日承接。強勢產業以數位雲端、汽車工業、其他為主，弱勢則是塑膠工業、電子零組件業、金融保險業。領漲個股：華芸科技（7801）+54.6%、登豐（7872）+23.0%、宏偉（4565）+10.2%。"
+     "【今日收盤與盤勢結構（12/22）】終場收跌 853 點（-2.16%）、收在 38,667.49 點，仍在月線（20日均線 39,033 點）下方。收盤時上漲 453 家、下跌 526 家，上市櫃合計 20 檔收漲停、6 檔收跌停。",
+     "【量能與權值表現】今日成交金額 7,206.6 億元；權王台積電（2330）盤中高 2,180 元、收在 2,145 元（下跌 2.28%）。綜觀本週，加權指數週線強彈 2,565 點（+7.11%），週線翻紅。【族群輪動】漲停亮燈以成交值計領先：瑞昱、達發、中磊、合勤控、新代、新唐、智易、楠梓電 等 20 檔，資金輪動快速、追價前先看隔日承接。強勢產業以數位雲端、其他、汽車工業為主，弱勢則是電子零組件業、塑膠工業、金融保險業。領漲個股：奧義賽博-KY創（7823）+10.0%、立積（4968）+10.0%、達發（6526）+10.0%。"
     ],
     "verdict": "今天的盤面像「各打各的巷戰」——漲跌家數接近，偏向個股表現，資金集中在哪個族群，比指數漲跌幾點更重要。"
    },
@@ -715,7 +715,7 @@
     "subtitle": "日盤收 38,952 點下跌 921 點，期現貨維持正價差 285 點",
     "paragraphs": [
      "【最新期貨日盤收盤數據（12/22）】臺指期終場收在 38,952 點，較前一交易日下跌 921 點，盤中高 39,850 點、低 38,743 點，成交量 51,958 口。與加權指數現貨收盤價（38,667.49 點）相比，臺指期維持約 284.51 點的正價差，顯示期貨市場氣氛仍比現貨略微偏多。",
-     "【夜盤最新】台指期夜盤 15:00 報 38,688 點，較日盤收盤下跌 264 點（-0.68%）（夜盤日期 2026-12-22，資料時間 2026-12-22 15:03:00）。"
+     "【夜盤最新】台指期夜盤 15:20 報 38,706 點，較日盤收盤下跌 246 點（-0.63%）（夜盤日期 2026-12-22，資料時間 2026-12-22 15:21:00）。"
     ],
     "verdict": "夜盤偏弱就像隔日開盤先下毛毛雨，留意賣壓，現貨法人方向確認前不要急著接。"
    },
@@ -728,12 +728,12 @@
      "外資買超前五（以張數計）：華南金（2880）+121,207 張、中信金（2891）+99,626 張、兆豐金（2886）+95,251 張、達欣工（2535）+35,587 張、南亞（1303）+33,138 張。",
      "投信買超前五（以張數計）：聯電（2303）+27,729 張、台塑化（6505）+25,505 張、大聯大（3702）+16,024 張、廣達（2382）+15,910 張、神達（3706）+14,527 張。",
      "【ETF 籌碼動態】已抓到 ETF 中，三大法人合計買超最多：群益臺灣加權正2（00685L，合計買超 +133,020 張，其中外資+1,444 張）；賣超最多則為主動中信台灣收益（00406A，合計賣超 143,307 張）。",
-     "融資增加 14,875 張（餘額 10,208,574 張，涵蓋 2201 檔），融券增加 5,517 張（餘額 218,524 張）。",
-     "分點主力（買賣超前15名）買超領先：群創（3481）+16,169 張、元大台灣50（0050）+15,707 張、長榮航（2618）+14,647 張（分點資料 2026-12-21，涵蓋 2003 檔）。",
-     "買賣家數差最集中：中磊（5388）-547 間、立端（6245）-473 間、瑞昱（2379）-454 間（家數差資料 2026-12-21，涵蓋 2003 檔；負值代表籌碼集中）。",
-     "借券賣出合計減少 76,598 張（借券資料 2026-12-21，涵蓋 2213 檔）。",
+     "融資減少 5,150 張（餘額 8,298,429 張，涵蓋 1281 檔），融券增加 5,026 張（餘額 191,503 張）。",
+     "分點主力（買賣超前15名）買超領先：群創（3481）+16,169 張、元大台灣50（0050）+15,707 張、長榮航（2618）+14,647 張（分點資料 2026-12-21，涵蓋 1103 檔）。",
+     "買賣家數差最集中：中磊（5388）-547 間、瑞昱（2379）-454 間、達發（6526）-436 間（家數差資料 2026-12-21，涵蓋 1103 檔；負值代表籌碼集中）。",
+     "借券賣出合計減少 73,926 張（借券資料 2026-12-21，涵蓋 1283 檔）。",
      "主力（三大法人合計）買超領先：群益臺灣加權正2（00685L）+133,020 張、元大台灣50正2（00631L）+113,827 張、元大台灣50（0050）+54,017 張。",
-     "今日六大策略篩選結果：熱門籌碼 12 檔、轉折策略 2 檔、營收成長+法人佈局 21 檔、毛利率連續增加兩季 392 檔、成長股類型 228 檔、超越大盤選股策略 262 檔、ETF主動出擊 3 檔（逐檔名單見下方策略分組與選股器）。"
+     "今日六大策略篩選結果：熱門籌碼 12 檔、轉折策略 2 檔、營收成長+法人佈局 21 檔、毛利率連續增加兩季 212 檔、成長股類型 135 檔、超越大盤選股策略 145 檔、ETF主動出擊 2 檔（逐檔名單見下方策略分組與選股器）。"
     ],
     "verdict": "指數與外資方向一致，就像退潮時船跟水一起往外退，法人站在賣方，賣壓還沒看到收斂訊號；先等賣壓縮小，不要急著逆勢接刀。"
    },
@@ -749,9 +749,9 @@
    {
     "key": "calendar",
     "title": "5. 重大訊息與除權息預告",
-    "subtitle": "重訊 840 則・除權息預告 14 檔",
+    "subtitle": "重訊 855 則・除權息預告 14 檔",
     "paragraphs": [
-     "最新重大訊息（共累積 840 則，更新 2026-12-22 13:52）：2026-12-22 13:47 微端（3285）公告本公司董事會委任薪資報酬委員；2026-12-22 13:45 新普（6121）代重要子公司新普科技（重慶）有限公司及子公司重慶貽百電子有 限公司公告董事會決議通過吸收合併案；2026-12-22 13:44 信邦（3023）(補充公告)公告本公司董事會決議於銅鑼科學園區以租地委建 興建廠房-簽訂機電工程合約；2026-12-22 13:41 力達-KY（4552）本公司受邀參加統一證券舉辦之線上法人說明會；2026-12-22 13:35 百容（2483）本公司董事會通過委任經理人案。",
+     "最新重大訊息（共累積 855 則，更新 2026-12-22 14:35）：2026-12-22 14:32 幸福（1108）公告本公司召開法人說明會相關資訊；2026-12-22 14:28 海華（3694）本公司受元大證券股份有限公司邀請召開法人說明會，說明公司營運概況與未來展望。；2026-12-22 14:27 天正國際（6654）本公司受邀參加凱基證券舉辦之線上法人說明會；2026-12-22 14:24 官田鋼（2017）公告本公司115年11月自結合併損益；2026-12-22 14:16 精確（3162）代子公司AI-CycleX Tech Limited公告赴大陸與其他投資股東 合資設立嘉興子公司。",
      "近期除權息預告：2026-12-22 中華化（1727）除權・現金增資配股率 0.107796・認購價 48 元；2026-12-22 穎漢（4562）除權・現金增資配股率 0.149064・認購價 18 元；2026-12-22 榮惠-KY創（6924）除權・現金增資配股率 0.0790341・認購價 90 元；2026-12-23 可成（2474）除息・現金股利 3.32 元；2026-12-23 八方雲集（2753）除息・現金股利 4.95 元。"
     ],
     "verdict": "重訊與除權息是隔日個股波動的引線，先看有沒有持股在名單上，再決定要不要調整。"
@@ -760,7 +760,7 @@
   "watchPoints": [
    {
     "title": "今晚夜盤與美股續航力",
-    "body": "台指期夜盤最新 38,688 點（-264 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
+    "body": "台指期夜盤最新 38,706 點（-246 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
    },
    {
     "title": "法人賣壓是否收斂",
@@ -768,7 +768,7 @@
    },
    {
     "title": "融資動向",
-    "body": "融資增加 14,875 張（涵蓋 2201 檔）；散戶追價進場，明日留意籌碼凌亂的震盪。"
+    "body": "融資減少 5,150 張（涵蓋 1281 檔）；浮額退場，明日觀察籌碼沉澱後的承接。"
    }
   ],
   "strategyGroups": [
@@ -785,7 +785,7 @@
       "industry": "通信網路業",
       "close": 279.5,
       "changePct": 0.9,
-      "volume": 74809,
+      "volume": 75734,
       "foreignNet": 8679,
       "trustNet": 5479,
       "dealerNet": 352,
@@ -803,7 +803,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 185,
       "sblDate": "2026-12-21",
-      "turnoverRate": 15.48,
+      "turnoverRate": 15.67,
       "brokerDiff5d": -199,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -834,7 +834,7 @@
       "industry": "通信網路業",
       "close": 55.8,
       "changePct": 9.84,
-      "volume": 64346,
+      "volume": 64633,
       "foreignNet": 2905,
       "trustNet": 0,
       "dealerNet": 88,
@@ -852,7 +852,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 116,
       "sblDate": "2026-12-21",
-      "turnoverRate": 15.49,
+      "turnoverRate": 15.56,
       "brokerDiff5d": -235,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -883,7 +883,7 @@
       "industry": "通信網路業",
       "close": 93.2,
       "changePct": 9.91,
-      "volume": 40760,
+      "volume": 41090,
       "foreignNet": 1364,
       "trustNet": 0,
       "dealerNet": -3,
@@ -901,7 +901,7 @@
       "marginDate": "2026-12-21",
       "sblNet": -103,
       "sblDate": "2026-12-21",
-      "turnoverRate": 13.39,
+      "turnoverRate": 13.5,
       "brokerDiff5d": -879,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -932,7 +932,7 @@
       "industry": "通信網路業",
       "close": 37.95,
       "changePct": 5.12,
-      "volume": 56978,
+      "volume": 57214,
       "foreignNet": 115,
       "trustNet": 0,
       "dealerNet": -45,
@@ -950,7 +950,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 44,
       "sblDate": "2026-12-21",
-      "turnoverRate": 12.61,
+      "turnoverRate": 12.67,
       "brokerDiff5d": -604,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -981,7 +981,7 @@
       "industry": "通信網路業",
       "close": 36.4,
       "changePct": 7.06,
-      "volume": 38549,
+      "volume": 38736,
       "foreignNet": 530,
       "trustNet": 0,
       "dealerNet": -29,
@@ -999,7 +999,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 63,
       "sblDate": "2026-12-21",
-      "turnoverRate": 12.13,
+      "turnoverRate": 12.19,
       "brokerDiff5d": -100,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1030,7 +1030,7 @@
       "industry": "數位雲端",
       "close": 614.0,
       "changePct": 8.29,
-      "volume": 13412,
+      "volume": 13664,
       "foreignNet": 589,
       "trustNet": 0,
       "dealerNet": 21,
@@ -1048,7 +1048,7 @@
       "marginDate": "2026-12-21",
       "sblNet": -7,
       "sblDate": "2026-12-21",
-      "turnoverRate": 32.97,
+      "turnoverRate": 33.59,
       "brokerDiff5d": -28,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1079,7 +1079,7 @@
       "industry": "資訊服務業",
       "close": 101.0,
       "changePct": 2.75,
-      "volume": 28740,
+      "volume": 28925,
       "foreignNet": -1893,
       "trustNet": 0,
       "dealerNet": 60,
@@ -1097,7 +1097,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 0,
       "sblDate": "2026-12-21",
-      "turnoverRate": 60.82,
+      "turnoverRate": 61.21,
       "brokerDiff5d": -5,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1137,7 +1137,7 @@
       "industry": "汽車工業",
       "close": 24.3,
       "changePct": 2.75,
-      "volume": 1413,
+      "volume": 1431,
       "foreignNet": 316,
       "trustNet": 0,
       "dealerNet": 88,
@@ -1195,7 +1195,7 @@
       "industry": "電機機械",
       "close": 411.0,
       "changePct": 7.45,
-      "volume": 29715,
+      "volume": 30390,
       "foreignNet": 1599,
       "trustNet": 2735,
       "dealerNet": 187,
@@ -1213,7 +1213,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 56,
       "sblDate": "2026-12-21",
-      "turnoverRate": 8.4,
+      "turnoverRate": 8.59,
       "brokerDiff5d": -140,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1253,7 +1253,7 @@
       "industry": "食品工業",
       "close": 42.05,
       "changePct": 0.96,
-      "volume": 6299,
+      "volume": 6348,
       "foreignNet": -3086,
       "trustNet": 4492,
       "dealerNet": 57,
@@ -1271,7 +1271,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 31,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.34,
+      "turnoverRate": 0.35,
       "brokerDiff5d": -310,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1302,7 +1302,7 @@
       "industry": "電子通路業",
       "close": 78.4,
       "changePct": 0.51,
-      "volume": 2462,
+      "volume": 2502,
       "foreignNet": -289,
       "trustNet": 511,
       "dealerNet": 8,
@@ -1320,7 +1320,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 18,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.43,
+      "turnoverRate": 0.44,
       "brokerDiff5d": -45,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1351,7 +1351,7 @@
       "industry": "汽車工業",
       "close": 55.7,
       "changePct": 7.12,
-      "volume": 1046,
+      "volume": 1060,
       "foreignNet": 44,
       "trustNet": 0,
       "dealerNet": 6,
@@ -1369,7 +1369,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 0,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.62,
+      "turnoverRate": 0.63,
       "brokerDiff5d": 182,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1399,8 +1399,8 @@
    {
     "name": "毛利率連續增加兩季",
     "desc": "毛利率連續增加兩季",
-    "total": 392,
-    "rawTotal": 392,
+    "total": 212,
+    "rawTotal": 212,
     "intro": "毛利率連續兩季往上走的股票，代表產品組合或定價能力正在改善；逐檔看主力與外資有沒有跟上。",
     "stocks": [
      {
@@ -1409,7 +1409,7 @@
       "industry": "光電業",
       "close": 32.1,
       "changePct": -1.08,
-      "volume": 45547,
+      "volume": 45846,
       "foreignNet": 17735,
       "trustNet": 57,
       "dealerNet": 2574,
@@ -1458,7 +1458,7 @@
       "industry": "半導體業",
       "close": 85.9,
       "changePct": -3.05,
-      "volume": 87835,
+      "volume": 88705,
       "foreignNet": -15729,
       "trustNet": 27729,
       "dealerNet": 397,
@@ -1476,7 +1476,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 785,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.7,
+      "turnoverRate": 0.71,
       "brokerDiff5d": -4,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1512,7 +1512,7 @@
       "industry": "半導體業",
       "close": 47.8,
       "changePct": -2.75,
-      "volume": 49153,
+      "volume": 49520,
       "foreignNet": 12345,
       "trustNet": 46,
       "dealerNet": 797,
@@ -1530,7 +1530,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 719,
       "sblDate": "2026-12-21",
-      "turnoverRate": 1.04,
+      "turnoverRate": 1.05,
       "brokerDiff5d": 21,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1561,7 +1561,7 @@
       "industry": "半導體業",
       "close": 104.0,
       "changePct": 0.48,
-      "volume": 72282,
+      "volume": 72804,
       "foreignNet": 5924,
       "trustNet": -108,
       "dealerNet": 1648,
@@ -1579,7 +1579,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 498,
       "sblDate": "2026-12-21",
-      "turnoverRate": 1.53,
+      "turnoverRate": 1.54,
       "brokerDiff5d": 22,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1610,7 +1610,7 @@
       "industry": "航運業",
       "close": 60.8,
       "changePct": 0.83,
-      "volume": 11107,
+      "volume": 11238,
       "foreignNet": 2228,
       "trustNet": 2165,
       "dealerNet": 327,
@@ -1659,7 +1659,7 @@
       "industry": "電腦及週邊設備業",
       "close": 28.85,
       "changePct": -0.52,
-      "volume": 6210,
+      "volume": 6258,
       "foreignNet": 4584,
       "trustNet": -601,
       "dealerNet": 90,
@@ -1677,7 +1677,7 @@
       "marginDate": "2026-12-21",
       "sblNet": -11,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.2,
+      "turnoverRate": 0.21,
       "brokerDiff5d": -487,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1708,7 +1708,7 @@
       "industry": "電機機械",
       "close": 411.0,
       "changePct": 7.45,
-      "volume": 29715,
+      "volume": 30390,
       "foreignNet": 1599,
       "trustNet": 2735,
       "dealerNet": 187,
@@ -1726,7 +1726,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 56,
       "sblDate": "2026-12-21",
-      "turnoverRate": 8.4,
+      "turnoverRate": 8.59,
       "brokerDiff5d": -140,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1766,7 +1766,7 @@
       "industry": "半導體業",
       "close": 288.5,
       "changePct": -3.67,
-      "volume": 44085,
+      "volume": 44685,
       "foreignNet": -5521,
       "trustNet": 7812,
       "dealerNet": 1063,
@@ -1784,7 +1784,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 158,
       "sblDate": "2026-12-21",
-      "turnoverRate": 1.28,
+      "turnoverRate": 1.3,
       "brokerDiff5d": 26,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1815,7 +1815,7 @@
       "industry": "通信網路業",
       "close": 37.95,
       "changePct": 5.12,
-      "volume": 56978,
+      "volume": 57214,
       "foreignNet": 115,
       "trustNet": 0,
       "dealerNet": -45,
@@ -1833,7 +1833,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 44,
       "sblDate": "2026-12-21",
-      "turnoverRate": 12.61,
+      "turnoverRate": 12.67,
       "brokerDiff5d": -604,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1864,7 +1864,7 @@
       "industry": "電腦及週邊設備業",
       "close": 28.35,
       "changePct": 0.18,
-      "volume": 3747,
+      "volume": 3807,
       "foreignNet": 3762,
       "trustNet": 3,
       "dealerNet": 93,
@@ -1912,8 +1912,8 @@
    {
     "name": "成長股類型",
     "desc": "近三季營收逐季上升＋近月營收年增＋毛利率連續兩季上揚",
-    "total": 228,
-    "rawTotal": 228,
+    "total": 135,
+    "rawTotal": 135,
     "intro": "近三季營收逐季上升、近月營收年增、毛利率連續兩季上揚的股票，是成長動能延續中的名單；逐檔看籌碼方向。",
     "stocks": [
      {
@@ -1922,7 +1922,7 @@
       "industry": "半導體業",
       "close": 85.9,
       "changePct": -3.05,
-      "volume": 87835,
+      "volume": 88705,
       "foreignNet": -15729,
       "trustNet": 27729,
       "dealerNet": 397,
@@ -1940,7 +1940,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 785,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.7,
+      "turnoverRate": 0.71,
       "brokerDiff5d": -4,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -1976,7 +1976,7 @@
       "industry": "半導體業",
       "close": 47.8,
       "changePct": -2.75,
-      "volume": 49153,
+      "volume": 49520,
       "foreignNet": 12345,
       "trustNet": 46,
       "dealerNet": 797,
@@ -1994,7 +1994,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 719,
       "sblDate": "2026-12-21",
-      "turnoverRate": 1.04,
+      "turnoverRate": 1.05,
       "brokerDiff5d": 21,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2025,7 +2025,7 @@
       "industry": "半導體業",
       "close": 104.0,
       "changePct": 0.48,
-      "volume": 72282,
+      "volume": 72804,
       "foreignNet": 5924,
       "trustNet": -108,
       "dealerNet": 1648,
@@ -2043,7 +2043,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 498,
       "sblDate": "2026-12-21",
-      "turnoverRate": 1.53,
+      "turnoverRate": 1.54,
       "brokerDiff5d": 22,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2074,7 +2074,7 @@
       "industry": "航運業",
       "close": 60.8,
       "changePct": 0.83,
-      "volume": 11107,
+      "volume": 11238,
       "foreignNet": 2228,
       "trustNet": 2165,
       "dealerNet": 327,
@@ -2123,7 +2123,7 @@
       "industry": "電腦及週邊設備業",
       "close": 28.85,
       "changePct": -0.52,
-      "volume": 6210,
+      "volume": 6258,
       "foreignNet": 4584,
       "trustNet": -601,
       "dealerNet": 90,
@@ -2141,7 +2141,7 @@
       "marginDate": "2026-12-21",
       "sblNet": -11,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.2,
+      "turnoverRate": 0.21,
       "brokerDiff5d": -487,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2172,7 +2172,7 @@
       "industry": "電機機械",
       "close": 411.0,
       "changePct": 7.45,
-      "volume": 29715,
+      "volume": 30390,
       "foreignNet": 1599,
       "trustNet": 2735,
       "dealerNet": 187,
@@ -2190,7 +2190,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 56,
       "sblDate": "2026-12-21",
-      "turnoverRate": 8.4,
+      "turnoverRate": 8.59,
       "brokerDiff5d": -140,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2230,7 +2230,7 @@
       "industry": "半導體業",
       "close": 288.5,
       "changePct": -3.67,
-      "volume": 44085,
+      "volume": 44685,
       "foreignNet": -5521,
       "trustNet": 7812,
       "dealerNet": 1063,
@@ -2248,7 +2248,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 158,
       "sblDate": "2026-12-21",
-      "turnoverRate": 1.28,
+      "turnoverRate": 1.3,
       "brokerDiff5d": 26,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2279,7 +2279,7 @@
       "industry": "通信網路業",
       "close": 37.95,
       "changePct": 5.12,
-      "volume": 56978,
+      "volume": 57214,
       "foreignNet": 115,
       "trustNet": 0,
       "dealerNet": -45,
@@ -2297,7 +2297,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 44,
       "sblDate": "2026-12-21",
-      "turnoverRate": 12.61,
+      "turnoverRate": 12.67,
       "brokerDiff5d": -604,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2328,7 +2328,7 @@
       "industry": "電腦及週邊設備業",
       "close": 28.35,
       "changePct": 0.18,
-      "volume": 3747,
+      "volume": 3807,
       "foreignNet": 3762,
       "trustNet": 3,
       "dealerNet": 93,
@@ -2377,7 +2377,7 @@
       "industry": "航運業",
       "close": 259.5,
       "changePct": -0.95,
-      "volume": 5542,
+      "volume": 5616,
       "foreignNet": 4004,
       "trustNet": -1402,
       "dealerNet": 84,
@@ -2425,8 +2425,8 @@
    {
     "name": "超越大盤選股策略",
     "desc": "單月與累月營收年增率皆大於0%・2026Q3 EPS年增率大於0%・最新單季三率分別大於大盤平均（毛利19.44%、營益12.99%、淨利10.97%）・最新季度存貨季增率大於0%",
-    "total": 262,
-    "rawTotal": 262,
+    "total": 145,
+    "rawTotal": 145,
     "intro": "營收、EPS 一起成長，三率又贏過大盤平均、存貨還在增加備貨的股票，是基本面全面亮燈的名單；逐檔看籌碼有沒有跟上基本面。",
     "stocks": [
      {
@@ -2435,7 +2435,7 @@
       "industry": "航運業",
       "close": 46.75,
       "changePct": -1.89,
-      "volume": 46098,
+      "volume": 46192,
       "foreignNet": 29114,
       "trustNet": -24333,
       "dealerNet": 830,
@@ -2453,7 +2453,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 432,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.85,
+      "turnoverRate": 0.86,
       "brokerDiff5d": -139,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2484,7 +2484,7 @@
       "industry": "半導體業",
       "close": 85.9,
       "changePct": -3.05,
-      "volume": 87835,
+      "volume": 88705,
       "foreignNet": -15729,
       "trustNet": 27729,
       "dealerNet": 397,
@@ -2502,7 +2502,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 785,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.7,
+      "turnoverRate": 0.71,
       "brokerDiff5d": -4,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2538,7 +2538,7 @@
       "industry": "半導體業",
       "close": 2145.0,
       "changePct": -2.28,
-      "volume": 21921,
+      "volume": 23081,
       "foreignNet": 6389,
       "trustNet": 583,
       "dealerNet": 1086,
@@ -2556,7 +2556,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 15,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.08,
+      "turnoverRate": 0.09,
       "brokerDiff5d": 8,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2596,7 +2596,7 @@
       "industry": "半導體業",
       "close": 104.0,
       "changePct": 0.48,
-      "volume": 72282,
+      "volume": 72804,
       "foreignNet": 5924,
       "trustNet": -108,
       "dealerNet": 1648,
@@ -2614,7 +2614,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 498,
       "sblDate": "2026-12-21",
-      "turnoverRate": 1.53,
+      "turnoverRate": 1.54,
       "brokerDiff5d": 22,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2645,7 +2645,7 @@
       "industry": "航運業",
       "close": 60.8,
       "changePct": 0.83,
-      "volume": 11107,
+      "volume": 11238,
       "foreignNet": 2228,
       "trustNet": 2165,
       "dealerNet": 327,
@@ -2694,7 +2694,7 @@
       "industry": "電機機械",
       "close": 411.0,
       "changePct": 7.45,
-      "volume": 29715,
+      "volume": 30390,
       "foreignNet": 1599,
       "trustNet": 2735,
       "dealerNet": 187,
@@ -2712,7 +2712,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 56,
       "sblDate": "2026-12-21",
-      "turnoverRate": 8.4,
+      "turnoverRate": 8.59,
       "brokerDiff5d": -140,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2752,7 +2752,7 @@
       "industry": "半導體業",
       "close": 287.5,
       "changePct": 2.5,
-      "volume": 9878,
+      "volume": 9999,
       "foreignNet": -900,
       "trustNet": 7025,
       "dealerNet": 13,
@@ -2770,7 +2770,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 39,
       "sblDate": "2026-12-21",
-      "turnoverRate": 2.29,
+      "turnoverRate": 2.32,
       "brokerDiff5d": -996,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -2796,61 +2796,12 @@
       "activeEtfDate": "2026-12-22"
      },
      {
-      "code": "3260",
-      "name": "威剛",
-      "industry": "半導體業",
-      "close": 329.5,
-      "changePct": 3.62,
-      "volume": 15613,
-      "foreignNet": -1968,
-      "trustNet": 6077,
-      "dealerNet": 189,
-      "dealerHedgeNet": -326,
-      "instNet": 3972,
-      "marginChange": -279,
-      "shortChange": 763,
-      "shortMarginRatio": 40.6,
-      "brokerMainNet": 2671,
-      "brokerBuySellDiff": -40,
-      "brokerConcentration": 17.11,
-      "chipConcentration": 17.11,
-      "brokerDiffDate": "2026-12-21",
-      "instDate": "2026-12-21",
-      "marginDate": "2026-12-21",
-      "sblNet": 364,
-      "sblDate": "2026-12-21",
-      "turnoverRate": 4.38,
-      "brokerDiff5d": -230,
-      "brokerDiffDays": 5,
-      "brokerDate": "2026-12-21",
-      "brokerSource": "Yahoo股市主力進出",
-      "foreignHoldingRatio": 12.91,
-      "foreignHoldingPrevRatio": 14.32,
-      "foreignHoldingChangePp": -1.41,
-      "bigHolder400Ratio": 34.26,
-      "bigHolder400PrevRatio": 32.1,
-      "bigHolder400ChangePp": 2.16,
-      "holderDate": "2026-12-18",
-      "ma5": 316.1,
-      "ma20": 281.02,
-      "ma60": 313.04,
-      "ma240": 363.08,
-      "rsi": 70.1,
-      "rsi1": 50.0,
-      "rsi5": 83.5,
-      "prevVolume": 15613,
-      "activeEtfBuyLots": null,
-      "activeEtfAdjLots": null,
-      "activeEtfDetail": null,
-      "activeEtfDate": "2026-12-22"
-     },
-     {
       "code": "2615",
       "name": "萬海",
       "industry": "航運業",
       "close": 105.0,
       "changePct": 0.96,
-      "volume": 8050,
+      "volume": 8122,
       "foreignNet": 2569,
       "trustNet": 67,
       "dealerNet": 130,
@@ -2899,7 +2850,7 @@
       "industry": "半導體業",
       "close": 530.0,
       "changePct": -3.28,
-      "volume": 13414,
+      "volume": 13655,
       "foreignNet": 7397,
       "trustNet": -3598,
       "dealerNet": 187,
@@ -2950,14 +2901,72 @@
        }
       ],
       "activeEtfDate": "2026-12-22"
+     },
+     {
+      "code": "2454",
+      "name": "聯發科",
+      "industry": "半導體業",
+      "close": 3730.0,
+      "changePct": -2.61,
+      "volume": 8102,
+      "foreignNet": 2063,
+      "trustNet": -90,
+      "dealerNet": 170,
+      "dealerHedgeNet": 163,
+      "instNet": 2306,
+      "marginChange": -185,
+      "shortChange": 8,
+      "shortMarginRatio": 0.3,
+      "brokerMainNet": 1849,
+      "brokerBuySellDiff": -26,
+      "brokerConcentration": 19.26,
+      "chipConcentration": 19.26,
+      "brokerDiffDate": "2026-12-21",
+      "instDate": "2026-12-21",
+      "marginDate": "2026-12-21",
+      "sblNet": 125,
+      "sblDate": "2026-12-21",
+      "turnoverRate": 0.5,
+      "brokerDiff5d": 31,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-21",
+      "brokerSource": "Yahoo股市主力進出",
+      "foreignHoldingRatio": 51.71,
+      "foreignHoldingPrevRatio": 51.92,
+      "foreignHoldingChangePp": -0.21,
+      "bigHolder400Ratio": 70.91,
+      "bigHolder400PrevRatio": 70.78,
+      "bigHolder400ChangePp": 0.13,
+      "holderDate": "2026-12-18",
+      "ma5": 3662.0,
+      "ma20": 3722.75,
+      "ma60": 4032.08,
+      "ma240": 3277.6,
+      "rsi": 44.5,
+      "rsi1": 0.0,
+      "rsi5": 56.6,
+      "prevVolume": 9602,
+      "activeEtfBuyLots": 28.0,
+      "activeEtfAdjLots": 27.9,
+      "activeEtfDetail": [
+       {
+        "etf": "00418A",
+        "lots": 18.0
+       },
+       {
+        "etf": "00407A",
+        "lots": 10.0
+       }
+      ],
+      "activeEtfDate": "2026-12-22"
      }
     ]
    },
    {
     "name": "ETF主動出擊",
     "desc": "近1天主動ETF[41檔]買超超過400張",
-    "total": 3,
-    "rawTotal": 3,
+    "total": 2,
+    "rawTotal": 2,
     "intro": "近1天被主動ETF經理人合計買超超過400張的股票，是經理人用真金白銀投票的名單；逐檔看買超來自哪幾檔ETF、主力與外資有沒有站在同一邊。",
     "stocks": [
      {
@@ -2966,7 +2975,7 @@
       "industry": "電子零組件業",
       "close": 586.0,
       "changePct": -9.98,
-      "volume": 34395,
+      "volume": 35726,
       "foreignNet": 420,
       "trustNet": 88,
       "dealerNet": 42,
@@ -2984,7 +2993,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 214,
       "sblDate": "2026-12-21",
-      "turnoverRate": 2.09,
+      "turnoverRate": 2.17,
       "brokerDiff5d": 19,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -3020,7 +3029,7 @@
       "industry": "電機機械",
       "close": 603.0,
       "changePct": -2.58,
-      "volume": 1981,
+      "volume": 2086,
       "foreignNet": -672,
       "trustNet": 795,
       "dealerNet": 28,
@@ -3038,7 +3047,7 @@
       "marginDate": "2026-12-21",
       "sblNet": 18,
       "sblDate": "2026-12-21",
-      "turnoverRate": 0.57,
+      "turnoverRate": 0.6,
       "brokerDiff5d": -439,
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-21",
@@ -3071,60 +3080,6 @@
        }
       ],
       "activeEtfDate": "2026-12-22"
-     },
-     {
-      "code": "3105",
-      "name": "穩懋",
-      "industry": "半導體業",
-      "close": 579.0,
-      "changePct": -1.19,
-      "volume": 32771,
-      "foreignNet": -5432,
-      "trustNet": 722,
-      "dealerNet": 24,
-      "dealerHedgeNet": -118,
-      "instNet": -4804,
-      "marginChange": 1587,
-      "shortChange": -335,
-      "shortMarginRatio": 2.3,
-      "brokerMainNet": -4014,
-      "brokerBuySellDiff": 17,
-      "brokerConcentration": -12.25,
-      "chipConcentration": -12.25,
-      "brokerDiffDate": "2026-12-21",
-      "instDate": "2026-12-21",
-      "marginDate": "2026-12-21",
-      "sblNet": 317,
-      "sblDate": "2026-12-21",
-      "turnoverRate": 7.73,
-      "brokerDiff5d": -51,
-      "brokerDiffDays": 5,
-      "brokerDate": "2026-12-21",
-      "brokerSource": "Yahoo股市主力進出",
-      "foreignHoldingRatio": 43.6,
-      "foreignHoldingPrevRatio": 44.85,
-      "foreignHoldingChangePp": -1.25,
-      "bigHolder400Ratio": 66.59,
-      "bigHolder400PrevRatio": 62.34,
-      "bigHolder400ChangePp": 4.25,
-      "holderDate": "2026-12-18",
-      "ma5": 572.2,
-      "ma20": 534.3,
-      "ma60": 520.09,
-      "ma240": 420.8,
-      "rsi": 52.1,
-      "rsi1": 50.0,
-      "rsi5": 64.3,
-      "prevVolume": 32771,
-      "activeEtfBuyLots": 680.0,
-      "activeEtfAdjLots": 655.5,
-      "activeEtfDetail": [
-       {
-        "etf": "00406A",
-        "lots": 680.0
-       }
-      ],
-      "activeEtfDate": "2026-12-22"
      }
     ]
    }
@@ -3133,10 +3088,10 @@
    "熱門籌碼": 12,
    "轉折策略": 2,
    "營收成長+法人佈局": 21,
-   "毛利率連續增加兩季": 392,
-   "成長股類型": 228,
-   "超越大盤選股策略": 262,
-   "ETF主動出擊": 3
+   "毛利率連續增加兩季": 212,
+   "成長股類型": 135,
+   "超越大盤選股策略": 145,
+   "ETF主動出擊": 2
   }
  },
  "note": "盤勢彙總與明日觀察依當日公開資料自動產生，僅供研究參考，非投資買賣建議。",
