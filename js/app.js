@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221em";
+const APP_VERSION = "20261221en";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -11667,16 +11667,42 @@ initAuth();
        左右邊距自己算（螢幕寬扣掉放大後內容寬、再除回倍率），貼齊兩邊；
        寬螢幕超過內容上限 1680 時才置中留邊。頁尾同步縮放與主內容對齊。 */
     const vw=document.documentElement.clientWidth||window.innerWidth||0;
-    const side=Math.max(0,(vw-1680*z)/2/z);
-    document.querySelectorAll("main, footer").forEach(el=>{
+    /* Chia 16:48 特大截圖：內容只佔左邊約 78%、右邊空一條——正是 100/1.28。
+       證明他的瀏覽器（iPhone Messenger）zoom 不放大元素本身的百分比寬度，
+       em 的寬度補償反而把內容縮窄；別的瀏覽器又可能真的放大。
+       不再猜：套 zoom 後實測 getBoundingClientRect，寬度/左邊距迭代校正到
+       真的貼齊螢幕（寬螢幕上限 1680 置中），哪種瀏覽器都準。 */
+    function fitWidth(el,target,left){
       el.style.zoom=v;
-      el.style.width=(100/z)+"%";
-      el.style.marginLeft=side+"px";
-      el.style.marginRight=side+"px";
-    });
+      el.style.maxWidth="none";
+      let w=100, ml=0;
+      el.style.width=w+"%";
+      el.style.marginLeft=ml+"px";
+      el.style.marginRight="0px";
+      for(let i=0;i<5;i++){
+        const r=el.getBoundingClientRect();
+        if(!r.width) break;
+        const dw=target-r.width, dl=(left==null?r.left:left)-r.left;
+        if(Math.abs(dw)<0.6&&Math.abs(dl)<0.6) break;
+        w*=target/r.width;
+        ml+=dl;
+        el.style.width=w+"%";
+        el.style.marginLeft=ml+"px";
+      }
+    }
+    const target=Math.min(vw,1680), left=Math.max(0,(vw-target)/2);
+    document.querySelectorAll("main, footer").forEach(el=>fitWidth(el,target,left));
     document.querySelectorAll(".gate-card").forEach(el=>{
       el.style.zoom=v;
-      el.style.width="min(440px,"+(100/z)+"%)";
+      el.style.maxWidth="none";
+      let w=Math.min(440,Math.max(0,vw-40));
+      el.style.width=w+"px";
+      for(let i=0;i<5;i++){
+        const r=el.getBoundingClientRect();
+        if(!r.width||Math.abs(Math.min(440,Math.max(0,vw-40))-r.width)<0.6) break;
+        w*=Math.min(440,Math.max(0,vw-40))/r.width;
+        el.style.width=w+"px";
+      }
     });
     document.querySelectorAll(".fs-btn").forEach(b=>b.classList.toggle("active", b.dataset.fs===String(v)));
     try{ localStorage.setItem("tidebot-fontsize", String(v)); }catch(e){}
