@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dz";
+const APP_VERSION = "20261221ea";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1428,6 +1428,184 @@ function chartCssScale(cv, st) { // 1 CSS px = 幾邏輯單位（觸控容忍範
   const cssW = (cv.closest && cv.closest(".kline-rotated")) ? rect.height : rect.width;
   return W / Math.max(1, cssW);
 }
+
+/* ===== 線圖縮放：手機雙指捏合、電腦滾輪縮放時間範圍，拖曳平移 =====
+   view = {count:顯示根數, endOffset:距最新幾根}，各圖獨立記憶。 */
+const CHART_VIEW = {};
+function chartView(key, total, defCount) {
+  total = Math.max(1, total || 1);
+  let v = CHART_VIEW[key];
+  if (!v) v = CHART_VIEW[key] = {count: defCount || total, endOffset: 0};
+  v.count = Math.max(Math.min(10, total), Math.min(total, Math.round(v.count) || total));
+  v.endOffset = Math.max(0, Math.min(total - v.count, Math.round(v.endOffset) || 0));
+  return v;
+}
+function chartViewReset(key, count) { CHART_VIEW[key] = {count, endOffset: 0}; }
+function chartZoomAt(key, total, defCount, factor, frac) {
+  const v = chartView(key, total, defCount);
+  const start = total - v.endOffset - v.count;
+  const anchor = start + frac * v.count;
+  v.count = Math.max(Math.min(10, total), Math.min(total, Math.round(v.count * factor)));
+  const newStart = Math.max(0, Math.min(total - v.count, anchor - frac * v.count));
+  v.endOffset = Math.round(total - v.count - newStart);
+  return chartView(key, total, defCount);
+}
+function attachChartZoom(cv, key, getTotal, getDefault, redraw) {
+  if (!cv || cv.dataset.zoomBound === key) return;
+  if (cv.dataset.zoomBound) { cv._zoomKey = key; return; } // 已綁定：只換 key（個股切換）
+  cv.dataset.zoomBound = key; cv._zoomKey = key;
+  const fracAt = (clientX, clientY) => {
+    const rect = cv.getBoundingClientRect();
+    if (cv.closest && cv.closest(".kline-rotated"))
+      return Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+    return Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  };
+  cv.addEventListener("wheel", (e) => {
+    key = cv._zoomKey || key;
+    if (cv.dataset.drawMode === "1") return;
+    e.preventDefault();
+    const total = getTotal(); if (!total || total < 11) return;
+    chartZoomAt(key, total, getDefault(), Math.exp(e.deltaY * 0.0012), fracAt(e.clientX, e.clientY));
+    redraw();
+  }, {passive: false});
+  const pointers = new Map();
+  let pinch = null, pan = null;
+  cv.addEventListener("pointerdown", (e) => {
+    key = cv._zoomKey || key;
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = {dist: Math.hypot(a.x-b.x, a.y-b.y) || 1,
+               frac: fracAt((a.x+b.x)/2, (a.y+b.y)/2),
+               count: chartView(key, getTotal(), getDefault()).count};
+      pan = null;
+    } else if (pointers.size === 1 && cv.dataset.drawMode !== "1" &&
+               cv.dataset.trendDragging !== "1") {
+      const v = chartView(key, getTotal(), getDefault());
+      pan = {x: e.clientX, y: e.clientY, endOffset: v.endOffset, moved: false, type: e.pointerType};
+    }
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    const total = getTotal(); if (!total) return;
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x-b.x, a.y-b.y) || 1;
+      const v = chartView(key, total, getDefault());
+      const start = total - v.endOffset - v.count;
+      const anchor = start + pinch.frac * v.count;
+      v.count = Math.max(Math.min(10, total), Math.min(total, Math.round(pinch.count * pinch.dist / dist)));
+      const newStart = Math.max(0, Math.min(total - v.count, anchor - pinch.frac * v.count));
+      v.endOffset = Math.round(total - v.count - newStart);
+      chartView(key, total, getDefault());
+      cv.dataset.panning = "1"; redraw();
+      return;
+    }
+    if (pan && pointers.size === 1) {
+      const rect = cv.getBoundingClientRect();
+      const rotated = cv.closest && cv.closest(".kline-rotated");
+      const dx = rotated ? (e.clientY - pan.y) : (e.clientX - pan.x);
+      const dy = rotated ? (e.clientX - pan.x) : (e.clientY - pan.y);
+      if (!pan.moved && Math.abs(dx) < 6) return;
+      if (!pan.moved && Math.abs(dy) > Math.abs(dx) && pan.type === "touch") { pan = null; return; }
+      pan.moved = true; cv.dataset.panning = "1";
+      const v = chartView(key, total, getDefault());
+      const w = rotated ? rect.height : rect.width;
+      v.endOffset = pan.endOffset + dx / Math.max(1, w) * v.count;
+      chartView(key, total, getDefault());
+      redraw();
+    }
+  });
+  const endPointer = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (!pointers.size) { pan = null; setTimeout(() => { cv.dataset.panning = ""; }, 50); }
+  };
+  cv.addEventListener("pointerup", endPointer);
+  cv.addEventListener("pointercancel", endPointer);
+  // 雙指觸控不讓瀏覽器整頁縮放（pointer 事件被取消時的後備）
+  cv.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2) e.preventDefault();
+  }, {passive: false});
+}
+/* SVG 線圖（財務圖/太空人/彙整K線）：滾輪＋雙指改 viewBox 時間軸，拖曳平移，雙擊還原 */
+(function bindSvgZoom() {
+  const sel = "svg.fin-chart, svg.div-chart, svg.astro-svg, svg.digest-kline-svg, .digest-taiex-chart svg";
+  const orig = new WeakMap();
+  const vb = (svg) => {
+    if (!orig.has(svg)) {
+      const p = (svg.getAttribute("viewBox") || "0 0 720 260").split(/\s+/).map(Number);
+      orig.set(svg, p);
+    }
+    return orig.get(svg);
+  };
+  const cur = (svg) => (svg.getAttribute("viewBox") || "").split(/\s+/).map(Number);
+  const apply = (svg, x, w) => {
+    const o = vb(svg);
+    w = Math.max(o[2] / 12, Math.min(o[2], w));
+    x = Math.max(o[0], Math.min(o[0] + o[2] - w, x));
+    svg.setAttribute("viewBox", `${x} ${o[1]} ${w} ${o[3]}`);
+  };
+  document.addEventListener("wheel", (e) => {
+    const svg = e.target.closest && e.target.closest(sel);
+    if (!svg) return;
+    e.preventDefault();
+    const rect = svg.getBoundingClientRect(), [x, , w] = cur(svg);
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const nw = w * Math.exp(e.deltaY * 0.0012);
+    apply(svg, x + frac * (w - nw), nw);
+  }, {passive: false});
+  const pointers = new Map(); let pinch = null, pan = null;
+  document.addEventListener("pointerdown", (e) => {
+    const svg = e.target.closest && e.target.closest(sel);
+    if (!svg) return;
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY, svg});
+    const same = [...pointers.values()].filter(p => p.svg === svg);
+    if (same.length === 2) {
+      pinch = {svg, dist: Math.hypot(same[0].x-same[1].x, same[0].y-same[1].y) || 1,
+               vb: cur(svg),
+               frac: (() => { const r = svg.getBoundingClientRect();
+                 return Math.max(0, Math.min(1, ((same[0].x+same[1].x)/2 - r.left) / Math.max(1, r.width))); })()};
+      pan = null;
+    } else if (same.length === 1) {
+      pan = {svg, x: e.clientX, y: e.clientY, vb: cur(svg), moved: false, type: e.pointerType};
+    }
+  });
+  document.addEventListener("pointermove", (e) => {
+    const rec = pointers.get(e.pointerId);
+    if (!rec) return;
+    rec.x = e.clientX; rec.y = e.clientY;
+    const svg = rec.svg;
+    const same = [...pointers.values()].filter(p => p.svg === svg);
+    if (pinch && pinch.svg === svg && same.length === 2) {
+      const dist = Math.hypot(same[0].x-same[1].x, same[0].y-same[1].y) || 1;
+      const nw = pinch.vb[2] * pinch.dist / dist;
+      apply(svg, pinch.vb[0] + pinch.frac * (pinch.vb[2] - nw), nw);
+      return;
+    }
+    if (pan && pan.svg === svg && same.length === 1 && pan.vb[2] < vb(svg)[2] - 1) {
+      const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+      if (!pan.moved && Math.abs(dx) < 6) return;
+      if (!pan.moved && Math.abs(dy) > Math.abs(dx) && pan.type === "touch") { pan = null; return; }
+      pan.moved = true;
+      const rect = svg.getBoundingClientRect();
+      apply(svg, pan.vb[0] - dx / Math.max(1, rect.width) * pan.vb[2], pan.vb[2]);
+    }
+  });
+  const endP = (e) => { pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null; if (!pointers.size) pan = null; };
+  document.addEventListener("pointerup", endP);
+  document.addEventListener("pointercancel", endP);
+  document.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2 && e.target.closest && e.target.closest(sel)) e.preventDefault();
+  }, {passive: false});
+  document.addEventListener("dblclick", (e) => {
+    const svg = e.target.closest && e.target.closest(sel);
+    if (svg) { const o = vb(svg); svg.setAttribute("viewBox", o.join(" ")); }
+  });
+})();
+
 function attachChartHover(cv, tip, getState) {
   if (!cv || cv.dataset.hoverBound) return;
   cv.dataset.hoverBound = "1";
@@ -1443,7 +1621,7 @@ function attachChartHover(cv, tip, getState) {
     const pt = st.points[best];
     cv._hoverIdx = best;
     st.redraw(best);
-    if (cv.dataset.drawMode === "1" || cv.dataset.trendDragging === "1") { tip.hidden = true; return; }
+    if (cv.dataset.drawMode === "1" || cv.dataset.trendDragging === "1" || cv.dataset.panning === "1") { tip.hidden = true; return; }
     tip.innerHTML = pt.html;
     tip.hidden = false;
     const sx = pt.x / ((st.geom && st.geom.W) || cv.width) * rect.width, sy = pt.y / ((st.geom && st.geom.H) || cv.height) * rect.height;
@@ -1840,7 +2018,8 @@ function attachTrendDraw(cv, kind) {
 /* rows: [{d,o,h,l,c,vol}] 全歷史；days 顯示根數；profile=左側量分布 */
 function drawProChart(cv, rows, days, opts) {
   const ctx = cv.getContext("2d");
-  const view = rows.slice(-days), off = rows.length - view.length;
+  const _end = Math.max(1, rows.length - Math.max(0, opts.endOffset || 0));
+  const view = rows.slice(Math.max(0, _end - days), _end), off = _end - view.length;
   const closes = rows.map(r => r.c);
   const mas = {}; MA_DEFS.forEach(([n]) => mas[n] = maSeries(closes, n));
   const rsi5 = rsiSeries(closes, 5), rsi10 = rsiSeries(closes, 10);
@@ -2274,13 +2453,15 @@ function drawTaiexHistory() {
   const fsCv = $("#taiex-chart");
   const fit = (typeof FS_KIND !== "undefined" && FS_KIND === "taiex" && fsCv)
     ? {w: fsCv.clientWidth, h: fsCv.clientHeight} : null;
-  TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
-    {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex", fit});
+  const _tv = chartView("taiex", rows.length, taiexDays); taiexDays = _tv.count;
+  TAIEX_STATE = drawProChart($("#taiex-chart"), rows, _tv.count,
+    {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex", fit, endOffset: _tv.endOffset});
   attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
+  attachChartZoom($("#taiex-chart"), "taiex", () => taiexHistoryRows().length, () => taiexDays, () => drawTaiexHistory());
   attachTrendDraw($("#taiex-chart"), "taiex"); refreshTrendUI("taiex");
   const live = liveTaiex();
   $("#taiex-hint").textContent =
-    `${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日（滑鼠移到圖上看當天）` +
+    `${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日（滑鼠移到圖上看當天；手機雙指/電腦滾輪縮放時間，拖曳平移）` +
     (live && rows.at(-1).d === live.date ? `；今日列為即時 ${live.date} ${live.time}（盤中每 30 秒更新）` : "") +
     (rows.length < taiexDays + 239 ? "；年線完整顯示需顯示天數＋239 日歷史，自動回補中" : "");
   return true;
@@ -2293,7 +2474,10 @@ function updateIndexLive() {
 }
 function renderIntraday() {
   const cv = $("#intraday-chart"); if (!cv) return;
-  const pts = (INTRADAY && INTRADAY.points || []).filter(p => isNum(p.close));
+  const ptsAll = (INTRADAY && INTRADAY.points || []).filter(p => isNum(p.close));
+  const _iv = chartView("intraday", ptsAll.length, ptsAll.length);
+  const pts = ptsAll.slice(Math.max(0, ptsAll.length - _iv.endOffset - _iv.count),
+                           ptsAll.length - _iv.endOffset);
   if (pts.length < 2) {
     $("#intraday-hint").textContent = "當天K線資料累積中（盤中每 5 分鐘自動更新）。";
     return;
@@ -2309,7 +2493,8 @@ function renderIntraday() {
   let hi = Math.max(prev, ...ohlc.map(p => p.h)), lo = Math.min(prev, ...ohlc.map(p => p.l));
   const pad = (hi - lo) * .08 || 1; hi += pad; lo -= pad;
   const mins = t => { const [a,b] = t.split(":").map(Number); return a*60+b; };
-  const X = t => L + (mins(t) - 540 + 2.5) / 270 * (R - L);
+  const _t0 = mins(pts[0].t), _t1 = Math.max(_t0 + 5, mins(pts.at(-1).t));
+  const X = t => L + (mins(t) - _t0 + 2.5) / (_t1 - _t0 + 5) * (R - L);
   const Y = v => T + (hi - v) / (hi - lo) * (B - T);
   const bw = Math.max(3, Math.min(16, (R - L) / 54 * .68));
   const infoHTML = i => { const p = ohlc[i], chg = p.c - prev;
@@ -2338,8 +2523,8 @@ function renderIntraday() {
     ctx.strokeStyle = lcol; ctx.setLineDash([2,4]); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(L, Y(lastP.c)); ctx.lineTo(R, Y(lastP.c)); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = P.text;
-    ["09:00","10:00","11:00","12:00","13:00","13:30"].forEach(t =>
-      ctx.fillText(t, Math.min(R-34, X(t)-14), H-10));
+    ["09:00","10:00","11:00","12:00","13:00","13:30"].filter(t => mins(t) >= _t0 && mins(t) <= _t1).forEach(t =>
+      ctx.fillText(t, Math.min(R-34, Math.max(L, X(t)-14)), H-10));
     if (hover >= 0 && ohlc[hover]) { const hx = X(ohlc[hover].t), hy = Y(ohlc[hover].c);
       ctx.strokeStyle = P.cross; ctx.setLineDash([4,4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(hx,T); ctx.lineTo(hx,B); ctx.stroke();
@@ -2358,6 +2543,8 @@ function renderIntraday() {
     redraw: i => { paint(i); $("#intraday-info").innerHTML = infoHTML(i >= 0 ? i : ohlc.length-1); }
   };
   attachChartHover(cv, $("#intraday-tip"), () => INTRADAY_STATE);
+  attachChartZoom(cv, "intraday", () => (INTRADAY && INTRADAY.points || []).filter(p => isNum(p.close)).length,
+    () => (INTRADAY && INTRADAY.points || []).length, () => renderIntraday());
   updateDigestTaiexChart();
 }
 
@@ -2405,7 +2592,9 @@ async function loadTxf() {
 }
 function renderTxf() {
   const cv=$("#txf-chart"); if(!cv) return;
-  const pts=(TXF&&TXF.points||[]).filter(p=>isNum(p.close));
+  const ptsAll=(TXF&&TXF.points||[]).filter(p=>isNum(p.close));
+  const _xv=chartView("txf-intraday",ptsAll.length,ptsAll.length);
+  const pts=ptsAll.slice(Math.max(0,ptsAll.length-_xv.endOffset-_xv.count),ptsAll.length-_xv.endOffset);
   if (pts.length<2){ $("#txf-hint").textContent="台指期即時資料累積中（日盤 08:45–13:45、夜盤 15:00–05:00，每 30 秒自動更新）。"; return; }
   const prev=isNum(TXF.prevClose)?TXF.prevClose:pts[0].close;
   $("#txf-date").textContent=`${TXF.date} ${TXF.session||""}（5 分鐘K線）`;
@@ -2457,6 +2646,8 @@ function renderTxf() {
       html:`<div class="tip-date">${TXF.date} ${p.t}</div>`+infoHTML(i).replace(/^<b>[^<]*<\/b>　/,"")})),
     redraw:i=>{paint(i);$("#txf-info").innerHTML=infoHTML(i>=0?i:ohlc.length-1);}};
   attachChartHover(cv,$("#txf-tip"),()=>TXF_INTRADAY_STATE);
+  attachChartZoom(cv,"txf-intraday",()=>(TXF&&TXF.points||[]).filter(p=>isNum(p.close)).length,
+    ()=>(TXF&&TXF.points||[]).length,()=>renderTxf());
 }
 function renderTxfHistory() {
   const cv=$("#txf-hist-chart"); if(!cv) return;
@@ -2466,9 +2657,11 @@ function renderTxfHistory() {
   if (rows.length<2){ $("#txf-hist-hint").textContent="台指期歷史資料累積中（每日自動更新）。"; return; }
   const fit=(typeof FS_KIND!=="undefined"&&FS_KIND==="txf"&&cv)
     ?{w:cv.clientWidth,h:cv.clientHeight}:null;
-  TXF_STATE=drawProChart(cv,rows,txfDays,
-    {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),indEl:$("#txf-ind"),trendKey:"txf",fit});
+  const _hv=chartView("txf",rows.length,txfDays); txfDays=_hv.count;
+  TXF_STATE=drawProChart(cv,rows,_hv.count,
+    {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),indEl:$("#txf-ind"),trendKey:"txf",fit,endOffset:_hv.endOffset});
   attachChartHover(cv,$("#txf-hist-tip"),()=>TXF_STATE);
+  attachChartZoom(cv,"txf",()=>((TXF_HIST&&TXF_HIST.rows)||[]).filter(p=>isNum(p.close)).length,()=>txfDays,()=>renderTxfHistory());
   attachTrendDraw(cv,"txf"); refreshTrendUI("txf");
   const last=(TXF_HIST.rows||[]).at(-1);
   $("#txf-hist-hint").textContent=`${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日，近月合約 ${last&&last.contract||""}（滑鼠移到圖上看當天，均線可點選顯示/隱藏）`;
@@ -6347,9 +6540,9 @@ function drawInventoryChart(rows) {
   // 不把今日市值掛在前一交易日日期下。
   const liveDate = rows.map(r => { const q = liveQuoteOf(r.s); return q ? q.date : null; })
     .filter(d => d && d > target).sort().at(-1) || null;
-  const dates = datesAll.slice(Math.max(0, idx - (liveDate ? 29 : 30)), idx)
+  const dates = datesAll.slice(Math.max(0, idx - (liveDate ? 119 : 120)), idx)
     .concat(liveDate ? [liveDate] : []);
-  const series = dates.map((d, di) => {
+  let series = dates.map((d, di) => {
     const i = datesAll.indexOf(d);
     let value = 0, ok = true;
     for (const r of rows) {
@@ -6398,6 +6591,10 @@ function drawInventoryChart(rows) {
       ? `・較前一交易日 <span class="${cls(p.diff)}">` +
         `${p.diff >= 0 ? "+" : "−"}${money0(Math.abs(p.diff))} 元（${signed(p.pct, 2)}%）</span>`
       : `・<span class="hint">區間第一天，無前一日可比</span>`);
+  const _nv = chartView("inventory", series.length, Math.min(30, series.length));
+  const seriesAll = series;
+  series = seriesAll.slice(Math.max(0, seriesAll.length - _nv.endOffset - _nv.count),
+                           seriesAll.length - _nv.endOffset);
   let pinnedIdx = series.findIndex(p => p.date === window.__invChartPinnedDate);
   if (pinnedIdx < 0) pinnedIdx = series.length - 1;
   if (info) info.innerHTML = infoHtml(series[pinnedIdx]);
@@ -6478,6 +6675,9 @@ function drawInventoryChart(rows) {
   };
   redraw(-1);
   attachChartHover(cv, $("#inventory-tip"), () => INV_CHART_STATE);
+  window.__invSeriesLen = seriesAll.length;
+  attachChartZoom(cv, "inventory", () => window.__invSeriesLen || seriesAll.length, () => 30,
+    () => drawInventoryChart(window.__invChartRows));
 }
 
 
@@ -8468,7 +8668,8 @@ function bindAstroChart(prefix) {
   if (go) go.onclick = run;
   if (inp) inp.onkeydown = e => { if (e.key === "Enter") run(); };
   document.querySelectorAll("[data-chart-range]").forEach(b => b.onclick = () => {
-    ASTRO_CHART_RANGE = +b.dataset.chartRange; renderAstroAll(); });
+    ASTRO_CHART_RANGE = +b.dataset.chartRange;
+    chartViewReset("astro:" + (astroChartCode || "index"), ASTRO_CHART_RANGE); renderAstroAll(); });
 }
 function drawAstroChart(prefix, hoverIdx) {
   prefix = prefix || "astro-chart";
@@ -8477,7 +8678,10 @@ function drawAstroChart(prefix, hoverIdx) {
   if (list && !list.options.length)
     list.innerHTML = STOCKS.map(x => `<option value="${esc(x.code)} ${esc(x.name)} ${esc(x.market || "")}"></option>`).join("");
   let {name, rows} = astroSeries();
-  rows = rows.slice(-ASTRO_CHART_RANGE);
+  const _av = chartView("astro:" + (astroChartCode || "index"), rows.length,
+    Math.min(ASTRO_CHART_RANGE, rows.length));
+  rows = rows.slice(Math.max(0, rows.length - _av.endOffset - _av.count),
+                    rows.length - _av.endOffset);
   if (!astroChartCode && KLINE && KLINE.dates && KLINE.series) {
     // 加權指數成交金額＝全市場個股成交值合計（億）
     const volByDate = {};
@@ -8609,6 +8813,8 @@ function drawAstroChart(prefix, hoverIdx) {
     if (idx>=0 && idx<rows.length && idx!==hoverIdx) drawAstroChart(prefix, idx);
   };
   cv.onmouseleave = () => drawAstroChart(prefix);
+  attachChartZoom(cv, "astro:" + (astroChartCode || "index"),
+    () => astroSeries().rows.length, () => ASTRO_CHART_RANGE, () => drawAstroChart(prefix));
 }
 
 /* ================= 分頁切換（雙專區） ================= */
@@ -8837,7 +9043,10 @@ async function loadStockIntraday(s) {
 }
 function renderStockIntraday() {
   const cv = $("#stock-intraday-chart"); if (!cv || !STOCK_INTRADAY) return;
-  const pts = STOCK_INTRADAY.points;
+  const ptsAll = STOCK_INTRADAY.points;
+  const _sv = chartView("stock-intraday:" + STOCK_INTRADAY.code, ptsAll.length, ptsAll.length);
+  const pts = ptsAll.slice(Math.max(0, ptsAll.length - _sv.endOffset - _sv.count),
+                           ptsAll.length - _sv.endOffset);
   const prev = isNum(STOCK_INTRADAY.prevClose) ? STOCK_INTRADAY.prevClose : pts[0].c;
   $("#stock-intraday-date").textContent = STOCK_INTRADAY.date + "（1 分鐘分時）";
   const W = cv.width, H = cv.height, L = 56, R = W - 76, T = 16, PB = H - 110, VB = H - 34;
@@ -8846,7 +9055,8 @@ function renderStockIntraday() {
   const pad = (hi - lo) * .08 || 1; hi += pad; lo -= pad;
   const maxV = Math.max(1, ...pts.map(p => isNum(p.v) ? p.v : 0));
   const mins = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
-  const X = t => L + (mins(t) - 540) / 270 * (R - L);
+  const _st0 = mins(pts[0].t), _st1 = Math.max(_st0 + 1, mins(pts.at(-1).t));
+  const X = t => L + (mins(t) - _st0) / (_st1 - _st0) * (R - L);
   const Y = v => T + (hi - v) / (hi - lo) * (PB - T);
   const infoHTML = i => { const p = pts[i], chg = p.c - prev;
     return `<b>${STOCK_INTRADAY.date} ${p.t}</b>　<b class="${cls(chg)}">${fmt(p.c)}</b> ` +
@@ -8882,8 +9092,8 @@ function renderStockIntraday() {
     pts.forEach((p, i) => i ? ctx.lineTo(X(p.t), Y(p.avg)) : ctx.moveTo(X(p.t), Y(p.avg)));
     ctx.strokeStyle = P.text; ctx.lineWidth = 1.6; ctx.stroke();
     ctx.fillStyle = P.text;
-    ["09:00","10:00","11:00","12:00","13:00","13:30"].forEach(t =>
-      ctx.fillText(t, Math.min(R - 34, X(t) - 14), H - 10));
+    ["09:00","10:00","11:00","12:00","13:00","13:30"].filter(t => mins(t) >= _st0 && mins(t) <= _st1).forEach(t =>
+      ctx.fillText(t, Math.min(R - 34, Math.max(L, X(t) - 14)), H - 10));
     if (hover >= 0 && pts[hover]) { const hx = X(pts[hover].t), hy = Y(pts[hover].c);
       ctx.strokeStyle = P.cross; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(hx, T); ctx.lineTo(hx, VB); ctx.stroke();
@@ -8901,6 +9111,9 @@ function renderStockIntraday() {
     redraw: i => { paint(i); $("#stock-intraday-info").innerHTML = infoHTML(i >= 0 ? i : pts.length - 1); }
   };
   attachChartHover(cv, $("#stock-intraday-tip"), () => STOCK_INTRADAY_STATE);
+  attachChartZoom(cv, "stock-intraday:" + STOCK_INTRADAY.code,
+    () => (STOCK_INTRADAY && STOCK_INTRADAY.points || []).length,
+    () => (STOCK_INTRADAY && STOCK_INTRADAY.points || []).length, () => renderStockIntraday());
 }
 /* 大戶散戶盤中買賣超無合規公開即時來源，不編造；以盤後主力/中實戶/法人替代並標日期 */
 function renderBigSmall(s) {
@@ -9000,6 +9213,7 @@ document.addEventListener("click", e => {
   const fsPer = e.target.closest && e.target.closest("[data-fs-days]");
   if (fsPer && FS_KIND) { const d=Number(fsPer.dataset.fsDays);
     if (FS_KIND==="taiex") taiexDays=d; else if (FS_KIND==="txf") txfDays=d; else detailDays=d;
+    chartViewReset(FS_KIND==="detail" ? "detail:" + detailCode : FS_KIND, d);
     const per=$("#"+FS_KIND+"-periods");
     if (per) per.querySelectorAll("button[data-days]").forEach(b=>b.classList.toggle("active",Number(b.dataset.days)===d));
     FS_CONF[FS_KIND].draw(); fsSync(); return; }
@@ -9062,12 +9276,14 @@ function drawDetailChart() {
   const fsCv = $("#detail-chart");
   const fit = (FS_KIND === "detail" && fsCv)
     ? {w: fsCv.clientWidth, h: fsCv.clientHeight} : null;
-  DETAIL_STATE = drawProChart($("#detail-chart"), seg, detailDays,
+  const _dv = chartView("detail:" + detailCode, seg.length, detailDays); detailDays = _dv.count;
+  DETAIL_STATE = drawProChart($("#detail-chart"), seg, _dv.count,
     {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend"), indEl: $("#detail-ind"),
-     trendKey: "stock:" + detailCode, fit});
+     trendKey: "stock:" + detailCode, fit, endOffset: _dv.endOffset});
   attachChartHover($("#detail-chart"), $("#detail-tip"), () => DETAIL_STATE);
+  attachChartZoom($("#detail-chart"), "detail:" + detailCode, () => seg.length, () => detailDays, () => drawDetailChart());
   attachTrendDraw($("#detail-chart"), "detail"); refreshTrendUI("detail");
-  const view = seg.slice(-detailDays);
+  const view = seg.slice(Math.max(0, seg.length - _dv.endOffset - _dv.count), seg.length - _dv.endOffset);
   $("#detail-hint").textContent =
     `${view[0].d} ～ ${view.at(-1).d}，共 ${view.length} 個交易日（歷史共 ${rows.length} 日，滑鼠移到圖上看當天）` +
     (seg.length < detailDays + 239 ? "；長均線完整顯示需顯示天數＋239 日連續歷史，自動回補中" : "");
@@ -9201,7 +9417,10 @@ function finIdxAt(svg, e) {
   const rect = svg.getBoundingClientRect();
   if (!rect.width) return null;
   const {W, L, slot} = reg.geom;
-  const x = (e.clientX - rect.left) / rect.width * W;
+  const vb = (svg.getAttribute("viewBox") || "").split(/\s+/).map(Number);
+  const x = vb.length === 4 && vb[2] !== W
+    ? vb[0] + (e.clientX - rect.left) / rect.width * vb[2]
+    : (e.clientX - rect.left) / rect.width * W;
   return Math.max(0, Math.min(reg.labels.length - 1, Math.floor((x - L) / slot)));
 }
 /* 兩點期間判讀：季差4=年增減、季差1=季增減；月差12=年增減、月差1=月增減；年差1=年增減 */
@@ -10449,16 +10668,16 @@ document.addEventListener("click", e => {
   }
   if (e.target.id === "btn-detail-back") showView(prevView);
   const xper = e.target.closest("#txf-periods button[data-days]");
-  if (xper) { txfDays = Number(xper.dataset.days);
+  if (xper) { txfDays = Number(xper.dataset.days); chartViewReset("txf", txfDays);
     $$("#txf-periods button[data-days]").forEach(b => b.classList.toggle("active", b === xper));
     renderTxfHistory(); }
   const tper = e.target.closest("#taiex-periods button[data-days]");
-  if (tper) { taiexDays = Number(tper.dataset.days);
+  if (tper) { taiexDays = Number(tper.dataset.days); chartViewReset("taiex", taiexDays);
     $$("#taiex-periods button[data-days]").forEach(b => b.classList.toggle("active", b === tper));
     renderOverview(); }
   const per = e.target.closest("#detail-periods button[data-days]");
   if (per) {
-    detailDays = Number(per.dataset.days);
+    detailDays = Number(per.dataset.days); chartViewReset("detail:" + detailCode, detailDays);
     $$("#detail-periods button[data-days]").forEach(b => b.classList.toggle("active", b === per));
     drawDetailChart();
   }
@@ -10474,7 +10693,10 @@ function digestKlineHover(e) {
   if (!g) return;
   const rect = svg.getBoundingClientRect();
   if (!rect.width) return;
-  const x = (e.clientX - rect.left) / rect.width * g.W;
+  const vb = (svg.getAttribute("viewBox") || "").split(/\s+/).map(Number);
+  const x = vb.length === 4 && vb[2] !== g.W
+    ? vb[0] + (e.clientX - rect.left) / rect.width * vb[2]
+    : (e.clientX - rect.left) / rect.width * g.W;
   const i = Math.max(0, Math.min(g.view.length - 1, Math.floor((x - g.L) / g.step)));
   const cross = svg.querySelector(".digest-cross");
   if (cross) {

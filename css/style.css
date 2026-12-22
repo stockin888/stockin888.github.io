@@ -1876,3 +1876,5 @@ body.kline-fs-open{overflow:hidden}
   .kline-fs-bar button,.kline-fs-tools button{padding:4px 10px;font-size:13px}
   .kline-fs-close{padding:5px 12px;font-size:13px}
 }
+
+svg.fin-chart,svg.div-chart,svg.astro-svg,.digest-taiex-chart svg{touch-action:pan-y}
