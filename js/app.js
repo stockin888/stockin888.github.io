@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221dy";
+const APP_VERSION = "20261221dz";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -2271,9 +2271,9 @@ function taiexHistoryRows() {
 function drawTaiexHistory() {
   const rows = taiexHistoryRows();
   if (rows.length < 2) return false;
-  const fsWrap = $("#taiex-chart-wrap");
-  const fit = (typeof FS_KIND !== "undefined" && FS_KIND === "taiex" && fsWrap)
-    ? {w: fsWrap.clientWidth, h: fsWrap.clientHeight} : null;
+  const fsCv = $("#taiex-chart");
+  const fit = (typeof FS_KIND !== "undefined" && FS_KIND === "taiex" && fsCv)
+    ? {w: fsCv.clientWidth, h: fsCv.clientHeight} : null;
   TAIEX_STATE = drawProChart($("#taiex-chart"), rows, taiexDays,
     {profile: false, infoEl: $("#taiex-info"), legendEl: $("#taiex-legend"), indEl: $("#taiex-ind"), trendKey: "taiex", fit});
   attachChartHover($("#taiex-chart"), $("#taiex-tip"), () => TAIEX_STATE);
@@ -2464,9 +2464,8 @@ function renderTxfHistory() {
     d:p.date,o:isNum(p.open)?p.open:null,h:isNum(p.high)?p.high:p.close,
     l:isNum(p.low)?p.low:p.close,c:p.close,vol:isNum(p.volume)?p.volume:null}));
   if (rows.length<2){ $("#txf-hist-hint").textContent="台指期歷史資料累積中（每日自動更新）。"; return; }
-  const fsWrap=$("#txf-chart-wrap");
-  const fit=(typeof FS_KIND!=="undefined"&&FS_KIND==="txf"&&fsWrap)
-    ?{w:fsWrap.clientWidth,h:fsWrap.clientHeight}:null;
+  const fit=(typeof FS_KIND!=="undefined"&&FS_KIND==="txf"&&cv)
+    ?{w:cv.clientWidth,h:cv.clientHeight}:null;
   TXF_STATE=drawProChart(cv,rows,txfDays,
     {profile:false,infoEl:$("#txf-hist-info"),legendEl:$("#txf-legend"),indEl:$("#txf-ind"),trendKey:"txf",fit});
   attachChartHover(cv,$("#txf-hist-tip"),()=>TXF_STATE);
@@ -8952,11 +8951,14 @@ function fsSync() {
   }
   document.body.classList.toggle("kline-fs-open", !!FS_KIND);
 }
+let FS_BAR_COLLAPSED = false;
 function fsDaysOf(kind){return kind==="taiex"?taiexDays:kind==="txf"?txfDays:detailDays;}
 function fsBarHTML(kind, bar){
   const info=$("#"+(kind==="txf"?"txf-hist-info":kind+"-info"));
   const legend=$("#"+kind+"-legend");
+  bar.classList.toggle("collapsed", FS_BAR_COLLAPSED);
   bar.innerHTML =
+    `<button type="button" class="fs-bar-toggle" data-fs-bar-toggle title="收合/展開控制列">${FS_BAR_COLLAPSED?"▸ 指標":"▾ 收合"}</button>` +
     [[66,"3個月"],[132,"6個月"],[260,"12個月"]].map(([d,l])=>
       `<button type="button" class="fs-period${fsDaysOf(kind)===d?" active":""}" data-fs-days="${d}">${l}</button>`).join("") +
     `<span class="fs-sep"></span>` +
@@ -8973,7 +8975,7 @@ function fsRedraw() {
 async function enterFs(kind) {
   const conf = FS_CONF[kind]; if (!conf) return;
   const wrap = $(conf.wrap); if (!wrap) return;
-  FS_KIND = kind; fsSync();
+  FS_KIND = kind; FS_BAR_COLLAPSED = false; fsSync();
   try {
     if (wrap.requestFullscreen) await wrap.requestFullscreen();
     if (screen.orientation && screen.orientation.lock)
@@ -8993,6 +8995,8 @@ document.addEventListener("click", e => {
   const fsBtn = e.target.closest && e.target.closest("[data-fs-kind]");
   if (fsBtn) { enterFs(fsBtn.dataset.fsKind); return; }
   if (e.target.closest && e.target.closest("[data-fs-close]")) { exitFs(); return; }
+  if (e.target.closest && e.target.closest("[data-fs-bar-toggle]") && FS_KIND) {
+    FS_BAR_COLLAPSED = !FS_BAR_COLLAPSED; fsSync(); fsRedraw(); return; }
   const fsPer = e.target.closest && e.target.closest("[data-fs-days]");
   if (fsPer && FS_KIND) { const d=Number(fsPer.dataset.fsDays);
     if (FS_KIND==="taiex") taiexDays=d; else if (FS_KIND==="txf") txfDays=d; else detailDays=d;
@@ -9055,9 +9059,9 @@ function drawDetailChart() {
   }
   const seg = rows.slice(segStart);
   if (seg.length < 2) { $("#detail-hint").textContent = "歷史資料累積中。"; return; }
-  const fsWrap = $("#detail-chart-wrap");
-  const fit = (FS_KIND === "detail" && fsWrap)
-    ? {w: fsWrap.clientWidth, h: fsWrap.clientHeight} : null;
+  const fsCv = $("#detail-chart");
+  const fit = (FS_KIND === "detail" && fsCv)
+    ? {w: fsCv.clientWidth, h: fsCv.clientHeight} : null;
   DETAIL_STATE = drawProChart($("#detail-chart"), seg, detailDays,
     {profile: true, infoEl: $("#detail-info"), legendEl: $("#detail-legend"), indEl: $("#detail-ind"),
      trendKey: "stock:" + detailCode, fit});
