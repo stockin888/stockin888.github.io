@@ -1902,3 +1902,13 @@ svg.fin-chart,svg.div-chart,svg.astro-svg,.digest-taiex-chart svg{touch-action:p
 /* 講一段、一個圖表（Chia 2026-12-22）：文字與圖交錯時的間距 */
 .plain-sec .fin-box{margin:10px 0}
 .plain-sec .fin-box + .ana-list{margin-top:2px}
+
+/* 講一段、一個圖表 ef：自選股分析/籌碼白話/每日彙整輕量橫條圖 */
+.ana-bars .flow-row{margin:6px 0;font-size:13.5px}
+.ana-bars .flow-row .name{width:96px;flex:0 0 auto;overflow-wrap:break-word}
+.ana-bars .flow-row .amt{width:128px;flex:0 1 auto}
+.ana-bars .hint{margin:6px 0 2px;font-size:12.5px;line-height:1.6}
+.digest-section .fin-box{margin:10px 0;padding:2px 12px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.digest-section .fin-box h4{margin:8px 0 4px;font-size:14px;color:var(--accent2)}
+.digest-text-col .digest-illustration{margin:10px 0}
+@media (max-width:560px){.ana-bars .flow-row .name{width:76px}.ana-bars .flow-row .amt{width:104px}}

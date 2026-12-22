@@ -3797,14 +3797,179 @@ function watchAnalysis(s) {
       : `接下來看三件事：一、營收和獲利能不能繼續成長；二、股價能不能帶量站穩月線 ${isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20),1) + " 元" : ""}；三、400 張大戶持股是否延續回升、主力跟外資是不是站在同一邊。訊號變強再積極一點，變弱就先保守`);
     return parts.join("。") + "。";
   })();
-  const sec = (title, body) => `<div class="watch-analysis-sec plain-sec"><h4>${title}</h4>${anaList(body)}</div>`;
+  /* 各段配圖、講一段接一張圖（Chia 2026-12-22「都要搭配圖表」「講一段一個
+     圖表」）：只用已載入的 STOCKS 數字，缺資料不畫、不編造；ETF 不配
+     營收/EPS/本益比/同業圖。文字與數字不變，只交錯插入圖表。 */
+  const nm = `${esc(s.name)}（${esc(s.code)}）`;
+  const pctRow = (label, v, dec) => ({label, value: isNum(v) ? v : null,
+    text: isNum(v) ? signed(v, dec === undefined ? 1 : dec) + "%" : ""});
+  const lotsRow = (label, v) => ({label, value: isNum(v) ? v : null,
+    text: isNum(v) ? signed(v, 0) + " 張" : ""});
+  let industryChart = "";
+  if (isEtf) {
+    const mcapOf = x => isNum(x.close) && isNum(x.sharesOutstanding)
+      ? Math.round(x.close * x.sharesOutstanding / 1e5) : null;
+    const bigEtfs = STOCKS.filter(x => isEtfStock(x) && isNum(mcapOf(x)))
+      .sort((a, b) => mcapOf(b) - mcapOf(a)).slice(0, 6);
+    if (isNum(mcapOf(s)) && !bigEtfs.some(x => x.code === s.code)) bigEtfs.push(s);
+    if (bigEtfs.length >= 2) industryChart = anaBars(
+      `圖：${nm}規模與大型 ETF 比較（億元）`,
+      bigEtfs.map(x => ({label: x.name, value: mcapOf(x),
+        text: fmtInt(mcapOf(x)) + " 億",
+        color: x.code === s.code ? "#f59e0b" : "#38bdf8"})),
+      `橘色是${esc(s.name)}；規模越大通常流動性越好、折溢價越穩定。`,
+      {positive: true});
+  } else if (peers.length >= 2) {
+    const topPeers = peers.slice()
+      .sort((a, b) => (b.turnoverValue || 0) - (a.turnoverValue || 0)).slice(0, 6);
+    if (!topPeers.some(x => x.code === s.code)) topPeers.push(s);
+    industryChart = anaBars(
+      `圖：${nm}與同業今日漲跌（${esc(s.industry || "")}，%）`,
+      topPeers.map(x => pctRow(x.name, x.changePct, 2)),
+      `紅柱上漲、綠柱下跌，依成交值取同業前幾名；${esc(s.name)}今天` +
+      `${isNum(s.changePct) ? signed(s.changePct, 2) + "%" : "—"}，` +
+      `在同產業排第 ${peerRank === null ? "—" : peerRank} 名。`);
+  }
+  const fundChartOf = t => {
+    if (/^最新一個月營收/.test(t)) return anaBars(`圖：${nm}營收成長（%）`,
+      [pctRow("月營收年增", s.revenueMonthYoY),
+       pctRow("累計營收年增", s.revenueCumYoY)],
+      "紅柱成長、綠柱衰退；單月與累計都成長，營收動能比較扎實。");
+    if (/^最新一季每股賺/.test(t)) return anaBars(`圖：${nm}每股盈餘 EPS（元）`,
+      [{label: "最新單季", value: isNum(s.epsQuarter) ? s.epsQuarter : null,
+        text: isNum(s.epsQuarter) ? fmt(s.epsQuarter) + " 元" : ""},
+       {label: "今年累計", value: isNum(s.epsCumulative) ? s.epsCumulative : null,
+        text: isNum(s.epsCumulative) ? fmt(s.epsCumulative) + " 元" : ""}],
+      "柱子是每股賺的錢（紅正綠負）；累計 EPS 越接近去年全年，獲利進度越超前。");
+    if (/^毛利率/.test(t)) return anaBars(`圖：${nm}三率（%）`,
+      [pctRow("毛利率", s.grossMargin), pctRow("營益率", s.operatingMargin),
+       pctRow("淨利率", s.netMargin)],
+      "賣 100 元最後留下多少：毛利率看產品賺不賺錢，淨利率看扣完所有費用剩多少。");
+    if (/^本益比/.test(t)) return anaBars(`圖：${nm}本益比（倍）`,
+      [{label: "本益比", value: isNum(s.pe) ? s.pe : null,
+        text: isNum(s.pe) ? fmt(s.pe, 1) + " 倍" : "", color: "#a78bfa"}],
+      "照現在獲利速度約幾年回本；數字越低通常越便宜，但要搭配獲利能不能延續。");
+    if (/^(預估淨值|折溢價)/.test(t))
+      return isNum(s.etfNav) && isNum(s.close) ? anaBars(
+        `圖：${nm}市價 vs 預估淨值（元）`,
+        [{label: "市價", value: s.close, text: fmt(s.close) + " 元", color: "#f59e0b"},
+         {label: "預估淨值", value: s.etfNav, text: fmt(s.etfNav) + " 元", color: "#38bdf8"}],
+        "市價高於淨值是溢價（買貴）、低於淨值是折價；差距越大越要小心。",
+        {positive: true}) : "";
+    if (/^規模約/.test(t)) return anaBars(`圖：${nm}折溢價（%）`,
+      [pctRow("折溢價", etfPrem, 2)],
+      "正值是溢價（市價比淨值貴）、負值是折價；溢價太高不要追。");
+    if (/配息|殖利率/.test(t)) return anaBars(`圖：${nm}配息（元）`,
+      [{label: "近一年合計",
+        value: isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0
+          ? s.dividendCashAnnual : null,
+        text: isNum(s.dividendCashAnnual) ? fmt(s.dividendCashAnnual) + " 元" : "",
+        color: "#a78bfa"},
+       {label: "最近一次", value: isNum(s.dividendCash) ? s.dividendCash : null,
+        text: isNum(s.dividendCash) ? fmt(s.dividendCash) + " 元" : "",
+        color: "#38bdf8"}],
+      "配息不保證每次一樣多，也要看除息後有沒有填息。", {positive: true});
+    if (/^前十大成分股/.test(t)) {
+      const tops = Array.isArray(s.etfTopHoldings) ? s.etfTopHoldings : [];
+      return anaBars(`圖：${nm}前十大成分股權重（%）`,
+        tops.map(h => ({label: h.name || h.code,
+          value: isNum(h.weight) ? h.weight : null,
+          text: isNum(h.weight) ? fmt(h.weight, 1) + "%" : "", color: "#34d399"})),
+        "權重越高的成分股，對這檔 ETF 漲跌影響越大。", {positive: true});
+    }
+    return "";
+  };
+  const techChartOf = t => {
+    if (/^股價 /.test(t)) return anaBars(`圖：${nm}股價相對各均線位置（%）`,
+      maList.map(([label, v]) => {
+        const dev = isNum(s.close) && v ? (s.close / v - 1) * 100 : null;
+        return {label: label.replace(/（.*?）/g, ""), value: dev,
+          text: isNum(dev) ? signed(dev, 1) + "%（" + fmt(v, 1) + " 元）" : ""};
+      }),
+      "紅柱代表股價在該均線之上、綠柱在之下；站上的均線越多，趨勢越整齊。");
+    if (/^RSI /.test(t)) return anaBars(`圖：${nm}RSI`,
+      [{label: "RSI", value: isNum(s.rsi) ? s.rsi : null,
+        text: isNum(s.rsi) ? fmt(s.rsi, 0) : "", color: "#f59e0b"},
+       {label: "偏熱參考", value: 70, text: "70", color: "#64748b"},
+       {label: "偏冷參考", value: 30, text: "30", color: "#64748b"}],
+      "RSI 越接近 70 以上越偏熱、越接近 30 以下越偏冷；灰柱是參考門檻，不是這檔的數字。",
+      {positive: true});
+    if (/^今天成交量/.test(t)) return anaBars(`圖：${nm}今日量比（倍）`,
+      [{label: "今天", value: isNum(s.volumeRatio) ? s.volumeRatio : null,
+        text: isNum(s.volumeRatio) ? fmt(s.volumeRatio, 2) + " 倍" : "",
+        color: "#f59e0b"},
+       {label: "平常", value: 1, text: "1.00 倍", color: "#64748b"}],
+      "今天成交量是平常的幾倍；灰柱是平常水準（1 倍），橘柱明顯高出一截代表量有放大。",
+      {positive: true});
+    if (/^今天剛突破月線/.test(t)) return anaBars(`圖：${nm}股價 vs 月線（元）`, [
+      {label: "股價", value: isNum(s.close) ? s.close : null,
+       text: isNum(s.close) ? fmt(s.close) + " 元" : "", color: "#f59e0b"},
+      {label: "月線", value: isNum(maOf(20, s.ma20)) ? maOf(20, s.ma20) : null,
+       text: isNum(maOf(20, s.ma20)) ? fmt(maOf(20, s.ma20), 1) + " 元" : "",
+       color: "#38bdf8"}],
+      "股價剛站上月線，是短線轉強訊號；守得住月線，訊號才算成立。",
+      {positive: true});
+    if (/^KD /.test(t)) return anaBars(`圖：${nm}KD 指標`, [
+      {label: "K值", value: isNum(s.kdK) ? s.kdK : null,
+       text: isNum(s.kdK) ? fmt(s.kdK, 1) : "", color: "#f59e0b"},
+      {label: "D值", value: isNum(s.kdD) ? s.kdD : null,
+       text: isNum(s.kdD) ? fmt(s.kdD, 1) : "", color: "#38bdf8"}],
+      "K 線由下往上穿過 D 線是黃金交叉，短線動能轉強。", {positive: true});
+    return "";
+  };
+  const holdingsRows = () => [
+    {label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
+     text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
+     color: "#38bdf8"},
+    {label: "400張大戶", value: isNum(s.bigHolder400Ratio) ? s.bigHolder400Ratio : null,
+     text: isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "",
+     color: "#f59e0b"}];
+  const chipChartOf = t => {
+    if (/^今天/.test(t)) return anaBars(`圖：${nm}今日誰在買、誰在賣（張）`,
+      [lotsRow("主力", s.brokerMainNet), lotsRow("外資", s.foreignNet),
+       lotsRow("投信", isNum(s.trustNet) && Math.abs(s.trustNet) >= 1 ? s.trustNet : null)],
+      "紅柱買超、綠柱賣超；主力跟外資站在同一邊，籌碼方向比較明確。");
+    if (/^買賣家數差/.test(t)) return anaBars(`圖：${nm}買賣家數差（間）`,
+      [{label: "家數差", value: isNum(s.brokerBuySellDiff) ? s.brokerBuySellDiff : null,
+        text: isNum(s.brokerBuySellDiff) ? signed(s.brokerBuySellDiff, 0) + " 間" : ""}],
+      "負值（綠柱往左）代表籌碼集中到少數大戶手上；正值代表分散到很多散戶手上。");
+    if (/^融資/.test(t)) return anaBars(`圖：${nm}融資增減（張）`,
+      [lotsRow("融資增減", s.marginChange)],
+      "紅柱是融資增加（散戶借錢買進變多）、綠柱是融資減少（借錢買的部位在退場）。");
+    if (/持有/.test(t)) return anaBars(`圖：${nm}持股結構（%）`, holdingsRows(),
+      "外資與 400 張以上大戶各持有多少比例；大戶占比越高，籌碼越集中在大戶手上。",
+      {positive: true});
+    return "";
+  };
+  const mixSentences = (sentences, chartOf, tail) => {
+    const parts = [];
+    sentences.forEach(t => parts.push(t.endsWith("。") ? t : t + "。", chartOf(t)));
+    if (tail) parts.push(tail);
+    return anaMix(...parts);
+  };
+  const [indA, indB] = anaSplitBefore(industry, isEtf
+    ? ["目前規模約", "今天上漲", "今天下跌"]
+    : ["也就是說", "它今天沒有比同業突出"]);
+  const compositeChart = anaBars(`圖：${nm}持股變化（較上月，百分點）`,
+    [{label: "外資持股", value: isNum(s.foreignHoldingChangePp) ? s.foreignHoldingChangePp : null,
+      text: isNum(s.foreignHoldingChangePp) ? signed(s.foreignHoldingChangePp) + " pp" : ""},
+     {label: "400張大戶", value: isNum(s.bigHolder400ChangePp) ? s.bigHolder400ChangePp : null,
+      text: isNum(s.bigHolder400ChangePp) ? signed(s.bigHolder400ChangePp) + " pp" : ""}],
+    "紅柱代表持股比上月增加、綠柱代表減少；外資與大戶同向增減，籌碼訊號比較明確。");
+  // 缺持股變化資料時不畫（籌碼面已有持股結構圖，不重複同一張）
+  const [compA, compB] = anaSplitBefore(composite, `${esc(s.name)}${verdict}`);
+  const sec = (title, bodyHtml) =>
+    `<div class="watch-analysis-sec plain-sec"><h4>${title}</h4>${bodyHtml}</div>`;
   return `<div class="watch-analysis-in-card">
     <div class="watch-group-title">${isEtf ? "分析（ETF面／規模與配息／技術面／籌碼面）" : "分析（產業面／基本面／技術面／籌碼面）"}</div>
     <div class="watch-analysis-grid">
-      ${sec(isEtf ? "ETF面" : "產業面", industry)}${sec(isEtf ? "規模與配息" : "基本面", fundamental)}
-      ${sec("技術面", technical)}${sec("籌碼面", chipText)}
+      ${sec(isEtf ? "ETF面" : "產業面", anaMix(indA, industryChart, indB))}
+      ${sec(isEtf ? "規模與配息" : "基本面",
+        fund.length ? mixSentences(fund, fundChartOf, fundJudge) : anaList(fundamental))}
+      ${sec("技術面", tech.length ? mixSentences(tech, techChartOf) : anaList(technical))}
+      ${sec("籌碼面", chip.length ? mixSentences(chip, chipChartOf, chipJudge) : anaList(chipText))}
     </div>
-    <div class="watch-composite plain-sec plain-key"><h4>📌 綜合整理</h4>${anaList(composite)}</div>
+    <div class="watch-composite plain-sec plain-key"><h4>📌 綜合整理</h4>${anaMix(compA, compositeChart, compB)}</div>
     <p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p>
   </div>`;
 }
@@ -4064,6 +4229,29 @@ function anaSplitBefore(body, needles) {
 function anaMix(...parts) {
   return parts.map((part, i) => !part ? "" : (i % 2 ? part : anaList(part))).join("");
 }
+/* 輕量橫條圖（講一段、一個圖表）：只用該股/該段已載入的數字，不另外抓資料；
+   rows=[{label,value,text,color,cls}]，缺值列自動略過、全部缺值不畫、不編造。
+   預設零軸置中（紅右買超/上漲、綠左賣超/下跌）；opts.positive 時由左起算
+   （持股%、規模、配息等只有正值的比較）。標題由呼叫端帶公司名與代號。 */
+function anaBars(title, rows, note, opts) {
+  const list = (rows || []).filter(r => r && isNum(r.value));
+  if (!list.length) return "";
+  const positive = !!(opts && opts.positive);
+  const maxAbs = Math.max(1e-9, ...list.map(r => Math.abs(r.value)));
+  const body = list.map(r => {
+    const w = Math.abs(r.value) / maxAbs * (positive ? 100 : 50);
+    const left = positive || r.value >= 0 ? (positive ? 0 : 50) : 50 - w;
+    const color = r.color || (positive ? "#38bdf8"
+      : r.value >= 0 ? "var(--up)" : "var(--down)");
+    const amtCls = r.cls !== undefined ? r.cls : (positive ? "" : cls(r.value));
+    return `<div class="flow-row"><span class="name">${esc(r.label)}</span>` +
+      `<div class="flow-bar-wrap"><div class="flow-bar" style="left:${left}%;` +
+      `width:${Math.max(w, r.value ? 1.2 : 0)}%;background:${color}"></div></div>` +
+      `<span class="amt ${amtCls}">${esc(r.text !== undefined ? r.text : signed(r.value, 1))}</span></div>`;
+  }).join("");
+  return `<div class="fin-box ana-bars"><h4>${title}</h4>${body}` +
+    (note ? `<p class="hint">${note}</p>` : "") + `</div>`;
+}
 
 function interpretStock(s, peers) {
   const sampleTag = META.sample ? "（範例資料）" : "";
@@ -4254,18 +4442,77 @@ function interpretStock(s, peers) {
   const li = items => `<ul class="plain-list">${items.filter(Boolean)
     .map(x => `<li>${hi(x)}</li>`).join("")}</ul>`;
   const routeItems = routeParts.length ? routeParts.map(x => x + "。") : [chip];
-  if (summary) routeItems.push(`小結：${summary}。`);
-  if (etfNote) routeItems.push(etfNote);
-  if (brokerNote || instNote) routeItems.push(`${brokerNote}${instNote}`);
+  const routeTail = [];
+  if (summary) routeTail.push(`小結：${summary}。`);
+  if (etfNote) routeTail.push(etfNote);
+  if (brokerNote || instNote) routeTail.push(`${brokerNote}${instNote}`);
+  /* 講一段、一個圖表（Chia 2026-12-22）：籌碼白話出現在選股器/每日彙整/
+     主力買賣多檔列表展開處，圖用輕量橫條、只用該股已載入數字、不另外抓
+     資料，缺資料不畫。重點判讀是結論句，圖放在下面各段對應位置。 */
+  const nm = `${esc(s.name)}（${esc(s.code)}）`;
+  const lotsRow = (label, v) => ({label, value: isNum(v) ? v : null,
+    text: isNum(v) ? signed(v, 0) + " 張" : ""});
+  const headChart = anaBars(`圖：${nm}買賣家數差（間）`,
+    [{label: "家數差", value: isNum(s.brokerBuySellDiff) ? s.brokerBuySellDiff : null,
+      text: isNum(s.brokerBuySellDiff) ? signed(s.brokerBuySellDiff, 0) + " 間" : ""}],
+    "負值（綠柱往左）代表籌碼集中到少數大戶手上；正值代表分散到很多散戶手上。");
+  const routeChart = anaBars(`圖：${nm}誰在買、誰在賣（張）`,
+    routes.map(([name, v]) => lotsRow(name, v)),
+    "紅柱買超、綠柱賣超；幾路資金站在同一邊，籌碼方向比較明確。");
+  const marginChart = anaBars(`圖：${nm}融資融券增減（張）`,
+    [lotsRow("融資增減", s.marginChange), lotsRow("融券增減", s.shortChange),
+     lotsRow("借券賣出增減", s.sblNet)],
+    "融資增加是散戶借錢買進變多、減少是退場；融券/借券增加代表空方部位變多。") ||
+    anaBars(`圖：${nm}券資比（%）`,
+      [{label: "券資比", value: isNum(s.shortMarginRatio) ? s.shortMarginRatio : null,
+        text: isNum(s.shortMarginRatio) ? fmt(s.shortMarginRatio, 1) + "%" : "",
+        color: "#f59e0b"}],
+      "券資比越高，融券相對融資越多，空方還沒退、軋空火種還在。", {positive: true});
+  const branchChart = (Array.isArray(s.accBuy) && s.accBuy.length)
+    ? anaBars(`圖：${nm}主力囤貨分點累計買超（張）`,
+        s.accBuy.map(x => ({label: x.n, value: isNum(x.net) ? x.net : null,
+          text: isNum(x.net) ? fmtInt(x.net) + " 張・" + fmtInt(x.days) + "日" : ""})),
+        "同一分點連續多日買超累計的張數；柱子越長、連續天數越多，囤貨跡象越明確。")
+    : (Array.isArray(s.odBuy) && s.odBuy.length)
+    ? anaBars(`圖：${nm}隔日沖分點買超（張）`,
+        s.odBuy.map(x => ({label: x.n, value: isNum(x.net) ? x.net : null,
+          text: isNum(x.net) ? fmtInt(x.net) + " 張" : ""})),
+        "已知隔日沖分點（市場慣稱、無官方名單）當日買超張數；這批買盤常隔天反手賣出。")
+    : "";
+  const holdChart = anaBars(`圖：${nm}持股結構（%）`,
+    [{label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
+      text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
+      color: "#38bdf8"},
+     {label: "外資上月", value: isNum(s.foreignHoldingPrevRatio) ? s.foreignHoldingPrevRatio : null,
+      text: isNum(s.foreignHoldingPrevRatio) ? fmt(s.foreignHoldingPrevRatio) + "%" : "",
+      color: "#64748b"},
+     {label: "400張大戶", value: isNum(s.bigHolder400Ratio) ? s.bigHolder400Ratio : null,
+      text: isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "",
+      color: "#f59e0b"},
+     {label: "大戶上期", value: isNum(s.bigHolder400PrevRatio) ? s.bigHolder400PrevRatio : null,
+      text: isNum(s.bigHolder400PrevRatio) ? fmt(s.bigHolder400PrevRatio) + "%" : "",
+      color: "#64748b"}],
+    "彩色柱是目前持股比、灰柱是上月/上期；彩色比灰色長，代表持股在增加。",
+    {positive: true});
+  const techChart = anaBars(`圖：${nm}股價相對各均線位置（%）`,
+    maLines.map(l => {
+      const dev = isNum(s.close) && isNum(l.value) && l.value
+        ? (s.close / l.value - 1) * 100 : null;
+      return {label: l.label, value: dev,
+        text: isNum(dev) ? signed(dev, 1) + "%（" + fmt(l.value, 1) + "）" : ""};
+    }),
+    "紅柱代表股價在該均線之上、綠柱在之下；站上的均線越多，趨勢越整齊。");
   return `<div class="plain-body">
     ${sec("📌", "重點判讀", `<p class="plain-judge">${hi(judgeText)}</p>`, "plain-key")}
-    ${sec("📊", "今日概況", li([head]))}
-    ${sec("💰", "誰在買、誰在賣", li(routeItems))}
-    ${sec("🏦", "融資融券", margin ? li(margin.replace(/。$/, "").split("、").map(x => x + "。")) : "")}
-    ${sec("⚠️", "隔日沖與囤貨分點", li(overnightNoteParts(s)))}
+    ${sec("📊", "今日概況", li([head]) + headChart)}
+    ${sec("💰", "誰在買、誰在賣", li(routeItems) + routeChart +
+      (routeTail.length ? li(routeTail) : ""))}
+    ${sec("🏦", "融資融券", margin
+      ? li(margin.replace(/。$/, "").split("、").map(x => x + "。")) + marginChart : "")}
+    ${sec("⚠️", "隔日沖與囤貨分點", li(overnightNoteParts(s)) + branchChart)}
     ${sec("👥", "持股結構", li(holds.replace(/。$/, "").split("，400張").map((x, i) =>
-      (i ? "400張" + x : x) + "。")))}
-    ${sec("📈", "技術面", `<p class="plain-tech">${hi(tech.replace(/^技術面：/, ""))}</p>`)}
+      (i ? "400張" + x : x) + "。")) + holdChart)}
+    ${sec("📈", "技術面", `<p class="plain-tech">${hi(tech.replace(/^技術面：/, ""))}</p>` + techChart)}
   </div>`;
 }
 
@@ -5482,18 +5729,88 @@ function renderDigest() {
       : "";
   };
   const chartParts = digestChartParts(s);
-  const sectionCharts = (sec, si) => {
-    const key = sec.key || ["taiex", "futures", "chips", "global"][si];
-    if (key === "taiex") {
-      const charts = digestMarketChartsHtml(chartParts);
-      return charts ? `<div class="digest-illustration">
-        <h4>盤勢圖表</h4>${charts}</div>` : "";
+  /* 講一段、一個圖表（Chia 2026-12-22）：盤勢圖拆開穿插到對應段落後，
+     不再整塊放在文字之前；法人段每段配對應圖（三大法人用現有橫條圖，
+     前五/領先/最集中用彙整內文同一組數字畫橫條，數字與內文一致）；
+     期貨、美股段用內文/summary 已有數字補圖。解析不到或沒資料就不畫、
+     不編造（ETF籌碼動態、策略篩選結果、重訊與除權息段維持文字）。 */
+  const illus = (title, inner) => inner
+    ? `<div class="digest-illustration"><h4>${title}</h4>${inner}</div>` : "";
+  const parseLeaders = t => {
+    const rows = [], re = /([^\s、：；]+)（([0-9A-Za-z]+)）([+-]?[\d,]+)\s*(張|間)/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const v = parseFloat(m[3].replace(/,/g, ""));
+      if (isNum(v)) rows.push({label: m[1], value: v,
+        text: signed(v, 0) + " " + m[4]});
     }
+    return rows;
+  };
+  const digestParaChart = (key, p) => {
+    const t = String(p || "");
     if (key === "chips") {
-      return chartParts.flow ? `<div class="digest-illustration">
-        <h4>法人買賣超圖表</h4><div class="digest-charts digest-charts-single">${chartParts.flow}</div></div>` : "";
+      if (/最新三大法人/.test(t)) return illus("法人買賣超圖表",
+        chartParts.flow
+          ? `<div class="digest-charts digest-charts-single">${chartParts.flow}</div>`
+          : "");
+      const top5 = t.match(/^(外資|投信)買超前五/);
+      if (top5) return anaBars(`圖：${top5[1]}買超前五（張）`, parseLeaders(t),
+        "紅柱是買超張數，柱子越長買得越多；與上方內文同一組數字。");
+      if (/^融資(增加|減少)/.test(t)) {
+        const mg = s.margin || {};
+        return anaBars("圖：融資融券增減（張）",
+          [{label: "融資增減", value: isNum(mg.marginChange) ? mg.marginChange : null,
+            text: isNum(mg.marginChange) ? signed(mg.marginChange, 0) + " 張" : ""},
+           {label: "融券增減", value: isNum(mg.shortChange) ? mg.shortChange : null,
+            text: isNum(mg.shortChange) ? signed(mg.shortChange, 0) + " 張" : ""}],
+          "融資減少代表散戶借錢買的部位退場、籌碼沉澱；融券增加代表空方部位變多。");
+      }
+      if (/^買賣家數差最集中/.test(t)) return anaBars(
+        "圖：買賣家數差最集中（間）", parseLeaders(t),
+        "負值（綠柱往左）代表籌碼集中到少數大戶手上，負得越深集中度越高。");
+      if (/^分點主力/.test(t)) return anaBars(
+        "圖：分點主力買超領先（張）", parseLeaders(t),
+        "分點前 15 名合計買超領先的個股；與上方內文同一組數字。");
+      if (/^主力（三大法人合計）買超領先/.test(t)) return anaBars(
+        "圖：主力（三大法人合計）買超領先（張）", parseLeaders(t),
+        "三大法人合計買超領先的個股；與上方內文同一組數字。");
+      const sbl = t.match(/^借券賣出合計(增加|減少)\s*([\d,]+)\s*張/);
+      if (sbl) {
+        const v = parseFloat(sbl[2].replace(/,/g, "")) * (sbl[1] === "減少" ? -1 : 1);
+        return anaBars("圖：借券賣出增減（張）",
+          [{label: "借券賣出", value: v, text: signed(v, 0) + " 張"}],
+          "借券賣出減少代表空方回補、賣壓減輕；增加代表空方部位變多。");
+      }
+      return "";
+    }
+    if (key === "global") {
+      const rows = [], re = /([^；：]+?)\s+([\d,]+\.\d+)（([+-][\d.]+)%）/g;
+      let m;
+      while ((m = re.exec(t))) {
+        const v = parseFloat(m[3]);
+        if (isNum(v)) rows.push({label: m[1].trim(), value: v,
+          text: signed(v) + "%"});
+      }
+      return anaBars("圖：隔夜美股漲跌（%）", rows,
+        "紅柱上漲、綠柱下跌；費城半導體與台積電 ADR 方向，常先反映隔日外資動向。");
     }
     return "";
+  };
+  const futuresChart = paras => {
+    const dayM = paras.join(" ").match(/較前一交易日(上漲|下跌)\s*([\d,]+)\s*點/);
+    const night = s.futuresNight || {};
+    const nightM = paras.join(" ").match(/較日盤收盤(上漲|下跌)\s*([\d,]+)\s*點/);
+    const dayV = dayM ? parseFloat(dayM[2].replace(/,/g, "")) *
+      (dayM[1] === "下跌" ? -1 : 1) : null;
+    const nightV = isNum(night.change) ? night.change
+      : nightM ? parseFloat(nightM[2].replace(/,/g, "")) *
+        (nightM[1] === "下跌" ? -1 : 1) : null;
+    return anaBars("圖：臺指期日盤與夜盤漲跌（點）",
+      [{label: "日盤", value: dayV,
+        text: isNum(dayV) ? signed(dayV, 0) + " 點" : ""},
+       {label: "夜盤", value: nightV,
+        text: isNum(nightV) ? signed(nightV, 0) + " 點" : ""}],
+      "紅柱上漲、綠柱下跌；夜盤方向先看開盤氣氛，量能薄、還是要看現貨法人是否跟進。");
   };
   const NOTE_BY_SECTION = {taiex: 0, global: 1, chips: 2};
   const placedNotes = new Set();
@@ -5501,14 +5818,25 @@ function renderDigest() {
     const key = sec.key || ["taiex", "futures", "chips", "global"][si];
     const noteIdx = NOTE_BY_SECTION[key];
     if (noteIdx !== undefined) placedNotes.add(noteIdx);
-    const textHtml = `
-      ${(sec.paragraphs || []).map(p => anaList(esc(p))).join("")}
-      ${sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
-        ${anaList(esc(sec.verdict))}</div>` : ""}`;
+    const paras = sec.paragraphs || [];
+    let bodyHtml = "";
+    if (key === "taiex" && paras.length) {
+      // 收盤段接加權K線、漲跌家數句接漲跌家數圖、量能族群段接產業強弱圖
+      const [p1a, p1b] = anaSplitBefore(paras[0], ["收盤時上漲", "收盤時下跌"]);
+      bodyHtml = anaList(esc(p1a)) + illus("盤勢圖表", chartParts.taiex) +
+        (p1b ? anaList(esc(p1b)) : "") + illus("漲跌家數圖表", chartParts.breadth) +
+        paras.slice(1).map(p => anaList(esc(p))).join("") +
+        illus("產業強弱圖表", chartParts.industry);
+    } else {
+      bodyHtml = paras.map(p => anaList(esc(p)) + digestParaChart(key, p)).join("");
+      if (key === "futures") bodyHtml += futuresChart(paras);
+    }
+    const textHtml = bodyHtml +
+      (sec.verdict ? `<div class="digest-verdict"><span class="v-label">小結：</span>
+        ${anaList(esc(sec.verdict))}</div>` : "");
     return `
     <section class="digest-section">
       <h3>${SECTION_ICONS[si % SECTION_ICONS.length]} ${esc(sec.title)}<span class="hint">：</span><span class="sec-sub">${esc(sec.subtitle || "")}</span></h3>
-      ${sectionCharts(sec, si)}
       ${noteIdx !== undefined
         ? `<div class="digest-note-layout"><div class="digest-note-col">${digestNotePageHtml(noteIdx)}</div><div class="digest-text-col">${textHtml}</div></div>`
         : textHtml}
@@ -9903,10 +10231,26 @@ function renderEtfReport(s) {
   const [holdA, holdB] = anaSplitBefore(holdSec, "占比越高");
   const [divA, divB] = anaSplitBefore(divSec, "配息來自");
   const [chipA, chipB] = anaSplitBefore(chip, "400張大戶持股");
+  const etfHoldChart = anaBars(`圖：${esc(s.name)}（${s.code}）持股與融資借券`, [
+    {label: "400張大戶%", value: isNum(s.bigHolder400Ratio) ? s.bigHolder400Ratio : null,
+     text: isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "",
+     color: "#f59e0b"},
+    {label: "融資增減（張）", value: isNum(s.marginChange) ? s.marginChange : null,
+     text: isNum(s.marginChange) ? signed(s.marginChange, 0) + " 張" : ""},
+    {label: "借券賣出增減（張）", value: isNum(s.sblNet) ? s.sblNet : null,
+     text: isNum(s.sblNet) ? signed(s.sblNet, 0) + " 張" : ""}],
+    "大戶占比越高籌碼越集中；融資增加是散戶借錢買進變多，借券賣出增加留意賣壓。");
   const [techA, techB] = anaSplitBefore(tech, "月線在");
+  const etfMaChart = anaBars(`圖：${esc(s.name)}（${s.code}）市價 vs 月線（元）`, [
+    {label: "市價", value: isNum(s.close) ? s.close : null,
+     text: isNum(s.close) ? fmt(s.close) + " 元" : "", color: "#f59e0b"},
+    {label: "月線 MA20", value: isNum(s.ma20) ? s.ma20 : null,
+     text: isNum(s.ma20) ? fmt(s.ma20, 1) + " 元" : "", color: "#38bdf8"}],
+    "市價在月線之上，短線多方占上風；跌破月線，短線先轉保守看待。",
+    {positive: true});
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析（ETF）</div>` +
     `<div class="watch-analysis-grid">${secMix("ETF 簡介", introA, introChart, introB)}${secMix("淨值與折溢價", navA, navChart, navB)}` +
-    `${secMix("成分股", holdA, holdChart, holdB)}${secMix("配息", divA, divChart, divB)}${secMix("籌碼面", chipA, chipChart, chipB)}${secMix("技術面", techA, techChart, techB)}</div>` +
+    `${secMix("成分股", holdA, holdChart, holdB)}${secMix("配息", divA, divChart, divB)}${secMix("籌碼面", chipA, chipChart, chipB, etfHoldChart)}${secMix("技術面", techA, techChart, techB, etfMaChart)}</div>` +
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }
 
@@ -9966,6 +10310,16 @@ function renderArticle(s, e) {
   if (isNum(s.bigHolder400Ratio))
     P.push(`<p>400 張以上大戶持股 ${fmt(s.bigHolder400Ratio)}%` +
       (isNum(s.bigHolder400ChangePp) ? `，較前期${s.bigHolder400ChangePp>=0?"回升":"退潮"} ${fmt(Math.abs(s.bigHolder400ChangePp))} 個百分點，${s.bigHolder400ChangePp>=0?"籌碼不再單邊流失":"籌碼有鬆動跡象"}` : "") + `。</p>`);
+  if (isNum(s.foreignHoldingRatio) || isNum(s.bigHolder400Ratio))
+    P.push(anaBars(`圖：${esc(s.name)}（${s.code}）持股結構（%）`, [
+      {label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
+       text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
+       color: "#38bdf8"},
+      {label: "400張大戶", value: isNum(s.bigHolder400Ratio) ? s.bigHolder400Ratio : null,
+       text: isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "",
+       color: "#f59e0b"}],
+      "外資與 400 張以上大戶各持有多少比例；大戶占比越高，籌碼越集中在大戶手上。",
+      {positive: true}));
   P.push(`<p>這是什麼公司??</p>`);
   P.push(`<p>${esc(prof.name || s.name)}（${s.code}）屬於${esc(s.industry||"")}` +
     (biz ? `，主要經營業務：${esc(biz)}` : "") + `。</p>`);
@@ -9998,8 +10352,19 @@ function renderArticle(s, e) {
        values: qVals(e.eps), fmt: v => fmt(v) + " 元"}],
       "每一根柱子是一季賺的錢（紅正綠負）；柱子一季比一季高，獲利在成長，本益比的「本」才站得住。"));
   }
-  if (isNum(s.dividendYield))
+  if (isNum(s.dividendYield)) {
     P.push(`<p>目前殖利率 ${fmt(s.dividendYield)}%。</p>`);
+    P.push(anaBars(`圖：${esc(s.name)}（${s.code}）殖利率與配息`, [
+      {label: "殖利率%", value: s.dividendYield,
+       text: fmt(s.dividendYield) + "%", color: "#a78bfa"},
+      {label: "近一年配息（元）",
+       value: isNum(s.dividendCashAnnual) && s.dividendCashAnnual > 0
+         ? s.dividendCashAnnual : null,
+       text: isNum(s.dividendCashAnnual) ? fmt(s.dividendCashAnnual) + " 元" : "",
+       color: "#38bdf8"}],
+      "殖利率是配息占股價的比例；配息不保證每次一樣多，也要看除息後有沒有填息。",
+      {positive: true}));
+  }
   if (isNum(last(e.roe)) || isNum(last(e.roa))) {
     P.push(`<p>觀察 ROA 及 ROE：最新單季 ROE（年化）${isNum(last(e.roe))?fmt(last(e.roe))+"%":"—"}、ROA ${isNum(last(e.roa))?fmt(last(e.roa))+"%":"—"}，表現${isNum(last(e.roe)) && last(e.roe) > 10 ? "不錯" : "要再觀察"}。</p>`);
     P.push(artChart(`圖：${esc(s.name)}（${s.code}）ROE / ROA（近8季單季年化，%）`, qLb, [
@@ -10018,6 +10383,16 @@ function renderArticle(s, e) {
   if (isNum(peNow) && ttmEps)
     P.push(`<p>${esc(s.name)}（${s.code}）股價 ${fmt(s.close)} 元，對照近四季 EPS ${ttmEps} 元，本益比約 <b>${fmt(peNow,1)} 倍</b>。` +
       `若給 12~15 倍，合理價約 <b>${fmtInt(ttmEps*12)}~${fmtInt(ttmEps*15)} 元</b>（此為推論，前提是獲利能延續）。</p>`);
+  if (isNum(peNow) && ttmEps)
+    P.push(anaBars(`圖：${esc(s.name)}（${s.code}）股價 vs 合理價區間（元）`, [
+      {label: "目前股價", value: isNum(s.close) ? s.close : null,
+       text: isNum(s.close) ? fmt(s.close) + " 元" : "", color: "#f59e0b"},
+      {label: "12倍合理價", value: Math.round(ttmEps * 12),
+       text: fmtInt(ttmEps * 12) + " 元", color: "#38bdf8"},
+      {label: "15倍合理價", value: Math.round(ttmEps * 15),
+       text: fmtInt(ttmEps * 15) + " 元", color: "#34d399"}],
+      "以近四季 EPS 乘上 12~15 倍推估（前提是獲利能延續）；股價低於區間相對便宜、高於區間相對昂貴。",
+      {positive: true}));
   P.push(`<p>接下來看：下個月營收能否延續年增、股價能否帶量站穩月線（20日均價 ${isNum(s.ma20)?fmt(s.ma20)+" 元":"—"}）、400 張大戶持股是否延續回升。</p>`);
   const irLatest = irEventsOf(s.code).filter(x => x.summary).slice(-1)[0];
   if (irLatest) P.push(`<p>最近一場法說會（${esc(irLatest.date)}）擇要：${esc(irLatest.summary)}</p>`);
@@ -10161,16 +10536,92 @@ function renderFullReport(s, e) {
       {name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
        values: (e.eps || []).slice(-8), fmt: v => fmt(v) + " 元"}],
     "每一根柱子是一季賺的錢（紅正綠負）；一季比一季高，獲利在成長。");
+  const ratesChart = anaChart(
+    `圖：${esc(s.name)}（${s.code}）三率走勢（近8季，%）`, qLb, [
+      {name: "毛利率", color: "#38bdf8", type: "line",
+       values: (e.gm || []).slice(-8), fmt: pctF},
+      {name: "營業利益率", color: "#f59e0b", type: "line",
+       values: (e.om || []).slice(-8), fmt: pctF},
+      {name: "淨利率", color: "#34d399", type: "line",
+       values: (e.nm || []).slice(-8), fmt: pctF}],
+    "三條線一起往上，代表不只賣得多、賺的比例也在變好；毛利率先掉，通常是價格或成本先出問題。");
+  const roeChart = anaChart(
+    `圖：${esc(s.name)}（${s.code}）ROE / ROA（近8季單季年化，%）`, qLb, [
+      {name: "ROE", color: "#a78bfa", type: "line",
+       values: (e.roe || []).slice(-8), fmt: pctF},
+      {name: "ROA", color: "#38bdf8", type: "line",
+       values: (e.roa || []).slice(-8), fmt: pctF}],
+    "ROE 是股東的錢賺錢的效率，ROA 是全部資產的效率；穩定在高檔，代表用錢的本事不錯。");
+  const ocfChart = anaChart(
+    `圖：${esc(s.name)}（${s.code}）營業現金流（近8季，億元）`, qLb, [
+      {name: "營業現金流", color: "#38bdf8", type: "bar", colorBySign: true,
+       values: (e.ocf || []).slice(-8), fmt: yiF}],
+    "紅柱是本業現金淨流入、綠柱是淨流出；賺錢又收得到現金，獲利品質比較扎實。");
+  const debtChart = anaChart(
+    `圖：${esc(s.name)}（${s.code}）財務體質（近8季季末）`, qLb, [
+      {name: "負債比%", color: "#e11d48", type: "line",
+       values: (e.debtR || []).slice(-8), fmt: pctF},
+      {name: "流動比（倍）", color: "#38bdf8", type: "line", axis: 1,
+       values: (e.currR || []).slice(-8), fmt: v => fmt(v) + " 倍"}],
+    "紅線負債比越低借錢越少；藍線流動比（右軸）1.5 倍以上，短期還款比較沒壓力。");
+  const yoyOf = a => {
+    if (!a || a.length < 5) return null;
+    const cur = a[a.length - 1], ly = a[a.length - 5];
+    return isNum(cur) && isNum(ly) ? cur - ly : null;
+  };
+  const yoyChart = anaBars(`圖：${esc(s.name)}（${s.code}）跟去年同季比（增減）`, [
+    {label: "EPS（元）", value: yoyOf(e.eps),
+     text: isNum(yoyOf(e.eps)) ? signed(yoyOf(e.eps)) + " 元" : ""},
+    {label: "毛利率（pp）", value: yoyOf(e.gm),
+     text: isNum(yoyOf(e.gm)) ? signed(yoyOf(e.gm)) + " pp" : ""},
+    {label: "營業現金流（億）", value: yoyOf(e.ocf),
+     text: isNum(yoyOf(e.ocf)) ? signed(yoyOf(e.ocf)) + " 億" : ""}],
+    "紅柱比去年同季好、綠柱比去年同季差；三項一起看，才知道成長有沒有變成現金。");
   const clChart = anaChart(
     `圖：${esc(s.name)}（${s.code}）合約負債（近8季季末，億元）`, qLb, [
       {name: "合約負債", color: "#34d399", type: "bar",
        values: (e.cl || []).slice(-8), fmt: yiF}],
     "合約負債是客戶先付的錢；柱子變高，代表在手訂單在累積，之後要交貨認列營收。");
-  const icfChart = clChart ? "" : anaChart(
+  const icfChart = anaChart(
     `圖：${esc(s.name)}（${s.code}）投資現金流（近8季，億元）`, qLb, [
       {name: "投資現金流", color: "#38bdf8", type: "bar", colorBySign: true,
        values: (e.icf || []).slice(-8), fmt: yiF}],
     "負值（綠柱）代表花錢擴產/投資；持續大額流出要看之後營收有沒有跟上。");
+  const momChart = anaBars(
+    `圖：${esc(s.name)}（${s.code}）營收動能（平均月營收，億元）`, [
+      {label: "近3月平均", value: isNum(s.rev3mAvg) ? s.rev3mAvg : null,
+       text: isNum(s.rev3mAvg) ? fmt(s.rev3mAvg) + " 億" : "", color: "#f59e0b"},
+      {label: "近12月平均", value: isNum(s.rev12mAvg) ? s.rev12mAvg : null,
+       text: isNum(s.rev12mAvg) ? fmt(s.rev12mAvg) + " 億" : "", color: "#38bdf8"}],
+    "近3月平均高於近12月平均，代表最近營收跑得比過去一年快，動能在往上。",
+    {positive: true});
+  const holdChart = anaBars(`圖：${esc(s.name)}（${s.code}）持股結構（%）`, [
+    {label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
+     text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
+     color: "#38bdf8"},
+    {label: "400張大戶", value: isNum(s.bigHolder400Ratio) ? s.bigHolder400Ratio : null,
+     text: isNum(s.bigHolder400Ratio) ? fmt(s.bigHolder400Ratio) + "%" : "",
+     color: "#f59e0b"}],
+    "外資與 400 張以上大戶各持有多少比例；大戶占比越高，籌碼越集中在大戶手上。",
+    {positive: true});
+  const marginChart = anaBars(`圖：${esc(s.name)}（${s.code}）融資與借券增減（張）`, [
+    {label: "融資增減", value: isNum(s.marginChange) ? s.marginChange : null,
+     text: isNum(s.marginChange) ? signed(s.marginChange, 0) + " 張" : ""},
+    {label: "借券賣出增減", value: isNum(s.sblNet) ? s.sblNet : null,
+     text: isNum(s.sblNet) ? signed(s.sblNet, 0) + " 張" : ""}],
+    "融資紅柱是散戶借錢買進變多、綠柱是部位退場；借券賣出增加代表有人先借股票來賣，留意賣壓。");
+  const accChart = Array.isArray(s.accBuy) && s.accBuy.length
+    ? anaBars(`圖：${esc(s.name)}（${s.code}）囤貨分點已囤貨（張）`,
+        s.accBuy.map(x => ({label: x.n, value: isNum(x.net) ? x.net : null,
+          text: isNum(x.net) ? fmtInt(x.net) + " 張" : "", color: "#34d399"})),
+        "同一分點連續多天買超累積的張數；分點不等於單一主力，轉賣超時要留意。",
+        {positive: true}) : "";
+  const odChart = Array.isArray(s.odBuy) && s.odBuy.length
+    ? anaBars(`圖：${esc(s.name)}（${s.code}）隔日沖分點買超（張）`,
+        s.odBuy.map(x => ({label: x.n, value: isNum(x.net) ? x.net : null,
+          text: isNum(x.net) ? fmtInt(x.net) + " 張" : "", color: "#e11d48"})),
+        "已知隔日沖分點今日買超張數（市場慣稱、無官方名單）；占比越高，隔天賣壓越要留意。",
+        {positive: true}) : "";
   const effInst = effectiveInstSeries(s, e);
   const instDays = Math.min(20, effInst.rows.length);
   const chipChart = instDays >= 2 ? anaChart(
@@ -10211,22 +10662,65 @@ function renderFullReport(s, e) {
         values: peerPe.map(x => x.pe), fmt: v => fmt(v, 1) + " 倍"}],
       `同業本益比由低到高；${esc(s.name)}目前 ${isNum(s.pe) ? fmt(s.pe, 1) : "—"} 倍，同業中位數 ${isNum(peMed) ? fmt(peMed, 1) : "—"} 倍。`);
   }
-  /* 講一段、一個圖表：營收段接營收圖、EPS 段接 EPS 圖，其餘段落同理交錯 */
+  const peerGm = [s, ...peers]
+    .map(x => ({x, v: x.code === s.code ? last(e.gm) : x.grossMargin}))
+    .filter(o => isNum(o.v)).sort((a, b) => b.v - a.v).slice(0, 7);
+  const gmPeerChart = peerGm.length >= 2 ? anaChart(
+    `圖：${esc(s.name)}（${s.code}）毛利率與同業比較（%）`,
+    peerGm.map(o => o.x.name),
+    [{name: "毛利率", color: "#38bdf8", type: "bar",
+      values: peerGm.map(o => o.v), fmt: pctF}],
+    `同業毛利率由高到低；${esc(s.name)}目前 ${isNum(last(e.gm)) ? fmt(last(e.gm)) : "—"}%，同業中位數 ${isNum(gmMed) ? fmt(gmMed) : "—"}%。`) : "";
+  const maChart = anaBars(`圖：${esc(s.name)}（${s.code}）股價 vs 月線（元）`, [
+    {label: "股價", value: isNum(s.close) ? s.close : null,
+     text: isNum(s.close) ? fmt(s.close) + " 元" : "", color: "#f59e0b"},
+    {label: "月線 MA20", value: isNum(s.ma20) ? s.ma20 : null,
+     text: isNum(s.ma20) ? fmt(s.ma20, 1) + " 元" : "", color: "#38bdf8"}],
+    "股價在月線之上，短線多方占上風；跌破月線，短線先轉保守看待。",
+    {positive: true});
+  /* 講一段、一個圖表：每個提到的指標都接自己的圖（Chia 2026-12-22
+     「有些沒有圖表比如毛利率合約負債等等」）：營收→營收圖、EPS→EPS圖、
+     三率→三率圖、ROE→ROE圖、現金流/負債比/跟去年比、合約負債/營收動能/
+     投資現金流、持股結構/融資借券/囤貨隔日沖、同業毛利率，逐段交錯。 */
+  const splitAt = (body, needles) => {
+    const t2 = String(body || "");
+    let best = -1;
+    for (const n of (Array.isArray(needles) ? needles : [needles])) {
+      const i = t2.indexOf(n);
+      if (i >= 0 && (best < 0 || i < best)) best = i;
+    }
+    return best < 0 ? [t2, ""]
+      : [t2.slice(0, best).replace(/[；。]$/, "。"), t2.slice(best)];
+  };
   const [introA, introB] = anaSplitBefore(intro, "產品營收占比");
-  const [opsA, opsRest] = anaSplitBefore(ops, "最新單季 EPS");
-  const [opsB, opsC] = anaSplitBefore(opsRest,
+  const [opsA, opsR1] = splitAt(ops, "最新單季 EPS");
+  const [opsEps, opsR2] = splitAt(opsR1, "毛利率");
+  const [opsRates, opsR3] = splitAt(opsR2, "ROE");
+  const [opsRoe, opsR4] = splitAt(opsR3,
     ["最新單季營業現金流", "負債比", "跟去年比"]);
-  const [futureA, futureB] = anaSplitBefore(future,
+  const [opsOcf, opsR5] = splitAt(opsR4, ["負債比", "跟去年比"]);
+  const [opsDebt, opsYoy] = splitAt(opsR5, "跟去年比");
+  const [futureCl, futureR1] = splitAt(future,
+    ["近3月平均營收", "最新單季投資現金流", "最近一場法說會", "公司展望與擴產計畫"]);
+  const [futureMom, futureR2] = splitAt(futureR1,
+    ["最新單季投資現金流", "最近一場法說會", "公司展望與擴產計畫"]);
+  const [futureIcf, futureB] = splitAt(futureR2,
     ["最近一場法說會", "公司展望與擴產計畫"]);
-  const [chipA, chipB] = anaSplitBefore(chip, "外資持股");
+  const [chipA, chipR1] = splitAt(chip, "外資持股");
+  const [chipHold, chipR2] = splitAt(chipR1, ["融資", "近20日法人囤貨"]);
+  const [chipMargin, chipRest] = splitAt(chipR2, "近20日法人囤貨");
   const [techA, techB] = anaSplitBefore(tech, "月線在");
   const [valA, valB] = anaSplitBefore(val, "毛利率同業中位數");
   return `<div class="watch-analysis-in-card"><div class="watch-group-title">完整分析</div>` +
     `<div class="watch-analysis-grid">${secMix("公司簡介", introA, introChart, introB)}` +
-    `${secMix("最近營運", opsA, revChart, opsB, epsChart, opsC)}` +
-    `${secMix("未來發展", futureA, clChart || icfChart, futureB)}` +
-    `${secMix("籌碼面", chipA, chipChart, chipB)}${secMix("技術面", techA, techChart, techB)}` +
-    `${secMix("估值", valA, valChart, valB)}</div>` +
+    `${secMix("最近營運", opsA, revChart, opsEps, epsChart, opsRates, ratesChart,
+      opsRoe, roeChart, opsOcf, ocfChart, opsDebt, debtChart, opsYoy, yoyChart)}` +
+    `${secMix("未來發展", futureCl, clChart, futureMom, momChart,
+      futureIcf, icfChart, futureB)}` +
+    `${secMix("籌碼面", chipA, chipChart, chipHold, holdChart,
+      chipMargin, marginChart, chipRest, accChart + odChart)}` +
+    `${secMix("技術面", techA, techChart, techB, maChart)}` +
+    `${secMix("估值", valA, valChart, valB, gmPeerChart)}</div>` +
     peerTable +
     `<p class="hint">依公開資料規則生成，僅供研究參考，非投資買賣建議。</p></div>`;
 }
