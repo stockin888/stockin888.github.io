@@ -78,7 +78,6 @@
     "00409A(2026-12-21)",
     "00412A(2026-12-21)",
     "00415A(2026-12-21)",
-    "00418A(2026-12-21)",
     "00420A(2026-12-18)",
     "00421A(2026-12-21)",
     "00422A(2026-12-21)",
@@ -2229,43 +2228,43 @@
      "code": "2330",
      "name": "台積電",
      "lots": 402000,
-     "weight": 12.37
+     "weight": 12.35
     },
     {
      "code": "2383",
      "name": "台光電",
      "lots": 138000,
-     "weight": 6.71
+     "weight": 6.7
     },
     {
      "code": "3017",
      "name": "奇鋐",
      "lots": 195000,
-     "weight": 6.56
+     "weight": 6.55
     },
     {
      "code": "6223",
      "name": "旺矽",
      "lots": 116000,
-     "weight": 5.48
+     "weight": 5.47
     },
     {
      "code": "3653",
      "name": "健策",
      "lots": 74000,
-     "weight": 5.25
+     "weight": 5.24
     },
     {
      "code": "2308",
      "name": "台達電",
      "lots": 339000,
-     "weight": 5.16
+     "weight": 5.15
     },
     {
      "code": "3037",
      "name": "欣興",
      "lots": 604000,
-     "weight": 5.08
+     "weight": 5.07
     },
     {
      "code": "2454",
@@ -2277,16 +2276,16 @@
      "code": "1303",
      "name": "南亞",
      "lots": 1321000,
-     "weight": 3.62
+     "weight": 3.61
     },
     {
      "code": "2059",
      "name": "川湖",
      "lots": 43000,
-     "weight": 3.38
+     "weight": 3.37
     }
    ],
-   "etfHoldingsDate": "2026-12-21",
+   "etfHoldingsDate": "2026-12-22",
    "etfNavDate": "2026-12-21",
    "holderWeekPrevDate": "2026-12-11",
    "bigHolder400WeekChangePp": -1.42,
@@ -68779,14 +68778,9 @@
    ],
    "chipConcSource": "分點主力",
    "odShare": 4.8,
-   "activeEtfBuyLots": 32.0,
-   "activeEtfAdjLots": 29.8,
-   "activeEtfDetail": [
-    {
-     "etf": "00418A",
-     "lots": 32.0
-    }
-   ],
+   "activeEtfBuyLots": null,
+   "activeEtfAdjLots": null,
+   "activeEtfDetail": null,
    "activeEtfDate": "2026-12-22",
    "instNet5d": 8356,
    "instNet5dDate": "2026-12-22",
@@ -76023,16 +76017,12 @@
    "brokerConcentration": 8.61,
    "chipConcSource": "分點主力",
    "odShare": 0.6,
-   "activeEtfBuyLots": 397.0,
+   "activeEtfBuyLots": 309.0,
    "activeEtfAdjLots": null,
    "activeEtfDetail": [
     {
      "etf": "00992A",
      "lots": 242.0
-    },
-    {
-     "etf": "00418A",
-     "lots": 88.0
     },
     {
      "etf": "00991A",
@@ -82295,14 +82285,9 @@
    "brokerConcentration": 19.26,
    "chipConcSource": "分點主力",
    "odShare": 3.1,
-   "activeEtfBuyLots": 18.0,
-   "activeEtfAdjLots": 17.7,
-   "activeEtfDetail": [
-    {
-     "etf": "00418A",
-     "lots": 18.0
-    }
-   ],
+   "activeEtfBuyLots": null,
+   "activeEtfAdjLots": null,
+   "activeEtfDetail": null,
    "activeEtfDate": "2026-12-22",
    "instNet5d": 5409,
    "instNet5dDate": "2026-12-22",
@@ -82455,9 +82440,13 @@
    "brokerConcentration": 7.75,
    "chipConcSource": "分點主力",
    "odShare": 0.9,
-   "activeEtfBuyLots": 98.0,
-   "activeEtfAdjLots": 97.7,
+   "activeEtfBuyLots": 213.0,
+   "activeEtfAdjLots": 211.7,
    "activeEtfDetail": [
+    {
+     "etf": "00418A",
+     "lots": 115.0
+    },
     {
      "etf": "00992A",
      "lots": 98.0
@@ -111392,16 +111381,12 @@
    "brokerConcentration": -11.42,
    "chipConcSource": "分點主力",
    "odShare": 0.3,
-   "activeEtfBuyLots": 307.0,
-   "activeEtfAdjLots": 304.9,
+   "activeEtfBuyLots": 544.0,
+   "activeEtfAdjLots": 543.3,
    "activeEtfDetail": [
     {
      "etf": "00992A",
      "lots": 544.0
-    },
-    {
-     "etf": "00418A",
-     "lots": -237.0
     }
    ],
    "activeEtfDate": "2026-12-22",
@@ -117460,13 +117445,9 @@
    "odFlipPrevDate": "2026-12-18",
    "brokerConcentration": -2.55,
    "chipConcSource": "分點主力",
-   "activeEtfBuyLots": 21.0,
-   "activeEtfAdjLots": 21.0,
+   "activeEtfBuyLots": -2.0,
+   "activeEtfAdjLots": -1.6,
    "activeEtfDetail": [
-    {
-     "etf": "00418A",
-     "lots": 23.0
-    },
     {
      "etf": "00420A",
      "lots": -2.0
@@ -122703,14 +122684,9 @@
    ],
    "brokerConcentration": 4.54,
    "chipConcSource": "分點主力",
-   "activeEtfBuyLots": -95.0,
-   "activeEtfAdjLots": -95.6,
-   "activeEtfDetail": [
-    {
-     "etf": "00418A",
-     "lots": -95.0
-    }
-   ],
+   "activeEtfBuyLots": null,
+   "activeEtfAdjLots": null,
+   "activeEtfDetail": null,
    "activeEtfDate": "2026-12-22",
    "instNet5d": -4180,
    "instNet5dDate": "2026-12-22",
@@ -140772,14 +140748,9 @@
    "brokerConcentration": 4.42,
    "chipConcSource": "分點主力",
    "odShare": 20.9,
-   "activeEtfBuyLots": 19.0,
-   "activeEtfAdjLots": 19.0,
-   "activeEtfDetail": [
-    {
-     "etf": "00418A",
-     "lots": 19.0
-    }
-   ],
+   "activeEtfBuyLots": null,
+   "activeEtfAdjLots": null,
+   "activeEtfDetail": null,
    "activeEtfDate": "2026-12-22",
    "instNet5d": 839,
    "instNet5dDate": "2026-12-22",
@@ -229283,14 +229254,9 @@
    "brokerConcentration": 3.55,
    "chipConcSource": "分點主力",
    "odShare": 0.5,
-   "activeEtfBuyLots": 14.0,
-   "activeEtfAdjLots": 13.8,
-   "activeEtfDetail": [
-    {
-     "etf": "00418A",
-     "lots": 14.0
-    }
-   ],
+   "activeEtfBuyLots": null,
+   "activeEtfAdjLots": null,
+   "activeEtfDetail": null,
    "activeEtfDate": "2026-12-22",
    "instNet5d": -473,
    "instNet5dDate": "2026-12-22",
@@ -272293,16 +272259,12 @@
    "brokerConcentration": 5.75,
    "chipConcSource": "分點主力",
    "odShare": 4.4,
-   "activeEtfBuyLots": -169.0,
-   "activeEtfAdjLots": -169.1,
+   "activeEtfBuyLots": -163.0,
+   "activeEtfAdjLots": -163.1,
    "activeEtfDetail": [
     {
      "etf": "00992A",
      "lots": -163.0
-    },
-    {
-     "etf": "00418A",
-     "lots": -6.0
     }
    ],
    "activeEtfDate": "2026-12-22",
@@ -280521,13 +280483,9 @@
    "brokerConcentration": -3.44,
    "chipConcSource": "分點主力",
    "odShare": 2.2,
-   "activeEtfBuyLots": -215.0,
-   "activeEtfAdjLots": -216.6,
+   "activeEtfBuyLots": -46.0,
+   "activeEtfAdjLots": -46.6,
    "activeEtfDetail": [
-    {
-     "etf": "00418A",
-     "lots": -169.0
-    },
     {
      "etf": "00995A",
      "lots": -46.0
@@ -291367,9 +291325,14 @@
    "brokerConcentration": -11.58,
    "chipConcSource": "分點主力",
    "odShare": 2.1,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": -90.0,
+   "activeEtfAdjLots": -90.4,
+   "activeEtfDetail": [
+    {
+     "etf": "00418A",
+     "lots": -90.0
+    }
+   ],
    "activeEtfDate": "2026-12-22",
    "instNet5d": -1519,
    "instNet5dDate": "2026-12-22",
