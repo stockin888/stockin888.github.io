@@ -1,7 +1,7 @@
 {
  "meta": {
   "dataDate": "2026-12-22",
-  "updatedAt": "2026-12-22 14:37 (Asia/Taipei)",
+  "updatedAt": "2026-12-22 15:03 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-21",
@@ -72,13 +72,13 @@
     "00988A"
    ],
    "staleEtfs": [
-    "00402A(2026-12-18)",
+    "00402A(2026-12-21)",
     "00405A(2026-12-21)",
     "00406A(2026-12-21)",
     "00407A(2026-12-21)",
     "00408A(2026-12-21)",
     "00409A(2026-12-21)",
-    "00412A(2026-12-18)",
+    "00412A(2026-12-21)",
     "00415A(2026-12-21)",
     "00418A(2026-12-21)",
     "00420A(2026-12-18)",
@@ -1813,64 +1813,64 @@
      "code": "2330",
      "name": "台積電",
      "lots": 290000,
-     "weight": 18.06
+     "weight": 17.87
     },
     {
      "code": "3443",
      "name": "創意",
      "lots": 43000,
-     "weight": 8.37
+     "weight": 8.28
     },
     {
      "code": "3653",
      "name": "健策",
      "lots": 49236,
-     "weight": 7.07
+     "weight": 6.99
     },
     {
      "code": "2454",
      "name": "聯發科",
      "lots": 55000,
-     "weight": 5.96
+     "weight": 5.89
     },
     {
      "code": "3008",
      "name": "大立光",
      "lots": 47000,
-     "weight": 5.67
+     "weight": 5.61
     },
     {
      "code": "3017",
      "name": "奇鋐",
      "lots": 81000,
-     "weight": 5.52
+     "weight": 5.46
     },
     {
      "code": "2383",
      "name": "台光電",
      "lots": 49000,
-     "weight": 4.82
+     "weight": 4.77
     },
     {
      "code": "1303",
      "name": "南亞",
      "lots": 678000,
-     "weight": 3.76
+     "weight": 3.72
     },
     {
      "code": "2345",
      "name": "智邦",
      "lots": 78000,
-     "weight": 3.76
+     "weight": 3.72
     },
     {
      "code": "8996",
      "name": "高力",
      "lots": 97000,
-     "weight": 3.55
+     "weight": 3.51
     }
    ],
-   "etfHoldingsDate": "2026-12-18",
+   "etfHoldingsDate": "2026-12-21",
    "etfNavDate": "2026-12-21",
    "holderWeekPrevDate": "2026-12-11",
    "bigHolder400WeekChangePp": -0.12,
@@ -24748,15 +24748,19 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 30,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
      "n": "凱基台北",
      "net": 44
+    },
+    {
+     "n": "國票敦北法人",
+     "net": 10
     }
    ],
-   "odBuyNet": 44,
+   "odBuyNet": 54,
    "odFlip": [
     {
      "n": "統一",
@@ -24775,9 +24779,22 @@
     }
    ],
    "odFlipPrevDate": "2026-12-18",
+   "accBuy": [
+    {
+     "n": "永豐總公司",
+     "days": 2,
+     "net": 48,
+     "todayNet": 4,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.01,
+     "avgPrice": 8.84
+    }
+   ],
    "brokerConcentration": 4.25,
    "chipConcSource": "分點主力",
-   "odShare": 6.2,
+   "odShare": 7.6,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -30446,7 +30463,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 10,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "brokerConcentration": 7.41,
    "chipConcSource": "分點主力",
@@ -35516,7 +35533,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 32,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -36679,7 +36696,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 4,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -36690,12 +36707,35 @@
    "odBuyNet": 3,
    "odFlip": [
     {
+     "n": "美商高盛",
+     "prevNet": 4,
+     "sellNet": -2
+    },
+    {
+     "n": "港商野村",
+     "prevNet": 4,
+     "sellNet": -3
+    },
+    {
      "n": "國票台中",
      "prevNet": 3,
      "sellNet": -10
     }
    ],
    "odFlipPrevDate": "2026-12-18",
+   "accBuy": [
+    {
+     "n": "凱基",
+     "days": 2,
+     "net": 3,
+     "todayNet": 1,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.0,
+     "avgPrice": 13.87
+    }
+   ],
    "brokerConcentration": 3.51,
    "chipConcSource": "分點主力",
    "odShare": 2.6,
@@ -40820,8 +40860,15 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 48,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
+   "odBuy": [
+    {
+     "n": "富邦嘉義",
+     "net": 3
+    }
+   ],
+   "odBuyNet": 3,
    "odFlip": [
     {
      "n": "群益桃園",
@@ -40861,6 +40908,7 @@
    ],
    "brokerConcentration": 15.95,
    "chipConcSource": "分點主力",
+   "odShare": 1.0,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -42887,7 +42935,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -7,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -42905,6 +42953,17 @@
    ],
    "odFlipPrevDate": "2026-12-18",
    "accBuy": [
+    {
+     "n": "國泰台中",
+     "days": 2,
+     "net": 22,
+     "todayNet": 1,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.04,
+     "avgPrice": 79.1
+    },
     {
      "n": "摩根大通",
      "days": 2,
@@ -49723,8 +49782,15 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 45,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
+   "odBuy": [
+    {
+     "n": "元大虎尾",
+     "net": 3
+    }
+   ],
+   "odBuyNet": 3,
    "accBuy": [
     {
      "n": "摩根士丹利",
@@ -49747,10 +49813,22 @@
      "to": "2026-12-21",
      "sharePct": 0.03,
      "avgPrice": 69.17
+    },
+    {
+     "n": "凱基",
+     "days": 2,
+     "net": 7,
+     "todayNet": 3,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.0,
+     "avgPrice": 69.26
     }
    ],
    "brokerConcentration": 20.0,
    "chipConcSource": "分點主力",
+   "odShare": 1.3,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -52419,7 +52497,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 7,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -66355,7 +66433,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 0,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -76262,7 +76340,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 24,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -79717,7 +79795,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 1,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -84122,7 +84200,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 4,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odFlip": [
     {
@@ -90014,7 +90092,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -4,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odFlip": [
     {
@@ -90046,6 +90124,17 @@
      "to": "2026-12-21",
      "sharePct": 0.0,
      "avgPrice": 15.22
+    },
+    {
+     "n": "第一金安和",
+     "days": 2,
+     "net": 5,
+     "todayNet": 1,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.0,
+     "avgPrice": 15.24
     }
    ],
    "brokerConcentration": -2.78,
@@ -99152,7 +99241,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 0,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "brokerConcentration": 0.0,
    "chipConcentration": 0.0,
@@ -99661,7 +99750,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 18,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "accBuy": [
     {
@@ -101093,9 +101182,14 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -14,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odFlip": [
+    {
+     "n": "摩根士丹利",
+     "prevNet": 5,
+     "sellNet": -3
+    },
     {
      "n": "美商高盛",
      "prevNet": 3,
@@ -115640,7 +115734,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 19,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odFlip": [
     {
@@ -115672,6 +115766,17 @@
      "to": "2026-12-21",
      "sharePct": 0.03,
      "avgPrice": 47.94
+    },
+    {
+     "n": "新加坡商瑞銀",
+     "days": 2,
+     "net": 25,
+     "todayNet": 2,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.03,
+     "avgPrice": 47.68
     }
    ],
    "brokerConcentration": 8.84,
@@ -118050,7 +118155,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 7,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -118083,6 +118188,17 @@
      "to": "2026-12-21",
      "sharePct": 0.04,
      "avgPrice": 17.23
+    },
+    {
+     "n": "摩根士丹利",
+     "days": 2,
+     "net": 12,
+     "todayNet": 1,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.01,
+     "avgPrice": 17.21
     }
    ],
    "brokerConcentration": 5.56,
@@ -120410,7 +120526,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 10,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -126991,12 +127107,16 @@
    ],
    "brokerConcentration": 8.08,
    "chipConcSource": "分點主力",
-   "activeEtfBuyLots": -1000.0,
-   "activeEtfAdjLots": -1029.6,
+   "activeEtfBuyLots": -589.0,
+   "activeEtfAdjLots": null,
    "activeEtfDetail": [
     {
      "etf": "00406A",
      "lots": -1000.0
+    },
+    {
+     "etf": "00412A",
+     "lots": 411.0
     }
    ],
    "activeEtfDate": "2026-12-22",
@@ -142037,7 +142157,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 10,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -146922,7 +147042,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 10,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "brokerConcentration": 17.24,
    "chipConcSource": "分點主力",
@@ -148887,15 +149007,23 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 6,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
      "n": "統一士林",
      "net": 11
+    },
+    {
+     "n": "凱基嘉義",
+     "net": 2
+    },
+    {
+     "n": "凱基台北",
+     "net": 2
     }
    ],
-   "odBuyNet": 11,
+   "odBuyNet": 15,
    "accBuy": [
     {
      "n": "美商高盛",
@@ -148933,7 +149061,7 @@
    ],
    "brokerConcentration": 3.53,
    "chipConcSource": "分點主力",
-   "odShare": 6.5,
+   "odShare": 8.8,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -150575,16 +150703,12 @@
    "brokerConcentration": -7.12,
    "chipConcSource": "分點主力",
    "odShare": 16.2,
-   "activeEtfBuyLots": 84.2,
-   "activeEtfAdjLots": null,
+   "activeEtfBuyLots": 80.0,
+   "activeEtfAdjLots": 71.7,
    "activeEtfDetail": [
     {
      "etf": "00406A",
      "lots": 80.0
-    },
-    {
-     "etf": "00412A",
-     "lots": 4.2
     }
    ],
    "activeEtfDate": "2026-12-22",
@@ -150742,14 +150866,9 @@
    ],
    "brokerConcentration": 2.22,
    "chipConcSource": "分點主力",
-   "activeEtfBuyLots": 12.0,
+   "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
-   "activeEtfDetail": [
-    {
-     "etf": "00412A",
-     "lots": 12.0
-    }
-   ],
+   "activeEtfDetail": null,
    "activeEtfDate": "2026-12-22",
    "instNet5d": 1106,
    "instNet5dDate": "2026-12-21",
@@ -150861,8 +150980,16 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 8,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
+   "odFlip": [
+    {
+     "n": "摩根大通",
+     "prevNet": 3,
+     "sellNet": -2
+    }
+   ],
+   "odFlipPrevDate": "2026-12-18",
    "brokerConcentration": 7.27,
    "chipConcSource": "分點主力",
    "activeEtfBuyLots": null,
@@ -154086,7 +154213,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 2,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -184054,16 +184181,12 @@
    "brokerConcentration": -6.84,
    "chipConcSource": "分點主力",
    "odShare": 1.2,
-   "activeEtfBuyLots": -1523.0,
-   "activeEtfAdjLots": null,
+   "activeEtfBuyLots": -1500.0,
+   "activeEtfAdjLots": -1520.8,
    "activeEtfDetail": [
     {
      "etf": "00406A",
      "lots": -1500.0
-    },
-    {
-     "etf": "00412A",
-     "lots": -23.0
     }
    ],
    "activeEtfDate": "2026-12-22",
@@ -191889,9 +192012,14 @@
    "brokerConcentration": -14.85,
    "chipConcSource": "分點主力",
    "odShare": 2.3,
-   "activeEtfBuyLots": null,
+   "activeEtfBuyLots": -2.0,
    "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfDetail": [
+    {
+     "etf": "00412A",
+     "lots": -2.0
+    }
+   ],
    "activeEtfDate": "2026-12-22",
    "instNet5d": 213,
    "instNet5dDate": "2026-12-21",
@@ -194807,7 +194935,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 0,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -202523,7 +202651,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -13,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -202558,6 +202686,17 @@
      "to": "2026-12-21",
      "sharePct": 0.06,
      "avgPrice": 41.98
+    },
+    {
+     "n": "摩根大通",
+     "days": 2,
+     "net": 42,
+     "todayNet": 10,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.02,
+     "avgPrice": 41.88
     }
    ],
    "brokerConcentration": -1.76,
@@ -209081,15 +209220,19 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 7,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
      "n": "凱基台北",
      "net": 12
+    },
+    {
+     "n": "國票敦北法人",
+     "net": 2
     }
    ],
-   "odBuyNet": 12,
+   "odBuyNet": 14,
    "odFlip": [
     {
      "n": "美林證券",
@@ -209105,7 +209248,7 @@
    "odFlipPrevDate": "2026-12-18",
    "brokerConcentration": 5.93,
    "chipConcSource": "分點主力",
-   "odShare": 10.2,
+   "odShare": 11.9,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -211008,7 +211151,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -1,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -226813,10 +226956,18 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 3,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
+   "odBuy": [
+    {
+     "n": "凱基虎尾",
+     "net": 1
+    }
+   ],
+   "odBuyNet": 1,
    "brokerConcentration": 2.24,
    "chipConcSource": "分點主力",
+   "odShare": 0.7,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -231205,14 +231356,9 @@
    "brokerConcentration": 29.49,
    "chipConcSource": "分點主力",
    "odShare": 1.4,
-   "activeEtfBuyLots": 241.0,
+   "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
-   "activeEtfDetail": [
-    {
-     "etf": "00412A",
-     "lots": 241.0
-    }
-   ],
+   "activeEtfDetail": null,
    "activeEtfDate": "2026-12-22",
    "instNet5d": 37614,
    "instNet5dDate": "2026-12-21",
@@ -238807,7 +238953,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 0,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "brokerConcentration": 0.0,
    "chipConcSource": "分點主力",
@@ -247675,13 +247821,25 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 3,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
+   "odBuy": [
+    {
+     "n": "富邦建國",
+     "net": 2
+    }
+   ],
+   "odBuyNet": 2,
    "odFlip": [
     {
      "n": "新加坡商瑞銀",
      "prevNet": 5,
      "sellNet": -5
+    },
+    {
+     "n": "美好",
+     "prevNet": 4,
+     "sellNet": -2
     }
    ],
    "odFlipPrevDate": "2026-12-18",
@@ -247722,6 +247880,7 @@
    ],
    "brokerConcentration": 2.27,
    "chipConcSource": "分點主力",
+   "odShare": 1.5,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -254773,18 +254932,22 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -14,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
      "n": "富邦嘉義",
      "net": 5
+    },
+    {
+     "n": "統一嘉義",
+     "net": 2
     }
    ],
-   "odBuyNet": 5,
+   "odBuyNet": 7,
    "brokerConcentration": -10.53,
    "chipConcSource": "分點主力",
-   "odShare": 3.8,
+   "odShare": 5.3,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -256895,7 +257058,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 1,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odFlip": [
     {
@@ -256927,6 +257090,17 @@
      "to": "2026-12-21",
      "sharePct": 0.01,
      "avgPrice": 75.58
+    },
+    {
+     "n": "國泰台中",
+     "days": 2,
+     "net": 3,
+     "todayNet": 1,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.0,
+     "avgPrice": 75.23
     }
    ],
    "brokerConcentration": 0.78,
@@ -261801,7 +261975,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 2,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -263405,8 +263579,15 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 23,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
+   "odBuy": [
+    {
+     "n": "康和嘉義",
+     "net": 3
+    }
+   ],
+   "odBuyNet": 3,
    "odFlip": [
     {
      "n": "摩根士丹利",
@@ -263417,6 +263598,11 @@
      "n": "永豐金板新",
      "prevNet": 5,
      "sellNet": -15
+    },
+    {
+     "n": "國泰板橋",
+     "prevNet": 2,
+     "sellNet": -3
     }
    ],
    "odFlipPrevDate": "2026-12-18",
@@ -263442,10 +263628,22 @@
      "to": "2026-12-21",
      "sharePct": 0.01,
      "avgPrice": 91.19
+    },
+    {
+     "n": "新加坡商瑞銀",
+     "days": 2,
+     "net": 8,
+     "todayNet": 2,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.01,
+     "avgPrice": 89.32
     }
    ],
    "brokerConcentration": 11.98,
    "chipConcSource": "分點主力",
+   "odShare": 1.6,
    "activeEtfBuyLots": null,
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
@@ -269131,7 +269329,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -1,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odFlip": [
     {
@@ -269163,6 +269361,17 @@
      "to": "2026-12-21",
      "sharePct": 0.04,
      "avgPrice": 174.5
+    },
+    {
+     "n": "美商高盛",
+     "days": 2,
+     "net": 10,
+     "todayNet": 1,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.01,
+     "avgPrice": 172.6
     }
    ],
    "brokerConcentration": -0.71,
@@ -282912,7 +283121,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -20,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odFlip": [
     {
@@ -299460,7 +299669,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -1,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -299474,6 +299683,11 @@
      "n": "摩根大通",
      "prevNet": 5,
      "sellNet": -4
+    },
+    {
+     "n": "新加坡商瑞銀",
+     "prevNet": 3,
+     "sellNet": -2
     }
    ],
    "odFlipPrevDate": "2026-12-18",
@@ -299499,6 +299713,17 @@
      "to": "2026-12-21",
      "sharePct": 0.0,
      "avgPrice": 10.43
+    },
+    {
+     "n": "凱基彰化",
+     "days": 2,
+     "net": 5,
+     "todayNet": 1,
+     "strong": false,
+     "from": "2026-12-18",
+     "to": "2026-12-21",
+     "sharePct": 0.0,
+     "avgPrice": 10.42
     }
    ],
    "brokerConcentration": -0.72,
@@ -305858,7 +306083,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 0,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -311499,7 +311724,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": -19,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
@@ -314272,7 +314497,7 @@
    "brokerDiffDays": 5,
    "brokerMainNet": 11,
    "brokerDate": "2026-12-21",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "Yahoo股市主力進出",
    "branchTopDate": "2026-12-21",
    "odBuy": [
     {
