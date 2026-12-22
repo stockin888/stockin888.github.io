@@ -1912,3 +1912,27 @@ svg.fin-chart,svg.div-chart,svg.astro-svg,.digest-taiex-chart svg{touch-action:p
 .digest-section .fin-box h4{margin:8px 0 4px;font-size:14px;color:var(--accent2)}
 .digest-text-col .digest-illustration{margin:10px 0}
 @media (max-width:560px){.ana-bars .flow-row .name{width:76px}.ana-bars .flow-row .amt{width:104px}}
+
+/* 左右邊框貼近螢幕、內容放大（Chia 2026-12-22 16:15 截圖） */
+main,footer{max-width:1680px}
+main{padding:16px 12px 20px}
+footer{padding:10px 12px 40px}
+.panel{padding:16px 14px}
+@media(max-width:1100px){main{padding:14px 8px 18px}}
+@media(max-width:720px){
+  .topbar{padding-left:8px;padding-right:8px}
+  main{padding:10px 6px 16px}
+  footer{padding:10px 8px 32px}
+  .panel{padding:12px 8px;border-radius:14px;margin-bottom:10px}
+  .card{padding:12px 10px;border-radius:14px}
+  .plain-sec,.watch-analysis-sec.plain-sec{padding:10px 8px}
+  .plain-sec .fin-box,.digest-section .fin-box{padding:2px 6px 8px}
+  .watch-card{padding:12px 10px}
+  .digest-verdict{padding:10px 8px}
+  .chart-wrap{padding:4px}
+}
+@media(max-width:400px){
+  main{padding:8px 4px 14px}
+  .panel{padding:10px 6px}
+  .plain-sec,.watch-analysis-sec.plain-sec{padding:9px 7px}
+}
