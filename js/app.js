@@ -1005,7 +1005,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221ep";
+const APP_VERSION = "20261221eq";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3831,24 +3831,58 @@ function watchAnalysis(s) {
       `在同產業排第 ${peerRank === null ? "—" : peerRank} 名。`);
   }
   const fundChartOf = t => {
-    if (/^最新一個月營收/.test(t)) return anaBars(`圖：${nm}營收成長（%）`,
+    /* 財報指標統一用歷史走勢、跟個股頁下方財務圖表同一種表示，不再上面
+       快照橫條、下面線圖（Chia 2026-12-22）；歷史未載入才退回快照橫條。 */
+    const fe = (typeof FIN !== "undefined" && FIN && FIN.stocks) ? FIN.stocks[s.code] : null;
+    const fq = (typeof FIN !== "undefined" && FIN && FIN.quarters) || [];
+    if (/^最新一個月營收/.test(t)) return anaLongShortRev(s, fe, 205,
+      anaBars(`圖：${nm}營收成長（%）`,
       [pctRow("月營收年增", s.revenueMonthYoY),
        pctRow("累計營收年增", s.revenueCumYoY)],
-      "紅柱成長、綠柱衰退；單月與累計都成長，營收動能比較扎實。");
-    if (/^最新一季每股賺/.test(t)) return anaBars(`圖：${nm}每股盈餘 EPS（元）`,
+      "紅柱成長、綠柱衰退；單月與累計都成長，營收動能比較扎實。"));
+    if (/^最新一季每股賺/.test(t)) return (fe && anaQyChart({key: `watch:${s.code}:eps`,
+      quarters: fq,
+      title: m => `圖：${nm}${m === "y" ? "年" : "單季"} EPS（${m === "y" ? "近6年" : "近8季"}，元）`,
+      series: [{name: "EPS", color: "#f59e0b", type: "bar", colorBySign: true,
+        values: fe.eps, fmt: v => fmt(v) + " 元", how: "sum"}],
+      note: "每一根柱子是一季賺的錢（紅正綠負）；一季比一季高，獲利在成長。"})) ||
+      anaBars(`圖：${nm}每股盈餘 EPS（元）`,
       [{label: "最新單季", value: isNum(s.epsQuarter) ? s.epsQuarter : null,
         text: isNum(s.epsQuarter) ? fmt(s.epsQuarter) + " 元" : ""},
        {label: "今年累計", value: isNum(s.epsCumulative) ? s.epsCumulative : null,
         text: isNum(s.epsCumulative) ? fmt(s.epsCumulative) + " 元" : ""}],
       "柱子是每股賺的錢（紅正綠負）；累計 EPS 越接近去年全年，獲利進度越超前。");
-    if (/^毛利率/.test(t)) return anaBars(`圖：${nm}三率（%）`,
+    if (/^毛利率/.test(t)) return (fe && anaQyChart({key: `watch:${s.code}:rates`,
+      quarters: fq,
+      title: m => `圖：${nm}三率走勢（${m === "y" ? "近6年平均" : "近8季"}，%）`,
+      series: [
+        {name: "毛利率", color: "#38bdf8", type: "line", values: fe.gm, fmt: v => fmt(v) + "%", how: "avg"},
+        {name: "營業利益率", color: "#f59e0b", type: "line", values: fe.om, fmt: v => fmt(v) + "%", how: "avg"},
+        {name: "淨利率", color: "#34d399", type: "line", values: fe.nm, fmt: v => fmt(v) + "%", how: "avg"}],
+      note: "賣 100 元最後留下多少：毛利率看產品賺不賺錢，淨利率看扣完所有費用剩多少；三條線一起往上，賺的比例在變好。"})) ||
+      anaBars(`圖：${nm}三率（%）`,
       [pctRow("毛利率", s.grossMargin), pctRow("營益率", s.operatingMargin),
        pctRow("淨利率", s.netMargin)],
       "賣 100 元最後留下多少：毛利率看產品賺不賺錢，淨利率看扣完所有費用剩多少。");
-    if (/^本益比/.test(t)) return anaBars(`圖：${nm}本益比（倍）`,
+    if (/^本益比/.test(t)) {
+      const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
+        ? PER_HIST.stocks[s.code] : null;
+      if (perE && perE.pe && perE.pe.some(isNum)) {
+        const pm = PER_HIST.months.slice(-60);
+        return finChart({title: `圖：${nm}本益比／淨值比走勢（近5年，每月）`,
+          labels: pm.map(m => m.slice(2)), height: 205,
+          series: [
+            {name: "本益比（倍）", color: "#a78bfa", type: "line",
+             values: perE.pe.slice(-60), fmt: v => fmt(v, 1) + " 倍"},
+            {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
+             values: (perE.pb || []).slice(-60), fmt: v => fmt(v, 2) + " 倍"}],
+          note: "跟自己過去比：本益比在低檔相對便宜、在高檔相對昂貴，要搭配獲利能不能延續一起看。"});
+      }
+      return anaBars(`圖：${nm}本益比（倍）`,
       [{label: "本益比", value: isNum(s.pe) ? s.pe : null,
         text: isNum(s.pe) ? fmt(s.pe, 1) + " 倍" : "", color: "#a78bfa"}],
       "照現在獲利速度約幾年回本；數字越低通常越便宜，但要搭配獲利能不能延續。");
+    }
     if (/^(預估淨值|折溢價)/.test(t))
       return isNum(s.etfNav) && isNum(s.close) ? anaBars(
         `圖：${nm}市價 vs 預估淨值（元）`,
@@ -10147,6 +10181,31 @@ function anaQyChart(o) {
     note: typeof o.note === "function" ? o.note(mode) : o.note,
     height: o.height || 205});
 }
+/* 長短期營收統一表示（Chia 2026-12-22「不要上面畫一種下面又用不同方式
+   表示，統一」）：完整分析營收動能、阿嘉式文章、自選股基本面與下方財務
+   圖表區共用同一張近3月/近12月平均線圖（億元，e.rev 本來就是億元；
+   stocks 的 rev3mAvg/rev12mAvg 是千元，只作缺歷史時的退回並換算）。 */
+function anaLongShortRev(s, e, height, fallback) {
+  const months = (typeof FIN !== "undefined" && FIN && FIN.months) || [];
+  const revVals = ((e && e.rev) || []).map(r => r ? r[0] : null);
+  const avg = (i, k) => {
+    const seg = revVals.slice(i - k + 1, i + 1);
+    return seg.length === k && seg.every(isNum)
+      ? Math.round(seg.reduce((a, b) => a + b, 0) / k * 100) / 100 : null;
+  };
+  const a3 = revVals.map((_, i) => avg(i, 3));
+  const a12 = revVals.map((_, i) => avg(i, 12));
+  if (!months.length || !a12.some(isNum)) return fallback || "";
+  const lastOf = a => { for (let i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; };
+  const l3 = lastOf(a3), l12 = lastOf(a12);
+  const yiF = v => fmt(v) + " 億";
+  return finChart({title: `圖：${esc(s.name)}（${s.code}）長短期營收（億元）`,
+    labels: months.map(m => m.slice(2)), height: height || 205,
+    series: [
+      {name: "近3月平均", color: "#38bdf8", type: "line", fmt: yiF, values: a3},
+      {name: "近12月平均", color: "#f59e0b", type: "line", fmt: yiF, values: a12}],
+    note: `藍線近3月平均${isNum(l3) ? " " + fmt(l3) + " 億元" : ""}、橘線近12月平均${isNum(l12) ? " " + fmt(l12) + " 億元" : ""}；藍線在橘線之上代表最近營收跑得比過去一年快、動能在往上，藍線跌破橘線代表動能在放緩。`});
+}
 /* 營收圖季／年：月營收加總成季營收／年營收，年增率跟去年同期同月份數比
    （未滿季/年標示前幾月，不拿不完整期間跟完整期間硬比）。 */
 function anaRevChart(s, e, prefix, height) {
@@ -10515,6 +10574,8 @@ function renderArticle(s, e) {
     P.push(`<p><b>近三個月的平均營收${s.rev3mAvg>=s.rev12mAvg?"大於":"小於"}近12月的平均營收</b>，營收動能${s.rev3mAvg>=s.rev12mAvg?"在往上":"在放緩"}。</p>`);
   if (isNum(s.revenueMonthYoY) || (isNum(s.rev3mAvg) && isNum(s.rev12mAvg)))
     P.push(anaRevChart(s, e, "art", 215));
+  if (isNum(s.rev3mAvg) && isNum(s.rev12mAvg))
+    P.push(anaLongShortRev(s, e, 215));
   const gm = last(e.gm), om = last(e.om);
   if (isNum(gm)) {
     P.push(`<p>最新單季毛利率 ${fmt(gm)}%${s.grossMarginUp2Q?"，連續兩季改善":""}，營業利益率 ${isNum(om)?fmt(om)+"%":"—"}。</p>`);
@@ -10577,8 +10638,19 @@ function renderArticle(s, e) {
   if (isNum(peNow) && ttmEps)
     P.push(`<p>${esc(s.name)}（${s.code}）股價 ${fmt(s.close)} 元，對照近四季 EPS ${ttmEps} 元，本益比約 <b>${fmt(peNow,1)} 倍</b>。` +
       `若給 12~15 倍，合理價約 <b>${fmtInt(ttmEps*12)}~${fmtInt(ttmEps*15)} 元</b>（此為推論，前提是獲利能延續）。</p>`);
-  if (isNum(peNow) && ttmEps)
-    P.push(anaBars(`圖：${esc(s.name)}（${s.code}）股價 vs 合理價區間（元）`, [
+  if (isNum(peNow) && ttmEps) {
+    const perE = (typeof PER_HIST !== "undefined" && PER_HIST && PER_HIST.stocks)
+      ? PER_HIST.stocks[s.code] : null;
+    const peHist = perE && perE.pe && perE.pe.some(isNum) ? finChart({
+      title: `圖：${esc(s.name)}（${s.code}）本益比／淨值比走勢（近5年，每月）`,
+      labels: PER_HIST.months.slice(-60).map(m => m.slice(2)), height: 215,
+      series: [
+        {name: "本益比（倍）", color: "#a78bfa", type: "line",
+         values: perE.pe.slice(-60), fmt: v => fmt(v, 1) + " 倍"},
+        {name: "淨值比（倍）", color: "#38bdf8", type: "line", axis: 1,
+         values: (perE.pb || []).slice(-60), fmt: v => fmt(v, 2) + " 倍"}],
+      note: `目前股價 ${fmt(s.close)} 元、本益比約 ${fmt(peNow, 1)} 倍；以近四季 EPS 乘上 12~15 倍推估合理價約 ${fmtInt(ttmEps * 12)}~${fmtInt(ttmEps * 15)} 元（前提是獲利能延續）。跟自己過去比，本益比在低檔相對便宜、在高檔相對昂貴。`}) : "";
+    P.push(peHist || anaBars(`圖：${esc(s.name)}（${s.code}）股價 vs 合理價區間（元）`, [
       {label: "目前股價", value: isNum(s.close) ? s.close : null,
        text: isNum(s.close) ? fmt(s.close) + " 元" : "", color: "#f59e0b"},
       {label: "12倍合理價", value: Math.round(ttmEps * 12),
@@ -10587,6 +10659,7 @@ function renderArticle(s, e) {
        text: fmtInt(ttmEps * 15) + " 元", color: "#34d399"}],
       "以近四季 EPS 乘上 12~15 倍推估（前提是獲利能延續）；股價低於區間相對便宜、高於區間相對昂貴。",
       {positive: true}));
+  }
   P.push(`<p>接下來看：下個月營收能否延續年增、股價能否帶量站穩月線（20日均價 ${isNum(s.ma20)?fmt(s.ma20)+" 元":"—"}）、400 張大戶持股是否延續回升。</p>`);
   const irLatest = irEventsOf(s.code).filter(x => x.summary).slice(-1)[0];
   if (irLatest) P.push(`<p>最近一場法說會（${esc(irLatest.date)}）擇要：${esc(irLatest.summary)}</p>`);
@@ -10784,14 +10857,14 @@ function renderFullReport(s, e) {
       values: e.icf, fmt: yiF, how: "sum"}],
     note: m => (m === "y" ? "年為各季加總（未滿四季標示前幾季）；" : "") +
       "負值（綠柱）代表花錢擴產/投資；持續大額流出要看之後營收有沒有跟上。"});
-  const momChart = anaBars(
+  const momChart = anaLongShortRev(s, e, 205, anaBars(
     `圖：${esc(s.name)}（${s.code}）營收動能（平均月營收，億元）`, [
-      {label: "近3月平均", value: isNum(s.rev3mAvg) ? s.rev3mAvg : null,
-       text: isNum(s.rev3mAvg) ? fmt(s.rev3mAvg) + " 億" : "", color: "#f59e0b"},
-      {label: "近12月平均", value: isNum(s.rev12mAvg) ? s.rev12mAvg : null,
-       text: isNum(s.rev12mAvg) ? fmt(s.rev12mAvg) + " 億" : "", color: "#38bdf8"}],
+      {label: "近3月平均", value: isNum(s.rev3mAvg) ? s.rev3mAvg / 1e5 : null,
+       text: isNum(s.rev3mAvg) ? fmt(s.rev3mAvg / 1e5) + " 億" : "", color: "#38bdf8"},
+      {label: "近12月平均", value: isNum(s.rev12mAvg) ? s.rev12mAvg / 1e5 : null,
+       text: isNum(s.rev12mAvg) ? fmt(s.rev12mAvg / 1e5) + " 億" : "", color: "#f59e0b"}],
     "近3月平均高於近12月平均，代表最近營收跑得比過去一年快，動能在往上。",
-    {positive: true});
+    {positive: true}));
   const holdChart = anaHoldingsTable(s, anaBars(`圖：${esc(s.name)}（${s.code}）持股結構（%）`, [
     {label: "外資持股", value: isNum(s.foreignHoldingRatio) ? s.foreignHoldingRatio : null,
      text: isNum(s.foreignHoldingRatio) ? fmt(s.foreignHoldingRatio) + "%" : "",
@@ -11050,18 +11123,7 @@ function renderDetailFin(s) {
         return r ? r[0] : null;
       })}))
       .filter((_, yi2) => !FIN_VIEW.revHiddenYears.has(years[yi2]))});
-  const revVals = e.rev.map(r => r[0]);
-  const avg = (arr, i, k) => {
-    const seg = arr.slice(i - k + 1, i + 1);
-    return seg.length === k && seg.every(isNum)
-      ? seg.reduce((a, b) => a + b, 0) / k : null;
-  };
-  html += finChart({title: `${esc(s.name)}（${s.code}）長短期營收（億元）`, labels: months.map(m => m.slice(2)),
-    series: [
-      {name: "近3月平均", color: "#38bdf8", type: "line", fmt: yi,
-       values: revVals.map((_, i) => avg(revVals, i, 3))},
-      {name: "近12月平均", color: "#f59e0b", type: "line", fmt: yi,
-       values: revVals.map((_, i) => avg(revVals, i, 12))}]});
+  html += anaLongShortRev(s, e, 240);
   const lastRev = [...e.rev].reverse().find(r => isNum(r[0])) || [];
   if (!isNum(lastRev[2])) {  // 月增率以營收序列計算（舊快取缺欄位時）
     const i = e.rev.lastIndexOf(lastRev);
