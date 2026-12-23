@@ -164,6 +164,13 @@ service cloud.firestore {
 
     // 站台設定（會員範本 config/permTemplates）：站長可寫，
     // 已核准會員可讀（套範本的會員進站要讀最新版）；待審核者讀不到。
+    match /config/siteSettings {
+      // 太空人專區顯示開關：已核准會員可讀（決定要不要顯示），只有站長可改
+      allow get: if canUseApp();
+      allow create, update: if isOwner()
+        && request.resource.data.get('astroVisible', false) is bool;
+      allow delete: if isOwner();
+    }
     match /config/{doc} {
       allow get: if canUseApp();
       allow create, update: if isOwner()

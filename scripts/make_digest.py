@@ -53,8 +53,10 @@ def summarize_market(market, stocks):
         turnover = round(sum(s.get("turnoverValue") or 0 for s in stocks), 1)
         turnover_note = "上市＋上櫃個股成交值加總"
 
-    # 融資融券合計（僅涵蓋有資料的個股，標示涵蓋檔數）
-    margin_rows = [s for s in stocks if is_num(s.get("marginChange"))]
+    # 融資融券合計：只算個股、不含 ETF（2026-12-22 含 ETF 合計 +41,395 張中 ETF 佔 +37,003 張，
+    # 個股僅 +4,392 張，含 ETF 會把「散戶追價」判讀灌大近十倍）；標示涵蓋檔數
+    margin_rows = [s for s in stocks if is_num(s.get("marginChange"))
+                   and not (s.get("isEtf") or s.get("industry") == "ETF")]
     margin = None
     if margin_rows:
         _mdates = [s["marginDate"] for s in margin_rows if s.get("marginDate")]
@@ -171,7 +173,7 @@ def tomorrow_watch(summary, stocks):
     margin = summary.get("margin")
     if margin and margin["marginChange"]:
         direction = "增加" if margin["marginChange"] > 0 else "減少"
-        watch.append(f"融資{direction} {abs(margin['marginChange']):,} 張"
+        watch.append(f"個股融資{direction} {abs(margin['marginChange']):,} 張"
                      f"（涵蓋 {margin['covered']} 檔），"
                      + ("散戶追價進場，明日留意籌碼凌亂的震盪"
                         if margin["marginChange"] > 0
@@ -840,7 +842,7 @@ def build_article(summary, stocks, date_str):
                if etf_sell and etf_sell[0]["instNet"] < 0 else "") + "。")
     if margin:
         chips_paras.append(
-            f"融資{'增加' if margin['marginChange'] >= 0 else '減少'} "
+            f"個股融資{'增加' if margin['marginChange'] >= 0 else '減少'} "
             f"{abs(margin['marginChange']):,} 張"
             f"（餘額 {margin['marginBalance']:,} 張，涵蓋 {margin['covered']} 檔"
             + (f"，融資券資料 {margin['dateMin']}～{margin['date']}"
@@ -1032,7 +1034,7 @@ def build_article(summary, stocks, date_str):
     if margin and margin["marginChange"]:
         watch.append({
             "title": "融資動向",
-            "body": f"融資{'增加' if margin['marginChange'] > 0 else '減少'} "
+            "body": f"個股融資{'增加' if margin['marginChange'] > 0 else '減少'} "
                     f"{abs(margin['marginChange']):,} 張（涵蓋 {margin['covered']} 檔）；"
                     + ("散戶追價進場，明日留意籌碼凌亂的震盪。"
                        if margin["marginChange"] > 0

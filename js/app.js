@@ -152,6 +152,20 @@ let PERM_TEMPLATES = {
   "全部關閉": {astro:[], aplus:[]}
 };
 let currentPerms = null; // null=未設定，全部開放
+/* 太空人專區總開關（Chia 2026-12-23）：預設全部隱藏、只有站長看得到；
+   站長可在審核管理切換是否顯示給有太空人權限的一般會員（存 Firestore
+   config/siteSettings.astroVisible，即時同步），管理員一律看不到。
+   站長另可把自己畫面的太空人入口藏起來（本機偏好，審核管理可再打開）。
+   此為介面控管，免費版 data/*.json 仍公開可讀，不等於資料隔離。 */
+let astroMemberVisible = false; // fail-closed：設定還沒讀到/讀不到都先隱藏
+let astroOwnerShow = true;
+try { astroOwnerShow = localStorage.getItem("tidebot-owner-astro-show") !== "0"; } catch (e) {}
+function astroAllowed() {
+  if (isOwner) return astroOwnerShow;
+  if (demoMode || isAdmin || !astroMemberVisible) return false;
+  const set = permSet();
+  return !set || ASTRO_FEATURES.some(([v]) => set.has(v));
+}
 let currentUserDoc = null; // 自己的 users 文件（已核准課程、加開申請狀態）
 /* 課程 → 專區權限（第二次申請加開時聯集進 extraPerms，不動原 perms/範本） */
 const COURSES = ["AI星際尋星令(太空人)", "A+課程(尚未開課)", "致富軌跡"];
@@ -183,8 +197,51 @@ function permSet() {
 function canView(view) {
   if (view === "home") return true;
   if (view === "admin" || view === "changelog") return canAdmin();
+  if (view.startsWith("astro-")) {
+    if (!astroAllowed()) return false;
+    if (isOwner) return true;
+    const set = permSet();
+    return !set || set.has(view);
+  }
   const set = permSet();
   return !set || set.has(view);
+}
+function clearAstroDom() {
+  ASTRO_FEATURES.forEach(([v]) => {
+    const sec = $("#view-" + v); if (sec) sec.hidden = true;
+    const body = document.getElementById(v + "-body"); if (body) body.innerHTML = "";
+  });
+  const modal = document.getElementById("astro-member-modal");
+  if (modal) { modal.hidden = true; modal.innerHTML = ""; }
+  const tip = document.getElementById("bubble-tip"); if (tip) tip.style.display = "none";
+  document.body.classList.remove("in-astro");
+}
+function updateAstroOwnerControls() {
+  const note = $("#home-astro-owner-note");
+  if (note) {
+    note.hidden = !isOwner;
+    note.textContent = astroMemberVisible
+      ? "站長設定：太空人專區已顯示給有權限的一般會員（管理員仍看不到）。"
+      : "站長設定：太空人專區目前隱藏，只有站長看得到（管理員與會員都看不到）。";
+  }
+  const btn = $("#btn-astro-member-toggle");
+  if (btn) {
+    btn.hidden = !isOwner;
+    btn.textContent = astroMemberVisible ? "隱藏太空人專區（只留站長）" : "顯示太空人專區給有權限會員";
+  }
+  const own = $("#btn-astro-owner-hide");
+  if (own) own.hidden = !isOwner;
+  document.querySelectorAll("[data-astro-member-state]").forEach(el => {
+    el.textContent = astroMemberVisible
+      ? "目前：已顯示給有太空人權限的一般會員；管理員仍看不到。"
+      : "目前：全部隱藏，只有站長看得到；管理員與一般會員都看不到。";
+  });
+  document.querySelectorAll("[data-astro-member-toggle]").forEach(el => {
+    el.checked = astroMemberVisible;
+  });
+  document.querySelectorAll("[data-astro-owner-toggle]").forEach(el => {
+    el.checked = astroOwnerShow;
+  });
 }
 function zoneOf(view) {
   if (view.startsWith("astro-")) return "astro";
@@ -219,6 +276,8 @@ function applyPerms() {
   if (tc) tc.hidden = !canView("digest");
   const np = $("#home-no-perm");
   if (np) np.hidden = !(ac && ac.hidden && pc && pc.hidden && tc && tc.hidden);
+  updateAstroOwnerControls();
+  if (!astroAllowed()) clearAstroDom();
   if (!canView(currentView)) showView("home");
 }
 function taipeiDateStr(d) {
@@ -856,6 +915,58 @@ function scheduleExpiryCheck(user, data) {
   }, Math.min(delay, 2147483647));
 }
 
+let siteSettingsUnsub = null, siteSettingsUid = "";
+function stopSiteSettingsWatch() {
+  if (siteSettingsUnsub) { siteSettingsUnsub(); siteSettingsUnsub = null; }
+  siteSettingsUid = "";
+  astroMemberVisible = false;
+}
+function watchSiteSettings(user) {
+  if (!db || !user) return;
+  if (siteSettingsUid === user.uid && siteSettingsUnsub) return;
+  stopSiteSettingsWatch();
+  siteSettingsUid = user.uid;
+  siteSettingsUnsub = db.collection("config").doc("siteSettings").onSnapshot(doc => {
+    if (!currentUser || currentUser.uid !== user.uid) return;
+    astroMemberVisible = !!(doc.exists && doc.data() && doc.data().astroVisible === true);
+    if (!$("#app").hidden) {
+      applyPerms();
+      if (astroAllowed() && STOCKS.length) renderAstroAll();
+    } else updateAstroOwnerControls();
+  }, () => {
+    // 讀不到設定就維持 fail-closed（只有站長看得到），不退回開放
+    if (siteSettingsUid !== user.uid) return;
+    if (siteSettingsUnsub) { siteSettingsUnsub(); siteSettingsUnsub = null; }
+    siteSettingsUid = "";
+    astroMemberVisible = false;
+    if (!$("#app").hidden) applyPerms();
+  });
+}
+async function setAstroMemberVisible(on) {
+  if (!isOwner || !db) return;
+  const prev = astroMemberVisible;
+  astroMemberVisible = !!on;
+  applyPerms();
+  if (astroAllowed() && STOCKS.length) renderAstroAll();
+  try {
+    await db.collection("config").doc("siteSettings").set(
+      {astroVisible: !!on, updatedAt: firebase.firestore.FieldValue.serverTimestamp()},
+      {merge: true});
+  } catch (e) {
+    astroMemberVisible = prev;
+    applyPerms();
+    alert("太空人專區顯示設定儲存失敗：" + e.message +
+      "\n請確認 Firestore 規則已發布（含 config 站台設定，站長可寫）。");
+  }
+}
+function setAstroOwnerShow(on) {
+  if (!isOwner) return;
+  astroOwnerShow = !!on;
+  try { localStorage.setItem("tidebot-owner-astro-show", on ? "1" : "0"); } catch (e) {}
+  applyPerms();
+  if (astroAllowed() && STOCKS.length) renderAstroAll();
+}
+
 async function checkApproval(user) {
   const gen = authGen, seq = ++checkSeq;
   const stale = () => gen !== authGen || seq !== checkSeq ||
@@ -868,6 +979,7 @@ async function checkApproval(user) {
     stopTemplateWatch();
     if (expiryTimer) { clearTimeout(expiryTimer); expiryTimer = null; }
     currentUserDoc = null; currentPerms = null;
+    watchSiteSettings(user);
     enterApp();
     return;
   }
@@ -908,6 +1020,7 @@ async function checkApproval(user) {
         currentPerms = unionPerms(storedBasePerms(), doc.extraPerms);
       }
       scheduleExpiryCheck(user, doc);
+      watchSiteSettings(user);
       if ($("#app").hidden) enterApp();
       else { applyPerms(); if (canAdmin() && currentView === "admin") renderAdmin(); }
       renderExtraApply();
@@ -1084,6 +1197,7 @@ function initAuth() {
     updateCurrentAccount();
     const err0 = $("#gate-error");
     if (!user) {
+      stopSiteSettingsWatch();
       isOwner = false; isAdmin = false; currentUserDoc = null;
       currentPerms = {astro: [], aplus: []};
       if (userDocUnsub) { userDocUnsub(); userDocUnsub = null; }
@@ -1137,6 +1251,7 @@ $("#btn-demo").addEventListener("click", () => { demoMode = true; enterApp(); })
 $("#btn-recheck").addEventListener("click", () => { if (currentUser) checkApproval(currentUser); });
 function resetAuthState() {
   authGen++; checkSeq++;
+  stopSiteSettingsWatch();
   stopCloudSync(); stopPresence(); // presence 刪除要在 signOut 前、currentUser 還在時做
   if (userDocUnsub) { userDocUnsub(); userDocUnsub = null; }
   stopTemplateWatch();
@@ -1161,6 +1276,7 @@ function resetAuthState() {
   ["#admin-list", "#admin-templates", "#changelog-list"].forEach(sel => {
     const el = $(sel); if (el) el.innerHTML = "";
   });
+  clearAstroDom();
   if (userDocRetryTimer) { clearTimeout(userDocRetryTimer); userDocRetryTimer = null; }
 }
 const doLogout = async () => {
@@ -1241,7 +1357,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261221fc";
+const APP_VERSION = "20261223fg";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -6722,7 +6838,13 @@ async function renderAdmin() {
     const tplBox = $("#admin-templates");
     if (tplBox) tplBox.innerHTML = tplEditor;
     bindAdminTabs();
-    box.innerHTML = statsHtml + searchHtml + users.map(u => {
+    const astroControlHtml = isOwner ? `<div class="panel" style="margin-bottom:12px">
+      <h3>🚀 太空人專區顯示設定（僅站長）</h3>
+      <p class="hint" data-astro-member-state></p>
+      <label style="display:block;margin:8px 0"><input type="checkbox" data-astro-member-toggle> 顯示太空人專區給有太空人權限的一般會員（關閉＝全部隱藏、只有站長看得到；管理員一律看不到）</label>
+      <label style="display:block;margin:8px 0"><input type="checkbox" data-astro-owner-toggle> 在站長自己的畫面顯示太空人專區入口</label>
+    </div>` : "";
+    box.innerHTML = astroControlHtml + statsHtml + searchHtml + users.map(u => {
       const when = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleString("zh-TW") : "";
       const exp = expiresDateStr(u.expiresAt);
       const expired = isExpiredUser(u);
@@ -6791,6 +6913,13 @@ async function renderAdmin() {
         if (redrawOnFail) renderAdmin(); // 畫面已先變（選範本收勾選）時重繪與資料一致
       }
     };
+    updateAstroOwnerControls();
+    const astroMemberToggle = box.querySelector("[data-astro-member-toggle]");
+    if (astroMemberToggle) astroMemberToggle.addEventListener("change", () =>
+      setAstroMemberVisible(astroMemberToggle.checked));
+    const astroOwnerToggle = box.querySelector("[data-astro-owner-toggle]");
+    if (astroOwnerToggle) astroOwnerToggle.addEventListener("change", () =>
+      setAstroOwnerShow(astroOwnerToggle.checked));
     const searchInput = box.querySelector("#admin-email-search");
     if (searchInput) searchInput.addEventListener("input", () => {
       const q = searchInput.value.trim().toLowerCase();
@@ -8320,6 +8449,7 @@ async function renderAstroDerivatives() {
 }
 
 function renderAstroAll() {
+  if (!astroAllowed()) { clearAstroDom(); return; }
   setTimeout(() => bindCrossHover(document), 0);
   if (!STOCKS.length) return;
   // 大盤戰況/盤後看盤/雷達/流向/領漲只在太空人首頁內嵌顯示，不另繪 hidden section
@@ -10118,6 +10248,12 @@ document.addEventListener("keydown", (e) => {
   if (tip) tip.style.display = "none";
 });
 document.addEventListener("click", (e) => {
+  if (e.target.closest("#btn-astro-member-toggle")) {
+    setAstroMemberVisible(!astroMemberVisible); return;
+  }
+  if (e.target.closest("#btn-astro-owner-hide")) {
+    setAstroOwnerShow(false); showView("home"); return;
+  }
   const z = e.target.closest("[data-enter-zone]");
   if (z) { enterZone(z.dataset.enterZone); return; }
   const g = e.target.closest("[data-go-view]");
