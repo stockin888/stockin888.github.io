@@ -3,17 +3,17 @@
   "dataDate": "2026-12-23",
   "twseDate": "2026-12-23",
   "tpexDate": "2026-12-23",
-  "valuationDate": "2026-12-22",
+  "valuationDate": "2026-12-23",
   "marginDate": "2026-12-22",
   "marginDateMin": "2026-12-22",
   "sblDate": "2026-12-22",
-  "updatedAt": "2026-12-23 18:18 (Asia/Taipei)",
+  "updatedAt": "2026-12-23 19:43 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
-  "foreignHoldingDate": "2026-12-22",
+  "foreignHoldingDate": "2026-12-23",
   "holderDate": "2026-12-18",
   "holdingsHistory": {
-   "foreignSnapshots": 14,
+   "foreignSnapshots": 15,
    "holderSnapshots": 11
   },
   "branchCoverage": {
@@ -267,7 +267,7 @@
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
    "bigHolder400Ratio": 1995,
-   "bigHolder400PrevRatio": 1651,
+   "bigHolder400PrevRatio": 1683,
    "foreignNet": 1887,
    "marginBalance": 1874,
    "sblNet": 1886,
