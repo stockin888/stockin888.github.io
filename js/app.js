@@ -1412,7 +1412,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261223fl";
+const APP_VERSION = "20261223fm";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1529,6 +1529,7 @@ function renderPreopenTxf() {
        </div></div>`
     : `<p class="hint">台指期夜盤資料累積中（夜盤 15:00–05:00，每 30 秒自動更新）。</p>`;
 }
+let PREOPEN_WATCH_CODES = [], preopenQuoteTryAt = 0;
 function renderPreopen() {
   const box = $("#preopen-body");
   if (!box) return;
@@ -1595,12 +1596,25 @@ function renderPreopen() {
   }) : [];
   const pickedDate = picked ? picked.date : "";
   const latestDataDate = META.dataDate || dataDate || "";
-  const perfReady = !!(pickedDate && latestDataDate && latestDataDate > pickedDate);
-  const perfDate = perfReady ? latestDataDate : "";
   const stockMap = new Map(STOCKS.map(s => [s.code, s]));
+  // 盤中即時表現（Chia 2026-12-23 13:36 截圖仍顯示「今日表現待開盤」）：
+  // 原本只認盤後資料日（dataDate 盤中停在前一交易日），開盤後整天不更新。
+  // 改為即時報價日期已跨到表現日就用即時漲幅（每 30 秒更新、標示即時），
+  // 盤後資料日進到表現日後改用收盤漲幅；兩者都沒有才顯示待開盤。
+  PREOPEN_WATCH_CODES = groups.flatMap(g => (g.stocks || []).slice(0, 5).map(x => x.code));
+  const livePerfDate = PREOPEN_WATCH_CODES
+    .map(c => { const q = liveQuoteOf(stockMap.get(c)); return q ? q.date : ""; })
+    .filter(d => d && pickedDate && d > pickedDate).sort().pop() || "";
+  const closePerfReady = !!(pickedDate && latestDataDate && latestDataDate > pickedDate);
+  const perfReady = closePerfReady || !!livePerfDate;
+  const perfDate = closePerfReady ? latestDataDate : livePerfDate;
+  const perfLive = !closePerfReady && !!livePerfDate;
   const perfPct = (s) => { if (!perfReady) return null;
     const cur = stockMap.get(s.code);
-    return cur && isNum(cur.changePct) ? cur.changePct : null; };
+    if (!cur) return null;
+    const q = liveQuoteOf(cur);
+    if (q && q.date > pickedDate) return liveChangePctOf(cur);
+    return closePerfReady && isNum(cur.changePct) ? cur.changePct : null; };
   const today = taipeiDateStr();
   const exdiv = ((typeof CALENDAR !== "undefined" && CALENDAR && CALENDAR.exdiv) || [])
     .filter(x => x.date === today);
@@ -1624,7 +1638,7 @@ function renderPreopen() {
       ${watch.length ? `<ul class="watch-list">${watch.map((w, i) =>
         `<li><span class="watch-num">${i + 1}</span><span><b>${esc(w.title)}</b>：${esc(w.body)}</span></li>`).join("")}</ul>`
         : `<p class="hint">每日彙整產生後自動帶入觀察重點。</p>`}
-      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(pickedDate)} 盤後選出・${perfReady ? "漲幅為 " + esc(perfDate) + " 表現" : "今日表現待開盤"}，點名稱看個股）</h4>` +
+      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(pickedDate)} 盤後選出・${perfReady ? "漲幅為 " + esc(perfDate) + (perfLive ? " 即時表現（盤中每 30 秒更新）" : " 表現") : "今日表現待開盤"}，點名稱看個股）</h4>` +
         groups.map(g => `<p class="preopen-group"><b>${esc(g.name)}</b>（${fmtInt(g.total ?? (g.stocks || []).length)} 檔）：` +
           (g.stocks || []).slice(0, 5).map(s =>
             `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button>${perfReady ? " " + pctHtml(perfPct(s)) : ""}`).join("、") +
@@ -1634,6 +1648,12 @@ function renderPreopen() {
         exdiv.map(x => `<button class="stock-link" data-stock="${esc(x.code)}">${esc(x.name)}</button> <span class="hint">${esc(x.desc || "")}</span>`).join("、") + `</p>` : ""}
     </div>`;
   renderPreopenTxf();
+  // 進頁面時即時報價還沒抓到關注股：主動抓一次（25 秒節流防迴圈），
+  // 之後每 30 秒定時器續抓，不用等下一輪才顯示今日表現。
+  if (currentView === "preopen" && PREOPEN_WATCH_CODES.length && !livePerfDate
+      && Date.now() - preopenQuoteTryAt > 25000) {
+    preopenQuoteTryAt = Date.now(); refreshLiveQuotes();
+  }
 }
 
 
@@ -3783,7 +3803,8 @@ function liveQuoteHint() {
 }
 async function refreshLiveQuotes() {
   if (liveQuoteBusy || !STOCKS.length) return;
-  const codes = [...new Set([...watchlist, ...Object.keys(HOLDINGS), ...(detailCode ? [detailCode] : [])])]
+  const codes = [...new Set([...watchlist, ...Object.keys(HOLDINGS), ...(detailCode ? [detailCode] : []),
+    ...(currentView === "preopen" ? PREOPEN_WATCH_CODES : [])])]
     .filter(c => STOCKS.some(x => x.code === c));
   if (!codes.length) return;
   liveQuoteBusy = true;
@@ -3813,10 +3834,11 @@ async function refreshLiveQuotes() {
 function ensureLiveQuoteTimer() {
   if (liveQuoteTimer) return;
   liveQuoteTimer = setInterval(() => {
-    if (currentView === "inventory" || currentView === "watchlist" || currentView === "detail") refreshLiveQuotes();
+    if (["inventory", "watchlist", "detail", "preopen"].includes(currentView)) refreshLiveQuotes();
   }, 30000);
 }
 function applyLiveQuotesToDom() {
+  if (currentView === "preopen") renderPreopen(); // 策略關注股即時漲幅跟著更新
   // 自選股：卡片現價/漲跌＋持股試算結果
   $$("[data-live-price]").forEach(el => {
     const s = STOCKS.find(x => x.code === el.dataset.livePrice);
@@ -10401,7 +10423,7 @@ function showView(name) {
   if (name === "activeetf") loadActiveEtf();
   if (name === "inventory") renderInventory();
   if (name === "watchlist") { renderWatchlist(); }
-  if (name === "inventory" || name === "watchlist" || name === "detail") { ensureLiveQuoteTimer(); refreshLiveQuotes(); }
+  if (name === "inventory" || name === "watchlist" || name === "detail" || name === "preopen") { ensureLiveQuoteTimer(); refreshLiveQuotes(); }
   if (name.startsWith("astro-")) renderAstroAll();
   const tip = document.getElementById("bubble-tip"); if (tip) tip.style.display = "none";
   window.scrollTo(0, 0);
