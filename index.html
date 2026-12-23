@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>/* 版本檢查：手機快取舊版時自動強制刷新一次 */
-(function(){var V="20261223fh";try{
+(function(){var V="20261223fi";try{
 fetch("index.html?vc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(h){
 var m=h.match(/app\.js\?v=(\d{8}[a-z]+)/);
 if(m&&m[1]>V&&sessionStorage.getItem("vc-"+m[1])!=="1"){
@@ -30,7 +30,7 @@ try{document.documentElement.dataset.theme=
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 筆記圖手寫字型由 js/app.js 以 text 子集動態載入，避免下載 12MB 完整字型 -->
-<link rel="stylesheet" href="css/style.css?v=20261223fh">
+<link rel="stylesheet" href="css/style.css?v=20261223fi">
 </head>
 <body>
 
@@ -71,7 +71,7 @@ try{document.documentElement.dataset.theme=
       <h2>等待站長審核</h2>
       <p>你已登入：<strong id="pending-email"></strong></p>
       <p>帳號審核通過後即可使用本站。審核通過後重新整理此頁即可進入。</p>
-      <p><b>申請時必須填寫訂閱課程並上傳訂閱紀錄截圖，未提供者不能申請、無法核准。</b></p>
+      <p><b>申請時必須填寫訂閱課程並上傳訂閱紀錄截圖，未提供者原則上不予核准（站長／管理員得例外直接核准）。</b></p>
       <p>你訂閱的是哪一個課程？（可複選）</p>
       <label><input type="checkbox" class="sub-course" value="AI星際尋星令(太空人)"> AI星際尋星令(太空人)</label>
       <label><input type="checkbox" class="sub-course" value="A+課程(尚未開課)"> A+課程(尚未開課)</label>
@@ -455,9 +455,9 @@ try{document.documentElement.dataset.theme=
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="js/firebase-config.js?v=20261223fh"></script>
-<script src="js/changelog.js?v=20261223fh"></script>
-<script src="js/app.js?v=20261223fh"></script>
-<script src="js/pwa.js?v=20261223fh"></script>
+<script src="js/firebase-config.js?v=20261223fi"></script>
+<script src="js/changelog.js?v=20261223fi"></script>
+<script src="js/app.js?v=20261223fi"></script>
+<script src="js/pwa.js?v=20261223fi"></script>
 </body>
 </html>

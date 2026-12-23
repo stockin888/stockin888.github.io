@@ -38,6 +38,14 @@ document.addEventListener("click", async e => {
       const snap = await ref.get();
       const u = snap.exists ? snap.data() : null;
       if (!u) { alert("找不到此帳號紀錄，請重新整理審核頁。"); renderAdmin(); return; }
+      // Chia 2026-12-23：管理員/站長可決定直接核准未提供截圖的申請（截圖不再是核准門檻）
+      const shotN = (Array.isArray(u.subShots) && u.subShots.length ? u.subShots : u.subShot ? [u.subShot] : [])
+        .filter(x => typeof x === "string" && x).length;
+      const courseN = String(u.subCourse || "").split("、").filter(Boolean).length;
+      if (shotN < Math.max(courseN, 1) &&
+          !confirm("此帳號未提供足夠的訂閱紀錄截圖（" + shotN + " 張）。\n確定由" + (isOwner ? "站長" : "管理員") + "直接核准？")) {
+        app.disabled = false; return;
+      }
       const updData = {status: "approved"};
       // 核准不得全開：無範本且 perms 未設定時，依訂閱課程寫入對應權限；
       // 課程空或對應不到就擋下，請管理員先選範本/手動勾選（既有已核准帳號不動）。
@@ -1396,7 +1404,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261223fh";
+const APP_VERSION = "20261223fi";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -6931,16 +6939,14 @@ async function renderAdmin() {
             u.extraApply.shots.filter(x => typeof x === "string" && x).map(x => `<img src="${esc(x)}" alt="加開申請截圖" title="點圖放大" class="sub-shot-thumb${u.extraApply.status === "pending" ? "" : " sub-shot-small"}">`).join("") + `</div>`
             : `<div class="meta">尚未上傳訂閱紀錄截圖</div>`}
           ${u.extraApply.status === "pending" && !rowDisabled && !isOwnerRow ? `<div class="admin-actions">
-            ${(Array.isArray(u.extraApply.shots) ? u.extraApply.shots.filter(x => typeof x === "string" && x).length : 0) >= (Array.isArray(u.extraApply.courses) ? u.extraApply.courses.length : 0) && (Array.isArray(u.extraApply.courses) ? u.extraApply.courses.length : 0)
-              ? `<button class="btn-approve" data-extra-approve="${esc(u.id)}">核准加開（原權限不變）</button>`
-              : `<button class="btn-approve" disabled title="未提供足夠訂閱紀錄截圖，不能核准">未提供截圖，不能核准</button>`}
+            ${(Array.isArray(u.extraApply.courses) ? u.extraApply.courses.length : 0)
+              ? `<button class="btn-approve" data-extra-approve="${esc(u.id)}">${(Array.isArray(u.extraApply.shots) ? u.extraApply.shots.filter(x => typeof x === "string" && x).length : 0) >= u.extraApply.courses.length ? "核准加開（原權限不變）" : "直接核准加開（未提供截圖）"}</button>`
+              : `<button class="btn-approve" disabled title="加開申請未填寫課程，無法核准">未填課程，不能核准</button>`}
             <button class="btn-reject" data-extra-reject="${esc(u.id)}">拒絕加開</button></div>` : ""}
         </div>` : ""}
         <div class="admin-actions">
           ${u.status !== "approved" && !rowDisabled && !isOwnerRow
-            ? (courseCount > 0 && shotList.length >= courseCount
-              ? `<button class="btn-approve" data-approve="${esc(u.id)}">核准</button>`
-              : `<button class="btn-approve" disabled title="未提供訂閱紀錄截圖與訂閱課程，不能申請">未提供截圖，不能核准</button>`)
+            ? `<button class="btn-approve" data-approve="${esc(u.id)}">${courseCount > 0 && shotList.length >= courseCount ? "核准" : "直接核准（未提供截圖）"}</button>`
             : ""}
           ${u.status !== "rejected" && !rowDisabled && !isOwnerRow ? `<button class="btn-reject" data-reject="${esc(u.id)}">拒絕</button>` : ""}
           ${isOwner && !isOwnerRow ? `<button class="btn-delete" data-delete="${esc(u.id)}" data-email="${esc(u.email || "")}">刪除</button>` : ""}
@@ -7147,6 +7153,9 @@ async function renderAdmin() {
       if (!isOwner && courses.includes(ASTRO_COURSE)) {
         alert("此加開申請含站長專屬課程，請由站長核准。"); return;
       }
+      const extraShotN = (Array.isArray(u.extraApply.shots) ? u.extraApply.shots.filter(x => typeof x === "string" && x) : []).length;
+      if (extraShotN < courses.length &&
+          !confirm("此加開申請未提供足夠的訂閱紀錄截圖（" + extraShotN + " 張）。\n確定由" + (isOwner ? "站長" : "管理員") + "直接核准加開？原權限不變。")) return;
       const merged = [...new Set([...(u.subCourse || "").split("、").filter(Boolean), ...courses])];
       upd(u.id, {
         subCourse: merged.join("、"),
