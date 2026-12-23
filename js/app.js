@@ -50,6 +50,11 @@ document.addEventListener("click", async e => {
           app.disabled = false;
           return;
         }
+        if (!isOwner && courses.includes(ASTRO_COURSE)) {
+          alert("此申請含站長專屬課程，請由站長核准。");
+          app.disabled = false;
+          return;
+        }
         updData.perms = coursePermsUnion(courses, null);
       }
       await ref.update(updData);
@@ -189,6 +194,39 @@ function coursePermsUnion(courses, existing) {
   (courses||[]).forEach(c => { if (COURSE_PERMS[c]) out = unionPerms(out, COURSE_PERMS[c]()); });
   return out;
 }
+/* 管理介面太空人痕跡僅站長（Chia 2026-12-23 fh）：管理員畫面不出現太空人
+   權限勾選/個數、範本太空人群組與含太空人的範本名、申請課程名稱；
+   管理員儲存/套範本時保留帳號原太空人權限，不被隱藏欄位清掉。 */
+const ASTRO_COURSE = "AI星際尋星令(太空人)";
+function isAstroCourseName(c) { return /太空人|AI星際尋星令/.test(String(c || "")); }
+function visibleCourseList(courses) {
+  const list = (Array.isArray(courses) ? courses : String(courses || "").split("、"))
+    .map(x => String(x).trim()).filter(Boolean);
+  return isOwner ? list : list.filter(c => !isAstroCourseName(c));
+}
+function visibleCourseText(courses, emptyText) {
+  const raw = (Array.isArray(courses) ? courses : String(courses || "").split("、"))
+    .map(x => String(x).trim()).filter(Boolean);
+  if (!raw.length) return emptyText;
+  const vis = visibleCourseList(raw);
+  return vis.length ? vis.join("、") : "已填寫";
+}
+function visibleTemplateName(name, idx) {
+  if (isOwner || !/太空人/.test(String(name || ""))) return name;
+  return "範本" + (idx != null ? " " + (idx + 1) : "") + "（名稱僅站長可見）";
+}
+function originalAstroPerms(u) {
+  if (!u) return [];
+  const tpl = u.permTemplate && PERM_TEMPLATES[u.permTemplate];
+  if (tpl) return copyPerms(tpl).astro;
+  if (u.perms && typeof u.perms === "object") return copyPerms(u.perms).astro;
+  return ASTRO_FEATURES.map(x => x[0]); // 未設定=預設全部開放，保留原狀
+}
+function preserveAstroForAdmin(perms, u) {
+  const out = copyPerms(perms);
+  if (!isOwner) out.astro = originalAstroPerms(u);
+  return out;
+}
 let currentZone = "home", currentView = "home";
 function permSet() {
   if (canAdmin() || demoMode || !currentPerms) return null; // null=全開
@@ -196,7 +234,8 @@ function permSet() {
 }
 function canView(view) {
   if (view === "home") return true;
-  if (view === "admin" || view === "changelog") return canAdmin();
+  if (view === "admin") return canAdmin();
+  if (view === "changelog") return isOwner; // 改版紀錄站長專屬（fh）
   if (view.startsWith("astro-")) {
     if (!astroAllowed()) return false;
     if (isOwner) return true;
@@ -255,7 +294,7 @@ function applyPerms() {
     const inZone = v === "digest"
       ? (currentZone === "aplus" || currentZone === "track")
       : zoneOf(v) === currentZone;
-    b.hidden = !inZone || !canView(v) || ((v === "admin" || v === "changelog") && !canAdmin());
+    b.hidden = !inZone || !canView(v) || (v === "admin" && !canAdmin()) || (v === "changelog" && !isOwner);
   });
   $$(".zone-switch button[data-zone]").forEach(b => {
     b.classList.toggle("active", b.dataset.zone === currentZone);
@@ -1004,7 +1043,7 @@ async function checkApproval(user) {
     currentUserDoc = doc;
     isAdmin = doc.role === "admin" && doc.status === "approved" && !isExpiredUser(doc);
     const tab = $("#tab-admin"); if (tab) tab.hidden = !canAdmin();
-    const ctab = $("#tab-changelog"); if (ctab) ctab.hidden = !canAdmin();
+    const ctab = $("#tab-changelog"); if (ctab) ctab.hidden = !isOwner;
     if (doc.status === "approved" && !isExpiredUser(doc)) {
       try { localStorage.removeItem("pre-apply"); } catch (e) {} // 已核准就清掉申請暫存，不留給下一個帳號
       if (doc.permTemplate) {
@@ -1357,7 +1396,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261223fg";
+const APP_VERSION = "20261223fh";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -6727,28 +6766,33 @@ function permBoxHtml(u, disabled) {
     feats.map(([v,name]) => `<label><input type="checkbox" data-perm-zone="${zone}" value="${v}"` +
       `${(cur[zone]||[]).includes(v) ? " checked" : ""} ${disabled ? "disabled" : ""}>${name}</label>`).join("") +
     `</div></div>`;
+  const tplNames = Object.keys(PERM_TEMPLATES);
+  const tplValue = n => isOwner ? n : "__tpl:" + tplNames.indexOf(n);
+  const extra = copyPerms(u.extraPerms);
+  const showClearExtra = !disabled && u.extraPerms &&
+    (isOwner ? (extra.astro.length || extra.aplus.length) : extra.aplus.length);
   return `<div class="perm-box"><h4>可觀看功能${has ? "" : "（未設定，預設全部開放；儲存後以勾選為準）"}</h4>
     <div class="perm-template"><span>會員範本</span>
       <select data-perm-template ${disabled ? "disabled" : ""}>
         <option value="">選擇範本…</option>
-        ${Object.keys(PERM_TEMPLATES).map(n => `<option value="${esc(n)}" ${u.permTemplate===n?"selected":""}>${esc(n)}</option>`).join("")}
-        ${u.permTemplate && !PERM_TEMPLATES[u.permTemplate] ? `<option value="${esc(u.permTemplate)}" selected>${esc(u.permTemplate)}（範本已不存在，改選其他範本或改回手動勾選）</option>` : ""}
+        ${tplNames.map((n, i) => `<option value="${esc(tplValue(n))}" ${u.permTemplate===n?"selected":""}>${esc(visibleTemplateName(n, i))}</option>`).join("")}
+        ${u.permTemplate && !PERM_TEMPLATES[u.permTemplate] ? `<option value="${esc(isOwner ? u.permTemplate : "__tpl-missing")}" selected>${esc(visibleTemplateName(u.permTemplate))}（範本已不存在，改選其他範本或改回手動勾選）</option>` : ""}
       </select>
 </div>
     <div data-perm-checks ${u.permTemplate ? 'style="display:none"' : ""}>
-    ${group("astro","🚀 太空人",ASTRO_FEATURES)}
+    ${isOwner ? group("astro","🚀 太空人",ASTRO_FEATURES) : ""}
     ${group("aplus","A+",APLUS_FEATURES)}
     </div>
-    <p class="hint">${tpl ? "範本實際權限" : "目前儲存的權限"}：太空人 ${(cur.astro||[]).length} 個、A+ ${(cur.aplus||[]).length} 個${u.extraPerms ? `；另加開太空人 ${copyPerms(u.extraPerms).astro.length} 個、A+ ${copyPerms(u.extraPerms).aplus.length} 個（第二次申請核准，儲存範本/勾選不影響加開）` : ""}${u.role === "admin" ? "；此帳號是管理員，管理員一律全部開放，範本不限制管理員" : ""}</p>
-    <p class="hint" data-perm-tpl-note ${u.permTemplate ? "" : 'style="display:none"'}>已用範本「${esc(u.permTemplate || "")}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。</p>
-    ${!disabled && u.extraPerms && (copyPerms(u.extraPerms).astro.length || copyPerms(u.extraPerms).aplus.length)
+    <p class="hint">${tpl ? "範本實際權限" : "目前儲存的權限"}：${isOwner ? `太空人 ${(cur.astro||[]).length} 個、` : ""}A+ ${(cur.aplus||[]).length} 個${u.extraPerms && (isOwner || extra.aplus.length) ? `；另加開${isOwner ? `太空人 ${extra.astro.length} 個、` : ""}A+ ${extra.aplus.length} 個（第二次申請核准，儲存範本/勾選不影響加開）` : ""}${u.role === "admin" ? "；此帳號是管理員，範本不限制管理員的 A+ 功能" : ""}</p>
+    <p class="hint" data-perm-tpl-note ${u.permTemplate ? "" : 'style="display:none"'}>已用範本「${esc(visibleTemplateName(u.permTemplate || "", tplNames.indexOf(u.permTemplate)))}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。</p>
+    ${showClearExtra
       ? `<div class="admin-actions"><button type="button" class="btn btn-reject" data-clear-extra="${esc(u.id)}">清除加開</button></div>` : ""}
   </div>`;
 }
 function renderChangelog() {
   const box = $("#changelog-list");
   if (!box) return;
-  if (!canAdmin()) { box.innerHTML = ""; return; }
+  if (!isOwner) { box.innerHTML = ""; return; } // 改版紀錄站長專屬，管理員不繪製
   const rows = (window.CHANGELOG || []).map(e => `
     <div class="changelog-entry">
       <div class="changelog-when">${esc(e.at)}${e.ver ? ` <span class="changelog-ver">版本 ${esc(e.ver)}</span>` : ""}</div>
@@ -6823,12 +6867,12 @@ async function renderAdmin() {
     const tplEditor = `<div class="panel"><h3>會員範本管理</h3>
       <p class="hint">範本名稱和權限內容都可以自己改，也可以新增/刪除；改完按「儲存全部範本」，套用此範本的會員會即時跟著新版走。${isOwner ? "" : "（只有站長能修改範本）"}${tplLoadError ? "⚠️ 範本讀取失敗（Firestore 規則未發布最新版？），為避免蓋掉雲端範本，已停用儲存/新增/刪除。" : ""}</p>` +
       Object.entries(PERM_TEMPLATES).map(([name, tpl], idx) => `
-      <div class="perm-box" data-tpl-row="${idx}" data-tpl-orig="${esc(name)}">
+      <div class="perm-box" data-tpl-row="${idx}" data-tpl-orig="${esc(isOwner ? name : "")}">
         <div class="perm-template"><span>範本名稱</span>
-          <input type="text" data-tpl-name value="${esc(name)}" ${isOwner && !tplLoadError ? "" : "disabled"}>
+          <input type="text" data-tpl-name value="${esc(visibleTemplateName(name, idx))}" ${isOwner && !tplLoadError ? "" : "disabled"}>
           ${isOwner ? `<button type="button" class="btn btn-reject" data-tpl-delete ${tplLoadError ? "disabled" : ""}>刪除此範本</button>` : ""}
         </div>
-        ${tplGroup(idx, "astro", "🚀 太空人", ASTRO_FEATURES, tpl)}
+        ${isOwner ? tplGroup(idx, "astro", "🚀 太空人", ASTRO_FEATURES, tpl) : ""}
         ${tplGroup(idx, "aplus", "A+", APLUS_FEATURES, tpl)}
       </div>`).join("") +
       (isOwner ? `<div class="admin-actions">
@@ -6857,7 +6901,7 @@ async function renderAdmin() {
       const courseCount = (u.subCourse || "").split("、").filter(Boolean).length;
       return `<div class="admin-row" data-row="${esc(u.id)}" data-status="${esc(u.status || "")}" data-role="${esc(u.role || "user")}" data-expired="${expired ? 1 : 0}" data-expiring="${expiring ? 1 : 0}" data-extra="${u.extraApply && u.extraApply.status === "pending" ? 1 : 0}" data-search="${esc(((u.email || "") + " " + (u.displayName || "") + " " + (u.note || "")).toLowerCase())}">
         <div class="who"><div class="em">${esc(u.email || "")} ${u.displayName ? "（" + esc(u.displayName) + "）" : ""}</div>
-        <div class="meta">訂閱課程：${u.subCourse ? esc(u.subCourse) : "尚未填寫"}</div>
+        <div class="meta">訂閱課程：${esc(visibleCourseText(u.subCourse, "尚未填寫"))}</div>
         ${shotList.length
           ? `<div class="meta">訂閱紀錄截圖 ${shotList.length} 張（點圖放大）：<br>` +
             shotList.map(x =>
@@ -6882,7 +6926,7 @@ async function renderAdmin() {
         </div>
         ${permBoxHtml(u, rowDisabled)}
         ${u.extraApply ? `<div class="perm-box extra-apply-box"><h4>第二次申請（加開課程）</h4>
-          <div class="meta">申請課程：${esc((Array.isArray(u.extraApply.courses) ? u.extraApply.courses : []).join("、"))}・狀態：${{pending:"待審核",approved:"已核准加開",rejected:"已拒絕"}[u.extraApply.status] || esc(u.extraApply.status || "")}${u.extraApply.appliedAt ? "・" + new Date(u.extraApply.appliedAt).toLocaleString("zh-TW") + " 送出" : ""}</div>
+          <div class="meta">申請課程：${esc(visibleCourseText(u.extraApply.courses, "尚未填寫"))}・狀態：${{pending:"待審核",approved:"已核准加開",rejected:"已拒絕"}[u.extraApply.status] || esc(u.extraApply.status || "")}${u.extraApply.appliedAt ? "・" + new Date(u.extraApply.appliedAt).toLocaleString("zh-TW") + " 送出" : ""}</div>
           ${(Array.isArray(u.extraApply.shots) ? u.extraApply.shots.filter(x => typeof x === "string" && x) : []).length ? `<div class="meta">訂閱紀錄截圖 ${u.extraApply.shots.filter(x => typeof x === "string" && x).length} 張（點圖放大）：<br>` +
             u.extraApply.shots.filter(x => typeof x === "string" && x).map(x => `<img src="${esc(x)}" alt="加開申請截圖" title="點圖放大" class="sub-shot-thumb${u.extraApply.status === "pending" ? "" : " sub-shot-small"}">`).join("") + `</div>`
             : `<div class="meta">尚未上傳訂閱紀錄截圖</div>`}
@@ -7032,18 +7076,21 @@ async function renderAdmin() {
     box.querySelectorAll("[data-perm-template]").forEach(sel => sel.addEventListener("change", () => {
       const row = sel.closest(".admin-row");
       if (!row || sel.disabled) return;
-      const name = sel.value;
+      let name = sel.value;
+      if (!isOwner && name.startsWith("__tpl:")) name = Object.keys(PERM_TEMPLATES)[Number(name.slice(6))] || "";
+      if (!isOwner && name === "__tpl-missing") return; // 範本已不存在且名稱僅站長可見，維持原狀
+      const rowUser = users.find(x => x.id === row.dataset.row);
       const checks = row.querySelector("[data-perm-checks]");
       const note = row.querySelector("[data-perm-tpl-note]");
       if (checks) checks.style.display = name ? "none" : "";
       if (note) {
         note.style.display = name ? "" : "none";
-        if (name) note.textContent = `已用範本「${name}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。`;
+        if (name) note.textContent = `已用範本「${visibleTemplateName(name, Object.keys(PERM_TEMPLATES).indexOf(name))}」設定權限，下面的勾選已收起；要自己勾選，把範本改回「選擇範本…」。`;
       }
-      const perms = name && PERM_TEMPLATES[name] ? copyPerms(PERM_TEMPLATES[name]) : {
+      const perms = preserveAstroForAdmin(name && PERM_TEMPLATES[name] ? copyPerms(PERM_TEMPLATES[name]) : {
         astro: [...row.querySelectorAll('[data-perm-zone="astro"]:checked')].map(x => x.value),
         aplus: [...row.querySelectorAll('[data-perm-zone="aplus"]:checked')].map(x => x.value)
-      };
+      }, rowUser);
       sel.disabled = true;
       upd(row.dataset.row, {permTemplate: name, perms}, sel, true);
     }));
@@ -7063,15 +7110,27 @@ async function renderAdmin() {
       data.expiresAt = exp ? firebase.firestore.Timestamp.fromDate(new Date(exp + "T23:59:59+08:00")) : null;
       const tpl = row.querySelector("[data-perm-template]");
       data.permTemplate = tpl ? tpl.value : "";
+      const rowUser = users.find(x => x.id === b.dataset.save);
+      if (!isOwner && data.permTemplate.startsWith("__tpl:"))
+        data.permTemplate = Object.keys(PERM_TEMPLATES)[Number(data.permTemplate.slice(6))] || "";
+      if (!isOwner && data.permTemplate === "__tpl-missing")
+        data.permTemplate = (rowUser && rowUser.permTemplate) || ""; // 維持原範本，不因名稱隱藏被清掉
       if (data.permTemplate && PERM_TEMPLATES[data.permTemplate])
         data.perms = copyPerms(PERM_TEMPLATES[data.permTemplate]); // 隱藏的勾選是舊值，不能蓋掉範本
+      data.perms = preserveAstroForAdmin(data.perms, rowUser); // 管理員儲存保留原太空人權限
       upd(b.dataset.save, data, b);
     }));
     box.querySelectorAll("[data-clear-extra]").forEach(b => b.addEventListener("click", () => {
       const u = users.find(x => x.id === b.dataset.clearExtra);
       if (!u) return;
-      if (confirm("確定清除此帳號的加開權限？原範本/手動權限不受影響，加開的專區會立刻關閉。"))
-        upd(u.id, {extraPerms: firebase.firestore.FieldValue.delete()}, b, true);
+      if (confirm("確定清除此帳號的加開權限？原範本/手動權限不受影響，加開的專區會立刻關閉。")) {
+        const extra = copyPerms(u.extraPerms);
+        // 管理員清除加開只清 A+ 部分，保留原太空人加開權限
+        if (!isOwner && extra.astro.length)
+          upd(u.id, {extraPerms: {astro: extra.astro, aplus: []}}, b, true);
+        else
+          upd(u.id, {extraPerms: firebase.firestore.FieldValue.delete()}, b, true);
+      }
     }));
     box.querySelectorAll("[data-extra-approve]").forEach(b => b.addEventListener("click", () => {
       const u = users.find(x => x.id === b.dataset.extraApprove);
@@ -7085,6 +7144,9 @@ async function renderAdmin() {
       const courses = (Array.isArray(u.extraApply.courses) ? u.extraApply.courses : [])
         .filter(c => COURSES.includes(c));
       if (!courses.length) { alert("加開申請的課程不正確，無法核准。"); return; }
+      if (!isOwner && courses.includes(ASTRO_COURSE)) {
+        alert("此加開申請含站長專屬課程，請由站長核准。"); return;
+      }
       const merged = [...new Set([...(u.subCourse || "").split("、").filter(Boolean), ...courses])];
       upd(u.id, {
         subCourse: merged.join("、"),
