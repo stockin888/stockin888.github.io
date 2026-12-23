@@ -7,7 +7,7 @@
   "marginDate": "2026-12-22",
   "marginDateMin": "2026-12-22",
   "sblDate": "2026-12-22",
-  "updatedAt": "2026-12-23 16:03 (Asia/Taipei)",
+  "updatedAt": "2026-12-23 16:29 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-22",
@@ -27,12 +27,12 @@
    "mainDate": "2026-12-22",
    "diffToday": 0,
    "diffLagging": 2003,
-   "mainToday": 0,
-   "mainLagging": 2003,
+   "mainToday": 27,
+   "mainLagging": 1976,
    "source": "Yahoo主力/CMoney家數差（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 10,
+   "covered": 11,
    "total": 41,
    "coveredEtfs": [
     "00406A",
@@ -42,6 +42,7 @@
     "00416A",
     "00986A",
     "00987A",
+    "00991A",
     "00992A",
     "00994A",
     "00995A"
@@ -76,7 +77,6 @@
     "00985A(2026-12-22)",
     "00988A(2026-12-21)",
     "00989A(2026-12-22)",
-    "00991A(2026-12-22)",
     "00993A(2026-12-22)",
     "00997A(2026-12-22)",
     "00998A(2026-12-22)",
@@ -440,7 +440,7 @@
     }
    ],
    "lag": {
-    "brokerDate": 1995,
+    "brokerDate": 1968,
     "brokerDiffDate": 1995,
     "instDate": 1246,
     "marginDate": 1995,
@@ -453,7 +453,7 @@
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
    "bigHolder400Ratio": 1995,
-   "bigHolder400PrevRatio": 1651,
+   "bigHolder400PrevRatio": 1603,
    "foreignNet": 1887,
    "marginBalance": 1874,
    "sblNet": 1886,
