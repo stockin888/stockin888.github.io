@@ -7,7 +7,7 @@
   "marginDate": "2026-12-23",
   "marginDateMin": "2026-12-23",
   "sblDate": "2026-12-23",
-  "updatedAt": "2026-12-24 01:29 (Asia/Taipei)",
+  "updatedAt": "2026-12-24 02:22 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-23",
@@ -267,14 +267,14 @@
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
    "bigHolder400Ratio": 1995,
-   "bigHolder400PrevRatio": 1811,
+   "bigHolder400PrevRatio": 1843,
    "foreignNet": 1887,
    "marginBalance": 1875,
    "sblNet": 1887,
    "industry": 1985,
    "epsQuarter": 1970,
    "grossMargin": 1948,
-   "dividendCashAnnual": 1471,
+   "dividendCashAnnual": 853,
    "pe": 1555
   }
  },
