@@ -7,7 +7,7 @@
   "marginDate": "2026-12-23",
   "marginDateMin": "2026-12-23",
   "sblDate": "2026-12-23",
-  "updatedAt": "2026-12-23 23:36 (Asia/Taipei)",
+  "updatedAt": "2026-12-24 00:29 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-23",
@@ -267,7 +267,7 @@
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
    "bigHolder400Ratio": 1995,
-   "bigHolder400PrevRatio": 1779,
+   "bigHolder400PrevRatio": 1795,
    "foreignNet": 1887,
    "marginBalance": 1875,
    "sblNet": 1887,
