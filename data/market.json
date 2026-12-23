@@ -7,7 +7,7 @@
   "marginDate": "2026-12-22",
   "marginDateMin": "2026-12-22",
   "sblDate": "2026-12-22",
-  "updatedAt": "2026-12-23 16:29 (Asia/Taipei)",
+  "updatedAt": "2026-12-23 16:51 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-22",
@@ -449,7 +449,7 @@
    "dataDate": "2026-12-23"
   },
   "instDate": "2026-12-23",
-  "instDateMin": "2026-12-18",
+  "instDateMin": "2026-12-21",
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
    "bigHolder400Ratio": 1995,
