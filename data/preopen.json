@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-24 05:43 (Asia/Taipei)",
+ "generatedAt": "2026-12-24 06:26 (Asia/Taipei)",
  "us": [
   {
    "symbol": "^DJI",
@@ -20,7 +20,7 @@
   {
    "symbol": "^IXIC",
    "name": "那斯達克",
-   "date": "2026-12-23 16:43",
+   "date": "2026-12-23 17:15",
    "close": 25028.96,
    "change": 282.98,
    "changePct": 1.14
@@ -28,7 +28,7 @@
   {
    "symbol": "^SOX",
    "name": "費城半導體",
-   "date": "2026-12-23 16:43",
+   "date": "2026-12-23 17:15",
    "close": 9831.26,
    "change": 168.63,
    "changePct": 1.75
