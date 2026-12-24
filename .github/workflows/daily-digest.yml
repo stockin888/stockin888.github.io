@@ -31,6 +31,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 拆股自動偵測（面額變更事件先進 splits.json 再調整每股數據）
+        run: python3 scripts/fetch_splits.py
+        continue-on-error: true
+
       - name: 先更新盤後資料（彙整與選股/總覽同一資料日）
         run: python3 scripts/fetch_data.py
 
