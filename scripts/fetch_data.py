@@ -401,6 +401,119 @@ def fetch_valuation(stocks):
         print(f"[warn] 上櫃本益比/淨值比失敗：{e}", file=sys.stderr)
 
 
+
+# ===== 股票面額變更（拆股）調整（Chia 2026-12-24 寶雅5904）=====
+# 面額變更後每股數據基準改變，歷史 EPS/股利須換算現行股數基準，
+# 否則與拆股後股價混算（寶雅近一年每股25.5元拆股前、殖利率43.5%、
+# 推估股息配發率106%）。名單來源：櫃買中心「採彈性面額之上(興)櫃
+# 公司資訊」、證交所變更股票面額公告與公司重訊；倍數=變更前面額÷
+# 變更後面額。firstRestated=季報累計 EPS 首個已重編季度（以累計 EPS
+# 隱含股數跳變核對），之前各季除以倍數，該季單季差分假象加回
+# cumPrev×(1-1/倍數) 還原。divThrough=拆股前已分派的最後所屬年度。
+# 前端 js/app.js 有同一份名單對舊資料即時調整，pipeline 產出帶
+# splitAdj 標記避免前端重複調整。新增拆股公司在此與前端各加一筆。
+SPLIT_ADJ = {
+    "2327": [("2025-08-25", 4, "2025Q3", 2024)],
+    "3086": [("2026-04-20", 10, "2026Q1", 2025)],
+    "3093": [("2022-12-12", 4, "2022Q4", 2021)],
+    "4747": [("2026-08-31", 2, "2026Q3", 2025)],
+    "4763": [("2025-06-30", 10, "2025Q2", 2024)],
+    "5278": [("2024-12-09", 10, "2024Q4", 2024)],
+    "5314": [("2025-03-31", 20, "2025Q1", 2023)],
+    "5536": [("2022-09-19", 2, "2022Q3", 2021)],
+    "5904": [("2026-08-10", 10, "2026Q3", 2025)],
+    "6415": [("2022-05-27", 4, "2022Q2", 2021)],
+    "6548": [("2022-09-05", 2.5, "2022Q3", 2021)],
+    "6613": [("2022-08-29", 2, "2022Q3", 2021)],
+    "6763": [("2024-09-09", 10, "2024Q3", 2023)],
+    "6919": [("2024-03-01", 2, "2024Q1", 2023), ("2025-07-21", 10, "2025Q1", 2024)],
+    "6949": [("2026-09-07", 20, "2026Q3", 2025)],
+    "7780": [("2026-01-19", 10, "2025Q4", 2025)],
+    "8422": [("2025-11-17", 10, "2025Q4", 2024)],
+    "8476": [("2024-11-11", 2, "2024Q3", 2023)],
+    "8932": [("2024-09-09", 2, "2024Q3", 2023), ("2026-03-09", 2, "2025Q4", 2024)],
+    "8937": [("2026-04-13", 4, "2026Q1", 2025)],
+}
+
+
+def split_adjust_eps_series(code, quarters, eps):
+    """單季 EPS 序列換算現行股數基準（見 SPLIT_ADJ 說明）。"""
+    splits = SPLIT_ADJ.get(code)
+    if not splits:
+        return eps
+    out = list(eps)
+    for _date, factor, first_restated, _div_through in splits:
+        if first_restated not in quarters:
+            continue
+        fi = quarters.index(first_restated)
+        cum_prev, cum_ok = 0.0, not first_restated.endswith("Q1")
+        if cum_ok:
+            for i in range(fi - 1, -1, -1):
+                if quarters[i][:4] != first_restated[:4]:
+                    break
+                if out[i] is None:
+                    cum_ok = False
+                    break
+                cum_prev += out[i]
+        for i in range(fi):
+            if out[i] is not None:
+                out[i] = round(out[i] / factor, 4)
+        if cum_ok and out[fi] is not None:
+            out[fi] = round(out[fi] + cum_prev * (1 - 1 / factor), 4)
+    return out
+
+
+def apply_split_adjustment(stocks):
+    """存檔前統一調整拆股公司每股欄位：最新股利（董事會分派日在
+    拆股前者除以倍數）＋殖利率重算；最新季 EPS/累計/年增以調整後
+    單季序列重算。標記 splitAdj 供前端辨識、不重複調整。"""
+    qcache = load_json("quarterly_history.json", {})
+    quarters = sorted(qcache)
+    for code, splits in SPLIT_ADJ.items():
+        s = stocks.get(code)
+        if not s:
+            continue
+        factor = 1
+        for split_date, f, _fr, _dt in splits:
+            if s.get("dividendBoardDate") and s["dividendBoardDate"] < split_date:
+                factor *= f
+        if factor != 1:
+            for k in ("dividendCash", "dividendCashAnnual"):
+                if s.get(k) is not None:
+                    s[k] = round(s[k] / factor, 4)
+            annual = s.get("dividendCashAnnual") or s.get("dividendCash")
+            if annual and s.get("close"):
+                s["dividendYieldCalc"] = round(annual / s["close"] * 100, 2)
+        # 單季 EPS 序列（累計差分）調整後回填最新季欄位
+        singles = []
+        for q in quarters:
+            cur = (qcache.get(q) or {}).get(code) or {}
+            if q.endswith("Q1"):
+                singles.append(cur.get("eps"))
+            else:
+                prev = (qcache.get(f"{q[:4]}Q{int(q[-1]) - 1}") or {}).get(code) or {}
+                singles.append(cur["eps"] - prev["eps"]
+                               if cur.get("eps") is not None
+                               and prev.get("eps") is not None else None)
+        adj = split_adjust_eps_series(code, quarters, singles)
+        # 最新有值季度須與 quarterLabel 一致才回填，避免拿舊季冒充
+        li = next((i for i in range(len(quarters) - 1, -1, -1)
+                   if adj[i] is not None), None)
+        if li is not None and quarters[li] == s.get("quarterLabel"):
+            s["epsQuarter"] = round(adj[li], 2)
+            cum = [adj[i] for i in range(len(quarters))
+                   if quarters[i][:4] == quarters[li][:4]]
+            if cum and all(v is not None for v in cum):
+                s["epsCumulative"] = round(sum(cum), 2)
+                ly = [adj[i] for i in range(len(quarters))
+                      if quarters[i][:4] == str(int(quarters[li][:4]) - 1)]
+                if len(ly) == 4 and all(v is not None for v in ly) and sum(ly) > 0:
+                    s["epsCumVsLastYearPct"] = round(sum(cum) / sum(ly) * 100, 1)
+            if li >= 4 and adj[li - 4]:
+                s["epsYoY"] = round((adj[li] - adj[li - 4]) / adj[li - 4] * 100, 1)
+        s["splitAdj"] = 1
+
+
 def fetch_dividends(stocks):
     """股利分派（上市 t187ap45_L JSON＋上櫃 mopsfin t187ap45_O CSV）
     ＋ETF收益分配（證交所 ETF e添富配息清單）＋除權息預告（上市/上櫃）。
@@ -3719,6 +3832,7 @@ def fetch_fin_charts(stocks, history, data_date):
                 rev[i][2] = round((rev[i][0] / rev[i-1][0] - 1) * 100, 2)
         imap = iseries.get(code) or {}
         inst = [imap.get(dt) for dt in idates]
+        eps = split_adjust_eps_series(code, show_q, eps)
         entry = {"eps": eps, "gm": gm, "om": om, "nm": nm, "roe": roe,
                  "roa": roa, "inv": inv, "cl": cl, "rev": rev,
                  "ocf": ocf, "icf": icf, "debtR": debt_r, "currR": curr_r,
@@ -3727,6 +3841,7 @@ def fetch_fin_charts(stocks, history, data_date):
                 or any(inst) or entry["fill"]:
             out_stocks[code] = entry
     save_json_compact("fin_charts.json", {
+        "splitAdj": 1,
         "updated": today.isoformat(), "quarters": show_q, "months": months,
         "instDates": idates, "stocks": out_stocks})
     cov = {k: sum(1 for e in out_stocks.values()
@@ -4085,6 +4200,7 @@ def main():
         update_margin_history(stocks, data_date)
     except Exception as e:
         print(f"[warn] 融資融券合計歷史失敗：{e}", file=sys.stderr)
+    apply_split_adjustment(stocks)
     save_json("stocks.json", {"meta": meta,
                               "stocks": sorted(stocks.values(), key=lambda x: x["code"])})
 

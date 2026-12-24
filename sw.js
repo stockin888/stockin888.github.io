@@ -2,7 +2,7 @@
    策略：頁面與資料 network-first（永遠先拿最新，離線才用快取），
    版本化靜態檔（css/js/圖示，網址帶 ?v=）cache-first。
    改版時同步更新 CACHE 版本字串，舊快取會在 activate 時清掉。 */
-const CACHE = "tidebot-20261224fo";
+const CACHE = "tidebot-20261224fp";
 const PRECACHE = [
   "./",
   "index.html",
