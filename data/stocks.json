@@ -7,7 +7,7 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-24 21:56 (Asia/Taipei)",
+  "updatedAt": "2026-12-24 22:15 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-24",
@@ -25,8 +25,8 @@
    "date": "2026-12-24",
    "diffDate": "2026-12-24",
    "mainDate": "2026-12-24",
-   "diffToday": 1977,
-   "diffLagging": 26,
+   "diffToday": 1979,
+   "diffLagging": 24,
    "mainToday": 1977,
    "mainLagging": 26,
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
@@ -153,7 +153,8 @@
     {
      "code": "9926",
      "issues": [
-      "主力為2026-12-23資料"
+      "主力為2026-12-23資料",
+      "主力2026-12-23與家數差2026-12-24日期不一致"
      ]
     },
     {
@@ -171,7 +172,8 @@
     {
      "code": "2235",
      "issues": [
-      "主力為2026-12-23資料"
+      "主力為2026-12-23資料",
+      "主力2026-12-23與家數差2026-12-24日期不一致"
      ]
     },
     {
@@ -249,7 +251,7 @@
    ],
    "lag": {
     "brokerDate": 18,
-    "brokerDiffDate": 18,
+    "brokerDiffDate": 16,
     "instDate": 190,
     "marginDate": 120,
     "sblDate": 108
@@ -71832,9 +71834,7 @@
    "macdGolden": false,
    "volumeRatio": 1.36,
    "brokerBuySellDiff": -1,
-   "brokerDiffDate": "2026-12-23",
-   "brokerDiff5d": -1,
-   "brokerDiffDays": 5,
+   "brokerDiffDate": "2026-12-24",
    "brokerMainNet": 0,
    "brokerDate": "2026-12-23",
    "brokerSource": "Yahoo股市主力進出",
@@ -71859,10 +71859,12 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-24",
+   "brokerDiff5d": -2,
+   "brokerDiffDays": 5,
    "instNet5d": -1,
    "instNet5dDate": "2026-12-23",
    "revenueNewHigh": false,
-   "dataAuditIssue": "主力為2026-12-23資料"
+   "dataAuditIssue": "主力為2026-12-23資料；主力2026-12-23與家數差2026-12-24日期不一致"
   },
   {
    "code": "2236",
@@ -344481,9 +344483,7 @@
    "macdGolden": false,
    "volumeRatio": 0.23,
    "brokerBuySellDiff": 2,
-   "brokerDiffDate": "2026-12-23",
-   "brokerDiff5d": -1,
-   "brokerDiffDays": 5,
+   "brokerDiffDate": "2026-12-24",
    "brokerMainNet": 0,
    "brokerDate": "2026-12-23",
    "brokerSource": "Yahoo股市主力進出",
@@ -344495,10 +344495,12 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-24",
+   "brokerDiff5d": 0,
+   "brokerDiffDays": 5,
    "instNet5d": 12,
    "instNet5dDate": "2026-12-23",
    "revenueNewHigh": false,
-   "dataAuditIssue": "主力為2026-12-23資料"
+   "dataAuditIssue": "主力為2026-12-23資料；主力2026-12-23與家數差2026-12-24日期不一致"
   },
   {
    "code": "9927",
