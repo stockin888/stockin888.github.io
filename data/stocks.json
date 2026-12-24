@@ -7,7 +7,7 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-25 00:43 (Asia/Taipei)",
+  "updatedAt": "2026-12-25 01:26 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-24",
@@ -130,10 +130,7 @@
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [
-    "00416A 2026-12-24：覆寫已存快照（8 檔持股不同）",
-    "00987A 2026-12-24：覆寫已存快照（2 檔持股不同）"
-   ],
+   "snapshotCorrections": [],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
