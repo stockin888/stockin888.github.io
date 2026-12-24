@@ -35,7 +35,7 @@
    "source": "Yahoo主力/CMoney家數差（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 25,
+   "covered": 29,
    "total": 41,
    "coveredEtfs": [
     "00401A",
@@ -44,11 +44,13 @@
     "00406A",
     "00407A",
     "00408A",
+    "00409A",
     "00410A",
     "00415A",
     "00416A",
     "00418A",
     "00421A",
+    "00422A",
     "00980A",
     "00981A",
     "00982A",
@@ -57,11 +59,13 @@
     "00985A",
     "00986A",
     "00987A",
+    "00989A",
     "00991A",
     "00992A",
     "00993A",
     "00994A",
     "00995A",
+    "00998A",
     "00999A"
    ],
    "missingEtfs": [
@@ -75,15 +79,11 @@
    "noPrevEtfs": [],
    "staleEtfs": [
     "00402A(2026-12-22)",
-    "00409A(2026-12-22)",
     "00411A(2026-12-22)",
     "00412A(2026-12-22)",
     "00420A(2026-12-22)",
-    "00422A(2026-12-22)",
     "00988A(2026-12-22)",
-    "00989A(2026-12-22)",
-    "00997A(2026-12-22)",
-    "00998A(2026-12-22)"
+    "00997A(2026-12-22)"
    ],
    "date": "2026-12-23",
    "names": {
@@ -131,6 +131,7 @@
    },
    "errors": {
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
+    "00994A": "HTTPSConnectionPool(host='www.fsitc.com.tw', port=443): Read timed out. (read timeout=30)",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
    "snapshotCorrections": [],
@@ -1186,37 +1187,31 @@
    "activeEtfDate": "2026-12-23",
    "etfTopHoldings": [
     {
-     "code": "2345",
-     "name": "智邦",
-     "lots": 132000,
-     "weight": 26.68
+     "code": "2383",
+     "name": "台光電",
+     "lots": 40000,
+     "weight": 30.35
     },
     {
      "code": "3017",
      "name": "奇鋐",
-     "lots": 84000,
-     "weight": 24.02
+     "lots": 54000,
+     "weight": 28.05
     },
     {
      "code": "3653",
      "name": "健策",
-     "lots": 36000,
-     "weight": 21.8
-    },
-    {
-     "code": "2383",
-     "name": "台光電",
-     "lots": 40000,
-     "weight": 16.71
+     "lots": 20000,
+     "weight": 22.0
     },
     {
      "code": "3661",
      "name": "世芯-KY",
      "lots": 19000,
-     "weight": 10.79
+     "weight": 19.6
     }
    ],
-   "etfHoldingsDate": "2026-12-22",
+   "etfHoldingsDate": "2026-12-23",
    "instNet5d": 8922,
    "instNet5dDate": "2026-12-23",
    "revenueNewHigh": null,
@@ -67447,9 +67442,13 @@
    "brokerConcentration": -9.6,
    "chipConcSource": "分點主力",
    "odShare": 0.9,
-   "activeEtfBuyLots": 34.0,
-   "activeEtfAdjLots": 34.0,
+   "activeEtfBuyLots": -98.0,
+   "activeEtfAdjLots": -97.9,
    "activeEtfDetail": [
+    {
+     "etf": "00409A",
+     "lots": -132.0
+    },
     {
      "etf": "00985A",
      "lots": 114.0
@@ -106299,9 +106298,14 @@
    "brokerConcentration": -14.83,
    "chipConcSource": "分點主力",
    "odShare": 1.1,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": -30.0,
+   "activeEtfAdjLots": -29.9,
+   "activeEtfDetail": [
+    {
+     "etf": "00409A",
+     "lots": -30.0
+    }
+   ],
    "activeEtfDate": "2026-12-23",
    "instNet5d": 308,
    "instNet5dDate": "2026-12-23",
@@ -145167,12 +145171,16 @@
    ],
    "brokerConcentration": 4.68,
    "chipConcSource": "分點主力",
-   "activeEtfBuyLots": -96.0,
+   "activeEtfBuyLots": -112.0,
    "activeEtfAdjLots": null,
    "activeEtfDetail": [
     {
      "etf": "00403A",
      "lots": -80.0
+    },
+    {
+     "etf": "00409A",
+     "lots": -16.0
     },
     {
      "etf": "00994A",
