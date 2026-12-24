@@ -2089,3 +2089,7 @@ table.inventory-table td{overflow-wrap:normal;word-break:keep-all}
 .pe-med-head span{display:block;font-size:13px;color:var(--muted)}
 .pe-med-head b{font-size:20px;color:#f59e0b}
 .pe-range{justify-content:flex-end}
+.div-range{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:2px 0 6px}
+.div-range-btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;padding:4px 14px;cursor:pointer;font-size:13px}
+.div-range-btn.on{background:var(--accent,#0ea5a4);color:#fff;border-color:transparent;font-weight:700}
+.div-range select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:3px 6px}

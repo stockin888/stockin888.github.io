@@ -1412,7 +1412,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261224fn";
+const APP_VERSION = "20261224fo";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -4998,9 +4998,10 @@ function anaDividend8y(s, fallback) {
       `${rows.map(r => `<td>${cell(r[1])}</td>`).join("")}</tr>` +
       (isEtf ? "" : `<tr><td>股票股利(元)</td>${rows.map(r => `<td>${cell(r[2])}</td>`).join("")}</tr>`) +
       (hasStock ? `<tr><td>合計(元)</td>${rows.map(r => `<td>${cell(r[1] + r[2])}</td>`).join("")}</tr>` : "") +
+      (isEtf ? "" : `<tr><td>發放率(%)</td>${rows.map(r => { const pr = payoutRatio(s.code, r[0], r[1]); return `<td>${isNum(pr) ? fmt(pr, 1) : "—"}</td>`; }).join("")}</tr>`) +
       `</tbody></table></div>`;
     return finChart({
-      title: `圖：${esc(s.name)}（${s.code}）近6年${isEtf ? "配息" : "股利"}（${startYear}–${endYear}，元）`,
+      title: `圖：${esc(s.name)}（${s.code}）近6年${isEtf ? "配息" : "現金股息發放率"}（${startYear}–${endYear}）`,
       labels: rows.map(r => r[0] + "年"),
       series: [{name: isEtf ? "現金配息" : "現金股利", color: "#f59e0b", type: "bar",
                 values: rows.map(r => r[1]), fmt: v => fmt(v) + " 元"},
@@ -7778,10 +7779,34 @@ function bindInventoryRows(box) {
    殖利率、除息日（預告表）與現金股利發放日（基準日重訊累積）自動帶入，
    未公布誠實標示，不推估日期 */
 /* 推估股息（Chia 2026-12-24）：近四季 EPS 合計 × 近五年平均現金股息
-   配發率。配發率逐年＝該年現金股利÷前一年全年 EPS（四季合計），
+   配發率。配發率逐年＝該年度現金股利÷同年度全年 EPS（四季合計；股利年度為所屬年度），
    取最近五年平均；股票股利不計。ETF 無 EPS 不適用、維持近一年配息。
    近四季 EPS 缺季/非正、或可算配發率少於三年 → 資料不足不推估，
    不編造。結果一律標「推估」，實際以公司公告為準。 */
+/* 現金股息發放率：股利年度＝所屬年度（MOPS 股利分派情形），
+   發放率＝該年度現金股利÷同年度全年 EPS（四季合計）。
+   東陽1319驗證：2025股利5÷2025 EPS6.43=77.8%、2024 5.3÷7.40=71.6%，
+   與參考圖一致；fn版誤用前一年 EPS 錯位一年，fo版修正。
+   EPS 缺季/非正 → null 顯示「—」，不編造。 */
+function annualEpsMap(code) {
+  const fin = (typeof FIN !== "undefined" && FIN) || null;
+  const epsArr = fin && fin.stocks && fin.stocks[code] && fin.stocks[code].eps;
+  const quarters = (fin && fin.quarters) || [];
+  const map = {};
+  if (!Array.isArray(epsArr)) return map;
+  quarters.forEach((q, i) => {
+    const y = parseInt(String(q).slice(0, 4), 10), v = epsArr[i];
+    if (isNum(y) && isNum(v)) (map[y] = map[y] || []).push(v);
+  });
+  Object.keys(map).forEach(y => {
+    map[y] = map[y].length === 4 ? map[y].reduce((a, b) => a + b, 0) : null;
+  });
+  return map;
+}
+function payoutRatio(code, year, cash) {
+  const eps = annualEpsMap(code)[year];
+  return isNum(cash) && isNum(eps) && eps > 0 ? cash / eps * 100 : null;
+}
 function dividendForecast(s, shares) {
   if (isEtfStock(s)) return {etf: true};
   const fin = (typeof FIN !== "undefined" && FIN) || null;
@@ -7793,25 +7818,16 @@ function dividendForecast(s, shares) {
   if (!last4.every(isNum)) return {insufficient: "近四季 EPS 有缺季"};
   const ttmEps = last4.reduce((a, b) => a + b, 0);
   if (ttmEps <= 0) return {insufficient: "近四季 EPS 合計非正，不推估", ttmEps};
-  const annualEps = {};
-  quarters.forEach((q, i) => {
-    const y = parseInt(String(q).slice(0, 4), 10), v = epsArr[i];
-    if (!isNum(y) || !isNum(v)) return;
-    (annualEps[y] = annualEps[y] || []).push(v);
-  });
-  Object.keys(annualEps).forEach(y => {
-    annualEps[y] = annualEps[y].length === 4
-      ? annualEps[y].reduce((a, b) => a + b, 0) : null;
-  });
+  const annualEps = annualEpsMap(s.code);
   const hist = ((typeof DIV_HIST !== "undefined" && DIV_HIST &&
     DIV_HIST.history && DIV_HIST.history[s.code]) || [])
     .filter(r => Array.isArray(r) && isNum(r[0]) && isNum(r[1]))
     .sort((a, b) => a[0] - b[0]);
   const ratios = [];
   hist.forEach(r => {
-    const prevEps = annualEps[r[0] - 1];
-    if (isNum(prevEps) && prevEps > 0)
-      ratios.push({year: r[0], ratio: r[1] / prevEps});
+    const yrEps = annualEps[r[0]];
+    if (isNum(yrEps) && yrEps > 0)
+      ratios.push({year: r[0], ratio: r[1] / yrEps});
   });
   const used = ratios.slice(-5);
   if (used.length < 3)
@@ -8025,7 +8041,7 @@ async function renderInventory() {
         <td data-label="備註"></td><td data-label="操作"></td></tr></tfoot>
       </table></div>
       <p class="hint">金額單位：元。盤中現價、市值、損益、報酬率與較前一交易日增減以即時價計算（每 30 秒自動更新，行情延遲以標示為準）；今日增減以昨日收盤價計算昨日市值比較；
-      總損益與報酬率含估算買進手續費、賣出手續費與證券交易稅（手續費 0.1425% 未折讓、最低 20 元；交易稅一般股票 0.3%、ETF 0.1%、債券 ETF 停徵，以非當沖稅率估算）。股息為依最近配發紀錄之預估；「推估股息」＝近四季 EPS 合計 × 近五年平均現金股息配發率（逐年配發率＝該年現金股利÷前一年全年 EPS，股票股利不計；ETF 不適用、維持近一年配息；資料不足者標示不推估），僅供參考，實際以公司公告為準；
+      總損益與報酬率含估算買進手續費、賣出手續費與證券交易稅（手續費 0.1425% 未折讓、最低 20 元；交易稅一般股票 0.3%、ETF 0.1%、債券 ETF 停徵，以非當沖稅率估算）。股息為依最近配發紀錄之預估；「推估股息」＝近四季 EPS 合計 × 近五年平均現金股息配發率（逐年配發率＝該年度現金股利÷同年度全年 EPS，股票股利不計；ETF 不適用、維持近一年配息；資料不足者標示不推估），僅供參考，實際以公司公告為準；
       除息日來自除權息預告、現金股利發放日來自配發基準日重訊，未公告者標示尚未公告。</p>
     </div>
     <div class="panel"><h3>每日庫存市值與漲跌幅 <span class="hint">近 30 個交易日・以目前持股回推（假設持股不變）</span></h3>
@@ -12760,10 +12776,11 @@ function renderDetailIr(s) {
     (past.length ? `<h4>近期法說會</h4>` + past.slice(0, 6).map(x => row(x, "")).join("") : "") +
     `<p class="hint">${esc(irCoverageText())}</p>`;
 }
+let DIV_RANGE = {mode: "all", from: null, to: null, code: null};
 function renderDetailDividend(s) {
   const box = $("#detail-dividend"); if (!box) return;
   const rawRows = ((DIV_HIST && DIV_HIST.history && DIV_HIST.history[s.code]) || [])
-    .filter(r => Array.isArray(r) && isNum(r[0]));
+    .filter(r => Array.isArray(r) && isNum(r[0])).sort((a, b) => a[0] - b[0]);
   const isEtf = isEtfStock(s);
   const fetched = !!(DIV_HIST && DIV_HIST.fetched && DIV_HIST.fetched[s.code]);
   if (!rawRows.length && !fetched) {
@@ -12771,55 +12788,57 @@ function renderDetailDividend(s) {
       `<p class="hint">${s.dividendNone ? "最近年度未配息；" : ""}${isEtf ? "歷年配息資料回補中" : "歷年股利資料回補中"}，每日自動更新。</p>`;
     return;
   }
-  // 連續年度軸（近6年）：當年度沒有配發股息，圖的年度一樣要有、
-  // 表格該年寫 0，不跳年。已查過但歷年都沒配息者整段顯示 0。
-  const byYear = {};
-  rawRows.forEach(r => { byYear[r[0]] = r; });
-  const endYear = rawRows.length
-    ? Math.max(...rawRows.map(r => r[0]))
+  if (DIV_RANGE.code !== s.code) DIV_RANGE = {mode: "all", from: null, to: null, code: s.code};
+  const byYear = {}; rawRows.forEach(r => { byYear[r[0]] = r; });
+  const endYear = rawRows.length ? rawRows.at(-1)[0]
     : ((parseInt(String((DIV_HIST && DIV_HIST.updated) || "").slice(0, 4), 10) ||
         new Date().getFullYear()) - 1);
-  const rows = Array.from({length: 6}, (_, i) => {
-    const y = endYear - 5 + i;
-    const r = byYear[y];
-    return [y, r && isNum(r[1]) ? r[1] : 0, r && isNum(r[2]) ? r[2] : 0];
-  });
-  const maxV = Math.max(0.1, ...rows.flatMap(r => [r[1] || 0, r[2] || 0]));
-  const tipId = "fin" + (++finTipSeq);
-  FIN_TIPS[tipId] = {labels: rows.map(r => r[0] + "年"),
-    series: [{name: isEtf ? "現金配息" : "現金股利", color: "#f59e0b",
-              values: rows.map(r => r[1] || 0), fmt: v => fmt(v) + " 元"},
-             ...(isEtf ? [] : [{name: "股票股利", color: "#22c55e",
-              values: rows.map(r => r[2] || 0), fmt: v => fmt(v) + " 元"}])],
-    geom: {W: 720, L: 44, R: 708, slot: (708 - 44) / rows.length}};
-  const W = 720, H = 300, L = 44, R = W - 12, T = 34, B = H - 34;
-  const slot = (R - L) / rows.length, bw = Math.min(22, slot * 0.34);
-  const Y = v => B - (v / maxV) * (B - T);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" class="div-chart" data-fin-tip="${tipId}" role="img" aria-label="${esc(s.name)}歷年股息">`;
-  svg += `<circle cx="${L + 6}" cy="14" r="6" fill="#f59e0b"/><text x="${L + 18}" y="19" class="div-legend">${isEtf ? "現金配息" : "現金股利"}</text>`;
-  if (!isEtf) svg += `<circle cx="${L + 130}" cy="14" r="6" fill="#22c55e"/><text x="${L + 142}" y="19" class="div-legend">股票股利</text>`;
-  for (let g = 0; g <= 4; g++) {
-    const v = maxV * g / 4, y = Y(v);
-    svg += `<line x1="${L}" y1="${y}" x2="${R}" y2="${y}" class="div-grid"/>` +
-      `<text x="${L - 6}" y="${y + 4}" text-anchor="end" class="div-axis">${fmt(v, v < 1 ? 2 : 1)}</text>`;
+  const firstYear = rawRows.length ? rawRows[0][0] : endYear - 5;
+  let from = firstYear, to = endYear;
+  if (DIV_RANGE.mode === "recent") from = Math.max(firstYear, endYear - 5);
+  if (DIV_RANGE.mode === "custom") {
+    from = Math.max(firstYear, Math.min(isNum(DIV_RANGE.from) ? DIV_RANGE.from : firstYear, endYear));
+    to = Math.max(from, Math.min(isNum(DIV_RANGE.to) ? DIV_RANGE.to : endYear, endYear));
   }
-  rows.forEach((r, i) => {
-    const cx = L + slot * i + slot / 2;
-    const cash = r[1] || 0, stock = r[2] || 0;
-    if (cash > 0) svg += `<rect x="${cx - bw - 1}" y="${Y(cash)}" width="${bw}" height="${B - Y(cash)}" rx="2" fill="#f59e0b"><title>${r[0]} ${isEtf ? "現金配息" : "現金股利"} ${fmt(cash)} 元</title></rect>`;
-    if (!isEtf && stock > 0) svg += `<rect x="${cx + 1}" y="${Y(stock)}" width="${bw}" height="${B - Y(stock)}" rx="2" fill="#22c55e"><title>${r[0]} 股票股利 ${fmt(stock)} 元</title></rect>`;
-    svg += `<text x="${cx}" y="${B + 20}" text-anchor="middle" class="div-axis">${r[0]}</text>`;
-  });
-  svg += `<line class="fin-cross" y1="${T}" y2="${B}" style="display:none"/></svg>`;
+  const rows = [];
+  for (let y = from; y <= to; y++) {
+    const r = byYear[y];
+    rows.push([y, r && isNum(r[1]) ? r[1] : 0, r && isNum(r[2]) ? r[2] : 0]);
+  }
+  const years = []; for (let y = firstYear; y <= endYear; y++) years.push(y);
+  const btn = (m, label) => `<button type="button" class="div-range-btn${DIV_RANGE.mode === m ? " on" : ""}" data-div-range="${m}">${label}</button>`;
+  const head = `<div class="div-range">${btn("recent", "近期")}${btn("all", "全部")}${btn("custom", "自訂")}` +
+    (DIV_RANGE.mode === "custom"
+      ? `<select data-div-from aria-label="起始年">${years.map(y => `<option value="${y}"${y === from ? " selected" : ""}>${y}</option>`).join("")}</select>–` +
+        `<select data-div-to aria-label="結束年">${years.map(y => `<option value="${y}"${y === to ? " selected" : ""}>${y}</option>`).join("")}</select>`
+      : "") + `</div>`;
   const cell = v => isNum(v) && v !== 0 ? fmt(v) : "0";
+  const hasStock = !isEtf && rows.some(r => r[2] > 0);
   const table = `<div class="table-wrap div-table-wrap"><table class="div-table">
     <thead><tr><th></th>${rows.map(r => `<th>${r[0]}</th>`).join("")}</tr></thead>
     <tbody>
-    <tr><td>${isEtf ? "配息(元)" : "現金股利(元)"}</td>${rows.map(r => `<td>${cell(r[1])}</td>`).join("")}</tr>
-    ${isEtf ? "" : `<tr><td>股票股利(元)</td>${rows.map(r => `<td>${cell(r[2])}</td>`).join("")}</tr>`}
+    <tr><td>${isEtf ? "配息(元)" : "現金股息合計(元)"}</td>${rows.map(r => `<td>${cell(r[1])}</td>`).join("")}</tr>
+    ${hasStock ? `<tr><td>股票股利(元)</td>${rows.map(r => `<td>${cell(r[2])}</td>`).join("")}</tr>` : ""}
+    ${isEtf ? "" : `<tr><td>發放率(%)</td>${rows.map(r => { const pr = payoutRatio(s.code, r[0], r[1]); return `<td>${isNum(pr) ? fmt(pr, 1) : "—"}</td>`; }).join("")}</tr>`}
     </tbody></table></div>`;
-  box.innerHTML = dividendMetricsHtml(s) +
-    `<div class="fin-wrap">${svg}<div class="chart-tip fin-tip" hidden></div></div>` + table;
+  box.innerHTML = dividendMetricsHtml(s) + finChart({
+    title: `${esc(s.name)}（${s.code}）${isEtf ? "歷年配息" : "現金股息發放率"}`,
+    head, labels: rows.map(r => String(r[0])), height: 300,
+    series: [{name: isEtf ? "現金配息" : "現金股息合計", color: "#f59e0b", type: "bar",
+              values: rows.map(r => r[1]), fmt: v => fmt(v) + " 元"},
+             ...(hasStock ? [{name: "股票股利", color: "#38bdf8", type: "bar",
+              values: rows.map(r => r[2]), fmt: v => fmt(v) + " 元"}] : []),
+             ...(isEtf ? [] : [{name: "發放率", color: "#22c55e", type: "line", axis: 1,
+              values: rows.map(r => payoutRatio(s.code, r[0], r[1])),
+              fmt: v => fmt(v, 1) + "%"}])],
+    note: isEtf ? "橘柱為歷年配息，下表逐年數字；配息不保證每次一樣多，也要看除息後有沒有填息。"
+      : "橘柱為現金股息合計（元，左軸），綠線為發放率（%，右軸）＝該年度現金股利÷同年度全年 EPS；EPS 資料不足的年度發放率顯示「—」不推估。",
+    foot: table});
+  box.querySelectorAll("[data-div-range]").forEach(b =>
+    b.addEventListener("click", () => { DIV_RANGE.mode = b.dataset.divRange; renderDetailDividend(s); }));
+  const selFrom = box.querySelector("[data-div-from]"), selTo = box.querySelector("[data-div-to]");
+  if (selFrom) selFrom.addEventListener("change", () => { DIV_RANGE.from = +selFrom.value; renderDetailDividend(s); });
+  if (selTo) selTo.addEventListener("change", () => { DIV_RANGE.to = +selTo.value; renderDetailDividend(s); });
 }
 
 document.addEventListener("click", e => {
