@@ -1,22 +1,19 @@
 {
  "meta": {
-  "dataDate": "2026-12-23",
-  "twseDate": "2026-12-23",
-  "tpexDate": "2026-12-23",
-  "valuationDate": "2026-12-23",
-  "marginDate": "2026-12-23",
-  "marginDateMin": "2026-12-23",
-  "sblDate": "2026-12-23",
-  "updatedAt": "2026-12-24 16:14 (Asia/Taipei)",
+  "dataDate": "2026-12-24",
+  "twseDate": "2026-12-24",
+  "tpexDate": "2026-12-24",
+  "valuationDate": "2026-12-24",
+  "marginDate": "2026-12-24",
+  "marginDateMin": "2026-12-24",
+  "sblDate": "2026-12-24",
+  "updatedAt": "2026-12-24 21:34 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [
-   "集保大戶持股比（週）: <urlopen error timed out>",
-   "發行股數: <urlopen error timed out>"
-  ],
-  "foreignHoldingDate": "2026-12-23",
-  "holderDate": null,
+  "sourceErrors": [],
+  "foreignHoldingDate": "2026-12-24",
+  "holderDate": "2026-12-18",
   "holdingsHistory": {
-   "foreignSnapshots": 15,
+   "foreignSnapshots": 16,
    "holderSnapshots": 11
   },
   "branchCoverage": {
@@ -25,14 +22,14 @@
    "mainCovered": 2003,
    "bothCovered": 2003,
    "total": 2327,
-   "date": "2026-12-23",
-   "diffDate": "2026-12-23",
-   "mainDate": "2026-12-23",
-   "diffToday": 1976,
-   "diffLagging": 27,
-   "mainToday": 1976,
-   "mainLagging": 27,
-   "source": "Yahoo主力/CMoney家數差（全市場續抓）"
+   "date": "2026-12-24",
+   "diffDate": "2026-12-24",
+   "mainDate": "2026-12-24",
+   "diffToday": 1977,
+   "diffLagging": 26,
+   "mainToday": 1977,
+   "mainLagging": 26,
+   "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
    "covered": 23,
@@ -72,20 +69,20 @@
    ],
    "noPrevEtfs": [],
    "staleEtfs": [
-    "00402A(2026-12-22)",
-    "00409A(2026-12-22)",
-    "00411A(2026-12-22)",
-    "00412A(2026-12-22)",
-    "00420A(2026-12-22)",
-    "00421A(2026-12-22)",
-    "00422A(2026-12-22)",
-    "00983A(2026-12-22)",
-    "00988A(2026-12-22)",
-    "00989A(2026-12-22)",
-    "00997A(2026-12-22)",
-    "00998A(2026-12-22)"
+    "00402A(2026-12-23)",
+    "00409A(2026-12-23)",
+    "00411A(2026-12-23)",
+    "00412A(2026-12-23)",
+    "00420A(2026-12-23)",
+    "00421A(2026-12-23)",
+    "00422A(2026-12-23)",
+    "00983A(2026-12-23)",
+    "00988A(2026-12-23)",
+    "00989A(2026-12-23)",
+    "00997A(2026-12-23)",
+    "00998A(2026-12-23)"
    ],
-   "date": "2026-12-23",
+   "date": "2026-12-24",
    "names": {
     "00400A": "主動國泰動能高息",
     "00401A": "主動摩根台灣鑫收",
@@ -139,18 +136,12 @@
   },
   "dataAudit": {
    "checked": 2327,
-   "anomalyCount": 19,
+   "anomalyCount": 18,
    "anomalies": [
     {
-     "code": "1439",
+     "code": "7760",
      "issues": [
-      "主力為2026-12-22資料"
-     ]
-    },
-    {
-     "code": "8499",
-     "issues": [
-      "主力為2026-12-22資料"
+      "主力為2026-12-23資料"
      ]
     },
     {
@@ -160,15 +151,39 @@
      ]
     },
     {
+     "code": "9926",
+     "issues": [
+      "主力為2026-12-23資料"
+     ]
+    },
+    {
+     "code": "2064",
+     "issues": [
+      "主力為2026-12-23資料"
+     ]
+    },
+    {
      "code": "2073",
      "issues": [
       "主力為2026-12-18資料"
      ]
     },
     {
-     "code": "4183",
+     "code": "2235",
      "issues": [
-      "主力為2026-12-21資料"
+      "主力為2026-12-23資料"
+     ]
+    },
+    {
+     "code": "2926",
+     "issues": [
+      "主力為2026-12-23資料"
+     ]
+    },
+    {
+     "code": "4304",
+     "issues": [
+      "主力為2026-12-23資料"
      ]
     },
     {
@@ -178,9 +193,15 @@
      ]
     },
     {
-     "code": "4530",
+     "code": "4413",
      "issues": [
-      "主力為2026-12-22資料"
+      "主力為2026-12-23資料"
+     ]
+    },
+    {
+     "code": "5276",
+     "issues": [
+      "主力為2026-12-23資料"
      ]
     },
     {
@@ -190,21 +211,9 @@
      ]
     },
     {
-     "code": "5601",
+     "code": "5520",
      "issues": [
-      "主力為2026-12-22資料"
-     ]
-    },
-    {
-     "code": "6171",
-     "issues": [
-      "主力為2026-12-22資料"
-     ]
-    },
-    {
-     "code": "6198",
-     "issues": [
-      "主力為2026-12-22資料"
+      "主力為2026-12-23資料"
      ]
     },
     {
@@ -220,21 +229,15 @@
      ]
     },
     {
-     "code": "6482",
+     "code": "6560",
      "issues": [
-      "主力為2026-12-22資料"
+      "主力為2026-12-23資料"
      ]
     },
     {
-     "code": "6856",
+     "code": "7743",
      "issues": [
-      "主力為2026-12-22資料"
-     ]
-    },
-    {
-     "code": "7782",
-     "issues": [
-      "主力為2026-12-22資料"
+      "主力為2026-12-23資料"
      ]
     },
     {
@@ -242,36 +245,24 @@
      "issues": [
       "主力為2026-12-21資料"
      ]
-    },
-    {
-     "code": "8917",
-     "issues": [
-      "主力為2026-12-21資料"
-     ]
-    },
-    {
-     "code": "8923",
-     "issues": [
-      "主力為2026-12-22資料"
-     ]
     }
    ],
    "lag": {
-    "brokerDate": 19,
-    "brokerDiffDate": 19,
-    "instDate": 179,
+    "brokerDate": 18,
+    "brokerDiffDate": 18,
+    "instDate": 190,
     "marginDate": 120,
     "sblDate": 108
    },
-   "dataDate": "2026-12-23"
+   "dataDate": "2026-12-24"
   },
   "instDate": "2026-12-24",
   "instDateMin": "2026-12-21",
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
-   "bigHolder400Ratio": 0,
-   "bigHolder400PrevRatio": 0,
-   "foreignNet": 1887,
+   "bigHolder400Ratio": 1995,
+   "bigHolder400PrevRatio": 1995,
+   "foreignNet": 1910,
    "marginBalance": 1875,
    "sblNet": 1887,
    "industry": 1985,
@@ -284,9 +275,9 @@
  "indices": [
   {
    "name": "加權指數",
-   "value": 37271.13,
-   "change": -1396.36,
-   "changePct": -3.61
+   "value": 38040.02,
+   "change": 768.89,
+   "changePct": 2.06
   }
  ],
  "taiexSeries": [
@@ -3934,6 +3925,10 @@
   {
    "date": "2026-12-23",
    "close": 37271.13
+  },
+  {
+   "date": "2026-12-24",
+   "close": 38040.02
   }
  ],
  "institutional": [
@@ -3943,7 +3938,7 @@
   },
   {
    "name": "投信",
-   "amount": -27.09
+   "amount": -49.9
   },
   {
    "name": "外資",
@@ -3951,137 +3946,137 @@
   },
   {
    "name": "合計",
-   "amount": 246.59
+   "amount": 223.79
   }
  ],
  "institutionalDate": "2026-12-24",
  "breadth": {
-  "up": 406,
-  "down": 1423,
-  "flat": 166,
-  "limitUp": 38,
-  "limitDown": 64
+  "up": 1130,
+  "down": 626,
+  "flat": 239,
+  "limitUp": 47,
+  "limitDown": 8
  },
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 2801.5,
-   "changePct": -5.74
+   "turnoverValue": 2153.4,
+   "changePct": 0.44
   },
   {
    "name": "電子零組件業",
-   "turnoverValue": 1306.3,
-   "changePct": -7.24
+   "turnoverValue": 1269.6,
+   "changePct": 3.67
   },
   {
    "name": "通信網路業",
-   "turnoverValue": 919.2,
-   "changePct": -1.66
+   "turnoverValue": 673.6,
+   "changePct": 0.79
   },
   {
    "name": "電腦及週邊設備業",
-   "turnoverValue": 566.3,
-   "changePct": -3.41
+   "turnoverValue": 534.3,
+   "changePct": 4.22
   },
   {
    "name": "金融保險業",
-   "turnoverValue": 390.7,
-   "changePct": 0.03
+   "turnoverValue": 356.9,
+   "changePct": 1.5
   },
   {
    "name": "其他電子業",
-   "turnoverValue": 295.8,
-   "changePct": -6.51
+   "turnoverValue": 304.8,
+   "changePct": 4.17
   },
   {
    "name": "電機機械",
-   "turnoverValue": 253.2,
-   "changePct": -7.46
-  },
-  {
-   "name": "生技醫療業",
-   "turnoverValue": 221.7,
-   "changePct": 7.06
-  },
-  {
-   "name": "光電業",
-   "turnoverValue": 210.2,
-   "changePct": -5.78
-  },
-  {
-   "name": "資訊服務業",
-   "turnoverValue": 207.7,
-   "changePct": 0.5
-  },
-  {
-   "name": "數位雲端",
-   "turnoverValue": 191.6,
-   "changePct": 7.61
+   "turnoverValue": 271.7,
+   "changePct": 2.96
   },
   {
    "name": "塑膠工業",
-   "turnoverValue": 187.9,
-   "changePct": -3.29
+   "turnoverValue": 187.1,
+   "changePct": 0.12
+  },
+  {
+   "name": "光電業",
+   "turnoverValue": 184.3,
+   "changePct": 0.13
+  },
+  {
+   "name": "數位雲端",
+   "turnoverValue": 182.6,
+   "changePct": -0.82
+  },
+  {
+   "name": "生技醫療業",
+   "turnoverValue": 148.1,
+   "changePct": 0.79
+  },
+  {
+   "name": "資訊服務業",
+   "turnoverValue": 146.9,
+   "changePct": -4.04
   },
   {
    "name": "電子通路業",
-   "turnoverValue": 85.2,
-   "changePct": 1.59
+   "turnoverValue": 103.1,
+   "changePct": 6.96
   },
   {
    "name": "航運業",
-   "turnoverValue": 82.8,
-   "changePct": -1.13
+   "turnoverValue": 60.6,
+   "changePct": -0.2
   },
   {
    "name": "其他",
-   "turnoverValue": 74.8,
-   "changePct": -2.39
+   "turnoverValue": 47.6,
+   "changePct": 0.41
   },
   {
    "name": "玻璃陶瓷",
-   "turnoverValue": 44.0,
-   "changePct": -5.66
+   "turnoverValue": 44.6,
+   "changePct": 0.01
   },
   {
    "name": "油電燃氣業",
-   "turnoverValue": 40.1,
-   "changePct": 1.59
+   "turnoverValue": 33.4,
+   "changePct": 2.15
   },
   {
    "name": "文化創意業",
-   "turnoverValue": 21.1,
-   "changePct": -1.84
+   "turnoverValue": 20.1,
+   "changePct": -0.88
   },
   {
    "name": "建材營造",
-   "turnoverValue": 18.6,
-   "changePct": 1.58
+   "turnoverValue": 19.5,
+   "changePct": 1.98
   },
   {
    "name": "鋼鐵工業",
-   "turnoverValue": 17.2,
-   "changePct": 0.67
-  },
-  {
-   "name": "汽車工業",
-   "turnoverValue": 16.5,
-   "changePct": -3.79
-  },
-  {
-   "name": "化學工業",
-   "turnoverValue": 13.2,
-   "changePct": -3.29
-  },
-  {
-   "name": "橡膠工業",
-   "turnoverValue": 12.9,
-   "changePct": -0.76
+   "turnoverValue": 15.6,
+   "changePct": 0.24
   },
   {
    "name": "紡織纖維",
-   "turnoverValue": 12.0,
-   "changePct": -1.0
+   "turnoverValue": 15.4,
+   "changePct": 0.27
+  },
+  {
+   "name": "橡膠工業",
+   "turnoverValue": 15.2,
+   "changePct": 7.8
+  },
+  {
+   "name": "化學工業",
+   "turnoverValue": 11.8,
+   "changePct": 2.03
+  },
+  {
+   "name": "汽車工業",
+   "turnoverValue": 10.7,
+   "changePct": 2.19
   }
  ]
 }
