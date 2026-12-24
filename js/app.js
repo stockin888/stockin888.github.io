@@ -1412,7 +1412,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261223fm";
+const APP_VERSION = "20261224fn";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -7777,6 +7777,51 @@ function bindInventoryRows(box) {
 /* 每檔可領股息：近一年現金股利合計×持股為預估年領；最近一次配發、股票股利、
    殖利率、除息日（預告表）與現金股利發放日（基準日重訊累積）自動帶入，
    未公布誠實標示，不推估日期 */
+/* 推估股息（Chia 2026-12-24）：近四季 EPS 合計 × 近五年平均現金股息
+   配發率。配發率逐年＝該年現金股利÷前一年全年 EPS（四季合計），
+   取最近五年平均；股票股利不計。ETF 無 EPS 不適用、維持近一年配息。
+   近四季 EPS 缺季/非正、或可算配發率少於三年 → 資料不足不推估，
+   不編造。結果一律標「推估」，實際以公司公告為準。 */
+function dividendForecast(s, shares) {
+  if (isEtfStock(s)) return {etf: true};
+  const fin = (typeof FIN !== "undefined" && FIN) || null;
+  const epsArr = fin && fin.stocks && fin.stocks[s.code] && fin.stocks[s.code].eps;
+  const quarters = (fin && fin.quarters) || [];
+  if (!Array.isArray(epsArr) || epsArr.length < 4 || quarters.length < 4)
+    return {insufficient: "尚無近四季 EPS 資料"};
+  const last4 = epsArr.slice(-4);
+  if (!last4.every(isNum)) return {insufficient: "近四季 EPS 有缺季"};
+  const ttmEps = last4.reduce((a, b) => a + b, 0);
+  if (ttmEps <= 0) return {insufficient: "近四季 EPS 合計非正，不推估", ttmEps};
+  const annualEps = {};
+  quarters.forEach((q, i) => {
+    const y = parseInt(String(q).slice(0, 4), 10), v = epsArr[i];
+    if (!isNum(y) || !isNum(v)) return;
+    (annualEps[y] = annualEps[y] || []).push(v);
+  });
+  Object.keys(annualEps).forEach(y => {
+    annualEps[y] = annualEps[y].length === 4
+      ? annualEps[y].reduce((a, b) => a + b, 0) : null;
+  });
+  const hist = ((typeof DIV_HIST !== "undefined" && DIV_HIST &&
+    DIV_HIST.history && DIV_HIST.history[s.code]) || [])
+    .filter(r => Array.isArray(r) && isNum(r[0]) && isNum(r[1]))
+    .sort((a, b) => a[0] - b[0]);
+  const ratios = [];
+  hist.forEach(r => {
+    const prevEps = annualEps[r[0] - 1];
+    if (isNum(prevEps) && prevEps > 0)
+      ratios.push({year: r[0], ratio: r[1] / prevEps});
+  });
+  const used = ratios.slice(-5);
+  if (used.length < 3)
+    return {insufficient: "可算配發率的年度少於三年", ttmEps};
+  const avgRatio = used.reduce((a, b) => a + b.ratio, 0) / used.length;
+  const perShare = ttmEps * avgRatio;
+  return {ttmEps, avgRatio, years: used.length,
+    yearFrom: used[0].year, yearTo: used[used.length - 1].year,
+    perShare, total: shares * perShare};
+}
 function inventoryDividend(s, shares) {
   const annualCash = isNum(s.dividendCashAnnual) ? s.dividendCashAnnual : s.dividendCash;
   const today = taipeiNowParts().date;
@@ -7804,6 +7849,7 @@ function inventoryDividend(s, shares) {
     payCash: pay && isNum(pay.cash) ? pay.cash : null,
     boardDate: s.dividendBoardDate || null,
     none: !!s.dividendNone,
+    forecast: dividendForecast(s, shares),
   };
 }
 async function renderInventory() {
@@ -7850,12 +7896,21 @@ async function renderInventory() {
   const nextExRow = rows.filter(r => r.div.exDate)
     .sort((a, b) => a.div.exDate.localeCompare(b.div.exDate))[0] || null;
   const divCount = rows.filter(r => isNum(r.div.estAnnual) && r.div.estAnnual > 0).length;
+  const fcRows = rows.filter(r => r.div.forecast && isNum(r.div.forecast.total));
+  const totForecast = fcRows.length
+    ? fcRows.reduce((t, r) => t + r.div.forecast.total, 0) : null;
   const divYieldValue = isNum(totDiv) && totValue ? totDiv / totValue * 100 : null;
   const divYieldCost = isNum(totDiv) && totCost ? totDiv / totCost * 100 : null;
   const divCell = r => {
     const d = r.div, etf = isEtfStock(r.s);
+    const fc = d.forecast || {};
+    const fcLine = etf
+      ? `<span class="cell-sub">ETF 不適用 EPS 推估，依近一年配息</span>`
+      : isNum(fc.total)
+        ? `<span class="cell-sub">推估股息 <b>${money(fc.total)} 元</b>（每股 ${fmt(fc.perShare)} 元）<br>近四季 EPS ${fmt(fc.ttmEps)} × 近${fc.years}年平均配發率 ${fmt(fc.avgRatio * 100, 1)}%（${fc.yearFrom}–${fc.yearTo}）</span>`
+        : `<span class="cell-sub">推估股息：資料不足（${esc(fc.insufficient || "無資料")}）</span>`;
     if (!isNum(d.estAnnual) && !isNum(d.latestCash))
-      return `<span class="cell-sub">${d.none ? "最近年度未配息" : etf ? "尚無配息資料" : "尚無股利資料"}</span>`;
+      return `<span class="cell-sub">${d.none ? "最近年度未配息" : etf ? "尚無配息資料" : "尚無股利資料"}</span>` + fcLine;
     const lines = [];
     if (isNum(d.estAnnual))
       lines.push(`<b>${money(d.estAnnual)} 元</b><span class="cell-sub">近一年每股 ${fmt(d.annualCash)} 元${d.freq ? "・" + esc(d.freq) : ""}${d.period && d.freq !== "年配" ? "・最近" + esc(d.period) : ""}</span>`);
@@ -7863,6 +7918,7 @@ async function renderInventory() {
       lines.push(`<span class="cell-sub">最近一次每股 ${fmt(d.latestCash)} 元・可領 ${money(d.estLatest)} 元</span>`);
     if (!etf && d.estStockShares)
       lines.push(`<span class="cell-sub">股票股利每股 ${fmt(d.stockPerShare)} 元・約 ${money(d.estStockShares)} 股</span>`);
+    lines.push(fcLine);
     if (isNum(d.yieldPct))
       lines.push(`<span class="cell-sub">殖利率 ${fmt(d.yieldPct)}%</span>`);
     lines.push(`<span class="cell-sub">除息日 ${d.exDate || "尚未公告"}</span>`);
@@ -7938,7 +7994,10 @@ async function renderInventory() {
           `<br>有配息 ${divCount} 檔／共 ${rows.length} 檔` +
           `<br>最近除息日 ${nextExRow ? `${esc(nextExRow.div.exDate)}（${esc(nextExRow.s.name)}）` : "尚未公告"}` +
           `<br>最近發放日 ${nextPayRow ? `${esc(nextPayRow.div.payDate)}（${esc(nextPayRow.s.name)}）` : "尚未公告"}` +
-          `<br>近一年現金股利合計×持股預估`)}
+          `<br>近一年現金股利合計×持股預估` +
+          (isNum(totForecast)
+            ? `<br>推估股息合計 ${money(totForecast)} 元（近四季 EPS×近五年平均配發率，${fcRows.length} 檔可推估）`
+            : `<br>推估股息：尚無可推估持股`))}
       </div>
       <div id="inv-pie">${invPieHtml(rows.map(r => ({name: r.s.name, value: r.value})))}</div>
     </div>
@@ -7966,7 +8025,7 @@ async function renderInventory() {
         <td data-label="備註"></td><td data-label="操作"></td></tr></tfoot>
       </table></div>
       <p class="hint">金額單位：元。盤中現價、市值、損益、報酬率與較前一交易日增減以即時價計算（每 30 秒自動更新，行情延遲以標示為準）；今日增減以昨日收盤價計算昨日市值比較；
-      總損益與報酬率含估算買進手續費、賣出手續費與證券交易稅（手續費 0.1425% 未折讓、最低 20 元；交易稅一般股票 0.3%、ETF 0.1%、債券 ETF 停徵，以非當沖稅率估算）。股息為依最近配發紀錄之預估，實際以公司公告為準；
+      總損益與報酬率含估算買進手續費、賣出手續費與證券交易稅（手續費 0.1425% 未折讓、最低 20 元；交易稅一般股票 0.3%、ETF 0.1%、債券 ETF 停徵，以非當沖稅率估算）。股息為依最近配發紀錄之預估；「推估股息」＝近四季 EPS 合計 × 近五年平均現金股息配發率（逐年配發率＝該年現金股利÷前一年全年 EPS，股票股利不計；ETF 不適用、維持近一年配息；資料不足者標示不推估），僅供參考，實際以公司公告為準；
       除息日來自除權息預告、現金股利發放日來自配發基準日重訊，未公告者標示尚未公告。</p>
     </div>
     <div class="panel"><h3>每日庫存市值與漲跌幅 <span class="hint">近 30 個交易日・以目前持股回推（假設持股不變）</span></h3>
