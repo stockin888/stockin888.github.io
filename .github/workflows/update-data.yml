@@ -59,6 +59,10 @@ jobs:
       - name: 安裝抓取套件（部分投信官網需 requests session）
         run: pip install --quiet requests
 
+      - name: 拆股自動偵測（面額變更事件先進 splits.json 再調整每股數據）
+        run: python3 scripts/fetch_splits.py
+        continue-on-error: true
+
       - name: 抓取證交所／櫃買中心公開資料並產生 JSON
         run: python3 scripts/fetch_data.py
 
