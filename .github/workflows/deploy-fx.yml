@@ -1,0 +1,27 @@
+name: Deploy fx
+on:
+  push:
+    paths: ['.github/workflows/deploy-fx.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip fx, restore workflows
+        run: |
+          cp -a .github/workflows /tmp/workflows-backup
+          unzip -o public-fx.zip
+          rm -f public-fx.zip
+          rm -rf .github/workflows
+          mkdir -p .github
+          cp -a /tmp/workflows-backup .github/workflows
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Deploy fx" || exit 0
+          git push
