@@ -7,14 +7,17 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-25 03:38 (Asia/Taipei)",
+  "updatedAt": "2026-12-25 04:36 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [],
+  "sourceErrors": [
+   "集保大戶持股比（週）: <urlopen error timed out>",
+   "發行股數: <urlopen error timed out>"
+  ],
   "foreignHoldingDate": "2026-12-24",
-  "holderDate": "2026-12-18",
+  "holderDate": null,
   "holdingsHistory": {
    "foreignSnapshots": 16,
-   "holderSnapshots": 11
+   "holderSnapshots": 12
   },
   "branchCoverage": {
    "covered": 2003,
@@ -127,8 +130,8 @@
     "00999A": "主動野村臺灣高息"
    },
    "errors": {
-    "00400A": "HTTP Error 403: Forbidden",
-    "00996A": "HTTP Error 403: Forbidden"
+    "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
+    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
    "snapshotCorrections": [],
    "snapshotRejected": [],
@@ -262,8 +265,8 @@
   "instDateMin": "2026-12-21",
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
-   "bigHolder400Ratio": 1995,
-   "bigHolder400PrevRatio": 1995,
+   "bigHolder400Ratio": 0,
+   "bigHolder400PrevRatio": 0,
    "foreignNet": 1910,
    "marginBalance": 1875,
    "sblNet": 1887,
