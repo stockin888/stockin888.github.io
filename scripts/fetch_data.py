@@ -1791,13 +1791,13 @@ def merge_fundamentals(stocks):
 import re
 import time as _time
 
-def _fetch_retry(url, timeout=30, tries=3, headers=None):
+def _fetch_retry(url, timeout=30, tries=3, headers=None, encoding="utf-8-sig"):
     last = None
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={**UA, **(headers or {})})
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read().decode("utf-8-sig", "replace")
+                return r.read().decode(encoding, "replace")
         except Exception as e:
             last = e
             _time.sleep(2 * (i + 1))
@@ -1809,7 +1809,7 @@ def _fetch_retry(url, timeout=30, tries=3, headers=None):
             cmd += ["-H", f"{k}: {v}"]
         out = subprocess.run(cmd + [url], capture_output=True, timeout=180)
         if out.returncode == 0 and out.stdout:
-            return out.stdout.decode("utf-8-sig", "replace")
+            return out.stdout.decode(encoding, "replace")
     except Exception:
         pass
     raise last
@@ -2401,7 +2401,7 @@ def backfill_price_history(stocks, history, data_date, target_days=500, max_fetc
             print(f"[ok] 歷史K回補 {iso}（{len(entries)} 檔）")
     return fetched
 
-# --- 分點主力（Yahoo 主力進出，同日晚間）＋家數差（CMoney，隔日補齊） ---
+# --- 分點主力（CMoney 主力淨額＋MoneyDJ 分點榜，同日晚間）＋家數差（CMoney） ---
 # 市場慣稱的隔日沖活躍分點（無官方名單，僅供風險提示、非認定）：
 # 凱基台北/松山、富邦建國、元大土城永寧、國票敦北法人、統一士林、
 # 群益金鼎大安、中國信託忠孝，及嘉義幫/虎尾幫地緣分點（嘉義/虎尾結尾）。
@@ -2479,41 +2479,54 @@ def _accumulation(entry, shares_outstanding, krows, volume=None):
     out.sort(key=lambda x: (-x["net"], -x["days"]))
     return out[:3]
 
-def _yahoo_main(code, market):
-    suffix = ".TW" if market == "上市" else ".TWO"
-    text = _fetch_retry(f"https://tw.stock.yahoo.com/quote/{code}{suffix}/broker-trading",
-                        timeout=25, tries=2)
-    m = re.search(r"資料時間：[^0-9]*(\d{4}/\d{2}/\d{2})", text)
-    plain = re.sub(r"<[^>]+>", "|", text)
+def _moneydj_main(code, market=None):
+    """主力分點榜（MoneyDJ 主力進出公開頁，買/賣超各前15名）。
+    2026-12-24 實測台積電 12/23：買超合計 6,827、賣超合計 8,678，
+    主力 -1,851，與 CMoney mainforceoverbuy -1,855 差 4 張（合計
+    截斷誤差），定義一致（前15名買超－前15名賣超）。主力淨額以
+    CMoney 同日值優先，本頁提供分點名稱榜與主力備援。"""
+    # MoneyDJ 連續快速查詢會跳登入牆：全域節流 0.6 秒/檔，只抓策略股分點榜
+    import threading as _th
+    global _MONEYDJ_LOCK, _MONEYDJ_LAST
+    try:
+        lock = _MONEYDJ_LOCK
+    except NameError:
+        lock = _MONEYDJ_LOCK = _th.Lock()
+        _MONEYDJ_LAST = 0.0
+    with lock:
+        wait = 0.6 - (_time.time() - _MONEYDJ_LAST)
+        if wait > 0:
+            _time.sleep(wait)
+        _MONEYDJ_LAST = _time.time()
+    text = _fetch_retry(
+        f"https://www.moneydj.com/z/zc/zco/zco_{code}.djhtm",
+        timeout=25, tries=2, encoding="big5")
+    if "sso/signin" in text or "最後更新日" not in text:
+        raise ValueError("MoneyDJ 分點榜未取得（可能限流）")
+    m = re.search(r"最後更新日：(\d{4}/\d{2}/\d{2})", text)
+    plain = re.sub(r"<script.*?</script>", "", text, flags=re.S)
+    plain = re.sub(r"<[^>]+>", "|", plain)
+    plain = re.sub(r"\s+", "", plain)
     plain = re.sub(r"\|+", "|", plain)
-    m2 = re.search(r"主力買賣超\(張\)\|+(-?[\d,]+)", plain)
-    if m2:
-        main_net = int(m2.group(1).replace(",", ""))
-    else:
-        # 主力淨額為 0 時 Yahoo 不顯示「主力買賣超」列，只剩買超/賣超兩列
-        # （低量股前15名買賣相抵為 0，2026-12-22 全市場 598 檔主力停在
-        # 12/18 即此因，連分點榜一併抓不到）：以買超＋賣超（賣超為負）還原。
-        mb = re.search(r"主力買超\(張\)\|+(-?[\d,]+)", plain)
-        ms = re.search(r"主力賣超\(張\)\|+(-?[\d,]+)", plain)
-        if not (mb and ms):
-            raise ValueError("Yahoo 主力欄位找不到")
-        main_net = (int(mb.group(1).replace(",", ""))
-                    + int(ms.group(1).replace(",", "")))
-    def _branches(header, nxt):
-        i = plain.find(header)
-        if i < 0:
-            return []
-        seg = plain[i + len(header):]
-        j = seg.find(nxt)
-        if j >= 0:
-            seg = seg[:j]
-        rows = re.findall(r"\|([^|0-9][^|]*)\|([\d,]+)\|([\d,]+)\|(-?[\d,]+)", seg)
-        return [[r[0].strip(), int(r[3].replace(",", ""))] for r in rows[:15]]
+    i = plain.find("買超券商|買進|賣出|買超|佔成交比重")
+    if i < 0:
+        raise ValueError("MoneyDJ 分點榜找不到")
+    seg = plain[i:i + 4000]
+    rows = re.findall(
+        r"\|([^|]+)\|([\d,]+)\|([\d,]+)\|([\d,]+)\|[\d.]+%"
+        r"\|([^|]+)\|([\d,]+)\|([\d,]+)\|([\d,]+)\|[\d.]+%", seg)
+    if not rows:
+        raise ValueError("MoneyDJ 分點榜解析失敗")
+    def _name(n):
+        return n.replace("-", "").strip()
+    buy = [[_name(r[0]), int(r[3].replace(",", ""))] for r in rows[:15]]
+    sell = [[_name(r[4]), -int(r[7].replace(",", ""))] for r in rows[:15]]
+    main_net = sum(x[1] for x in buy) + sum(x[1] for x in sell)
     return {"brokerMainNet": main_net,
             "brokerDate": m.group(1).replace("/", "-") if m else None,
-            "brokerSource": "Yahoo股市主力進出",
-            "_branchBuy": _branches("買超券商|買進|賣出|買超張數", "賣超券商"),
-            "_branchSell": _branches("賣超券商|買進|賣出|賣超張數", "我的自選股")}
+            "brokerSource": "MoneyDJ主力進出",
+            "_branchBuy": buy, "_branchSell": sell}
+
 
 _CMONEY_KEY = None
 def _cmoney_key():
@@ -2572,7 +2585,7 @@ def _cmoney_diff(code):
                 and isinstance(mrows[-1].get("OverBuy"), (int, float)):
             out["_cmoneyMain"] = int(mrows[-1]["OverBuy"])
     except Exception:
-        pass  # 主力有 Yahoo 來源，抓不到不擋家數差
+        pass  # 主力有 MoneyDJ 來源，抓不到不擋家數差
     return out
 
 def _preset_codes(stocks):
@@ -2664,9 +2677,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         need_diff = ((entry.get("brokerBuySellDiff") is None
                       or (entry.get("brokerDiffDate") or "") < data_date)
                      and now - diff_at > diff_retry)
-        # 分點名稱（隔日沖辨識）落後也要抓 Yahoo，即使主力已由 CMoney 補齊
+        # 分點名稱（隔日沖辨識）落後也要抓 MoneyDJ，即使主力已由 CMoney 補齊
         branch_at = entry.get("branchFetchedAt") or 0
-        need_branch = ((entry.get("branchTopDate") or "") < data_date
+        # 分點名稱榜來源限流：只抓策略股（隔日沖/囤貨辨識優先），
+        # 其餘保留舊榜並標實際日期，主力淨額仍由 CMoney 全市場更新
+        need_branch = (s["code"] in preset
+                       and (entry.get("branchTopDate") or "") < data_date
                        and now - branch_at > main_retry)
         if not (need_main or need_diff or need_branch):
             continue
@@ -2726,7 +2742,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
         if (need_main and (entry.get("brokerDate") or "") < data_date) or need_branch:
             try:
-                ym = _yahoo_main(code, s.get("market"))
+                ym = _moneydj_main(code, s.get("market"))
                 if (ym.get("brokerDate")
                         and ym["brokerDate"] <= data_date
                         and ym["brokerDate"]
@@ -2754,7 +2770,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
             except Exception as e:
                 fm = 1
                 print(f"[warn] 主力 {code} 失敗：{e}", file=sys.stderr)
-                # Yahoo 抓不到時以家數差同來源主力備援，日期照實標示；
+                # MoneyDJ 抓不到時以家數差同來源主力備援，日期照實標示；
                 # 已有較新主力值時不覆蓋。
                 if (cm and cm.get("_cmoneyMain") is not None
                         and (entry.get("brokerMainNet") is None
@@ -3530,47 +3546,6 @@ def _exdiv_events(data_date):
     return events
 
 
-def _yahoo_closes_10y(code, market):
-    """逐檔近 10 年日收盤 [(iso, close), ...]（填息天數計算用）。"""
-    suffix = ".TWO" if market in ("otc", "上櫃") else ".TW"
-    data = fetch_json(
-        f"https://query1.finance.yahoo.com/v8/finance/chart/{code}{suffix}"
-        "?range=10y&interval=1d", timeout=40)
-    res = ((data.get("chart") or {}).get("result") or [None])[0]
-    if not res:
-        return []
-    ts = res.get("timestamp") or []
-    closes = (((res.get("indicators") or {}).get("quote") or [{}])[0]
-              .get("close") or [])
-    out = []
-    for t, c in zip(ts, closes):
-        if c:
-            out.append((datetime.fromtimestamp(t, TPE).date().isoformat(),
-                        float(c)))
-    return out
-
-
-
-def _yahoo_div_events(code, market):
-    """Yahoo chart events=div：近10年除息日/金額（上櫃歷史除息備援）。"""
-    suffix = ".TWO" if market in ("otc", "上櫃") else ".TW"
-    try:
-        data = fetch_json(
-            f"https://query1.finance.yahoo.com/v8/finance/chart/{code}{suffix}"
-            "?range=10y&interval=1d&events=div", timeout=40)
-    except Exception:
-        return []
-    res = ((data.get("chart") or {}).get("result") or [None])[0]
-    divs = ((res or {}).get("events") or {}).get("dividends") or {}
-    out = []
-    for v in divs.values():
-        try:
-            ex = datetime.fromtimestamp(v["date"], TPE).date().isoformat()
-            out.append([ex, None, round(float(v["amount"]), 4)])
-        except Exception:
-            continue
-    return sorted(out)
-
 def _fill_from_closes(events_code, closes, today):
     """每年最後一次除息的填息天數：[[year, exDate, cash, days|null], ...] 近10年。"""
     out = []
@@ -3790,20 +3765,21 @@ def fetch_fin_charts(stocks, history, data_date):
         if ev[-1][0] > got:  # 新除息事件在上次計算之後
             return True
         return (today - parse_iso_date(got)).days > 45
-    # 無除息事件者（多為上櫃，官方無歷史批次檔）也列入，以 Yahoo 除息事件備援
-    todo_fill = [c for c in stocks
-                 if _fill_stale(c) or (c not in events and c not in fill_cache)]
+    # 除息事件：上市證交所除權息表、上櫃櫃買除權息預告累積（官方）；
+    # 無事件者不推估。填息收盤價用站上累積的官方歷史日線計算。
+    todo_fill = [c for c in stocks if _fill_stale(c)]
     todo_fill.sort(key=lambda c: -(stocks[c].get("turnoverValue") or 0))
     todo_fill = todo_fill[:_cap("FILL_CAP", 60, 1500)]
     if todo_fill:
         def _one_fill(code):
-            closes = _yahoo_closes_10y(code, stocks[code].get("market"))
-            if len(closes) < 50:  # 上市/上櫃標記有誤時換後綴再試
-                alt = "twse" if stocks[code].get("market") in ("otc", "上櫃") else "otc"
-                closes = _yahoo_closes_10y(code, alt)
-            ev = events.get(code) or _yahoo_div_events(
-                code, stocks[code].get("market"))
-            return code, _fill_from_closes(ev, closes, today)
+            closes = [(r["date"], r["close"])
+                      for r in (history.get(code) or []) if r.get("close")]
+            rows = _fill_from_closes(events.get(code), closes, today)
+            # 與既有快取合併：舊年度填息結果保留，新算年度覆蓋
+            merged = {r[0]: r for r in fill_cache.get(code) or []}
+            for r in rows:
+                merged[r[0]] = r
+            return code, [merged[y] for y in sorted(merged)][-10:]
         got_fill = 0
         from concurrent.futures import as_completed as _ac
         with ThreadPoolExecutor(max_workers=8) as ex:
@@ -3822,7 +3798,7 @@ def fetch_fin_charts(stocks, history, data_date):
                 got_fill += 1
         store.update({"fill": fill_cache, "fillFetched": fill_fetched})
         save_json_compact("exdiv_history.json", store)
-        print(f"[ok] 填息天數10年補算 {got_fill}/{len(todo_fill)} 檔，"
+        print(f"[ok] 填息天數補算（官方歷史收盤） {got_fill}/{len(todo_fill)} 檔，"
               f"快取共 {len(fill_cache)} 檔")
     def fill_days(code):
         if code in fill_cache:
@@ -4172,7 +4148,7 @@ def main():
         print(f"[warn] 主動ETF持股失敗：{e}", file=sys.stderr)
     branch_history = load_json("branch_history.json", {})
     branch_coverage = apply_branch_fields(stocks, branch_history, data_date)
-    branch_coverage["source"] = "Yahoo主力/CMoney家數差（全市場續抓）" if branch_coverage["covered"] else None
+    branch_coverage["source"] = "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）" if branch_coverage["covered"] else None
     save_json_compact("branch_history.json", branch_history)
     # 營收動能策略欄位：法人近5日買超＋月營收近5年新高
     apply_inst_net_5d(stocks)

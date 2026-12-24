@@ -1,94 +1,206 @@
 #!/usr/bin/env python3
-"""台指期：歷史日K（近月，量最大合約）+ 當前盤別即時5分鐘K。
-歷史來源 FinMind TaiwanFuturesDaily（免費）；即時來源鉅亨 charting（延遲約1分鐘內）。
-前端每30秒直接抓即時來源，本腳本為排程備援與歷史更新。"""
-import json, os, sys, time, urllib.request
-from datetime import datetime, timezone, timedelta, date
+"""台指期：歷史日K（期交所 OpenAPI 每日行情逐日累積）+
+當前盤別即時 5 分鐘K（期交所 MIS 行情逐輪累積快照）。
+
+官方公開來源。MIS 無 CORS，前端讀 data/txf_intraday.json，
+排程盤中每 5 分鐘、夜盤每 15 分鐘更新。抓不到保留既有檔案標日期。
+"""
+import json
+import os
+import sys
+import urllib.request
+from datetime import datetime, timezone, timedelta
+
 TAIPEI = timezone(timedelta(hours=8))
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 
-def get_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+
+def _load(name, default):
+    try:
+        with open(os.path.join(DATA, name), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def _save(name, obj):
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, name), "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
 
 def fetch_history():
-    start = (date.today() - timedelta(days=560)).isoformat()
-    d = get_json(f"https://api.finmindtrade.com/api/v4/data?dataset=TaiwanFuturesDaily&data_id=TX&start_date={start}")
-    by = {}
-    for r in d.get("data") or []:
-        if r.get("trading_session") != "position" or len(str(r.get("contract_date"))) != 6: continue
-        if not r.get("close"): continue
-        cur = by.get(r["date"])
-        if not cur or (r.get("volume") or 0) > (cur.get("volume") or 0): by[r["date"]] = r
-    rows = [{"date": k, "open": v["open"], "high": v["max"], "low": v["min"],
-             "close": v["close"], "volume": v["volume"], "contract": v["contract_date"]}
-            for k, v in sorted(by.items())]
-    if len(rows) < 60: raise ValueError(f"history too few {len(rows)}")
+    """期交所 OpenAPI 最新一日 TX 一般盤量最大合約，併入歷史累積。"""
+    url = "https://openapi.taifex.com.tw/v1/DailyMarketReportFut"
     try:
-        old_rows = json.load(open(os.path.join(DATA, "txf_history.json"),
-                                  encoding="utf-8")).get("rows") or []
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            rows = json.load(r)
     except Exception:
-        old_rows = []
-    if old_rows and rows[-1]["date"] < old_rows[-1]["date"]:
-        raise ValueError(f"history regressed {rows[-1]['date']} < {old_rows[-1]['date']}")
-    out = {"rows": rows, "updatedAt": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")}
-    with open(os.path.join(DATA, "txf_history.json"), "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False)
-    print(f"[ok] 台指期歷史 {rows[0]['date']}~{rows[-1]['date']} 共{len(rows)}日 近月{rows[-1]['contract']} 收{rows[-1]['close']}")
-    return rows
+        import subprocess
+        out = subprocess.run(["curl", "-s", "--http1.1", "--retry", "3",
+                              "--max-time", "90", "-A", "Mozilla/5.0", url],
+                             capture_output=True, timeout=120)
+        rows = json.loads(out.stdout.decode("utf-8", "replace"))
+    tx = [x for x in rows if x.get("Contract") == "TX"
+          and x.get("TradingSession") == "一般"
+          and len(str(x.get("ContractMonth(Week)"))) == 6
+          and _num(x.get("Last"))]
+    if not tx:
+        raise ValueError("OpenAPI 無 TX 一般盤資料")
+    best = max(tx, key=lambda x: _num(x.get("Volume")) or 0)
+    d = str(best["Date"])
+    row = {"date": f"{d[:4]}-{d[4:6]}-{d[6:8]}",
+           "open": _num(best.get("Open")), "high": _num(best.get("High")),
+           "low": _num(best.get("Low")), "close": _num(best.get("Last")),
+           "volume": int(_num(best.get("Volume")) or 0),
+           "contract": best.get("ContractMonth(Week)")}
+    old = _load("txf_history.json", {}).get("rows") or []
+    merged = {r["date"]: r for r in old if r.get("date")}
+    # OpenAPI 只有最新一日：近 14 日缺口以期交所每日行情頁回補
+    import re as _re
+    from datetime import date as _date, timedelta as _td
+    for back in range(1, 15):
+        day = _date.fromisoformat(row["date"]) - _td(days=back)
+        iso = day.isoformat()
+        if iso in merged or day.weekday() >= 5:
+            continue
+        try:
+            url = ("https://www.taifex.com.tw/cht/3/futDailyMarketReport"
+                   "?queryType=2&marketCode=0&commodity_id=TX&queryDate="
+                   + day.strftime("%Y%%2F%m%%2F%d"))
+            import subprocess
+            out = subprocess.run(["curl", "-s", "--http1.1", "--retry", "2",
+                                  "--max-time", "40", "-A", "Mozilla/5.0", url],
+                                 capture_output=True, timeout=90)
+            html = out.stdout.decode("utf-8", "replace")
+            plain = _re.sub(r"<script.*?</script>", "", html, flags=_re.S)
+            plain = _re.sub(r"<[^>]+>", "|", plain)
+            plain = _re.sub(r"\s+", "", plain)
+            plain = _re.sub(r"\|+", "|", plain)
+            cands = []
+            for m in _re.finditer(
+                    r"\|TX\|(\d{6})\|([\d,.-]+)\|([\d,.-]+)\|([\d,.-]+)"
+                    r"\|([\d,.-]+)\|[^|]*\|[^|]*\|([\d,]+)\|([\d,]+)\|",
+                    plain):
+                cands.append(m.groups())
+            cands = [c for c in cands if _num(c[4])]
+            if cands:
+                c = max(cands, key=lambda c: _num(c[6]) or 0)
+                merged[iso] = {"date": iso, "open": _num(c[1]),
+                               "high": _num(c[2]), "low": _num(c[3]),
+                               "close": _num(c[4]),
+                               "volume": int(_num(c[6]) or 0),
+                               "contract": c[0]}
+        except Exception as e:
+            print(f"[warn] 台指期歷史回補 {iso} 失敗：{e}", file=sys.stderr)
+    if not merged or row["date"] >= max(merged):
+        merged[row["date"]] = row
+    out_rows = [merged[k] for k in sorted(merged)][-560:]
+    _save("txf_history.json",
+          {"rows": out_rows,
+           "updatedAt": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")})
+    print(f"[ok] 台指期歷史 {out_rows[0]['date']}~{out_rows[-1]['date']} "
+          f"共{len(out_rows)}日 近月{out_rows[-1].get('contract')} "
+          f"收{out_rows[-1]['close']}")
+    return out_rows
+
+
+def _mis_quote(market_type):
+    body = json.dumps({
+        "MarketType": market_type, "SymbolType": "F", "KindID": "1",
+        "CID": "TXF", "ExpireMonth": "", "RowSize": "全部",
+        "PageNo": "", "SortColumn": "", "AscDesc": "A"}).encode()
+    req = urllib.request.Request(
+        "https://mis.taifex.com.tw/futures/api/getQuoteList", data=body,
+        headers={"User-Agent": "Mozilla/5.0",
+                 "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.load(r)
+    return ((data.get("RtData") or {}).get("QuoteList")) or []
+
 
 def fetch_intraday(hist):
-    to = int(time.time()) + 3600
-    d = get_json(f"https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1&symbol=TWF:TXF:INDEX&from={to-3*86400}&to={to}")["data"]
-    rows = sorted((ts, o, h, l, c, v) for ts, o, h, l, c, v in
-                  zip(d["t"], d["o"], d["h"], d["l"], d["c"], d.get("v") or [None]*len(d["t"])) if c is not None)
-    if not rows: raise ValueError("no intraday rows")
-    # 取最後一個連續盤別（間隔>30分鐘切段）
-    seg = [rows[-1]]
-    for r in reversed(rows[:-1]):
-        if seg[0][0] - r[0] > 1800: break
-        seg.insert(0, r)
-    buckets = {}
-    for ts, o, h, l, c, v in seg:
-        dt = datetime.fromtimestamp(ts, TAIPEI)
-        key = dt.strftime("%H:") + f"{dt.minute//5*5:02d}"
-        b = buckets.setdefault(key + dt.strftime("%d"), {"t": key, "open": o, "high": h, "low": l, "close": c, "volume": 0, "ts": ts})
-        b["high"] = max(b["high"], h); b["low"] = min(b["low"], l); b["close"] = c; b["ts"] = ts
-        if v: b["volume"] += v
-    points = sorted(buckets.values(), key=lambda x: x["ts"])
-    first = datetime.fromtimestamp(seg[0][0], TAIPEI); last = datetime.fromtimestamp(seg[-1][0], TAIPEI)
-    night = first.hour >= 15 or first.hour < 5
-    sdate = first.strftime("%Y-%m-%d")
-    ref = None
-    for r in hist:
-        if r["date"] < sdate or (night and r["date"] == sdate): ref = r["close"]
-    out = {"date": sdate, "session": "夜盤" if night else "日盤", "prevClose": ref,
-           "points": points, "updatedAt": last.strftime("%Y-%m-%d %H:%M:%S"),
-           "delayMinutes": max(0, round((time.time() - seg[-1][0]) / 60))}
-    try:
-        old = json.load(open(os.path.join(DATA, "txf_intraday.json"),
-                             encoding="utf-8"))
-    except Exception:
-        old = {}
-    if old.get("updatedAt") and out["updatedAt"] < old["updatedAt"]:
-        print("[warn] 台指期即時比既有舊，保留既有檔案", file=sys.stderr)
+    now = datetime.now(TAIPEI)
+    night = now.hour >= 15 or now.hour < 5
+    quotes = []
+    for mt in (["1", "0"] if night else ["0", "1"]):
+        try:
+            quotes = _mis_quote(mt)
+        except Exception as e:
+            print(f"[warn] 期交所 MIS MarketType={mt} 失敗：{e}",
+                  file=sys.stderr)
+        if quotes:
+            break
+    tx = [q for q in quotes
+          if str(q.get("SymbolID") or "").startswith("TXF")
+          and _num(q.get("CLastPrice") or q.get("LastPrice"))]
+    if not tx:
+        print("[warn] 期交所 MIS 無 TXF 即時價，保留既有檔案",
+              file=sys.stderr)
         return
-    with open(os.path.join(DATA, "txf_intraday.json"), "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False)
-    print(f"[ok] 台指期{out['session']} {sdate} {points[0]['t']}~{points[-1]['t']} 共{len(points)}根 最後{points[-1]['close']} 參考{ref} 延遲{out['delayMinutes']}分")
+    q = max(tx, key=lambda x: _num(x.get("CTotalVolume")
+                                   or x.get("TotalVolume")) or 0)
+    price = _num(q.get("CLastPrice") or q.get("LastPrice"))
+    ref = _num(q.get("CRefPrice") or q.get("RefPrice"))
+    cdate = str(q.get("CDate") or q.get("Date") or "")
+    date = (f"{cdate[:4]}-{cdate[4:6]}-{cdate[6:8]}"
+            if len(cdate) == 8 and cdate.isdigit()
+            else now.strftime("%Y-%m-%d"))
+    ctime = str(q.get("CTime") or q.get("Time") or now.strftime("%H:%M:%S"))
+    hhmm = ctime[:5] if len(ctime) >= 5 else now.strftime("%H:%M")
+    session = "夜盤" if night else "日盤"
+    old = _load("txf_intraday.json", {})
+    if old.get("date") != date or old.get("session") != session:
+        old = {"date": date, "session": session, "points": []}
+    points = old.setdefault("points", [])
+    bucket = hhmm[:3] + f"{int(hhmm[3:5]) // 5 * 5:02d}"
+    vol = int(_num(q.get("CTotalVolume") or q.get("TotalVolume")) or 0)
+    if points and points[-1]["t"] == bucket:
+        b = points[-1]
+        b["high"] = max(b["high"], price)
+        b["low"] = min(b["low"], price)
+        b["close"] = price
+        b["volume"] = vol
+    elif not points or points[-1]["t"] < bucket:
+        prev = points[-1]["close"] if points else (
+            _num(q.get("COpenPrice") or q.get("OpenPrice")) or price)
+        points.append({"t": bucket, "open": prev,
+                       "high": max(prev, price), "low": min(prev, price),
+                       "close": price, "volume": vol,
+                       "ts": int(now.timestamp())})
+    if ref is None:
+        for r in hist or []:
+            if r["date"] < date or (night and r["date"] == date):
+                ref = r["close"]
+    old["prevClose"] = ref
+    old["updatedAt"] = now.strftime("%Y-%m-%d %H:%M:%S")
+    old["delayMinutes"] = 0
+    _save("txf_intraday.json", old)
+    print(f"[ok] 台指期{session} {date} {points[0]['t']}~{points[-1]['t']} "
+          f"共{len(points)}根 最後{price} 參考{ref}")
+
 
 def main():
-    os.makedirs(DATA, exist_ok=True)
     hist = []
-    try: hist = fetch_history()
+    try:
+        hist = fetch_history()
     except Exception as e:
         print(f"[warn] 歷史失敗保留既有：{e}", file=sys.stderr)
-        try: hist = json.load(open(os.path.join(DATA, "txf_history.json"), encoding="utf-8"))["rows"]
-        except Exception: pass
-    try: fetch_intraday(hist)
-    except Exception as e: print(f"[warn] 即時失敗保留既有：{e}", file=sys.stderr)
+        hist = _load("txf_history.json", {}).get("rows") or []
+    try:
+        fetch_intraday(hist)
+    except Exception as e:
+        print(f"[warn] 即時失敗保留既有：{e}", file=sys.stderr)
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -13,6 +13,7 @@
 畫面：PIL 深紫霓虹、安全邊界（內容在 y=210~1600）、紅漲綠跌、非投資建議聲明。
 """
 import argparse, collections, json, os, re, statistics, subprocess, sys, tempfile
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, time, timedelta
@@ -530,41 +531,71 @@ def weekly_stats(digest):
             "prevStrategy": _strategy_at(stocks, history, prev_friday)}
 
 
+# 公開來源：Stooq 日線 CSV（指數/原物料/匯率）＋ FRED 官方 CSV（美債殖利率）。
 GLOBAL_SYMBOLS = [
-    ("道瓊", "%5EDJI", "{:,.0f}"), ("那斯達克", "%5EIXIC", "{:,.0f}"),
-    ("費半", "%5ESOX", "{:,.0f}"), ("美10年債殖利率", "%5ETNX", "{:.3f}%"),
-    ("美元指數", "DX-Y.NYB", "{:.2f}"), ("WTI原油", "CL%3DF", "{:.2f}"),
-    ("黃金", "GC%3DF", "{:,.0f}"), ("美元兌台幣", "TWD%3DX", "{:.3f}"),
+    ("道瓊", "^dji", "{:,.0f}"), ("那斯達克", "^ndq", "{:,.0f}"),
+    ("費半", "^sox", "{:,.0f}"), ("美元指數", "^dxy", "{:.2f}"),
+    ("WTI原油", "cl.f", "{:.2f}"), ("黃金", "gc.f", "{:,.0f}"),
+    ("美元兌台幣", "usdtwd", "{:.3f}"),
 ]
 
 
-def fetch_global(edition_date):
-    """週五收盤後國際市場：美股週五收盤（台北週六凌晨）與利率/匯率/原物料。
-    只取 edition_date 當日 22:00 前已收盤的最後一根日線，不用未來資料。"""
-    cutoff = datetime.combine(date.fromisoformat(edition_date), time(22, 0), TAIPEI)
+def _stooq_rows(sym):
+    try:
+        req = urllib.request.Request(
+            f"https://stooq.com/q/d/l/?s={urllib.parse.quote(sym)}&i=d",
+            headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            text = r.read().decode("utf-8", "replace")
+    except Exception:
+        return []
     out = []
-    for name, sym, fmt in GLOBAL_SYMBOLS:
-        try:
-            req = urllib.request.Request(
-                f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
-                "?interval=1d&range=10d",
-                headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=15) as r:
-                result = json.load(r)["chart"]["result"][0]
-            stamps = result.get("timestamp") or []
-            closes = (result.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
-            pairs = [(datetime.fromtimestamp(t, TAIPEI), c)
-                     for t, c in zip(stamps, closes) if _num(c)]
-            # 日線時間戳為該交易日開盤附近（台北週五晚間），收盤在隔日凌晨；
-            # 以時間戳日期 <= edition_date 且時間戳 < cutoff 判定已收盤。
-            pairs = [(t, c) for t, c in pairs if t < cutoff]
-            if len(pairs) >= 2:
-                (t, last), (_, prev) = pairs[-1], pairs[-2]
+    for line in text.strip().splitlines()[1:]:
+        parts = line.split(",")
+        if len(parts) >= 5:
+            try:
+                out.append((parts[0], float(parts[4])))
+            except ValueError:
+                continue
+    return out
+
+
+def _fred_rows(series):
+    try:
+        req = urllib.request.Request(
+            f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}",
+            headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            text = r.read().decode("utf-8", "replace")
+    except Exception:
+        return []
+    out = []
+    for line in text.strip().splitlines()[1:]:
+        parts = line.split(",")
+        if len(parts) >= 2:
+            try:
+                out.append((parts[0], float(parts[1])))
+            except ValueError:
+                continue
+    return out[-30:]
+
+
+def fetch_global(edition_date):
+    """週五收盤後國際市場：只取 edition_date 當日（含）以前最後兩根日線，
+    不用未來資料；抓不到的項目省略，不編造。"""
+    out = []
+    items = [(name, _stooq_rows(sym), fmt) for name, sym, fmt in GLOBAL_SYMBOLS]
+    items.insert(3, ("美10年債殖利率", _fred_rows("DGS10"), "{:.3f}%"))
+    for name, rows, fmt in items:
+        pairs = [(d, c) for d, c in rows if d <= edition_date and _num(c)]
+        if len(pairs) >= 2:
+            (d0, last), (_, prev) = pairs[-1], pairs[-2]
+            if prev:
                 out.append({"name": name, "value": fmt.format(last),
                             "changePct": (last / prev - 1) * 100,
-                            "date": t.strftime("%m/%d")})
-        except Exception as e:
-            print(f"[warn] 國際市場 {name} 抓取失敗：{e}", file=sys.stderr)
+                            "date": d0[5:].replace("-", "/")})
+        else:
+            print(f"[warn] 國際市場 {name} 公開來源未抓到", file=sys.stderr)
     return out
 
 

@@ -1583,7 +1583,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261224fr";
+const APP_VERSION = "20261224fs";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1698,9 +1698,9 @@ function renderPreopenTxf() {
          <div class="label">台指期 ${esc(t.date)} ${esc(t.session)} ${esc(t.time)}</div>
          <div class="value ${cls(t.change)}">${fmt(t.close, 0)}</div>
          <div class="sub"><span class="${cls(t.change)}">${signed(t.change, 0)}（${signed(t.changePct)}%）</span>
-         <span class="hint">參考 ${fmt(t.prev, 0)}・高 ${fmt(t.high, 0)}・低 ${fmt(t.low, 0)}・每 30 秒自動更新</span></div>
+         <span class="hint">參考 ${fmt(t.prev, 0)}・高 ${fmt(t.high, 0)}・低 ${fmt(t.low, 0)}・每 5 分鐘自動更新</span></div>
        </div></div>`
-    : `<p class="hint">台指期夜盤資料累積中（夜盤 15:00–05:00，每 30 秒自動更新）。</p>`;
+    : `<p class="hint">台指期夜盤資料累積中（夜盤 15:00–05:00，每 5 分鐘自動更新）。</p>`;
 }
 let PREOPEN_WATCH_CODES = [], preopenQuoteTryAt = 0;
 function renderPreopen() {
@@ -1772,7 +1772,7 @@ function renderPreopen() {
   const stockMap = new Map(STOCKS.map(s => [s.code, s]));
   // 盤中即時表現（Chia 2026-12-23 13:36 截圖仍顯示「今日表現待開盤」）：
   // 原本只認盤後資料日（dataDate 盤中停在前一交易日），開盤後整天不更新。
-  // 改為即時報價日期已跨到表現日就用即時漲幅（每 30 秒更新、標示即時），
+  // 改為即時報價日期已跨到表現日就用即時漲幅（每 5 分鐘更新、標示即時），
   // 盤後資料日進到表現日後改用收盤漲幅；兩者都沒有才顯示待開盤。
   PREOPEN_WATCH_CODES = groups.flatMap(g => (g.stocks || []).slice(0, 5).map(x => x.code));
   const livePerfDate = PREOPEN_WATCH_CODES
@@ -1811,7 +1811,7 @@ function renderPreopen() {
       ${watch.length ? `<ul class="watch-list">${watch.map((w, i) =>
         `<li><span class="watch-num">${i + 1}</span><span><b>${esc(w.title)}</b>：${esc(w.body)}</span></li>`).join("")}</ul>`
         : `<p class="hint">每日彙整產生後自動帶入觀察重點。</p>`}
-      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(pickedDate)} 盤後選出・${perfReady ? "漲幅為 " + esc(perfDate) + (perfLive ? " 即時表現（盤中每 30 秒更新）" : " 表現") : "今日表現待開盤"}，點名稱看個股）</h4>` +
+      ${groups.length ? `<h4 class="preopen-sub">策略關注股（${esc(pickedDate)} 盤後選出・${perfReady ? "漲幅為 " + esc(perfDate) + (perfLive ? " 即時表現（盤中每 5 分鐘更新）" : " 表現") : "今日表現待開盤"}，點名稱看個股）</h4>` +
         groups.map(g => `<p class="preopen-group"><b>${esc(g.name)}</b>（${fmtInt(g.total ?? (g.stocks || []).length)} 檔）：` +
           (g.stocks || []).slice(0, 5).map(s =>
             `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button>${perfReady ? " " + pctHtml(perfPct(s)) : ""}`).join("、") +
@@ -2993,60 +2993,8 @@ function drawProChart(cv, rows, days, opts) {
 /* ===== 加權當天即時K線（5分鐘K，data/taiex_intraday.json，盤中每5分鐘更新） ===== */
 let INTRADAY = null, INTRADAY_STATE = null, intradayTimer = null;
 async function fetchIntradayLive() {
-  // 即時來源（CORS 開放、1分鐘資料聚合5分鐘K，延遲約1分鐘內）
-  try {
-    const to = Math.floor(Date.now()/1000) + 3600, from = to - 5*86400;
-    const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1&symbol=TWS:TSE01:INDEX&from=${from}&to=${to}`);
-    if (r.ok) {
-      const d = (await r.json()).data;
-      const rows = (d.t||[]).map((ts,i)=>({ts,o:d.o[i],h:d.h[i],l:d.l[i],c:d.c[i]}))
-        .filter(x=>x.c!=null).sort((a,b)=>a.ts-b.ts);
-      const fmtParts = ts => { const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date(ts*1000));
-        const g=t=>parts.find(x=>x.type===t).value; return {date:`${g("year")}-${g("month")}-${g("day")}`,hh:+g("hour"),mm:+g("minute")}; };
-      const byDate={};
-      rows.forEach(x=>{ const f=fmtParts(x.ts); if(f.hh<9||f.hh>13||(f.hh===13&&f.mm>30))return;
-        (byDate[f.date]=byDate[f.date]||[]).push({...x,...f}); });
-      const dates=Object.keys(byDate).sort();
-      if (dates.length) {
-        const date=dates.at(-1), day=byDate[date];
-        const prevClose = day[0].hh===9&&day[0].mm===0 ? day[0].o : null;
-        const buckets={};
-        day.filter(x=>!(x.hh===9&&x.mm===0)).forEach(x=>{
-          const bm=Math.floor(x.mm/5)*5, key=`${String(x.hh).padStart(2,"0")}:${String(bm).padStart(2,"0")}`;
-          const b=buckets[key]||(buckets[key]={t:key,open:x.o,high:x.h,low:x.l,close:x.c,ts:x.ts});
-          b.high=Math.max(b.high,x.h); b.low=Math.min(b.low,x.l); b.close=x.c; b.ts=x.ts;
-        });
-        const pts=Object.values(buckets).sort((a,b)=>a.t<b.t?-1:1);
-        const lastTs=day.at(-1).ts;
-        if (pts.length>=2) return {date,points:pts,prevClose,
-          updatedAt:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",dateStyle:"short",timeStyle:"medium"}).format(new Date(lastTs*1000)),
-          delayMinutes:Math.max(0,Math.round((Date.now()/1000-lastTs)/60))};
-      }
-    }
-  } catch(e) {}
-  for (const host of ["query1", "query2"]) {
-    try {
-      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/%5ETWII?interval=5m&range=5d&includePrePost=false&_=${Date.now()}`);
-      if (!r.ok) continue;
-      const j = await r.json(), res = j.chart.result[0], q = res.indicators.quote[0];
-      const byDate = {};
-      (res.timestamp || []).forEach((ts, i) => {
-        if (q.close[i] == null) return;
-        const d = new Date(ts * 1000), parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Taipei", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hour12:false}).formatToParts(d);
-        const g = t => parts.find(p => p.type === t).value;
-        const date = `${g("year")}-${g("month")}-${g("day")}`, t = `${g("hour")}:${g("minute")}`;
-        if (+g("hour") < 9 || +g("hour") > 14) return;
-        (byDate[date] = byDate[date] || []).push({t, open:q.open[i], high:q.high[i], low:q.low[i], close:q.close[i], volume:q.volume[i]});
-      });
-      const dates = Object.keys(byDate).sort(); if (!dates.length) continue;
-      const date = dates.at(-1), pts = byDate[date];
-      const prevDate = dates.filter(x => x < date).at(-1);
-      const mt = res.meta.regularMarketTime;
-      return {date, points: pts, prevClose: prevDate ? byDate[prevDate].at(-1).close : (INTRADAY && INTRADAY.prevClose),
-        updatedAt: mt ? new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei", dateStyle:"short", timeStyle:"short"}).format(new Date(mt*1000)) : "",
-        delayMinutes: mt ? Math.max(0, Math.round(Date.now()/1000 - mt) / 60 | 0) : null};
-    } catch (e) {}
-  }
+  // 證交所即時行情由排程每 5 分鐘寫入 data/taiex_intraday.json（官方來源，
+  // 無 CORS 不能前端直抓）；前端每 30 秒讀檔，時間以檔案時間戳為準。
   return null;
 }
 async function loadIntraday() {
@@ -3096,7 +3044,7 @@ function indexCardsHtml() {
     <div class="card">
       <div class="label">${i.name}</div>
       <div class="value">${fmt(i.value)}</div>
-      <div class="sub ${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）${i.liveAt ? ` <span class="hint">即時 ${i.liveAt}（盤中每 30 秒更新）</span>` : ""}</div>
+      <div class="sub ${cls(i.change)}">${signed(i.change)}（${signed(i.changePct)}%）${i.liveAt ? ` <span class="hint">即時 ${i.liveAt}（盤中每 5 分鐘更新）</span>` : ""}</div>
     </div>`).join("");
 }
 function taiexHistoryRows() {
@@ -3127,7 +3075,7 @@ function drawTaiexHistory() {
   const live = liveTaiex();
   $("#taiex-hint").textContent =
     `${rows[0].d} ～ ${rows.at(-1).d}，共 ${rows.length} 個交易日（滑鼠移到圖上看當天；手機雙指/電腦滾輪縮放時間，拖曳平移）` +
-    (live && rows.at(-1).d === live.date ? `；今日列為即時 ${live.date} ${live.time}（盤中每 30 秒更新）` : "") +
+    (live && rows.at(-1).d === live.date ? `；今日列為即時 ${live.date} ${live.time}（盤中每 5 分鐘更新）` : "") +
     (rows.length < taiexDays + 239 ? "；年線完整顯示需顯示天數＋239 日歷史，自動回補中" : "");
   return true;
 }
@@ -3201,7 +3149,7 @@ function renderIntraday() {
   $("#intraday-info").innerHTML = infoHTML(ohlc.length-1);
   const delay = isNum(INTRADAY.delayMinutes) ? `行情延遲約 ${INTRADAY.delayMinutes} 分鐘` : "行情約延遲 15-20 分鐘";
   $("#intraday-hint").textContent =
-    `${INTRADAY.date} 當天5分鐘K線，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 30 秒自動更新，${delay}；滑鼠移到圖上看當時）`;
+    `${INTRADAY.date} 當天5分鐘K線，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）`;
   INTRADAY_STATE = {
     points: ohlc.map((p,i) => ({x: X(p.t), y: Y(p.c),
       html: `<div class="tip-date">${INTRADAY.date} ${p.t}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
@@ -3216,32 +3164,9 @@ function renderIntraday() {
 /* ===== 台指期：即時5分鐘K（日盤/夜盤，前端每30秒刷新）＋歷史日K均線 ===== */
 let TXF = null, TXF_HIST = null, TXF_INTRADAY_STATE = null, txfTimer = null, txfDays = 260;
 async function fetchTxfLive() {
-  try {
-    const to = Math.floor(Date.now()/1000) + 3600, from = to - 3*86400;
-    const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1&symbol=TWF:TXF:INDEX&from=${from}&to=${to}`);
-    if (!r.ok) return null;
-    const d = (await r.json()).data;
-    const rows = (d.t||[]).map((ts,i)=>({ts,o:d.o[i],h:d.h[i],l:d.l[i],c:d.c[i],v:(d.v||[])[i]}))
-      .filter(x=>x.c!=null).sort((a,b)=>a.ts-b.ts);
-    if (!rows.length) return null;
-    let seg=[rows.at(-1)];
-    for (let i=rows.length-2;i>=0;i--){ if(seg[0].ts-rows[i].ts>1800)break; seg.unshift(rows[i]); }
-    const parts = ts => { const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date(ts*1000));
-      const g=t=>p.find(x=>x.type===t).value; return {date:`${g("year")}-${g("month")}-${g("day")}`,hh:+g("hour"),mm:+g("minute")}; };
-    const buckets={};
-    seg.forEach(x=>{ const f=parts(x.ts);
-      const key=f.date+String(f.hh).padStart(2,"0")+":"+String(Math.floor(f.mm/5)*5).padStart(2,"0");
-      const b=buckets[key]||(buckets[key]={t:key.slice(10),open:x.o,high:x.h,low:x.l,close:x.c,volume:0,ts:x.ts});
-      b.high=Math.max(b.high,x.h); b.low=Math.min(b.low,x.l); b.close=x.c; b.ts=x.ts; if(x.v)b.volume+=x.v; });
-    const pts=Object.values(buckets).sort((a,b)=>a.ts-b.ts);
-    const f0=parts(seg[0].ts), night=f0.hh>=15||f0.hh<5;
-    let ref=null;
-    ((TXF_HIST&&TXF_HIST.rows)||[]).forEach(r=>{ if(r.date<f0.date||(night&&r.date===f0.date)) ref=r.close; });
-    const lastTs=seg.at(-1).ts;
-    return {date:f0.date,session:night?"夜盤":"日盤",prevClose:ref,points:pts,
-      updatedAt:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",dateStyle:"short",timeStyle:"medium"}).format(new Date(lastTs*1000)),
-      delayMinutes:Math.max(0,Math.round((Date.now()/1000-lastTs)/60))};
-  } catch(e) { return null; }
+  // 期交所即時行情由排程寫入 data/txf_intraday.json（官方來源）；
+  // 前端每 30 秒讀檔，時間以檔案時間戳為準。
+  return null;
 }
 async function loadTxf() {
   try { const r=await fetch("data/txf_history.json?_="+Date.now(),{cache:"no-store"});
@@ -3260,7 +3185,7 @@ function renderTxf() {
   const ptsAll=(TXF&&TXF.points||[]).filter(p=>isNum(p.close));
   const _xv=chartView("txf-intraday",ptsAll.length,ptsAll.length);
   const pts=ptsAll.slice(Math.max(0,ptsAll.length-_xv.endOffset-_xv.count),ptsAll.length-_xv.endOffset);
-  if (pts.length<2){ $("#txf-hint").textContent="台指期即時資料累積中（日盤 08:45–13:45、夜盤 15:00–05:00，每 30 秒自動更新）。"; return; }
+  if (pts.length<2){ $("#txf-hint").textContent="台指期即時資料累積中（日盤 08:45–13:45、夜盤 15:00–05:00，每 5 分鐘自動更新）。"; return; }
   const prev=isNum(TXF.prevClose)?TXF.prevClose:pts[0].close;
   $("#txf-date").textContent=`${TXF.date} ${TXF.session||""}（5 分鐘K線）`;
   const W=cv.width,H=cv.height,L=56,R=W-76,T=16,B=H-34;
@@ -3306,7 +3231,7 @@ function renderTxf() {
   paint(-1);
   $("#txf-info").innerHTML=infoHTML(ohlc.length-1);
   const delay=isNum(TXF.delayMinutes)?`行情延遲約 ${TXF.delayMinutes} 分鐘`:"行情延遲以更新時間為準";
-  $("#txf-hint").textContent=`${TXF.date} ${TXF.session||""} 5分鐘K線，最後更新 ${TXF.updatedAt||""}（每 30 秒自動更新，${delay}；滑鼠移到圖上看當時）`;
+  $("#txf-hint").textContent=`${TXF.date} ${TXF.session||""} 5分鐘K線，最後更新 ${TXF.updatedAt||""}（每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）`;
   TXF_INTRADAY_STATE={points:ohlc.map((p,i)=>({x:X(i),y:Y(p.c),
       html:`<div class="tip-date">${TXF.date} ${p.t}</div>`+infoHTML(i).replace(/^<b>[^<]*<\/b>　/,"")})),
     redraw:i=>{paint(i);$("#txf-info").innerHTML=infoHTML(i>=0?i:ohlc.length-1);}};
@@ -3968,40 +3893,29 @@ function liveChangePctOf(s) {
   return s.changePct;
 }
 function liveQuoteHint() {
-  if (!LIVE_QUOTES_AT) return "即時價載入中（盤中每 30 秒自動更新）";
+  if (!LIVE_QUOTES_AT) return "即時價載入中（盤中每 5 分鐘自動更新）";
   const q = Object.values(LIVE_QUOTES).sort((a, b) => b.ts - a.ts)[0];
   const delay = q ? Math.max(0, Math.round(Date.now() / 1000 - q.ts) / 60) : null;
-  return `即時價 ${LIVE_QUOTES_AT} 更新（盤中每 30 秒自動更新` +
+  return `即時價 ${LIVE_QUOTES_AT} 更新（盤中每 5 分鐘自動更新` +
     (delay != null ? `，行情延遲約 ${delay < 1 ? "1 分鐘內" : Math.round(delay) + " 分鐘"}` : "") + "）";
 }
 async function refreshLiveQuotes() {
   if (liveQuoteBusy || !STOCKS.length) return;
-  const codes = [...new Set([...watchlist, ...Object.keys(HOLDINGS), ...(detailCode ? [detailCode] : []),
-    ...(currentView === "preopen" ? PREOPEN_WATCH_CODES : [])])]
-    .filter(c => STOCKS.some(x => x.code === c));
-  if (!codes.length) return;
   liveQuoteBusy = true;
   try {
-    for (let i = 0; i < codes.length; i += 50) {
-      const batch = codes.slice(i, i + 50);
-      const syms = batch.map(c => `TWS:${encodeURIComponent(c)}:STOCK`).join(",");
-      const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${syms}`);
-      if (!r.ok) continue;
+    const r = await fetch("data/live_quotes.json?_=" + Date.now(), {cache: "no-store"});
+    if (r.ok) {
       const d = await r.json();
-      (d.data || []).forEach(x => {
-        const code = String(x["200010"] || "");
-        const price = Number(x["6"]), prev = Number(x["21"]), ts = Number(x["200007"]);
-        if (!code || !isNum(price) || price <= 0 || !isNum(ts)) return;
-        const f = taipeiParts(ts);
-        LIVE_QUOTES[code] = {price, prev: isNum(prev) && prev > 0 ? prev : null,
-          ts, date: f.date,
-          time: `${String(f.hh).padStart(2, "0")}:${String(f.mm).padStart(2, "0")}`};
+      Object.entries(d.quotes || {}).forEach(([code, q]) => {
+        if (!isNum(q.p) || q.p <= 0 || !q.d) return;
+        const ts = Math.floor(new Date(`${q.d}T${q.t || "13:30"}:00+08:00`).getTime() / 1000);
+        LIVE_QUOTES[code] = {price: q.p, prev: isNum(q.y) && q.y > 0 ? q.y : null,
+          ts, date: q.d, time: q.t || ""};
       });
+      LIVE_QUOTES_AT = d.updatedAt || LIVE_QUOTES_AT;
     }
-    LIVE_QUOTES_AT = new Intl.DateTimeFormat("sv-SE",
-      {timeZone: "Asia/Taipei", dateStyle: "short", timeStyle: "medium"}).format(new Date());
     applyLiveQuotesToDom();
-  } catch (e) { /* 即時來源失敗保留收盤價，下輪再試 */ }
+  } catch (e) { /* 即時檔讀不到保留收盤價，下輪再試 */ }
   liveQuoteBusy = false;
 }
 function ensureLiveQuoteTimer() {
@@ -4045,7 +3959,7 @@ function applyLiveQuotesToDom() {
     el.className = "detail-price " + cls(liveChangePctOf(s));
     el.innerHTML = `${fmt(q.price)} 元 ${pctHtml(liveChangePctOf(s))}`;
     const dh = $("#detail-live-hint");
-    if (dh) dh.textContent = `即時價 ${q.date} ${q.time}（盤中每 30 秒自動更新，行情可能延遲；籌碼為盤後資料，日期標在各欄下方）`;
+    if (dh) dh.textContent = `即時價 ${q.date} ${q.time}（盤中每 5 分鐘自動更新，行情可能延遲；籌碼為盤後資料，日期標在各欄下方）`;
   });
   $$("[data-live-close]").forEach(el => {
     const s = STOCKS.find(x => x.code === el.dataset.liveClose);
@@ -8228,7 +8142,7 @@ async function renderInventory() {
           <span class="cell-sub">累計＝推估股息${etfDivRows.length ? "＋ETF近一年配息" : ""}${divInsufficientRows.length ? `・資料不足${divInsufficientRows.length}檔未計入` : ""}${isNum(totDiv) ? `<br>去年股息合計 ${money(totDiv)} 元` : ""}</span></td>
         <td data-label="備註"></td><td data-label="操作"></td></tr></tfoot>
       </table></div>
-      <p class="hint">金額單位：元。盤中現價、市值、損益、報酬率與較前一交易日增減以即時價計算（每 30 秒自動更新，行情延遲以標示為準）；今日增減以昨日收盤價計算昨日市值比較；
+      <p class="hint">金額單位：元。盤中現價、市值、損益、報酬率與較前一交易日增減以即時價計算（每 5 分鐘自動更新，行情延遲以標示為準）；今日增減以昨日收盤價計算昨日市值比較；
       總損益與報酬率含估算買進手續費、賣出手續費與證券交易稅（手續費 0.1425% 未折讓、最低 20 元；交易稅一般股票 0.3%、ETF 0.1%、債券 ETF 停徵，以非當沖稅率估算）。每檔最上面為「推估股息」＝近四季 EPS 合計 × 近五年平均現金股息配發率（逐年配發率＝該年度現金股利÷同年度全年 EPS，股票股利不計），下面為去年股息（近一年實際配發）；彙總與合計列累計用推估股息計算，ETF 無 EPS 以近一年配息計入並標示，資料不足者不計入累計並標示檔數（不用去年股息冒充推估），僅供參考，實際以公司公告為準；
       除息日來自除權息預告、現金股利發放日來自配發基準日重訊，未公告者標示尚未公告。</p>
     </div>
@@ -10769,28 +10683,24 @@ function prevCloseOf(s, intradayDate) {
   return null;
 }
 async function fetchStockIntraday(code) {
-  const to = Math.floor(Date.now() / 1000) + 3600, from = to - 5 * 86400;
-  const r = await fetch(`https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1&symbol=TWS:${encodeURIComponent(code)}:STOCK&from=${from}&to=${to}`);
+  // 證交所即時行情由排程每 5 分鐘累積 data/stock_intraday.json（官方來源）
+  const r = await fetch("data/stock_intraday.json?_=" + Date.now(), {cache: "no-store"});
   if (!r.ok) return null;
-  const d = (await r.json()).data || {};
-  const rows = (d.t || []).map((ts, i) => ({ts, o: d.o[i], h: d.h[i], l: d.l[i], c: d.c[i], v: d.v ? d.v[i] : null}))
-    .filter(x => isNum(x.c)).sort((a, b) => a.ts - b.ts);
-  const byDate = {};
-  rows.forEach(x => { const f = taipeiParts(x.ts);
-    if (f.hh < 9 || f.hh > 13 || (f.hh === 13 && f.mm > 30)) return;
-    (byDate[f.date] = byDate[f.date] || []).push({...x, ...f,
-      t: `${String(f.hh).padStart(2, "0")}:${String(f.mm).padStart(2, "0")}`}); });
-  const dates = Object.keys(byDate).sort();
-  if (!dates.length) return null;
-  const date = dates.at(-1), pts = byDate[date];
-  if (pts.length < 2) return null;
-  let cumPV = 0, cumV = 0;
-  pts.forEach(p => { const v = isNum(p.v) && p.v > 0 ? p.v : 0;
-    cumPV += p.c * v; cumV += v; p.avg = cumV > 0 ? cumPV / cumV : p.c; p.cumV = cumV; });
-  const lastTs = pts.at(-1).ts;
-  return {code, date, points: pts, totalVolume: cumV,
-    updatedAt: new Intl.DateTimeFormat("sv-SE", {timeZone: "Asia/Taipei", dateStyle: "short", timeStyle: "medium"}).format(new Date(lastTs * 1000)),
-    delayMinutes: Math.max(0, Math.round((Date.now() / 1000 - lastTs) / 60))};
+  const d = await r.json();
+  const raw = (d.points || {})[code] || [];
+  if (!d.date || raw.length < 2) return null;
+  let cumPV = 0, cumV = 0, prevV = 0;
+  const pts = raw.map(([t, c, v]) => {
+    const dv = isNum(v) ? Math.max(0, v - prevV) : 0;
+    prevV = isNum(v) ? v : prevV;
+    cumPV += c * dv; cumV += dv;
+    return {t, c, o: c, h: c, l: c, v: dv, cumV,
+      avg: cumV > 0 ? cumPV / cumV : c};
+  });
+  const last = pts.at(-1);
+  return {code, date: d.date, points: pts, totalVolume: cumV,
+    updatedAt: d.updatedAt || `${d.date} ${last.t}`,
+    delayMinutes: null};
 }
 async function loadStockIntraday(s) {
   const code = s.code;
@@ -10808,11 +10718,11 @@ async function loadStockIntraday(s) {
     }
     else if (!STOCK_INTRADAY) {
       $("#stock-intraday-info").textContent = "當日即時分時資料尚未取得（非交易時間或該股暫無分時資料）。";
-      $("#stock-intraday-hint").textContent = "盤中每 30 秒自動重試更新。";
+      $("#stock-intraday-hint").textContent = "盤中每 5 分鐘自動重試更新。";
     }
   } catch (e) {
     if (detailCode === code && !STOCK_INTRADAY)
-      $("#stock-intraday-info").textContent = "當日即時分時資料載入失敗，盤中每 30 秒自動重試。";
+      $("#stock-intraday-info").textContent = "當日即時分時資料載入失敗，盤中每 5 分鐘自動重試。";
   }
   if (!stockIntradayTimer && detailCode === code)
     stockIntradayTimer = setInterval(() => { if (detailCode === code) loadStockIntraday(s); }, 30000);
@@ -10824,7 +10734,7 @@ function renderStockIntraday() {
   const pts = ptsAll.slice(Math.max(0, ptsAll.length - _sv.endOffset - _sv.count),
                            ptsAll.length - _sv.endOffset);
   const prev = isNum(STOCK_INTRADAY.prevClose) ? STOCK_INTRADAY.prevClose : pts[0].c;
-  $("#stock-intraday-date").textContent = STOCK_INTRADAY.date + "（1 分鐘分時）";
+  $("#stock-intraday-date").textContent = STOCK_INTRADAY.date + "（5 分鐘分時）";
   const W = cv.width, H = cv.height, L = 56, R = W - 76, T = 16, PB = H - 110, VB = H - 34;
   let hi = Math.max(prev, ...pts.map(p => Math.max(p.c, p.avg, isNum(p.h) ? p.h : p.c)));
   let lo = Math.min(prev, ...pts.map(p => Math.min(p.c, p.avg, isNum(p.l) ? p.l : p.c)));
@@ -10880,7 +10790,7 @@ function renderStockIntraday() {
   paint(-1);
   $("#stock-intraday-info").innerHTML = infoHTML(pts.length - 1);
   $("#stock-intraday-hint").textContent =
-    `${STOCK_INTRADAY.date} 當日分時，最後更新 ${STOCK_INTRADAY.updatedAt}（盤中每 30 秒自動更新，行情延遲約 ${STOCK_INTRADAY.delayMinutes} 分鐘；滑鼠移到圖上看當時）`;
+    `${STOCK_INTRADAY.date} 當日分時，最後更新 ${STOCK_INTRADAY.updatedAt}（盤中每 5 分鐘自動更新，證交所即時行情；滑鼠移到圖上看當時）`;
   STOCK_INTRADAY_STATE = {
     points: pts.map((p, i) => ({x: X(p.t), y: Y(p.c),
       html: `<div class="tip-date">${STOCK_INTRADAY.date} ${p.t}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),

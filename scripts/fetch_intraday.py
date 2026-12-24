@@ -1,171 +1,164 @@
 #!/usr/bin/env python3
-"""加權指數當天即時K線（5分鐘OHLC） -> data/taiex_intraday.json
+"""盤中即時資料（證交所 MIS 公開行情，官方來源）。
 
-來源：鉅亨網公開 charting 介面（1 分鐘資料聚合 5 分鐘K，延遲約 1 分鐘內，
-2026-12-18 13:03 實測時間戳 13:03）；失敗時退回 Yahoo 延遲行情。
-前端每 30 秒直接抓即時來源，本腳本為排程備援。
+產出：
+  data/taiex_intraday.json  加權指數當天 5 分鐘K（逐輪累積快照聚合）
+  data/live_quotes.json     全市場即時報價快照（前端庫存/自選/個股/關注股用）
+  data/stock_intraday.json  個股當天 5 分鐘分時點（逐輪累積）
+
+MIS 無 CORS，前端不能直抓，改由排程每 5 分鐘抓全市場寫入 data 檔，
+前端每 30 秒讀檔。抓不到保留既有檔案並標實際日期時間，不編造。
+MIS 盤中約 5 秒更新；本管線每 5 分鐘一輪，顯示時間以檔案時間戳為準。
 """
 import json
 import os
 import sys
+import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
 TAIPEI = timezone(timedelta(hours=8))
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
-OUT = os.path.join(DATA_DIR, "taiex_intraday.json")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
 
 
-def fetch_yahoo():
-    import time
-    last = None
-    for host in ("query1", "query2", "query1"):
-        try:
-            url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/%5ETWII"
-                   f"?interval=5m&range=5d&includePrePost=false&_={int(time.time())}")
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return json.load(r)
-        except Exception as e:
-            last = e; time.sleep(5)
-    raise last
-
-def fetch_realtime():
-    import time
-    to = int(time.time()) + 3600
-    url = ("https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=1"
-           f"&symbol=TWS:TSE01:INDEX&from={to-5*86400}&to={to}")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        d = json.load(r)["data"]
-    rows = sorted(zip(d["t"], d["o"], d["h"], d["l"], d["c"]))
-    by_date = {}
-    for ts, o, h, l, c in rows:
-        if c is None: continue
-        dt = datetime.fromtimestamp(ts, TAIPEI)
-        if dt.hour < 9 or dt.hour > 13 or (dt.hour == 13 and dt.minute > 30): continue
-        by_date.setdefault(dt.strftime("%Y-%m-%d"), []).append((dt, o, h, l, c))
-    if not by_date: raise ValueError("no realtime rows")
-    date = max(by_date); day = by_date[date]
-    prev_close = day[0][1] if (day[0][0].hour, day[0][0].minute) == (9, 0) else None
-    buckets = {}
-    for dt, o, h, l, c in day:
-        if (dt.hour, dt.minute) == (9, 0): continue
-        key = dt.strftime("%H:") + f"{dt.minute//5*5:02d}"
-        b = buckets.setdefault(key, {"t": key, "open": round(o,2), "high": round(h,2),
-                                      "low": round(l,2), "close": round(c,2), "volume": None})
-        b["high"] = max(b["high"], round(h,2)); b["low"] = min(b["low"], round(l,2)); b["close"] = round(c,2)
-    points = [buckets[k] for k in sorted(buckets)]
-    last_ts = day[-1][0].timestamp()
-    return {"date": date, "prevClose": round(prev_close,2) if prev_close else None,
-            "points": points,
-            "updatedAt": day[-1][0].strftime("%Y-%m-%d %H:%M:%S"),
-            "delayMinutes": max(0, round((datetime.now(timezone.utc).timestamp()-last_ts)/60)),
-            "note": "盤中每 30 秒自動更新，行情延遲約 1 分鐘內"}
-
-
-def _existing():
+def _load(name, default):
     try:
-        with open(OUT, encoding="utf-8") as f:
+        with open(os.path.join(DATA, name), encoding="utf-8") as f:
             return json.load(f)
     except Exception:
-        return {}
+        return default
 
-def _is_newer(out, old):
-    """新資料日期/最後時間不得比既有舊（來源偶回舊快照時不倒退）。"""
-    if not old.get("date"):
-        return True
-    if (out.get("date") or "") != old["date"]:
-        return (out.get("date") or "") > old["date"]
-    return (out.get("updatedAt") or "") >= (old.get("updatedAt") or "")
+
+def _save(name, obj):
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, name), "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def _num(v):
+    try:
+        x = float(str(v).replace(",", ""))
+        return x if x > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def mis_batch(channels):
+    """channels: ['tse_2330.tw', ...] -> msgArray list。"""
+    ex = "|".join(channels)
+    url = ("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch="
+           + urllib.parse.quote(ex) + "&json=1&delay=0")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r).get("msgArray") or []
+
+
+def _iso_date(d):
+    d = str(d or "")
+    return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) == 8 and d.isdigit() else None
+
+
+def fetch_all():
+    stocks = _load("stocks.json", {}).get("stocks") or []
+    channels = ["tse_t00.tw"] + [
+        ("tse_" if s.get("market") == "上市" else "otc_") + s["code"] + ".tw"
+        for s in stocks if s.get("code")]
+    rows = []
+    for i in range(0, len(channels), 50):
+        for attempt in range(3):
+            try:
+                rows += mis_batch(channels[i:i + 50])
+                break
+            except Exception as e:
+                if attempt == 2:
+                    print(f"[warn] MIS 批次 {i} 失敗：{e}", file=sys.stderr)
+                time.sleep(2 * (attempt + 1))
+        time.sleep(0.3)
+    return rows
+
 
 def main():
-    try:
-        out = fetch_realtime()
-        if not _is_newer(out, _existing()):
-            print("[warn] 即時分時比既有舊，保留既有檔案", file=sys.stderr)
-            return 0
-        os.makedirs(DATA_DIR, exist_ok=True)
-        with open(OUT, "w", encoding="utf-8") as f:
-            json.dump(out, f, ensure_ascii=False)
-        print(f"[ok] 即時分時 {out['date']} 共 {len(out['points'])} 點，最後 {out['points'][-1]}，更新 {out['updatedAt']}，延遲 {out['delayMinutes']} 分鐘")
+    rows = fetch_all()
+    if len(rows) < 100:
+        print(f"[warn] MIS 回傳僅 {len(rows)} 筆，保留既有檔案", file=sys.stderr)
         return 0
-    except Exception as e:
-        print(f"[warn] 即時來源失敗，退回延遲來源：{e}", file=sys.stderr)
-    try:
-        payload = fetch_yahoo()
-        result = payload["chart"]["result"][0]
-        meta = result["meta"]
-        stamps = result.get("timestamp") or []
-        quote = result["indicators"]["quote"][0]
-        closes = quote.get("close") or []
-        opens = quote.get("open") or []
-        highs = quote.get("high") or []
-        lows = quote.get("low") or []
-        volumes = quote.get("volume") or []
-    except Exception as e:
-        print(f"[warn] 分時抓取失敗，保留既有檔案：{e}", file=sys.stderr)
-        return 0  # 不讓排程失敗；前端顯示既有最近交易日
-
-    points_by_date = {}
-    for i, ts in enumerate(stamps):
-        c = closes[i] if i < len(closes) else None
-        if c is None:
+    now = datetime.now(TAIPEI)
+    quotes, index_row = {}, None
+    for m in rows:
+        code = str(m.get("c") or "")
+        date = _iso_date(m.get("d"))
+        price = _num(m.get("z")) or _num(m.get("pz"))
+        if not code or not date or price is None:
             continue
-        dt = datetime.fromtimestamp(ts, TAIPEI)
-        if dt.hour < 9 or dt.hour > 14:
+        q = {"p": price, "y": _num(m.get("y")), "o": _num(m.get("o")),
+             "h": _num(m.get("h")), "l": _num(m.get("l")),
+             "v": int(_num(m.get("v")) or 0), "d": date,
+             "t": str(m.get("t") or "")[:5]}
+        if code == "t00":
+            index_row = q
+        else:
+            quotes[code] = q
+    if not quotes:
+        print("[warn] MIS 無有效報價，保留既有檔案", file=sys.stderr)
+        return 0
+    date = max(q["d"] for q in quotes.values())
+    quotes = {c: q for c, q in quotes.items() if q["d"] == date}
+    old_q = _load("live_quotes.json", {})
+    if (old_q.get("date") or "") > date:
+        print("[warn] MIS 日期比既有舊，保留既有檔案", file=sys.stderr)
+        return 0
+    stamp = now.strftime("%Y-%m-%d %H:%M:%S")
+    _save("live_quotes.json", {"date": date, "updatedAt": stamp,
+                               "quotes": quotes})
+    print(f"[ok] MIS 即時報價 {date} 共 {len(quotes)} 檔，{stamp}")
+
+    # 個股分時：逐輪累積 5 分鐘點（同日續加、換日重置）
+    si = _load("stock_intraday.json", {})
+    if si.get("date") != date:
+        si = {"date": date, "points": {}}
+    pts = si.setdefault("points", {})
+    for code, q in quotes.items():
+        t = q["t"]
+        if not t or t < "09:00" or t > "13:30":
             continue
-        def val(arr):
-            v = arr[i] if i < len(arr) else None
-            return round(float(v), 2) if v is not None else None
-        points_by_date.setdefault(dt.strftime("%Y-%m-%d"), []).append({
-            "t": dt.strftime("%H:%M"),
-            "open": val(opens), "high": val(highs), "low": val(lows),
-            "close": round(float(c), 2),
-            "volume": volumes[i] if i < len(volumes) else None,
-        })
-    if not points_by_date:
-        print("[warn] 分時無資料點，保留既有檔案", file=sys.stderr)
-        return 0
+        bucket = t[:3] + f"{int(t[3:5]) // 5 * 5:02d}"
+        lst = pts.setdefault(code, [])
+        row = [bucket, q["p"], q["v"]]
+        if lst and lst[-1][0] == bucket:
+            lst[-1] = row
+        elif not lst or lst[-1][0] < bucket:
+            lst.append(row)
+    si["updatedAt"] = stamp
+    _save("stock_intraday.json", si)
 
-    date = max(points_by_date)
-    points = points_by_date[date]
-    prev_close = meta.get("chartPreviousClose") or meta.get("previousClose")
-    # chartPreviousClose 是 range 起點前收盤；用前一交易日最後一點校正
-    earlier = [d for d in sorted(points_by_date) if d < date]
-    if earlier and points_by_date[earlier[-1]]:
-        prev_close = points_by_date[earlier[-1]][-1]["close"]
-    # 以站上日線收盤校正昨收（分時最後一點非收盤競價價）
-    try:
-        with open(os.path.join(DATA_DIR, "market.json"), encoding="utf-8") as f:
-            series = json.load(f).get("taiexSeries") or []
-        prior = [x for x in series if x.get("date", "") < date and x.get("close")]
-        if prior:
-            prev_close = prior[-1]["close"]
-    except Exception:
-        pass
-
-    market_time = meta.get("regularMarketTime")
-    updated = (datetime.fromtimestamp(market_time, TAIPEI).strftime("%Y-%m-%d %H:%M")
-               if market_time else datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M"))
-    delay = None
-    if market_time:
-        delay = max(0, round((datetime.now(timezone.utc).timestamp() - market_time) / 60))
-    out = {
-        "date": date,
-        "prevClose": round(float(prev_close), 2) if prev_close else None,
-        "points": points,
-        "updatedAt": updated,
-        "delayMinutes": delay,
-        "note": "盤中每 5 分鐘自動更新，行情延遲以 delayMinutes 為準",
-    }
-    if not _is_newer(out, _existing()):
-        print("[warn] 延遲分時比既有舊，保留既有檔案", file=sys.stderr)
-        return 0
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False)
-    print(f"[ok] 分時 {date} 共 {len(points)} 點，最後 {points[-1]}，更新 {updated}")
+    # 加權指數 5 分鐘K：逐輪累積
+    if index_row and index_row["d"] == date:
+        ti = _load("taiex_intraday.json", {})
+        if ti.get("date") != date:
+            ti = {"date": date, "prevClose": index_row["y"], "points": []}
+        t = index_row["t"]
+        if t and "09:00" <= t <= "13:30":
+            bucket = t[:3] + f"{int(t[3:5]) // 5 * 5:02d}"
+            p = index_row["p"]
+            points = ti.setdefault("points", [])
+            if points and points[-1]["t"] == bucket:
+                b = points[-1]
+                b["high"] = max(b["high"], p)
+                b["low"] = min(b["low"], p)
+                b["close"] = p
+            elif not points or points[-1]["t"] < bucket:
+                prev = points[-1]["close"] if points else (index_row["o"] or p)
+                points.append({"t": bucket, "open": prev, "high": max(prev, p),
+                               "low": min(prev, p), "close": p,
+                               "volume": None})
+            ti["prevClose"] = index_row["y"] or ti.get("prevClose")
+            ti["updatedAt"] = stamp
+            ti["delayMinutes"] = 0
+            ti["note"] = "盤中每 5 分鐘自動更新（證交所即時行情）"
+            _save("taiex_intraday.json", ti)
+            print(f"[ok] 加權分時 {date} 共 {len(points)} 點，最後 {points[-1]}")
     return 0
 
 

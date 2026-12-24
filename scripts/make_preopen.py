@@ -18,53 +18,80 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "preopen.json")
 TAIPEI = ZoneInfo("Asia/Taipei")
 
+# 公開來源：Stooq 日線 CSV（主）＋ Nasdaq 官方 API（備援）。
+# 兩者皆免金鑰；抓不到保留上一版數值並標日期，不編造。
 SYMBOLS = [
-    ("^DJI", "道瓊工業"),
-    ("^GSPC", "S&P 500"),
-    ("^IXIC", "那斯達克"),
-    ("^SOX", "費城半導體"),
-    ("TSM", "台積電 ADR"),
-    ("^VIX", "VIX 恐慌指數"),
+    ("^DJI", "道瓊工業", "^dji", "DJI", "index"),
+    ("^GSPC", "S&P 500", "^spx", "SPX", "index"),
+    ("^IXIC", "那斯達克", "^ndq", "COMP", "index"),
+    ("^SOX", "費城半導體", "^sox", "SOX", "index"),
+    ("TSM", "台積電 ADR", "tsm.us", "TSM", "stocks"),
+    ("^VIX", "VIX 恐慌指數", "^vix", "VIX", "index"),
 ]
 
 
-def fetch_index(symbol):
-    """回傳 {date, close, change, changePct}（最後一根日K vs 前一根），失敗回 None。"""
-    for host in ("query1", "query2"):
-        url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/"
-               f"{urllib.parse.quote(symbol)}?range=5d&interval=15m&includePrePost=true")
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with urllib.request.urlopen(req, timeout=20) as r:
-                payload = json.load(r)
-            result = payload["chart"]["result"][0]
-            meta = result["meta"]
-            tz = ZoneInfo(meta.get("exchangeTimezoneName") or "America/New_York")
-            close = meta.get("regularMarketPrice")
-            prev = meta.get("previousClose")
-            ts = meta.get("regularMarketTime")
-            if not prev:  # previousClose 缺值時用日K前一根收盤
-                stamps = result.get("timestamp") or []
-                closes = (result.get("indicators", {}).get("quote", [{}])[0]
-                          .get("close") or [])
-                days = {}
-                for t0, c0 in zip(stamps, closes):
-                    if c0 is not None:
-                        days[datetime.fromtimestamp(t0, tz).strftime("%Y-%m-%d")] = c0
-                today = datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d") if ts else ""
-                prior = [v for k, v in sorted(days.items()) if k < today]
-                prev = prior[-1] if prior else None
-            if close is None or not prev or not ts:
+def _get_text(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def _stooq_daily(sym):
+    """Stooq 日線 CSV -> [(date, close), ...]，失敗回 []。"""
+    try:
+        text = _get_text(f"https://stooq.com/q/d/l/?s={urllib.parse.quote(sym)}&i=d")
+    except Exception:
+        return []
+    out = []
+    for line in text.strip().splitlines()[1:]:
+        parts = line.split(",")
+        if len(parts) >= 5:
+            try:
+                out.append((parts[0], float(parts[4])))
+            except ValueError:
                 continue
-            return {
-                "date": datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d %H:%M"),
-                "close": round(close, 2),
-                "change": round(close - prev, 2),
-                "changePct": round((close - prev) / prev * 100, 2),
-            }
-        except Exception as e:  # 換下一個 host 再試
-            print(f"{symbol} {host} 失敗：{e}")
-    return None
+    return out[-10:]
+
+
+def _nasdaq_daily(sym, asset):
+    """Nasdaq 官方歷史 API -> [(date, close), ...]，失敗回 []。"""
+    import json as _json
+    from datetime import date as _date, timedelta as _td
+    frm = (_date.today() - _td(days=14)).strftime("%Y-%m-%d")
+    url = (f"https://api.nasdaq.com/api/quote/{sym}/historical"
+           f"?assetclass={asset}&fromdate={frm}&limit=9999")
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            data = _json.load(r)
+        rows = (((data.get("data") or {}).get("tradesTable") or {})
+                .get("rows") or [])
+        out = []
+        for row in rows:
+            try:
+                m, d, y = str(row["date"]).split("/")
+                out.append((f"{y}-{m}-{d}",
+                            float(str(row["close"]).replace(",", ""))))
+            except (KeyError, ValueError):
+                continue
+        return sorted(out)[-10:]
+    except Exception:
+        return []
+
+
+def fetch_index(symbol, stooq_sym, nasdaq_sym, asset):
+    """回傳 {date, close, change, changePct}（最後一根日K vs 前一根），失敗回 None。"""
+    rows = _stooq_daily(stooq_sym) or _nasdaq_daily(nasdaq_sym, asset)
+    if len(rows) < 2:
+        print(f"{symbol} 公開來源未抓到")
+        return None
+    (prev_date, prev), (date, close) = rows[-2], rows[-1]
+    if not prev:
+        return None
+    return {"date": date, "close": round(close, 2),
+            "change": round(close - prev, 2),
+            "changePct": round((close - prev) / prev * 100, 2)}
 
 
 def main():
@@ -76,8 +103,8 @@ def main():
         old = {}
 
     us, errors = [], []
-    for symbol, name in SYMBOLS:
-        got = fetch_index(symbol)
+    for symbol, name, stooq_sym, nasdaq_sym, asset in SYMBOLS:
+        got = fetch_index(symbol, stooq_sym, nasdaq_sym, asset)
         if got and symbol in old and (got.get("date") or "") < (old[symbol].get("date") or ""):
             got = None  # 來源回舊快照，不倒退
             errors.append(f"{name} 本輪資料較舊，保留 {old[symbol].get('date', '')} 數值")
