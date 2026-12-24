@@ -33,6 +33,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 拆股自動偵測（面額變更事件先進 splits.json 再調整每股數據）
+        run: python3 scripts/fetch_splits.py
+        continue-on-error: true
+
       - name: 歷史回補（大量模式，各步驟仍有時間上限、未補完下週續補）
         run: python3 scripts/fetch_data.py
 
