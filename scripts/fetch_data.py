@@ -411,7 +411,10 @@ def fetch_valuation(stocks):
 # 隱含股數跳變核對），之前各季除以倍數，該季單季差分假象加回
 # cumPrev×(1-1/倍數) 還原。divThrough=拆股前已分派的最後所屬年度。
 # 前端 js/app.js 有同一份名單對舊資料即時調整，pipeline 產出帶
-# splitAdj 標記避免前端重複調整。新增拆股公司在此與前端各加一筆。
+# splitAdj/splitApplied 標記避免前端重複調整。fq 起新拆股由
+# scripts/fetch_splits.py 自動偵測寫入 data/splits.json（重訊/櫃買彈性面額/
+# 證交所預告表/基本資料面額快照），本名單為已查證 seed 優先合併；
+# 未生效事件不調整，生效日後自動套用。
 SPLIT_ADJ = {
     "2327": [("2025-08-25", 4, "2025Q3", 2024)],
     "3086": [("2026-04-20", 10, "2026Q1", 2025)],
@@ -436,16 +439,45 @@ SPLIT_ADJ = {
 }
 
 
+_SPLIT_ADJ_CACHE = None
+
+
+def get_split_adj():
+    """seed 名單＋data/splits.json 自動偵測事件合併（seed 同檔同日優先）。
+
+    只回傳已生效（生效日<=今天）事件：未生效拆股（如騰雲6870
+    2026-12-28）股價/EPS 仍是拆股前基準，提前調整會混算。"""
+    global _SPLIT_ADJ_CACHE
+    if _SPLIT_ADJ_CACHE is not None:
+        return _SPLIT_ADJ_CACHE
+    today = datetime.now(TPE).strftime("%Y-%m-%d")
+    merged = {code: list(evs) for code, evs in SPLIT_ADJ.items()}
+    auto = load_json("splits.json", {})
+    for code, evs in (auto.get("events") or {}).items():
+        have = {e[0] for e in merged.get(code, [])}
+        for ev in evs:
+            if len(ev) >= 4 and ev[0] <= today and ev[0] not in have:
+                merged.setdefault(code, []).append(
+                    (ev[0], ev[1], ev[2], ev[3]))
+    for code in merged:
+        merged[code] = sorted(merged[code])
+    _SPLIT_ADJ_CACHE = merged
+    return merged
+
+
 def split_adjust_eps_series(code, quarters, eps):
     """單季 EPS 序列換算現行股數基準（見 SPLIT_ADJ 說明）。"""
-    splits = SPLIT_ADJ.get(code)
+    splits = get_split_adj().get(code)
     if not splits:
         return eps
     out = list(eps)
     for _date, factor, first_restated, _div_through in splits:
-        if first_restated not in quarters:
-            continue
-        fi = quarters.index(first_restated)
+        if first_restated in quarters:
+            fi = quarters.index(first_restated)
+        elif quarters and first_restated > quarters[-1]:
+            fi = len(quarters)  # 重編季尚未入列：現有各季皆拆股前，全除
+        else:
+            continue  # 重編季早於序列：已是現行基準，不調整
         cum_prev, cum_ok = 0.0, not first_restated.endswith("Q1")
         if cum_ok:
             for i in range(fi - 1, -1, -1):
@@ -458,7 +490,7 @@ def split_adjust_eps_series(code, quarters, eps):
         for i in range(fi):
             if out[i] is not None:
                 out[i] = round(out[i] / factor, 4)
-        if cum_ok and out[fi] is not None:
+        if cum_ok and fi < len(out) and out[fi] is not None:
             out[fi] = round(out[fi] + cum_prev * (1 - 1 / factor), 4)
     return out
 
@@ -469,7 +501,7 @@ def apply_split_adjustment(stocks):
     單季序列重算。標記 splitAdj 供前端辨識、不重複調整。"""
     qcache = load_json("quarterly_history.json", {})
     quarters = sorted(qcache)
-    for code, splits in SPLIT_ADJ.items():
+    for code, splits in get_split_adj().items():
         s = stocks.get(code)
         if not s:
             continue
@@ -512,6 +544,7 @@ def apply_split_adjustment(stocks):
             if li >= 4 and adj[li - 4]:
                 s["epsYoY"] = round((adj[li] - adj[li - 4]) / adj[li - 4] * 100, 1)
         s["splitAdj"] = 1
+        s["splitApplied"] = [e[0] for e in splits]
 
 
 def fetch_dividends(stocks):
@@ -3842,6 +3875,8 @@ def fetch_fin_charts(stocks, history, data_date):
             out_stocks[code] = entry
     save_json_compact("fin_charts.json", {
         "splitAdj": 1,
+        "splitApplied": {c: [e[0] for e in evs]
+                         for c, evs in get_split_adj().items()},
         "updated": today.isoformat(), "quarters": show_q, "months": months,
         "instDates": idates, "stocks": out_stocks})
     cov = {k: sum(1 for e in out_stocks.values()

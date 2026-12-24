@@ -151,7 +151,7 @@ function concOf(s) {
    之上(興)櫃公司資訊」、證交所變更股票面額公告與公司重訊，倍數=
    變更前面額÷變更後面額；firstRestated 以季報累計 EPS 隱含股數跳變
    核對。pipeline 已調整的資料帶 splitAdj 標記，前端不重複調整。 */
-const SPLIT_ADJ = {
+let SPLIT_ADJ = {
   "2327": [["2025-08-25", 4, "2025Q3", 2024]],
   "3086": [["2026-04-20", 10, "2026Q1", 2025]],
   "3093": [["2022-12-12", 4, "2022Q4", 2021]],
@@ -173,13 +173,40 @@ const SPLIT_ADJ = {
   "8932": [["2024-09-09", 2, "2024Q3", 2023], ["2026-03-09", 2, "2025Q4", 2024]],
   "8937": [["2026-04-13", 4, "2026Q1", 2025]],
 };
-function splitAdjustEpsSeries(code, quarters, eps) {
-  const splits = SPLIT_ADJ[code];
+const SPLIT_SEED_DATES = {};
+for (const c in SPLIT_ADJ) SPLIT_SEED_DATES[c] = new Set(SPLIT_ADJ[c].map(e => e[0]));
+/* fq：自動偵測事件（data/splits.json，scripts/fetch_splits.py 定期抓
+   重訊/櫃買彈性面額/證交所預告表/基本資料面額快照）合併進 seed 名單，
+   seed 同檔同日優先；未生效事件不套用（生效日後自動生效，如騰雲6870
+   2026-12-28 1拆4），新拆股公司不再靠手動加名單。 */
+async function loadSplits() {
+  try {
+    const r = await fetch("data/splits.json?t=" + Date.now(), {cache: "no-store"});
+    if (!r.ok) return;
+    const d = await r.json();
+    const today = taipeiDateStr();
+    for (const code in (d.events || {})) {
+      const have = new Set((SPLIT_ADJ[code] || []).map(e => e[0]));
+      for (const ev of d.events[code]) {
+        if (ev.length >= 4 && ev[0] <= today && !have.has(ev[0]))
+          (SPLIT_ADJ[code] = SPLIT_ADJ[code] || []).push([ev[0], ev[1], ev[2], ev[3]]);
+      }
+      if (SPLIT_ADJ[code]) SPLIT_ADJ[code].sort((a, b) => a[0] < b[0] ? -1 : 1);
+    }
+  } catch (e) {}
+}
+
+function splitAdjustEpsSeries(code, quarters, eps, events) {
+  const splits = events || SPLIT_ADJ[code];
   if (!splits || !Array.isArray(eps)) return eps;
   const out = eps.slice();
   for (const [, factor, firstRestated] of splits) {
-    const fi = quarters.indexOf(firstRestated);
-    if (fi < 0) continue;
+    let fi = quarters.indexOf(firstRestated);
+    if (fi < 0) {
+      if (quarters.length && firstRestated > quarters[quarters.length - 1])
+        fi = quarters.length; // 重編季尚未入列：現有各季皆拆股前，全除
+      else continue; // 重編季早於序列：已是現行基準
+    }
     // 該季單季還原需用調整前同年累計（先算再除）
     let cumPrev = 0, cumOk = !firstRestated.endsWith("Q1");
     if (cumOk) {
@@ -190,13 +217,13 @@ function splitAdjustEpsSeries(code, quarters, eps) {
     }
     for (let i = 0; i < fi; i++)
       if (isNum(out[i])) out[i] = Math.round(out[i] / factor * 10000) / 10000;
-    if (cumOk && isNum(out[fi]))
+    if (cumOk && fi < out.length && isNum(out[fi]))
       out[fi] = Math.round((out[fi] + cumPrev * (1 - 1 / factor)) * 10000) / 10000;
   }
   return out;
 }
-function splitAdjustDivHistory(code, rows) {
-  const splits = SPLIT_ADJ[code];
+function splitAdjustDivHistory(code, rows, events) {
+  const splits = events || SPLIT_ADJ[code];
   if (!splits || !Array.isArray(rows)) return rows;
   return rows.map(r => {
     if (!Array.isArray(r) || !isNum(r[0])) return r;
@@ -211,8 +238,13 @@ function splitAdjustDivHistory(code, rows) {
 }
 function splitAdjustStocks(list) {
   for (const s of list || []) {
-    const splits = SPLIT_ADJ[s.code];
-    if (!splits || s.splitAdj) continue;
+    const all = SPLIT_ADJ[s.code];
+    if (!all) continue;
+    // pipeline 已套用的事件不重複；舊資料只有 splitAdj 旗標時視為 seed 已套用，
+    // 自動偵測的新事件仍要套用
+    const applied = s.splitApplied || (s.splitAdj ? all.filter(e => SPLIT_SEED_DATES[s.code] && SPLIT_SEED_DATES[s.code].has(e[0])).map(e => e[0]) : []);
+    const splits = all.filter(e => !applied.includes(e[0]));
+    if (!splits.length) continue;
     let f = 1;
     for (const [date, factor] of splits)
       if (s.dividendBoardDate && s.dividendBoardDate < date) f *= factor;
@@ -224,17 +256,26 @@ function splitAdjustStocks(list) {
         s.dividendYieldCalc = Math.round(annual / s.close * 10000) / 100;
     }
     s.splitAdj = 1;
+    s.splitApplied = [...applied, ...splits.map(e => e[0])];
   }
 }
 /* FIN 載入後以調整後 EPS 序列回填個股最新季 EPS/累計/年增，
    避免 stocks.json 拆股前後混算值（如寶雅單季 -14.75）留在畫面 */
 function splitPatchStockEps() {
-  if (typeof FIN === "undefined" || !FIN || FIN.splitAdj || !FIN.stocks) return;
+  if (typeof FIN === "undefined" || !FIN || !FIN.stocks) return;
   const quarters = FIN.quarters || [];
+  // pipeline 已套用事件（FIN.splitApplied；舊資料只有 splitAdj 旗標=seed 已套用）
+  // 不重複調整，自動偵測的新事件在 pipeline 重產前先由前端套用
+  FIN._splitApplied = FIN._splitApplied || {};
   for (const code in SPLIT_ADJ) {
+    const applied = FIN._splitApplied[code] ||
+      (FIN.splitApplied && FIN.splitApplied[code]) ||
+      (FIN.splitAdj && SPLIT_SEED_DATES[code] ? [...SPLIT_SEED_DATES[code]] : []);
+    const todo = SPLIT_ADJ[code].filter(e => !applied.includes(e[0]));
     const fe = FIN.stocks[code];
-    if (fe && Array.isArray(fe.eps))
-      fe.eps = splitAdjustEpsSeries(code, quarters, fe.eps);
+    if (todo.length && fe && Array.isArray(fe.eps))
+      fe.eps = splitAdjustEpsSeries(code, quarters, fe.eps, todo);
+    FIN._splitApplied[code] = [...applied, ...todo.map(e => e[0])];
   }
   FIN.splitAdj = 1;
   for (const s of STOCKS || []) {
@@ -253,11 +294,16 @@ function splitPatchStockEps() {
   }
 }
 function splitAdjustDivHist() {
-  if (typeof DIV_HIST === "undefined" || !DIV_HIST || DIV_HIST.splitAdj ||
-      !DIV_HIST.history) return;
-  for (const code in SPLIT_ADJ)
-    if (DIV_HIST.history[code])
-      DIV_HIST.history[code] = splitAdjustDivHistory(code, DIV_HIST.history[code]);
+  if (typeof DIV_HIST === "undefined" || !DIV_HIST || !DIV_HIST.history) return;
+  DIV_HIST._splitApplied = DIV_HIST._splitApplied || {};
+  for (const code in SPLIT_ADJ) {
+    const applied = DIV_HIST._splitApplied[code] || [];
+    const todo = SPLIT_ADJ[code].filter(e => !applied.includes(e[0]));
+    if (todo.length && DIV_HIST.history[code])
+      DIV_HIST.history[code] =
+        splitAdjustDivHistory(code, DIV_HIST.history[code], todo);
+    DIV_HIST._splitApplied[code] = [...applied, ...todo.map(e => e[0])];
+  }
   DIV_HIST.splitAdj = 1;
 }
 
@@ -1492,6 +1538,7 @@ async function loadData() {
         .then(r => r.ok ? r.json() : {}).catch(() => ({}))
     ]);
     MARKET = m; STOCKS = s.stocks || []; META = s.meta || m.meta || {};
+    await loadSplits();
     splitAdjustStocks(STOCKS);
     applyAccumulation(STOCKS, bc || {});
   } catch (e) {
@@ -1536,7 +1583,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261224fp";
+const APP_VERSION = "20261224fq";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1579,7 +1626,8 @@ async function refreshCoreData(force) {
     const label = lastScreen && lastScreen.label;
     const sort = {...chipSort}, open = new Set(chipOpen);
     MARKET = mj; STOCKS = sj.stocks || []; META = newMeta;
-    splitAdjustStocks(STOCKS); splitPatchStockEps();
+    await loadSplits();
+    splitAdjustStocks(STOCKS); splitPatchStockEps(); splitAdjustDivHist();
     if (typeof RSI5_CACHE !== "undefined") RSI5_CACHE.clear();
     $("#meta-line").textContent =
       (META.sample ? "目前為範例資料，執行 GitHub Actions 更新後會換成真實盤後資料。" : "")
