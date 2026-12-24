@@ -1,0 +1,88 @@
+name: 加權與台指期即時K線更新
+
+# 台灣時間週一至五盤中每 5 分鐘（09:00-13:55）更新當天K線，
+# 收盤後 14:00 再補最後一筆。GitHub 排程可能延遲數分鐘。
+on:
+  schedule:
+    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 1-5 * * 1-5"
+    - cron: "2 6 * * 1-5"  # 台北14:02 收盤最後一筆（錯開整點）
+    # 台指期夜盤備援（台北 15:00-05:00 = UTC 07:00-21:00，每 15 分鐘；前端另每30秒直抓）
+    - cron: "3,18,33,48 7-21 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: intraday
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  intraday:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/fetch_intraday.py && python3 scripts/fetch_futures.py
+      # 夜盤時段（台北 15:00–05:00）彙整文章同步重產，夜盤數字跟著最新價更新
+      - run: |
+          H=$(TZ=Asia/Taipei date +%H)
+          if [ "$H" -ge 15 ] || [ "$H" -lt 5 ]; then python3 scripts/make_digest.py; else echo "非夜盤時段，不重產彙整"; fi
+        continue-on-error: true
+      - run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          # commit/push 衝突自動重試（2026-12-22 dq）：執行期間若有其他 commit
+          # 先進 repo（上傳更新包、其他 bot），pull --rebase/push 可能失敗；
+          # 舊版只試一次就整輪作廢（12/22 09:34 那輪抓取全成功、最後 commit
+          # 步驟失敗，家數差補值因此沒進站）。改為最多試 3 次：失敗時保留
+          # 本輪產出的檔案、同步到最新 origin/main 後還原再 commit/push；
+          # 只還原本輪實際產出/刪除的檔案，其他 bot 的檔案不蓋回去。
+          git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json data/live_quotes.json data/stock_intraday.json || git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json
+          if git diff --cached --quiet; then
+            echo "分時無變動，略過 commit"
+            exit 0
+          fi
+          SNAP="$(mktemp -d)"
+          git diff --cached --name-only --diff-filter=ACMR > "$SNAP.files"
+          git diff --cached --name-only --diff-filter=D > "$SNAP.deleted"
+          while IFS= read -r f; do
+            if [ -n "$f" ]; then
+              mkdir -p "$SNAP/$(dirname "$f")"
+              cp "$f" "$SNAP/$f"
+            fi
+          done < "$SNAP.files"
+          MSG="data: 加權與台指期分時走勢"
+          for i in 1 2 3; do
+            git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json data/live_quotes.json data/stock_intraday.json || git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json
+            if git diff --cached --quiet; then
+              echo "最新版已含相同資料，略過 commit"
+              exit 0
+            fi
+            git commit -m "$MSG"
+            if git pull --rebase && git push; then
+              echo "commit/push 成功（第 $i 次嘗試）"
+              exit 0
+            fi
+            echo "commit/push 第 $i 次失敗（執行期間有其他 commit 進 repo），同步最新版後還原本輪產出重試"
+            git rebase --abort || true
+            git fetch origin
+            git reset --hard origin/main
+            ORIGIN_DATA="$(mktemp -d)"
+            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
+            if [ -s "$SNAP.files" ]; then
+              cp -a "$SNAP"/. ./
+            fi
+            while IFS= read -r f; do
+              if [ -n "$f" ]; then
+                rm -f "$f"
+              fi
+            done < "$SNAP.deleted"
+            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
+            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
+          done
+          echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
+          exit 1

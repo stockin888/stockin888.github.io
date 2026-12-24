@@ -1513,10 +1513,18 @@ def record_holdings_snapshot(stocks, history, data_date):
     for d, snap in foreign_by_date.items():
         if len(snap) >= SNAPSHOT_MIN_CODES:
             # 合併不覆蓋：單次抓取可能只有上市或上櫃，覆蓋會把另一半洗成空白
-            history.setdefault("foreign", {}).setdefault(d, {}).update(snap)
+            _fd = history.get("foreign")
+            if not isinstance(_fd, dict): _fd = history["foreign"] = {}
+            _fs = _fd.get(d)
+            if not isinstance(_fs, dict): _fs = _fd[d] = {}
+            _fs.update(snap)
     for d, snap in holders_by_date.items():
         if len(snap) >= SNAPSHOT_MIN_CODES:
-            history.setdefault("holders", {}).setdefault(d, {}).update(snap)
+            _hd = history.get("holders")
+            if not isinstance(_hd, dict): _hd = history["holders"] = {}
+            _hs = _hd.get(d)
+            if not isinstance(_hs, dict): _hs = _hd[d] = {}
+            _hs.update(snap)
     prune_holdings_history(history)
 
 
@@ -1553,7 +1561,7 @@ def _prev_snapshot(snapshots, current_date, target_days=30, min_gap=21, max_gap=
     best = None
     for dstr, snap in snapshots.items():
         d = parse_iso_date(dstr)
-        if not d:
+        if not d or not isinstance(snap, dict):
             continue
         gap = (cur - d).days
         if min_gap <= gap <= max_gap:
@@ -1575,11 +1583,11 @@ def backfill_foreign_prev_month(history, data_date):
     prev_date, prev_snap = _prev_snapshot(history.get("foreign") or {}, data_date)
     if prev_date:
         # 已有快照但可能只有上市（舊版上櫃全缺）：補上櫃後才算齊
-        if len(prev_snap) >= 1800:
+        if prev_snap and len(prev_snap) >= 1800:
             return
         try:
             _d, otc = fetch_tpex_qfii_history(parse_iso_date(prev_date))
-            prev_snap.update(otc)
+            (prev_snap if isinstance(prev_snap, dict) else {}).update(otc)
             print(f"[ok] 外資持股比上月快照補上櫃（{prev_date}，共 {len(prev_snap)} 檔）")
         except Exception as e:
             print(f"[warn] 上櫃外資上月回補失敗：{e}", file=sys.stderr)
@@ -1615,7 +1623,7 @@ def _prev_snapshot_for_code(snapshots, current_date, code, target_days=30, min_g
     best = None
     for dstr, snap in snapshots.items():
         d = parse_iso_date(dstr)
-        if not d or code not in snap:
+        if not d or not isinstance(snap, dict) or snap.get(code) is None:
             continue
         gap = (cur - d).days
         if min_gap <= gap <= max_gap:
@@ -1639,7 +1647,7 @@ def apply_holdings_comparison(stocks, history):
             prev_date, snap = _prev_snapshot_for_code(
                 history.get("foreign") or {},
                 s.get("foreignHoldingDate") or "", code)
-            if snap and code in snap:
+            if snap and snap.get(code) is not None:
                 s["foreignHoldingPrevRatio"] = snap[code]
                 s["foreignHoldingPrevDate"] = prev_date
             if s.get("foreignHoldingPrevRatio") is not None:
@@ -1649,10 +1657,11 @@ def apply_holdings_comparison(stocks, history):
             prev_date, snap = _prev_snapshot_for_code(
                 history.get("holders") or {}, s.get("holderDate") or "", code,
                 target_days=28, min_gap=21, max_gap=42)
-            if snap and code in snap:
-                s["bigHolder400PrevRatio"] = snap[code][0]
-                if len(snap[code]) > 1 and snap[code][1] is not None:
-                    s["bigHolder1000PrevRatio"] = snap[code][1]
+            _pv = snap.get(code) if snap else None
+            if isinstance(_pv, (list, tuple)) and _pv and _pv[0] is not None:
+                s["bigHolder400PrevRatio"] = _pv[0]
+                if len(_pv) > 1 and _pv[1] is not None:
+                    s["bigHolder1000PrevRatio"] = _pv[1]
                 s["holderPrevDate"] = prev_date
             if s.get("bigHolder400PrevRatio") is not None:
                 s["bigHolder400ChangePp"] = round(
@@ -1665,11 +1674,12 @@ def apply_holdings_comparison(stocks, history):
             cur_d = parse_iso_date(s.get("holderDate") or "")
             if cur_d:
                 cands = [(d, snap) for d, snap in (history.get("holders") or {}).items()
-                         if code in snap and parse_iso_date(d) and 3 <= (cur_d - parse_iso_date(d)).days <= 21]
+                         if isinstance(snap, dict) and isinstance(snap.get(code), (list, tuple)) and snap[code] and parse_iso_date(d) and 3 <= (cur_d - parse_iso_date(d)).days <= 21]
                 if cands:
                     wd, wsnap = max(cands, key=lambda x: x[0])
-                    if code in wsnap:
-                        w = wsnap[code]; s["holderWeekPrevDate"] = wd
+                    w = wsnap.get(code) if isinstance(wsnap, dict) else None
+                    if isinstance(w, (list, tuple)) and w:
+                        s["holderWeekPrevDate"] = wd
                         if w[0] is not None:
                             s["bigHolder400WeekChangePp"] = round(s["bigHolder400Ratio"] - w[0], 2)
                         if len(w) > 1 and w[1] is not None and s.get("bigHolder1000Ratio") is not None:
@@ -3036,7 +3046,9 @@ def fetch_directors_bulk(stocks, history):
             totals[code] = totals.get(code, 0) + (num(r.get("目前持股")) or 0)
         if not ym:
             continue
-        snap = directors.setdefault(ym, {})
+        snap = directors.get(ym)
+        if not isinstance(snap, dict):
+            snap = directors[ym] = {}
         for code, total in totals.items():
             s = stocks.get(code)
             if code in snap or not s or not s.get("sharesOutstanding"):
@@ -3067,18 +3079,18 @@ def backfill_holdings_monthly(stocks, history, data_date):
     def missing_count(s):
         code = s["code"]; n = 0
         if not is_etf_code(code):  # ETF 無董監，不列入（否則永遠補不完、排擠個股）
-            n += sum(code not in directors.get(f"{y}-{m:02d}", {}) for y, m in director_months)
+            n += sum(code not in (directors.get(f"{y}-{m:02d}") or {}) for y, m in director_months)
         for ymd in tdcc_date.values():
-            if code not in holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", {}):
+            if code not in (holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}") or {}):
                 n += 1
         return n
     def complete(code):
         s = stocks.get(code) or {}
-        if not is_etf_code(code) and any(code not in directors.get(f"{y}-{m:02d}", {})
+        if not is_etf_code(code) and any(code not in (directors.get(f"{y}-{m:02d}") or {})
                for y, m in director_months):
             return False
         for ym, ymd in tdcc_date.items():
-            snap = holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", {})
+            snap = holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}") or {}
             if code not in snap:
                 return False
         return True
