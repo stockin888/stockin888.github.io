@@ -41,7 +41,7 @@ jobs:
           # 步驟失敗，家數差補值因此沒進站）。改為最多試 3 次：失敗時保留
           # 本輪產出的檔案、同步到最新 origin/main 後還原再 commit/push；
           # 只還原本輪實際產出/刪除的檔案，其他 bot 的檔案不蓋回去。
-          git add -A -- data/calendar.json data/digest.json data/splits.json
+          git add -A -- data/calendar.json data/digest.json data/splits.json || git add -A -- data/calendar.json data/digest.json
           if git diff --cached --quiet; then
             echo "重訊無變動，略過 commit"
             exit 0
@@ -57,7 +57,7 @@ jobs:
           done < "$SNAP.files"
           MSG="data: 重訊行事曆更新"
           for i in 1 2 3; do
-            git add -A -- data/calendar.json data/digest.json data/splits.json
+            git add -A -- data/calendar.json data/digest.json data/splits.json || git add -A -- data/calendar.json data/digest.json
             if git diff --cached --quiet; then
               echo "最新版已含相同資料，略過 commit"
               exit 0
