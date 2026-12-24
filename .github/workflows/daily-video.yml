@@ -25,7 +25,7 @@ jobs:
       with:
         python-version: '3.12'
     - id: guard
-      run: "TODAY=\"$(TZ=Asia/Taipei date +%F)\"\nif [ \"${{ github.event_name }}\" = \"schedule\" ] && \\\n   [ \"$(TZ=Asia/Taipei date +%H)\" -ge 23 ] && \\\n   python3 -c \"import json,sys; m=json.load(open('data/video.json'));\\ sys.exit(0 if m.get('date')=='$TODAY' and m.get('status')=='ready' else 1)\" 2>/dev/null; then\n  echo \"今日影片已 ready，補產輪跳過\"\n  echo \"skip=1\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"skip=0\" >>\\ \"$GITHUB_OUTPUT\"\nfi"
+      run: "TODAY=\"$(TZ=Asia/Taipei date +%F)\"\nif [ \"${{ github.event_name }}\" = \"schedule\" ] && \\\n        [ \"$(TZ=Asia/Taipei date +%H)\" -ge 23 ] && \\\n        python3 -c \"import json,sys; m=json.load(open('data/video.json'));\ sys.exit(0 if m.get('date')=='$TODAY' and m.get('status')=='ready' else 1)\" 2>/dev/null; then\n  echo \"今日影片已 ready，補產輪跳過\"\n  echo \"skip=1\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"skip=0\" >>\ \"$GITHUB_OUTPUT\"\nfi"
     - if: steps.guard.outputs.skip != '1'
       run: 'sudo apt-get update -qq
 
