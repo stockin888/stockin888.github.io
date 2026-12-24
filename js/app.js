@@ -1563,7 +1563,12 @@ async function refreshDigest(forceRender) {
   } catch (e) { return false; }
 }
 async function loadDigest() {
+  // 每月大戶持股表要讀 holdings_monthly：與彙整平行先抓，
+  // 不等 K線/財報等大檔，避免彙整先畫出全「—」的空白表（6588 截圖）。
+  const holdingsReady = loadHoldingsMonthly().catch(() => null);
   await refreshDigest(true);
+  await holdingsReady;
+  renderDigest();
   try {
     const vr = await fetch("data/video.json", {cache: "no-cache"});
     VIDEO_MANIFEST = vr.ok ? await vr.json() : null;
@@ -1579,7 +1584,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261224fw";
+const APP_VERSION = "20261224ga";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -5898,6 +5903,10 @@ function digestKlineSvg(code) {
 /* 彙整策略股：右 每月大戶持股直立式表格（照截圖：年度/月份｜外資｜董監｜400張以上，
    月份新到舊逐列；缺值顯示「—」，不推估補值） */
 function digestHoldingsTableHtml(code) {
+  if (!HOLDINGS_M) {
+    loadHoldingsMonthly().catch(() => {});
+    return '<p class="hint">每月大戶持股載入中…</p>';
+  }
   const h = monthlyHoldings(code);
   const etf = isEtfStock(STOCKS.find(x => x.code === code) || {code});
   const cell = v => isNum(v) ? fmt(v) + "%" : "—";
@@ -10529,15 +10538,31 @@ document.addEventListener("click", (e) => {
 
 /* ================= 個股詳情：K線＋均線＋量分布＋大戶持股變化 ================= */
 let KLINE = null, HOLDINGS_M = null, DIV_HIST = null, FIN = null, PER_HIST = null, PROFILE = null, BIZ = null, IR = null, detailCode = null, detailDays = 260, prevView = "screener";
+let holdingsPromise = null;
+/* 每月大戶持股獨立載入：失敗/空檔不快取成空物件（舊版抓失敗一次就整站
+   永遠空白），下次呼叫自動重抓；載到後若彙整已先畫，重畫彙整補上數字。 */
+function loadHoldingsMonthly() {
+  if (HOLDINGS_M) return Promise.resolve(HOLDINGS_M);
+  if (holdingsPromise) return holdingsPromise;
+  holdingsPromise = (async () => {
+    const r = await fetch("data/holdings_monthly.json?t=" + Date.now(), {cache: "no-store"});
+    if (!r.ok) throw new Error("holdings_monthly " + r.status);
+    const d = await r.json();
+    if (!d || !Object.keys(d.foreign || {}).length)
+      throw new Error("holdings_monthly empty");
+    HOLDINGS_M = d;
+    if (typeof DIGEST !== "undefined" && DIGEST && DIGEST.summary) renderDigest();
+    return d;
+  })().catch(e => { holdingsPromise = null; throw e; });
+  return holdingsPromise;
+}
 async function loadDetailData() {
-  if (!KLINE) {
+  // 各檔平行載入，holdings 不被 K線/財報大檔擋住
+  const jobs = [loadHoldingsMonthly().catch(() => null)];
+  if (!KLINE) jobs.push((async () => {
     try { KLINE = await (await fetch("data/kline.json", {cache: "no-cache"})).json(); }
     catch (e) { KLINE = {dates: [], series: {}}; }
-  }
-  if (!HOLDINGS_M) {
-    try { HOLDINGS_M = await (await fetch("data/holdings_monthly.json", {cache: "no-cache"})).json(); }
-    catch (e) { HOLDINGS_M = {foreign: {}, holders: {}}; }
-  }
+  })());
   if (!FIN) {
     try { FIN = await (await fetch("data/fin_charts.json", {cache: "no-cache"})).json(); }
     catch (e) { FIN = {stocks: {}}; }
@@ -10573,6 +10598,7 @@ async function loadDetailData() {
     try { IR = await (await fetch("data/ir_conferences.json", {cache: "no-cache"})).json(); }
     catch (e) { IR = {stocks: {}, monthsCovered: [], coveredCodes: 0}; }
   }
+  await Promise.all(jobs);
 }
 function showView(name) {
   if (!canView(name)) name = "home";
@@ -10972,6 +10998,14 @@ function drawDetailChart() {
     (seg.length < detailDays + 239 ? "；長均線完整顯示需顯示天數＋239 日連續歷史，自動回補中" : "");
 }
 function renderDetailHoldings(s) {
+  if (!HOLDINGS_M) {
+    $("#detail-holdings").innerHTML =
+      '<tbody><tr><td class="hint">每月大戶持股載入中…</td></tr></tbody>';
+    loadHoldingsMonthly().then(() => {
+      if (detailCode === s.code) renderDetailHoldings(s);
+    }).catch(() => {});
+    return;
+  }
   const etf = isEtfStock(s);
   const {months, foreign, directors, big400: big} = monthlyHoldings(s.code, META.dataDate);
   const cell = v => isNum(v) ? fmt(v) + "%" : "—";

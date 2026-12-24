@@ -3077,21 +3077,25 @@ def backfill_holdings_monthly(stocks, history, data_date):
     director_months = [(y, m) for y, m in months
                        if cur and (cur.year - y) * 12 + cur.month - m >= 1]
     def missing_count(s):
+        # null 是舊版查無時寫入的毒值（寫了就被當完成、永不重補，
+        # 董監 2026-09/10 覆蓋因此只剩約 650 檔）：null 一律算缺、下輪重抓。
         code = s["code"]; n = 0
         if not is_etf_code(code):  # ETF 無董監，不列入（否則永遠補不完、排擠個股）
-            n += sum(code not in (directors.get(f"{y}-{m:02d}") or {}) for y, m in director_months)
+            n += sum((directors.get(f"{y}-{m:02d}") or {}).get(code) is None
+                     for y, m in director_months)
         for ymd in tdcc_date.values():
-            if code not in (holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}") or {}):
+            if (holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}") or {}).get(code) is None:
                 n += 1
         return n
     def complete(code):
         s = stocks.get(code) or {}
-        if not is_etf_code(code) and any(code not in (directors.get(f"{y}-{m:02d}") or {})
-               for y, m in director_months):
+        if not is_etf_code(code) and any(
+                (directors.get(f"{y}-{m:02d}") or {}).get(code) is None
+                for y, m in director_months):
             return False
         for ym, ymd in tdcc_date.items():
             snap = holders.get(f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}") or {}
-            if code not in snap:
+            if snap.get(code) is None:
                 return False
         return True
     budget = _cap("HOLDINGS_BACKFILL_STOCKS", 150, 1200)
@@ -3111,31 +3115,34 @@ def backfill_holdings_monthly(stocks, history, data_date):
         for y, m in months:
             key = f"{y}-{m:02d}"
             age = (cur.year - y) * 12 + cur.month - m if cur else 99
-            if age >= 1 and not is_etf_code(code) and code not in directors.setdefault(key, {}):
+            if age >= 1 and not is_etf_code(code) and \
+                    directors.setdefault(key, {}).get(code) is None:
                 try:
                     ratio = fetch_director_ratio(
                         code, s.get("market"), y, m, s.get("sharesOutstanding"))
                 except Exception:
                     pass  # 失敗不寫入，下輪重試
                 else:
-                    # 上月可能尚未申報：查無不寫入，避免之後永遠不補
-                    if ratio is not None or age >= 2:
+                    # 查無（含上月尚未申報）不寫 null：寫了會被當完成永不重補
+                    if ratio is not None:
                         directors[key][code] = ratio
                     got_d += ratio is not None
             ymd = tdcc_date.get((y, m))
             if ymd:
                 dkey = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}"
-                if code not in holders.setdefault(dkey, {}):
+                if holders.setdefault(dkey, {}).get(code) is None:
                     try:
                         if not hasattr(local, "tdcc"):
                             local.tdcc = _TdccSession()
-                        holders[dkey][code] = local.tdcc.query(code, ymd)
+                        got = local.tdcc.query(code, ymd)
+                        if got is not None:  # 查無不寫 null，下輪重試
+                            holders[dkey][code] = got
                     except Exception:
                         local.tdcc = None
                         if hasattr(local, "tdcc"):
                             del local.tdcc
                     else:
-                        got_h += holders[dkey][code] is not None
+                        got_h += holders[dkey].get(code) is not None
         return got_d, got_h
     # 每輪時間上限，避免回補拖住盤後資料更新排程；未補完下輪續補
     cap = _cap("HOLDINGS_BACKFILL_SECONDS", 120, 2700)
@@ -3216,6 +3223,13 @@ def export_holdings_monthly(holdings_history, data_date, stocks=None):
             backfill_holdings_monthly(stocks, holdings_history, data_date)
         except Exception as e:
             print(f"[warn] 董監/400張回補失敗：{e}", file=sys.stderr)
+    # 手動補董監月值（manual_override directorsMonthly）：官方/回補未到時
+    # 先補上，之後回補抓到同月值不覆蓋（同值或官方為準皆可，缺值才填）。
+    _dirs = holdings_history.setdefault("directors", {})
+    for _code, _ov in load_json("manual_override.json", {}).items():
+        for _ym, _v in ((_ov or {}).get("directorsMonthly") or {}).items():
+            if isinstance(_v, (int, float)) and _dirs.setdefault(_ym, {}).get(_code) is None:
+                _dirs[_ym][_code] = _v
     save_json_compact("holdings_history.json", holdings_history)
     save_json_compact("holdings_monthly.json",
                       {"foreign": foreign, "holders": holdings_history.get("holders") or {},
