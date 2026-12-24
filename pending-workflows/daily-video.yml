@@ -1,0 +1,42 @@
+name: 每日彙整重點短片（22:00）
+'on':
+  schedule:
+  - cron: 2 14 * * *
+  - cron: 7 15 * * *
+  workflow_dispatch: null
+concurrency:
+  group: daily-video
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  daily-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        repository: stockin888/a-plus-secret-lab
+        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        path: .private
+    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - id: guard
+      run: "TODAY=\"$(TZ=Asia/Taipei date +%F)\"\nif [ \"${{ github.event_name }}\" = \"schedule\" ] && \\\n   [ \"$(TZ=Asia/Taipei date +%H)\" -ge 23 ] && \\\n   python3 -c \"import json,sys; m=json.load(open('data/video.json'));\
+        \ sys.exit(0 if m.get('date')=='$TODAY' and m.get('status')=='ready' else 1)\" 2>/dev/null; then\n  echo \"今日影片已 ready，補產輪跳過\"\n  echo \"skip=1\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"skip=0\" >>\
+        \ \"$GITHUB_OUTPUT\"\nfi"
+    - if: steps.guard.outputs.skip != '1'
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq ffmpeg fonts-noto-cjk'
+    - if: steps.guard.outputs.skip != '1'
+      run: pip install --quiet edge-tts pillow
+    - if: steps.guard.outputs.skip != '1'
+      run: python3 .private/scripts/make_digest_video.py
+    - if: steps.guard.outputs.skip != '1'
+      run: python3 .private/scripts/make_digest_video.py --cleanup-only
+    - run: 'bash .private/scripts/commit_data.sh "data: 每日彙整重點短片 $(TZ=Asia/Taipei date +%F) [skip ci]" videos/ data/video.json data/weekend_snapshot.json'
+      if: steps.guard.outputs.skip != '1'

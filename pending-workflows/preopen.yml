@@ -1,0 +1,33 @@
+name: 每日開盤前重點（隔夜美股）
+'on':
+  schedule:
+  - cron: 7,22,37,52 13-21 * * 1-5
+  - cron: 32,47 23 * * 0-4
+  - cron: 2,17,32 0 * * 1-5
+  push:
+    paths:
+    - .github/workflows/preopen.yml
+    - scripts/make_preopen.py
+  workflow_dispatch: null
+concurrency:
+  group: preopen
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  preopen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        repository: stockin888/a-plus-secret-lab
+        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        path: .private
+    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: python3 .private/scripts/make_preopen.py
+    - run: 'bash .private/scripts/commit_data.sh "data: 每日開盤前重點（隔夜美股）" data/preopen.json'

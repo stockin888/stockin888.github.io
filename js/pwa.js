@@ -1,54 +1,8 @@
-/* PWA：註冊 service worker＋「安裝App」按鈕（Android/桌機 Chrome 跳系統安裝；iOS 顯示加入主畫面步驟） */
-(function () {
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").then(function (reg) {
-        if (reg) reg.update().catch(function () {});
-      }).catch(function () {});
-      var swReloaded = false;
-      navigator.serviceWorker.addEventListener("controllerchange", function () {
-        if (swReloaded) return;
-        try {
-          if (sessionStorage.getItem("sw-reloaded") === "1") return;
-          sessionStorage.setItem("sw-reloaded", "1");
-        } catch (e) {}
-        swReloaded = true;
-        location.reload();
-      });
-    });
-  }
+(function(){"serviceWorker"in navigator&&window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(a){a&&a.update().catch(function(){})}).catch(function(){});var t=!1;navigator.serviceWorker.addEventListener("controllerchange",function(){if(!t){try{if(sessionStorage.getItem("sw-reloaded")==="1")return;sessionStorage.setItem("sw-reloaded","1")}catch{}t=!0,location.reload()}})});var n=document.getElementById("btn-install");if(n){var i=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===!0;if(!i){var e=null;window.addEventListener("beforeinstallprompt",function(t){t.preventDefault(),e=t,n.hidden=!1}),window.addEventListener("appinstalled",function(){e=null,n.hidden=!0});var r=/iphone|ipad|ipod/i.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;r&&(n.hidden=!1),n.addEventListener("click",function(){if(e){e.prompt(),e.userChoice.then(function(){e=null});return}if(r){alert(`\u628A888\u6A5F\u5668\u4EBA\u52A0\u5230\u4E3B\u756B\u9762\uFF08\u50CFApp\u4E00\u6A23\u7528\uFF09\uFF1A
 
-  var btn = document.getElementById("btn-install");
-  if (!btn) return;
+1. \u7528 Safari \u958B\u555F\u672C\u7AD9
+2. \u9EDE\u4E0B\u65B9\u300C\u5206\u4EAB\u300D\u6309\u9215\uFF08\u65B9\u6846\u52A0\u7BAD\u982D\uFF09
+3. \u9078\u300C\u52A0\u5165\u4E3B\u756B\u9762\u300D
+4. \u9EDE\u300C\u65B0\u589E\u300D
 
-  var standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-  if (standalone) return; /* 已用 App 模式開啟，不顯示安裝按鈕 */
-
-  var deferred = null;
-  window.addEventListener("beforeinstallprompt", function (e) {
-    e.preventDefault();
-    deferred = e;
-    btn.hidden = false;
-  });
-  window.addEventListener("appinstalled", function () {
-    deferred = null;
-    btn.hidden = true;
-  });
-
-  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (isIOS) btn.hidden = false; /* iOS Safari 沒有安裝事件，靠手動加入主畫面 */
-
-  btn.addEventListener("click", function () {
-    if (deferred) {
-      deferred.prompt();
-      deferred.userChoice.then(function () { deferred = null; });
-      return;
-    }
-    if (isIOS) {
-      alert("把888機器人加到主畫面（像App一樣用）：\n\n1. 用 Safari 開啟本站\n2. 點下方「分享」按鈕（方框加箭頭）\n3. 選「加入主畫面」\n4. 點「新增」\n\n之後從主畫面圖示開啟，就是全螢幕 App 模式。");
-      return;
-    }
-    alert("安裝App：請用 Chrome 開啟本站，點網址列右邊的「安裝」圖示，或選單（⋮）→「安裝應用程式／加到主畫面」。");
-  });
-})();
+\u4E4B\u5F8C\u5F9E\u4E3B\u756B\u9762\u5716\u793A\u958B\u555F\uFF0C\u5C31\u662F\u5168\u87A2\u5E55 App \u6A21\u5F0F\u3002`);return}alert("\u5B89\u88DDApp\uFF1A\u8ACB\u7528 Chrome \u958B\u555F\u672C\u7AD9\uFF0C\u9EDE\u7DB2\u5740\u5217\u53F3\u908A\u7684\u300C\u5B89\u88DD\u300D\u5716\u793A\uFF0C\u6216\u9078\u55AE\uFF08\u22EE\uFF09\u2192\u300C\u5B89\u88DD\u61C9\u7528\u7A0B\u5F0F\uFF0F\u52A0\u5230\u4E3B\u756B\u9762\u300D\u3002")})}}})();
