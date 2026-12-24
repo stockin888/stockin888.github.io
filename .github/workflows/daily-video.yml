@@ -1,42 +1,122 @@
 name: 每日彙整重點短片（22:00）
-'on':
+
+# 台灣時間每天 22:02（UTC 14:02，錯開整點；含週末假日）依 data/digest.json 產生重點短片，
+# 23:07 補產一輪：22:02 那輪失敗/彙整未就緒時補上，已產好則跳過不重產。
+# 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json；也可手動觸發。
+# 週六/日（及休市日）產週末回顧版：本週 vs 上週變化＋週五收盤後國際市場，
+# 不重述週五盤勢；策略週快照 data/weekend_snapshot.json 一併 commit 供下週比較。
+# 產片後自動清理超過 7 天的舊影片（自動版與 custom 自製版，只保留最近 7 天），
+# 避免 videos/ 佔用 repo 與 GitHub Pages 容量無限累積。
+on:
   schedule:
-  - cron: 2 14 * * *
-  - cron: 7 15 * * *
-  workflow_dispatch: null
+    - cron: "2 14 * * *"
+    - cron: "7 15 * * *"  # 台北23:07 補產（已 ready 跳過）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 concurrency:
   group: daily-video
   cancel-in-progress: false
-permissions:
-  contents: write
+
 jobs:
   daily-video:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/checkout@v4
-      with:
-        repository: stockin888/a-plus-secret-lab
-        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
-        path: .private
-    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.12'
-    - id: guard
-      run: "TODAY=\"$(TZ=Asia/Taipei date +%F)\"\nif [ \"${{ github.event_name }}\" = \"schedule\" ] && \\\n   [ \"$(TZ=Asia/Taipei date +%H)\" -ge 23 ] && \\\n   python3 -c \"import json,sys; m=json.load(open('data/video.json'));\
-        \ sys.exit(0 if m.get('date')=='$TODAY' and m.get('status')=='ready' else 1)\" 2>/dev/null; then\n  echo \"今日影片已 ready，補產輪跳過\"\n  echo \"skip=1\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo \"skip=0\" >>\
-        \ \"$GITHUB_OUTPUT\"\nfi"
-    - if: steps.guard.outputs.skip != '1'
-      run: 'sudo apt-get update -qq
+      - name: 取出程式碼
+        uses: actions/checkout@v4
 
-        sudo apt-get install -y -qq ffmpeg fonts-noto-cjk'
-    - if: steps.guard.outputs.skip != '1'
-      run: pip install --quiet edge-tts pillow
-    - if: steps.guard.outputs.skip != '1'
-      run: python3 .private/scripts/make_digest_video.py
-    - if: steps.guard.outputs.skip != '1'
-      run: python3 .private/scripts/make_digest_video.py --cleanup-only
-    - run: 'bash .private/scripts/commit_data.sh "data: 每日彙整重點短片 $(TZ=Asia/Taipei date +%F) [skip ci]" videos/ data/video.json data/weekend_snapshot.json'
-      if: steps.guard.outputs.skip != '1'
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 補產守門（今日影片已 ready 則跳過後續步驟）
+        id: guard
+        run: |
+          TODAY="$(TZ=Asia/Taipei date +%F)"
+          if [ "${{ github.event_name }}" = "schedule" ] && \
+             [ "$(TZ=Asia/Taipei date +%H)" -ge 23 ] && \
+             python3 -c "import json,sys; m=json.load(open('data/video.json')); sys.exit(0 if m.get('date')=='$TODAY' and m.get('status')=='ready' else 1)" 2>/dev/null; then
+            echo "今日影片已 ready，補產輪跳過"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 安裝 ffmpeg 與中文字型
+        if: steps.guard.outputs.skip != '1' 
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
+
+      - name: 安裝旁白與繪圖套件
+        if: steps.guard.outputs.skip != '1'
+        run: pip install --quiet edge-tts pillow
+
+      - name: 產生重點短片（讀 data/digest.json）
+        if: steps.guard.outputs.skip != '1'
+        run: python3 scripts/make_digest_video.py
+
+      - name: 清理超過 7 天的舊影片（保留最近 7 天）
+        if: steps.guard.outputs.skip != '1'
+        run: python3 scripts/make_digest_video.py --cleanup-only
+
+      - name: 若影片/manifest 有變動則 commit 回 repo
+        if: steps.guard.outputs.skip != '1'
+        run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          # commit/push 衝突自動重試（2026-12-22 dq）：執行期間若有其他 commit
+          # 先進 repo（上傳更新包、其他 bot），pull --rebase/push 可能失敗；
+          # 舊版只試一次就整輪作廢（12/22 09:34 那輪抓取全成功、最後 commit
+          # 步驟失敗，家數差補值因此沒進站）。改為最多試 3 次：失敗時保留
+          # 本輪產出的檔案、同步到最新 origin/main 後還原再 commit/push；
+          # 只還原本輪實際產出/刪除的檔案，其他 bot 的檔案不蓋回去。
+          git add -A -- videos/ data/video.json data/weekend_snapshot.json
+          if git diff --cached --quiet; then
+            echo "影片無變動，略過 commit"
+            exit 0
+          fi
+          SNAP="$(mktemp -d)"
+          git diff --cached --name-only --diff-filter=ACMR > "$SNAP.files"
+          git diff --cached --name-only --diff-filter=D > "$SNAP.deleted"
+          while IFS= read -r f; do
+            if [ -n "$f" ]; then
+              mkdir -p "$SNAP/$(dirname "$f")"
+              cp "$f" "$SNAP/$f"
+            fi
+          done < "$SNAP.files"
+          MSG="data: 每日彙整重點短片 $(TZ=Asia/Taipei date +%F) [skip ci]"
+          for i in 1 2 3; do
+            git add -A -- videos/ data/video.json data/weekend_snapshot.json
+            if git diff --cached --quiet; then
+              echo "最新版已含相同資料，略過 commit"
+              exit 0
+            fi
+            git commit -m "$MSG"
+            if git pull --rebase && git push; then
+              echo "commit/push 成功（第 $i 次嘗試）"
+              exit 0
+            fi
+            echo "commit/push 第 $i 次失敗（執行期間有其他 commit 進 repo），同步最新版後還原本輪產出重試"
+            git rebase --abort || true
+            git fetch origin
+            git reset --hard origin/main
+            ORIGIN_DATA="$(mktemp -d)"
+            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
+            if [ -s "$SNAP.files" ]; then
+              cp -a "$SNAP"/. ./
+            fi
+            while IFS= read -r f; do
+              if [ -n "$f" ]; then
+                rm -f "$f"
+              fi
+            done < "$SNAP.deleted"
+            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
+            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
+          done
+          echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
+          exit 1

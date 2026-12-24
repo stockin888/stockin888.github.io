@@ -1,54 +1,141 @@
 name: 每日盤後更新台股資料
-'on':
+
+# 依各資料公布時間自動更新（台灣時間週一至五）：
+# 13:40 收盤指數/個股；15:05/15:20/15:35/15:45 三大法人加密抓（公布即進）；16:10 主力/家數差（前一交易日公布）；
+# 16:40 家數差補抓；17:00 融資融券/借券；19:00 法人/主力補齊；20:00 每日彙整（daily-digest.yml）；
+# 21:10、21:25、21:30、21:35（21:40 前最後一抓）、21:45、22:15、23:30、00:30、
+# 01:30、03:30、05:30、06:30、08:30、09:30、11:30、13:30 家數差/融資融券/借券賣
+# 等落後欄位加密續抓（只進不退，抓到後重產彙整）；熱門籌碼/轉折策略/
+# 營收成長+法人佈局三策略家數差與融資券 21:40 前優先補齊（抓取程式優先序）。
+on:
   schedule:
-  - cron: 40 5 * * 1-5
-  - cron: 10 6 * * 1-5
-  - cron: 40 6 * * 1-5
-  - cron: 10 8 * * 1-5
-  - cron: 40 8 * * 1-5
-  - cron: 2 9 * * 1-5
-  - cron: 2 11 * * 1-5
-  - cron: '*/5 13-15 * * 1-5'
-  - cron: 30 15 * * 1-5
-  - cron: 30 16 * * 1-5
-  - cron: 30 17 * * 1-5
-  - cron: 30 19 * * 1-5
-  - cron: 30 21 * * 1-5
-  - cron: 30 22 * * 1-5
-  - cron: 30 0 * * 1-5
-  - cron: 30 1 * * 1-5
-  - cron: 30 3 * * 1-5
-  - cron: 30 5 * * 1-5
-  workflow_dispatch: null
+    - cron: "40 5 * * 1-5"
+    - cron: "10 6 * * 1-5"  # 台北14:10 收盤價補抓（13:40輪延遲/未公布時）
+    - cron: "40 6 * * 1-5"  # 台北14:40 收盤價/法人前補抓
+    # 台北15:00-16:05 法人改走 inst-update.yml 快速通道（只抓法人約1分鐘），
+    # 不再每5分鐘跑完整管線排隊拖住法人進站。
+    - cron: "10 8 * * 1-5"
+    - cron: "40 8 * * 1-5"
+    - cron: "2 9 * * 1-5"  # 台北17:02 融資融券/借券（錯開整點）
+    - cron: "2 11 * * 1-5"  # 台北19:02 法人/主力補齊（錯開整點）
+    # 台北21:00-23:55 每5分鐘一輪，直到當日家數差/融資券補齊（程式內檢查，補齊自動跳過）
+    - cron: "*/5 13-15 * * 1-5"
+    - cron: "30 15 * * 1-5"
+    - cron: "30 16 * * 1-5"
+    - cron: "30 17 * * 1-5"
+    - cron: "30 19 * * 1-5"
+    - cron: "30 21 * * 1-5"
+    - cron: "30 22 * * 1-5"
+    - cron: "30 0 * * 1-5"
+    - cron: "30 1 * * 1-5"
+    - cron: "30 3 * * 1-5"
+    - cron: "30 5 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 concurrency:
   group: data-update
   cancel-in-progress: false
-permissions:
-  contents: write
+
 jobs:
   update-data:
     runs-on: ubuntu-latest
+    # 每日模式：當日資料優先＋少量輪替回補，內部各步驟有時間上限，
+    # 保證在逾時前 commit；大量歷史回補走 backfill.yml 分開跑。
     timeout-minutes: 55
     env:
       FETCH_MODE: daily
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/checkout@v4
-      with:
-        repository: stockin888/a-plus-secret-lab
-        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
-        path: .private
-    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.12'
-    - run: pip install --quiet requests
-    - continue-on-error: true
-      run: python3 .private/scripts/fetch_splits.py
-    - run: python3 .private/scripts/fetch_data.py
-    - continue-on-error: true
-      run: python3 .private/scripts/fetch_futures.py
-    - continue-on-error: true
-      run: python3 .private/scripts/fetch_derivatives.py
-    - run: python3 .private/scripts/make_digest.py
-    - run: 'bash .private/scripts/commit_data.sh "data: 每日盤後資料更新 $(TZ=Asia/Taipei date +%F)" data/ '':(exclude)data/manual_override.json'''
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安裝抓取套件（部分投信官網需 requests session）
+        run: pip install --quiet requests
+
+      - name: 拆股自動偵測（面額變更事件先進 splits.json 再調整每股數據）
+        run: python3 scripts/fetch_splits.py
+        continue-on-error: true
+
+      - name: 抓取證交所／櫃買中心公開資料並產生 JSON
+        run: python3 scripts/fetch_data.py
+
+      - name: 先更新台指期夜盤（彙整帶入夜盤最新價）
+        run: python3 scripts/fetch_futures.py
+        continue-on-error: true
+
+      - name: 期貨多空／選擇權籌碼（太空人區）
+        run: python3 scripts/fetch_derivatives.py
+        continue-on-error: true
+
+      - name: 同步產生每日彙整（全站同一資料日）
+        run: python3 scripts/make_digest.py
+
+      - name: 若資料有變動則 commit 回 repo（GitHub Pages 隨之更新）
+        run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          # commit/push 衝突自動重試（2026-12-22 dq）：執行期間若有其他 commit
+          # 先進 repo（上傳更新包、其他 bot），pull --rebase/push 可能失敗；
+          # 舊版只試一次就整輪作廢（12/22 09:34 那輪抓取全成功、最後 commit
+          # 步驟失敗，家數差補值因此沒進站）。改為最多試 3 次：失敗時保留
+          # 本輪產出的檔案、同步到最新 origin/main 後還原再 commit/push；
+          # 只還原本輪實際產出/刪除的檔案，其他 bot 的檔案不蓋回去。
+          # manual_override.json 是輸入不是產出，永遠不還原舊版蓋掉新版；
+          # 若它在本輪執行期間被更新，本輪產出未套用，下一輪管線會套用。
+          git add -A -- data/ ':(exclude)data/manual_override.json'
+          if git diff --cached --quiet; then
+            echo "資料無變動，略過 commit"
+            exit 0
+          fi
+          SNAP="$(mktemp -d)"
+          git diff --cached --name-only --diff-filter=ACMR > "$SNAP.files"
+          git diff --cached --name-only --diff-filter=D > "$SNAP.deleted"
+          while IFS= read -r f; do
+            if [ -n "$f" ]; then
+              mkdir -p "$SNAP/$(dirname "$f")"
+              cp "$f" "$SNAP/$f"
+            fi
+          done < "$SNAP.files"
+          OVERRIDE_START="$(git rev-parse HEAD:data/manual_override.json 2>/dev/null || echo none)"
+          MSG="data: 每日盤後資料更新 $(TZ=Asia/Taipei date +%F)"
+          for i in 1 2 3; do
+            git add -A -- data/ ':(exclude)data/manual_override.json'
+            if git diff --cached --quiet; then
+              echo "最新版已含相同資料，略過 commit"
+              exit 0
+            fi
+            git commit -m "$MSG"
+            if git pull --rebase && git push; then
+              echo "commit/push 成功（第 $i 次嘗試）"
+              exit 0
+            fi
+            echo "commit/push 第 $i 次失敗（執行期間有其他 commit 進 repo），同步最新版後還原本輪產出重試"
+            git rebase --abort || true
+            git fetch origin
+            OVERRIDE_NOW="$(git rev-parse origin/main:data/manual_override.json 2>/dev/null || echo none)"
+            if [ "$OVERRIDE_NOW" != "$OVERRIDE_START" ]; then
+              echo "注意：data/manual_override.json 在本輪執行期間被更新，本輪產出未套用新版補值，下一輪管線將套用；不還原舊版 override 蓋掉新版"
+            fi
+            git reset --hard origin/main
+            ORIGIN_DATA="$(mktemp -d)"
+            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
+            if [ -s "$SNAP.files" ]; then
+              cp -a "$SNAP"/. ./
+            fi
+            while IFS= read -r f; do
+              if [ -n "$f" ]; then
+                rm -f "$f"
+              fi
+            done < "$SNAP.deleted"
+            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
+            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
+          done
+          echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
+          exit 1
