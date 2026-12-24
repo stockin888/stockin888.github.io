@@ -41,7 +41,7 @@ jobs:
           # 步驟失敗，家數差補值因此沒進站）。改為最多試 3 次：失敗時保留
           # 本輪產出的檔案、同步到最新 origin/main 後還原再 commit/push；
           # 只還原本輪實際產出/刪除的檔案，其他 bot 的檔案不蓋回去。
-          git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json
+          git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json; git add -A -- data/live_quotes.json 2>/dev/null || true; git add -A -- data/stock_intraday.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "分時無變動，略過 commit"
             exit 0
@@ -57,7 +57,7 @@ jobs:
           done < "$SNAP.files"
           MSG="data: 加權與台指期分時走勢"
           for i in 1 2 3; do
-            git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json
+            git add -A -- data/taiex_intraday.json data/txf_intraday.json data/txf_history.json data/digest.json; git add -A -- data/live_quotes.json 2>/dev/null || true; git add -A -- data/stock_intraday.json 2>/dev/null || true
             if git diff --cached --quiet; then
               echo "最新版已含相同資料，略過 commit"
               exit 0
