@@ -3,11 +3,11 @@ name: 法說會資料更新
   schedule:
   - cron: 47 12 * * *
   workflow_dispatch: null
-permissions:
-  contents: write
 concurrency:
   group: data-update
   cancel-in-progress: false
+permissions:
+  contents: write
 jobs:
   ir:
     runs-on: ubuntu-latest
@@ -24,4 +24,4 @@ jobs:
       with:
         python-version: '3.12'
     - run: python3 .private/scripts/fetch_ir.py
-    - run: 'bash .private/scripts/commit_data.sh "data: 法說會資料更新 $(TZ=Asia/Taipei date +%F)" data/ir_calendar.json'
+    - run: 'bash .private/scripts/commit_data.sh "data: 法說會資料更新 $(TZ=Asia/Taipei date +%F)" data/ir_conferences.json'
