@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-24 22:15 (Asia/Taipei)",
+ "generatedAt": "2026-12-24 22:52 (Asia/Taipei)",
  "date": "2026-12-24",
  "sample": false,
  "summary": {
@@ -687,13 +687,13 @@
   ],
   "headline": "加權指數 38,040.02（▲768.89）；上漲 1130 檔／下跌 626 檔；三大法人買超 223.8 億元",
   "futuresNight": {
-   "value": 38381.0,
-   "change": 94.0,
-   "changePct": 0.24551414318175882,
+   "value": 38499.0,
+   "change": 212.0,
+   "changePct": 0.5537127484524774,
    "prevClose": 38287.0,
-   "time": "22150",
+   "time": "22520",
    "date": "2026-12-24",
-   "updatedAt": "2026-12-24 22:15:50"
+   "updatedAt": "2026-12-24 22:52:25"
   }
  },
  "article": {
@@ -714,9 +714,9 @@
    {
     "key": "futures",
     "title": "2. 台指期與夜盤／盤後觀察",
-    "subtitle": "台指期夜盤 38,381 點，漲 94 點",
+    "subtitle": "台指期夜盤 38,499 點，漲 212 點",
     "paragraphs": [
-     "【夜盤最新】台指期夜盤 22150 報 38,381 點，較日盤收盤上漲 94 點（+0.25%）（夜盤日期 2026-12-24，資料時間 2026-12-24 22:15:50）。"
+     "【夜盤最新】台指期夜盤 22520 報 38,499 點，較日盤收盤上漲 212 點（+0.55%）（夜盤日期 2026-12-24，資料時間 2026-12-24 22:52:25）。"
     ],
     "verdict": "台指期就像先幫隔日開盤鋪好紅毯，夜盤偏強代表開盤有機會延續買盤；但夜盤量能薄，紅毯走完還是要看現貨法人是否跟進，今晚最重要的關卡，就是觀察夜盤能不能扛住美股波動。"
    },
@@ -752,7 +752,7 @@
     "title": "5. 重大訊息與除權息預告",
     "subtitle": "重訊 1521 則・除權息預告 9 檔",
     "paragraphs": [
-     "最新重大訊息（共累積 1521 則，更新 2026-12-24 21:34）：2026-12-24 21:17 東元（1504）代子公司東安投資(股)公司公告董事會決議處份基金案；2026-12-24 21:15 東元（1504）代子公司東安投資(股)公司公告董事會決議認購基金案；2026-12-24 20:58 長榮航太（2645）本公司線上學習系統發生資安事件；2026-12-24 19:49 森鉅（8942）代子公司新創環保科技股份有限公司 公告火災事件說明；2026-12-24 19:24 芯鼎（6695）公告本公司向關係人取得使用權資產。",
+     "最新重大訊息（共累積 1521 則，更新 2026-12-24 22:24）：2026-12-24 21:17 東元（1504）代子公司東安投資(股)公司公告董事會決議處份基金案；2026-12-24 21:15 東元（1504）代子公司東安投資(股)公司公告董事會決議認購基金案；2026-12-24 20:58 長榮航太（2645）本公司線上學習系統發生資安事件；2026-12-24 19:49 森鉅（8942）代子公司新創環保科技股份有限公司 公告火災事件說明；2026-12-24 19:24 芯鼎（6695）公告本公司向關係人取得使用權資產。",
      "近期除權息預告：2026-12-30 葡萄王（1707）除息・現金股利 1.90 元；2026-12-30 汎德永業（2247）除息・現金股利 5.00 元；2026-12-30 邁科（6831）除權・現金增資配股率 0.0592592・認購價 190 元；2026-12-30 聚賢研發-創（7631）除息・現金股利 1.99 元；2026-12-31 全福生技（6885）除權・現金增資配股率 0.293026・認購價 22 元。"
     ],
     "verdict": "重訊與除權息是隔日個股波動的引線，先看有沒有持股在名單上，再決定要不要調整。"
@@ -765,7 +765,7 @@
    },
    {
     "title": "今晚夜盤與美股續航力",
-    "body": "台指期夜盤最新 38,381 點（+94 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
+    "body": "台指期夜盤最新 38,499 點（+212 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
    },
    {
     "title": "融資動向",
@@ -858,9 +858,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-24",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 5.22,
+      "foreignHoldingRatio": 5.24,
       "foreignHoldingPrevRatio": 6.92,
-      "foreignHoldingChangePp": -1.7,
+      "foreignHoldingChangePp": -1.68,
       "bigHolder400Ratio": 24.68,
       "bigHolder400PrevRatio": 22.33,
       "bigHolder400ChangePp": 2.35,
@@ -956,9 +956,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-24",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 8.49,
+      "foreignHoldingRatio": 8.51,
       "foreignHoldingPrevRatio": 6.98,
-      "foreignHoldingChangePp": 1.51,
+      "foreignHoldingChangePp": 1.53,
       "bigHolder400Ratio": 55.9,
       "bigHolder400PrevRatio": 54.38,
       "bigHolder400ChangePp": 1.52,
@@ -1424,9 +1424,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-24",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 43.11,
+      "foreignHoldingRatio": 43.12,
       "foreignHoldingPrevRatio": 44.85,
-      "foreignHoldingChangePp": -1.74,
+      "foreignHoldingChangePp": -1.73,
       "bigHolder400Ratio": 66.59,
       "bigHolder400PrevRatio": 62.34,
       "bigHolder400ChangePp": 4.25,
@@ -1941,9 +1941,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-24",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 43.11,
+      "foreignHoldingRatio": 43.12,
       "foreignHoldingPrevRatio": 44.85,
-      "foreignHoldingChangePp": -1.74,
+      "foreignHoldingChangePp": -1.73,
       "bigHolder400Ratio": 66.59,
       "bigHolder400PrevRatio": 62.34,
       "bigHolder400ChangePp": 4.25,
@@ -2561,9 +2561,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-24",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 43.11,
+      "foreignHoldingRatio": 43.12,
       "foreignHoldingPrevRatio": 44.85,
-      "foreignHoldingChangePp": -1.74,
+      "foreignHoldingChangePp": -1.73,
       "bigHolder400Ratio": 66.59,
       "bigHolder400PrevRatio": 62.34,
       "bigHolder400ChangePp": 4.25,
@@ -2821,9 +2821,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-24",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 12.08,
+      "foreignHoldingRatio": 12.1,
       "foreignHoldingPrevRatio": 14.32,
-      "foreignHoldingChangePp": -2.24,
+      "foreignHoldingChangePp": -2.22,
       "bigHolder400Ratio": 34.26,
       "bigHolder400PrevRatio": 32.1,
       "bigHolder400ChangePp": 2.16,
@@ -2870,9 +2870,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-24",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 8.95,
+      "foreignHoldingRatio": 9.07,
       "foreignHoldingPrevRatio": 5.98,
-      "foreignHoldingChangePp": 2.97,
+      "foreignHoldingChangePp": 3.09,
       "bigHolder400Ratio": 37.91,
       "bigHolder400PrevRatio": 34.07,
       "bigHolder400ChangePp": 3.84,
