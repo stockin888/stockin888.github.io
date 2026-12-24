@@ -1,0 +1,17 @@
+name: deploy-fn
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -o stockin888-site.zip
+          rm -f stockin888-site.zip "stockin888-site (1).zip" scripts/fetch_stock_news.py data/stock_news.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "庫存推估股息"
+          git push origin HEAD:main
