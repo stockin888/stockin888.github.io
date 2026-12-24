@@ -10,37 +10,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Unzip ft package
+      - name: Verify workflows and remove pending
         run: |
           set -e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp -a .github/workflows /tmp/workflows-backup
-          rm -rf /tmp/unzip && mkdir -p /tmp/unzip
-          unzip -o public-final.zip -d /tmp/unzip
-          SRC=/tmp/unzip
-          if [ ! -e "$SRC/index.html" ] && [ ! -d "$SRC/.github" ] && [ ! -d "$SRC/pending" ] && [ ! -d "$SRC/pending-workflows" ]; then
-            count=$(find /tmp/unzip -mindepth 1 -maxdepth 1 ! -name __MACOSX | wc -l)
-            if [ "$count" = "1" ]; then SRC=$(find /tmp/unzip -mindepth 1 -maxdepth 1 -type d ! -name __MACOSX); fi
-          fi
-          echo "SRC=$SRC"
-          ls -la "$SRC"
-          rm -rf "$SRC/.git" "$SRC/__MACOSX"
-          cp -a "$SRC"/. ./
-          if [ -d "$SRC/.github/workflows" ]; then
-            rm -rf pending-workflows
-            mkdir -p pending-workflows
-            cp -a "$SRC/.github/workflows"/. pending-workflows/
-          fi
-          rm -rf .github/workflows
-          mkdir -p .github
-          cp -a /tmp/workflows-backup .github/workflows
-          rm -f public-final.zip
-          ls -la pending-workflows || true
+          ls pending-workflows
+          fail=0
+          count=0
+          for f in pending-workflows/*.yml; do
+            count=$((count+1))
+            echo "== $f"
+            diff -u "$f" ".github/workflows/$(basename "$f")" || fail=1
+          done
+          echo "count=$count fail=$fail"
+          [ "$count" = "10" ]
+          [ "$fail" = "0" ]
+          rm -rf pending-workflows
           git add -A
           git status --short
-          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
-          git commit -m "資料改私有雲端"
+          git commit -m "ft: 移除 pending-workflows"
           pushed=0
           for i in 1 2 3 4 5; do
             if git push; then pushed=1; break; fi
