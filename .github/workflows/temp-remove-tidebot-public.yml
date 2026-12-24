@@ -1,0 +1,18 @@
+name: temp-remove-tidebot-public
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rm -rf tidebot-public
+          rm -f .github/workflows/temp-remove-tidebot-public.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "移除公開原始碼資料夾"
+          git pull --rebase origin main
+          git push origin HEAD:main
