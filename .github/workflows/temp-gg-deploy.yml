@@ -1,0 +1,32 @@
+name: Temp gg deploy
+on:
+  push:
+    paths:
+      - '.github/workflows/temp-gg-deploy.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip gg, remove zip, restore workflows, commit and push
+        run: |
+          set -e
+          unzip -o public-gg.zip
+          rm -f public-gg.zip
+          cp .github/workflows/temp-gg-deploy.yml /tmp/temp-gg-deploy.yml
+          git checkout HEAD -- .github/workflows
+          git clean -fd .github/workflows
+          cp /tmp/temp-gg-deploy.yml .github/workflows/temp-gg-deploy.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy gg public site"
+          git push
