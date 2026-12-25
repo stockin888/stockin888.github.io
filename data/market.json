@@ -7,11 +7,14 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-25 16:01 (Asia/Taipei)",
+  "updatedAt": "2026-12-25 17:00 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [],
+  "sourceErrors": [
+   "集保大戶持股比（週）: <urlopen error timed out>",
+   "發行股數: <urlopen error timed out>"
+  ],
   "foreignHoldingDate": "2026-12-24",
-  "holderDate": "2026-12-24",
+  "holderDate": null,
   "holdingsHistory": {
    "foreignSnapshots": 16,
    "holderSnapshots": 12
@@ -262,8 +265,8 @@
   "instDateMin": "2026-12-21",
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
-   "bigHolder400Ratio": 1995,
-   "bigHolder400PrevRatio": 1995,
+   "bigHolder400Ratio": 0,
+   "bigHolder400PrevRatio": 0,
    "foreignNet": 1910,
    "marginBalance": 1875,
    "sblNet": 1887,
