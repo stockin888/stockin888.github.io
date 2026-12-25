@@ -25,4 +25,4 @@ jobs:
         python-version: '3.12'
     - run: python3 .private/scripts/fetch_calendar.py
     - run: "if [ \"$(TZ=Asia/Taipei date +%M)\" -lt 20 ]; then\n  python3 .private/scripts/fetch_splits.py || true\n  python3 .private/scripts/make_digest.py || true\nelse\n  echo \"本輪只更新重訊\"\nfi"
-    - run: bash .private/scripts/commit_data.sh "data: 重訊行事曆更新" data/calendar.json data/digest.json data/splits.json
+    - run: 'bash .private/scripts/commit_data.sh "data: 重訊行事曆更新" data/calendar.json data/digest.json data/splits.json'
