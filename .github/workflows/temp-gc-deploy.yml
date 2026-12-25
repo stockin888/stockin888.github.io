@@ -1,0 +1,44 @@
+name: temp-gc-deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip public-gc.zip, restore workflows, commit and push
+        run: |
+          set -euxo pipefail
+          cp -a .github/workflows /tmp/workflows-backup
+          rm -rf /tmp/unzipped
+          mkdir -p /tmp/unzipped
+          unzip -o public-gc.zip -d /tmp/unzipped
+          rm -rf /tmp/unzipped/__MACOSX
+          SRC=/tmp/unzipped
+          if [ ! -f "$SRC/index.html" ]; then
+            COUNT=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l)
+            FILES=$(find "$SRC" -mindepth 1 -maxdepth 1 -type f | wc -l)
+            if [ "$COUNT" -eq 1 ] && [ "$FILES" -eq 0 ]; then
+              INNER=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d)
+              if [ -f "$INNER/index.html" ]; then
+                SRC="$INNER"
+              fi
+            fi
+          fi
+          cp -a "$SRC"/. ./
+          rm -f public-gc.zip
+          rm -rf .github/workflows
+          mkdir -p .github
+          cp -a /tmp/workflows-backup .github/workflows
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy gc public site from public-gc.zip"
+          git push
