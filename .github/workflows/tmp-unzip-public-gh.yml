@@ -1,0 +1,32 @@
+name: tmp-unzip-public-gh
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -l public-gh.zip
+          rm -rf /tmp/gh-raw && mkdir -p /tmp/gh-raw
+          unzip -o public-gh.zip -d /tmp/gh-raw
+          SRC=/tmp/gh-raw
+          if [ ! -d "$SRC/.github" ]; then
+            for d in "$SRC"/*/; do
+              if [ -d "${d}.github" ]; then SRC="${d%/}"; break; fi
+            done
+          fi
+          echo "SRC=$SRC"
+          find "$SRC" -maxdepth 3 -type f | sort
+          rm -rf public-workflows && mkdir -p public-workflows
+          cp "$SRC"/.github/workflows/*.yml public-workflows/
+          ls -l public-workflows
+          rsync -a --exclude ".github/workflows/" --exclude ".git/" "$SRC"/ ./
+          rm public-gh.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "Deploy gh public: unzip public-gh.zip, stage thin workflows" || echo "no changes"
+          git push
