@@ -1,5 +1,6 @@
 {
  "meta": {
+  "pipelineVersion": "20261225gh",
   "dataDate": "2026-12-24",
   "twseDate": "2026-12-24",
   "tpexDate": "2026-12-24",
@@ -7,7 +8,7 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-26 00:11 (Asia/Taipei)",
+  "updatedAt": "2026-12-26 00:35 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-24",
@@ -29,6 +30,10 @@
    "diffLagging": 24,
    "mainToday": 1977,
    "mainLagging": 26,
+   "branchCovered": 1995,
+   "branchDate": "2026-12-24",
+   "branchToday": 1955,
+   "branchLagging": 40,
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
@@ -136,6 +141,18 @@
    ],
    "snapshotRejected": [],
    "snapshotDropped": []
+  },
+  "streakCoverage": {
+   "applied": 1983,
+   "mainHist": 1977,
+   "mainStreak": 1977,
+   "foreignStreak": 1910,
+   "trustStreak": 1910,
+   "tripleBuy": {
+    "主力+投信": 22,
+    "主力+外資": 57,
+    "三方共振": 3
+   }
   },
   "dataAudit": {
    "checked": 2327,
@@ -255,6 +272,7 @@
    "lag": {
     "brokerDate": 18,
     "brokerDiffDate": 16,
+    "branchTopDate": 40,
     "instDate": 190,
     "marginDate": 120,
     "sblDate": 108
