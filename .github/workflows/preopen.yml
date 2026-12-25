@@ -30,4 +30,4 @@ jobs:
       with:
         python-version: '3.12'
     - run: python3 .private/scripts/make_preopen.py
-    - run: 'bash .private/scripts/commit_data.sh "data: 每日開盤前重點（隔夜美股） " data/preopen.json'
+    - run: 'bash .private/scripts/commit_data.sh "data: 每日開盤前重點（隔夜美股）" data/preopen.json'
