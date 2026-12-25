@@ -1,0 +1,54 @@
+name: 每日盤後更新台股資料
+'on':
+  schedule:
+  - cron: 40 5 * * 1-5
+  - cron: 10 6 * * 1-5
+  - cron: 40 6 * * 1-5
+  - cron: 10 8 * * 1-5
+  - cron: 40 8 * * 1-5
+  - cron: 2 9 * * 1-5
+  - cron: 2 11 * * 1-5
+  - cron: '*/5 13-15 * * 1-5'
+  - cron: 30 15 * * 1-5
+  - cron: 30 16 * * 1-5
+  - cron: 30 17 * * 1-5
+  - cron: 30 19 * * 1-5
+  - cron: 30 21 * * 1-5
+  - cron: 30 22 * * 1-5
+  - cron: 30 0 * * 1-5
+  - cron: 30 1 * * 1-5
+  - cron: 30 3 * * 1-5
+  - cron: 30 5 * * 1-5
+  workflow_dispatch: null
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      FETCH_MODE: daily
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        repository: stockin888/a-plus-secret-lab
+        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        path: .private
+    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install --quiet requests
+    - continue-on-error: true
+      run: python3 .private/scripts/fetch_splits.py
+    - run: python3 .private/scripts/fetch_data.py
+    - continue-on-error: true
+      run: python3 .private/scripts/fetch_futures.py
+    - continue-on-error: true
+      run: python3 .private/scripts/fetch_derivatives.py
+    - run: python3 .private/scripts/make_digest.py
+    - run: 'bash .private/scripts/commit_data.sh "data: 每日盤後資料更新 $(TZ=Asia/Taipei date +%F)" data/ '':(exclude)data/manual_override.json'''

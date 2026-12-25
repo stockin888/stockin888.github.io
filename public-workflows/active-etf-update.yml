@@ -1,0 +1,40 @@
+name: 主動ETF持股快照重抓驗證
+'on':
+  push:
+    branches:
+    - main
+    paths-ignore:
+    - data/**
+    - videos/**
+  schedule:
+  - cron: 42 8 * * 1-5
+  - cron: 42 10 * * 1-5
+  - cron: 42 12 * * 1-5
+  - cron: 42 14 * * 1-5
+  - cron: 42 23 * * 0-4
+  workflow_dispatch: null
+concurrency:
+  group: active-etf-update
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  active-etf-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ACTIVE_ETF_VERIFY: deep
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        repository: stockin888/a-plus-secret-lab
+        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        path: .private
+    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install --quiet requests
+    - run: python3 .private/scripts/fetch_active_etf.py
+    - run: 'bash .private/scripts/commit_data.sh "data: 主動ETF持股快照重抓驗證 $(TZ=Asia/Taipei date +%F)" data/active_etf_history.json data/stocks.json'
