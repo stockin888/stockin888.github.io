@@ -1,32 +1,27 @@
-name: tmp-unzip-public-gh
+name: tmp-verify-public-gh
 on: workflow_dispatch
 permissions:
   contents: write
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: |
-          unzip -l public-gh.zip
-          rm -rf /tmp/gh-raw && mkdir -p /tmp/gh-raw
-          unzip -o public-gh.zip -d /tmp/gh-raw
-          SRC=/tmp/gh-raw
-          if [ ! -d "$SRC/.github" ]; then
-            for d in "$SRC"/*/; do
-              if [ -d "${d}.github" ]; then SRC="${d%/}"; break; fi
-            done
-          fi
-          echo "SRC=$SRC"
-          find "$SRC" -maxdepth 3 -type f | sort
-          rm -rf public-workflows && mkdir -p public-workflows
-          cp "$SRC"/.github/workflows/*.yml public-workflows/
-          ls -l public-workflows
-          rsync -a --exclude ".github/workflows/" --exclude ".git/" "$SRC"/ ./
-          rm public-gh.zip
+          fail=0
+          for f in public-workflows/*.yml; do
+            echo "== $f"
+            diff -u "$f" ".github/workflows/$(basename "$f")" || fail=1
+          done
+          echo "-- workflows dir"
+          ls -1 .github/workflows
+          echo "-- update-data private repo ref"
+          grep -n "a-plus-secret-lab" .github/workflows/update-data.yml
+          if [ "$fail" -ne 0 ]; then echo "DIFF_FOUND"; exit 1; fi
+          echo "ALL_MATCH"
+          rm -rf public-workflows
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --cached --stat
-          git commit -m "Deploy gh public: unzip public-gh.zip, stage thin workflows" || echo "no changes"
+          git commit -m "Remove staged public-workflows after manual thin workflow paste"
           git push
