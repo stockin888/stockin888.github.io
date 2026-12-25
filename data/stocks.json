@@ -7,7 +7,7 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-25 17:23 (Asia/Taipei)",
+  "updatedAt": "2026-12-25 17:41 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-24",
@@ -128,13 +128,12 @@
    },
    "errors": {
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
-    "00420A": "HTTPSConnectionPool(host='www.nomurafunds.com.tw', port=443): Max retries exceeded with url: /API/ETFAPI/api/Fund/GetFun",
-    "00980A": "HTTPSConnectionPool(host='www.nomurafunds.com.tw', port=443): Max retries exceeded with url: /API/ETFAPI/api/Fund/GetFun",
-    "00985A": "HTTPSConnectionPool(host='www.nomurafunds.com.tw', port=443): Max retries exceeded with url: /API/ETFAPI/api/Fund/GetFun",
-    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx",
-    "00999A": "HTTPSConnectionPool(host='www.nomurafunds.com.tw', port=443): Max retries exceeded with url: /API/ETFAPI/api/Fund/GetFun"
+    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [],
+   "snapshotCorrections": [
+    "00416A 2026-12-24：覆寫已存快照（8 檔持股不同）",
+    "00987A 2026-12-24：覆寫已存快照（2 檔持股不同）"
+   ],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
