@@ -1,81 +1,27 @@
 name: 法說會資料更新
-
-# 每天台北 20:47 抓 MOPS 法人說明會一覽表：本月＋下月場次（新公告不漏），
-# 再往回補 2 個未涵蓋月份，慢慢把過去 12 個月法說會補齊（Chia 2026-12-21
-# 「法說會資料慢慢補上」）。與盤後更新同 concurrency group，不同時寫 data/。
-on:
+'on':
   schedule:
-    - cron: "47 12 * * *"
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
+  - cron: 47 12 * * *
+  workflow_dispatch: null
 concurrency:
   group: data-update
   cancel-in-progress: false
-
+permissions:
+  contents: write
 jobs:
   ir:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python3 scripts/fetch_ir.py
-      - run: |
-          git config user.name "tidebot-data-bot"
-          git config user.email "actions@github.com"
-          # commit/push 衝突自動重試（2026-12-22 dq）：執行期間若有其他 commit
-          # 先進 repo（上傳更新包、其他 bot），pull --rebase/push 可能失敗；
-          # 舊版只試一次就整輪作廢（12/22 09:34 那輪抓取全成功、最後 commit
-          # 步驟失敗，家數差補值因此沒進站）。改為最多試 3 次：失敗時保留
-          # 本輪產出的檔案、同步到最新 origin/main 後還原再 commit/push；
-          # 只還原本輪實際產出/刪除的檔案，其他 bot 的檔案不蓋回去。
-          git add -A -- data/ir_conferences.json
-          if git diff --cached --quiet; then
-            echo "法說會無變動，略過 commit"
-            exit 0
-          fi
-          SNAP="$(mktemp -d)"
-          git diff --cached --name-only --diff-filter=ACMR > "$SNAP.files"
-          git diff --cached --name-only --diff-filter=D > "$SNAP.deleted"
-          while IFS= read -r f; do
-            if [ -n "$f" ]; then
-              mkdir -p "$SNAP/$(dirname "$f")"
-              cp "$f" "$SNAP/$f"
-            fi
-          done < "$SNAP.files"
-          MSG="data: 法說會資料更新 $(TZ=Asia/Taipei date +%F)"
-          for i in 1 2 3; do
-            git add -A -- data/ir_conferences.json
-            if git diff --cached --quiet; then
-              echo "最新版已含相同資料，略過 commit"
-              exit 0
-            fi
-            git commit -m "$MSG"
-            if git pull --rebase && git push; then
-              echo "commit/push 成功（第 $i 次嘗試）"
-              exit 0
-            fi
-            echo "commit/push 第 $i 次失敗（執行期間有其他 commit 進 repo），同步最新版後還原本輪產出重試"
-            git rebase --abort || true
-            git fetch origin
-            git reset --hard origin/main
-            ORIGIN_DATA="$(mktemp -d)"
-            cp -a data/. "$ORIGIN_DATA"/ 2>/dev/null || true
-            if [ -s "$SNAP.files" ]; then
-              cp -a "$SNAP"/. ./
-            fi
-            while IFS= read -r f; do
-              if [ -n "$f" ]; then
-                rm -f "$f"
-              fi
-            done < "$SNAP.deleted"
-            # 防回退：本輪 checkout 較舊時，還原產出不得蓋掉其他 bot 剛進站的新資料
-            python3 scripts/merge_newer_data.py "$ORIGIN_DATA" data || echo "merge guard 失敗，照本輪產出重試"
-          done
-          echo "commit/push 三次皆失敗，本輪產出未進站，下一輪管線重抓" >&2
-          exit 1
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        repository: stockin888/a-plus-secret-lab
+        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        path: .private
+    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: python3 .private/scripts/fetch_ir.py
+    - run: 'bash .private/scripts/commit_data.sh "data: 法說會資料更新 $(TZ=Asia/Taipei date +%F)" data/ir_conferences.json'
