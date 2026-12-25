@@ -7,14 +7,11 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-25 17:00 (Asia/Taipei)",
+  "updatedAt": "2026-12-25 17:23 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [
-   "集保大戶持股比（週）: <urlopen error timed out>",
-   "發行股數: <urlopen error timed out>"
-  ],
+  "sourceErrors": [],
   "foreignHoldingDate": "2026-12-24",
-  "holderDate": null,
+  "holderDate": "2026-12-24",
   "holdingsHistory": {
    "foreignSnapshots": 16,
    "holderSnapshots": 12
@@ -133,7 +130,10 @@
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [],
+   "snapshotCorrections": [
+    "00416A 2026-12-24：覆寫已存快照（8 檔持股不同）",
+    "00987A 2026-12-24：覆寫已存快照（2 檔持股不同）"
+   ],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
@@ -265,8 +265,8 @@
   "instDateMin": "2026-12-21",
   "blankCoverage": {
    "foreignHoldingRatio": 1995,
-   "bigHolder400Ratio": 0,
-   "bigHolder400PrevRatio": 0,
+   "bigHolder400Ratio": 1995,
+   "bigHolder400PrevRatio": 1995,
    "foreignNet": 1910,
    "marginBalance": 1875,
    "sblNet": 1887,
