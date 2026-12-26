@@ -135,7 +135,10 @@
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [],
+   "snapshotCorrections": [
+    "00416A 2026-12-24：覆寫已存快照（8 檔持股不同）",
+    "00987A 2026-12-24：覆寫已存快照（2 檔持股不同）"
+   ],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
@@ -2117,61 +2120,61 @@
      "code": "2330",
      "name": "台積電",
      "lots": 295000,
-     "weight": 11.85
+     "weight": 12.45
     },
     {
      "code": "3443",
      "name": "創意",
      "lots": 68000,
-     "weight": 8.31
+     "weight": 8.72
     },
     {
      "code": "3081",
      "name": "聯亞",
      "lots": 275000,
-     "weight": 6.7
+     "weight": 7.03
     },
     {
      "code": "3017",
      "name": "奇鋐",
      "lots": 150000,
-     "weight": 6.61
+     "weight": 6.94
     },
     {
      "code": "3653",
      "name": "健策",
      "lots": 65000,
-     "weight": 6.07
+     "weight": 6.37
     },
     {
      "code": "2383",
      "name": "台光電",
      "lots": 94000,
-     "weight": 5.79
+     "weight": 6.08
     },
     {
      "code": "3491",
      "name": "昇達科",
      "lots": 150000,
-     "weight": 4.41
-    },
-    {
-     "code": "6510",
-     "name": "精測",
-     "lots": 116000,
-     "weight": 3.68
+     "weight": 4.63
     },
     {
      "code": "5274",
      "name": "信驊",
      "lots": 18000,
-     "weight": 3.29
+     "weight": 3.46
     },
     {
      "code": "3661",
      "name": "世芯-KY",
      "lots": 40000,
-     "weight": 3.13
+     "weight": 3.28
+    },
+    {
+     "code": "2368",
+     "name": "金像電",
+     "lots": 260000,
+     "weight": 3.17
     }
    ],
    "etfHoldingsDate": "2026-12-24",
@@ -25028,43 +25031,43 @@
      "code": "00987A",
      "name": "主動台新優勢成長",
      "lots": 68873249,
-     "weight": 35.34
+     "weight": 35.28
     },
     {
      "code": "2383",
      "name": "台光電",
      "lots": 38000,
-     "weight": 6.0
+     "weight": 5.99
     },
     {
      "code": "3017",
      "name": "奇鋐",
      "lots": 52000,
-     "weight": 5.87
+     "weight": 5.86
     },
     {
      "code": "2330",
      "name": "台積電",
      "lots": 54000,
-     "weight": 5.56
+     "weight": 5.55
     },
     {
      "code": "3443",
      "name": "創意",
      "lots": 17000,
-     "weight": 5.32
+     "weight": 5.31
     },
     {
      "code": "2454",
      "name": "聯發科",
      "lots": 27000,
-     "weight": 4.61
+     "weight": 4.6
     },
     {
      "code": "3653",
      "name": "健策",
      "lots": 18000,
-     "weight": 4.31
+     "weight": 4.3
     },
     {
      "code": "9933",
@@ -25076,7 +25079,7 @@
      "code": "3491",
      "name": "昇達科",
      "lots": 52000,
-     "weight": 3.92
+     "weight": 3.91
     },
     {
      "code": "3264",
@@ -72635,9 +72638,14 @@
    ],
    "brokerConcentration": -10.62,
    "chipConcSource": "分點主力",
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": -580.0,
+   "activeEtfAdjLots": -580.0,
+   "activeEtfDetail": [
+    {
+     "etf": "00987A",
+     "lots": -580.0
+    }
+   ],
    "activeEtfDate": "2026-12-24",
    "instNet5d": -12941,
    "instNet5dDate": "2026-12-24",
@@ -100028,9 +100036,14 @@
    "brokerConcentration": -1.09,
    "chipConcSource": "分點主力",
    "odShare": 6.7,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": 102.0,
+   "activeEtfAdjLots": 102.0,
+   "activeEtfDetail": [
+    {
+     "etf": "00416A",
+     "lots": 102.0
+    }
+   ],
    "activeEtfDate": "2026-12-24",
    "instNet5d": 5944,
    "instNet5dDate": "2026-12-24",
@@ -102190,9 +102203,14 @@
    "brokerConcentration": 1.66,
    "chipConcSource": "分點主力",
    "odShare": 9.7,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": 67.0,
+   "activeEtfAdjLots": 67.0,
+   "activeEtfDetail": [
+    {
+     "etf": "00987A",
+     "lots": 67.0
+    }
+   ],
    "activeEtfDate": "2026-12-24",
    "instNet5d": 1359,
    "instNet5dDate": "2026-12-24",
@@ -147283,9 +147301,13 @@
    "brokerConcentration": -7.58,
    "chipConcSource": "分點主力",
    "odShare": 4.5,
-   "activeEtfBuyLots": 4.0,
-   "activeEtfAdjLots": 4.0,
+   "activeEtfBuyLots": -21.0,
+   "activeEtfAdjLots": -21.0,
    "activeEtfDetail": [
+    {
+     "etf": "00416A",
+     "lots": -25.0
+    },
     {
      "etf": "00410A",
      "lots": 4.0
@@ -182379,9 +182401,14 @@
    "brokerConcentration": -5.69,
    "chipConcSource": "分點主力",
    "odShare": 1.9,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": 100.0,
+   "activeEtfAdjLots": 100.0,
+   "activeEtfDetail": [
+    {
+     "etf": "00416A",
+     "lots": 100.0
+    }
+   ],
    "activeEtfDate": "2026-12-24",
    "instNet5d": -1366,
    "instNet5dDate": "2026-12-24",
@@ -300738,12 +300765,16 @@
    "brokerConcentration": -0.67,
    "chipConcSource": "分點主力",
    "odShare": 4.9,
-   "activeEtfBuyLots": -152.0,
-   "activeEtfAdjLots": -152.2,
+   "activeEtfBuyLots": -211.0,
+   "activeEtfAdjLots": -211.2,
    "activeEtfDetail": [
     {
      "etf": "00407A",
      "lots": -152.0
+    },
+    {
+     "etf": "00416A",
+     "lots": -59.0
     }
    ],
    "activeEtfDate": "2026-12-24",
@@ -309148,9 +309179,14 @@
    "brokerConcentration": 4.1,
    "chipConcSource": "分點主力",
    "odShare": 0.4,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": 121.0,
+   "activeEtfAdjLots": 121.0,
+   "activeEtfDetail": [
+    {
+     "etf": "00416A",
+     "lots": 121.0
+    }
+   ],
    "activeEtfDate": "2026-12-24",
    "instNet5d": 1375,
    "instNet5dDate": "2026-12-24",
@@ -321717,9 +321753,14 @@
    "brokerConcentration": -3.17,
    "chipConcSource": "分點主力",
    "odShare": 0.9,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": 5.0,
+   "activeEtfAdjLots": 5.0,
+   "activeEtfDetail": [
+    {
+     "etf": "00416A",
+     "lots": 5.0
+    }
+   ],
    "activeEtfDate": "2026-12-24",
    "instNet5d": 3959,
    "instNet5dDate": "2026-12-24",
@@ -327697,9 +327738,13 @@
    "brokerConcentration": -3.49,
    "chipConcSource": "分點主力",
    "odShare": 6.2,
-   "activeEtfBuyLots": -104.0,
-   "activeEtfAdjLots": -104.0,
+   "activeEtfBuyLots": -220.0,
+   "activeEtfAdjLots": -220.0,
    "activeEtfDetail": [
+    {
+     "etf": "00416A",
+     "lots": -116.0
+    },
     {
      "etf": "00995A",
      "lots": -54.0
@@ -328079,9 +328124,14 @@
    "brokerConcentration": -9.11,
    "chipConcSource": "分點主力",
    "odShare": 2.1,
-   "activeEtfBuyLots": null,
-   "activeEtfAdjLots": null,
-   "activeEtfDetail": null,
+   "activeEtfBuyLots": -44.0,
+   "activeEtfAdjLots": -44.0,
+   "activeEtfDetail": [
+    {
+     "etf": "00416A",
+     "lots": -44.0
+    }
+   ],
    "activeEtfDate": "2026-12-24",
    "instNet5d": -122,
    "instNet5dDate": "2026-12-24",
