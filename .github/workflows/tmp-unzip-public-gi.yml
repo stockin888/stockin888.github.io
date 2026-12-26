@@ -1,0 +1,14 @@
+name: tmp-unzip-public-gi
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip public-gi
+        run: set -eux; test -f public-gi.zip; rm -rf /tmp/wb /tmp/gu; cp -a .github/workflows /tmp/wb; mkdir -p /tmp/gu; unzip -q -o public-gi.zip -d /tmp/gu; rm -rf /tmp/gu/__MACOSX; find /tmp/gu -maxdepth 2 | head -n 100; SRC=/tmp/gu; COUNT=$(find /tmp/gu -mindepth 1 -maxdepth 1 | wc -l); if [ "$COUNT" -eq 1 ]; then ONLY=$(find /tmp/gu -mindepth 1 -maxdepth 1); if [ -d "$ONLY" ] && [ -f "$ONLY/index.html" ]; then SRC="$ONLY"; fi; fi; cp -a "$SRC"/. .; rm -f public-gi.zip; rm -rf .github/workflows; mkdir -p .github; cp -a /tmp/wb .github/workflows; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"; git add -A; git status --short; if git diff --cached --quiet; then echo No-changes; exit 0; fi; git commit -m "Deploy gi public unzip public-gi.zip restore workflows"; for i in 1 2 3; do if git push origin HEAD:main; then exit 0; fi; git pull --rebase origin main; done; git push origin HEAD:main
