@@ -1,0 +1,33 @@
+name: tmp-unzip-public-gj
+on:
+  push:
+    paths:
+      - '.github/workflows/tmp-unzip-public-gj.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip public-gj
+        run: |
+          set -e
+          mkdir -p /tmp/workflows-backup
+          if [ -d .github/workflows ]; then cp -a .github/workflows/. /tmp/workflows-backup/; fi
+          unzip -o public-gj.zip
+          rm -f public-gj.zip
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cp -a /tmp/workflows-backup/. .github/workflows/
+          ls -la
+          ls -la .github/workflows
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Deploy gj public (unzip public-gj.zip)"
+          git push
