@@ -132,8 +132,8 @@
     "00999A": "主動野村臺灣高息"
    },
    "errors": {
-    "00400A": "HTTP Error 403: Forbidden",
-    "00996A": "HTTP Error 403: Forbidden"
+    "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
+    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
    "snapshotCorrections": [
     "00416A 2026-12-24：覆寫已存快照（8 檔持股不同）",
