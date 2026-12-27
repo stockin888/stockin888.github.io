@@ -8,7 +8,7 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-27 20:47 (Asia/Taipei)",
+  "updatedAt": "2026-12-28 03:31 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-24",
@@ -135,10 +135,7 @@
     "00400A": "HTTP Error 403: Forbidden",
     "00996A": "HTTP Error 403: Forbidden"
    },
-   "snapshotCorrections": [
-    "00416A 2026-12-24：覆寫已存快照（8 檔持股不同）",
-    "00987A 2026-12-24：覆寫已存快照（2 檔持股不同）"
-   ],
+   "snapshotCorrections": [],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
