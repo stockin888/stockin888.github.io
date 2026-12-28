@@ -1,0 +1,52 @@
+name: temp-deploy-go
+on:
+  push:
+    paths:
+      - '.github/workflows/temp-deploy-go.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip public-go.zip, restore workflows, commit and push
+        run: |
+          set -euxo pipefail
+          test -f public-go.zip
+          rm -rf /tmp/workflows-backup /tmp/extract
+          mkdir -p /tmp/extract
+          if [ -d .github/workflows ]; then cp -a .github/workflows /tmp/workflows-backup; else mkdir -p /tmp/workflows-backup; fi
+          unzip -o public-go.zip -d /tmp/extract
+          echo "Extracted top level:"
+          ls -la /tmp/extract
+          find /tmp/extract -maxdepth 3 -print | head -n 200
+          SRC=/tmp/extract
+          COUNT=$(find /tmp/extract -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$COUNT" -eq 1 ]; then
+            ONLY=$(find /tmp/extract -mindepth 1 -maxdepth 1)
+            BASE=$(basename "$ONLY")
+            case "$BASE" in
+              public-go|public|dist|build|site|_site) if [ -d "$ONLY" ]; then SRC="$ONLY"; fi ;;
+            esac
+          fi
+          rm -rf "$SRC/.git"
+          cp -a "$SRC"/. .
+          rm -f public-go.zip
+          rm -rf .github/workflows
+          mkdir -p .github
+          cp -a /tmp/workflows-backup .github/workflows
+          echo "Workflows after restore:"
+          ls -la .github/workflows
+          echo "Go entry check:"
+          ls -la go 2>/dev/null || true
+          ls -la go.html 2>/dev/null || true
+          if [ ! -e go/index.html ] && [ ! -e go.html ]; then echo "ERROR: go/index.html or go.html not found after unzip"; find . -maxdepth 3 -path ./.git -prune -o -print | head -n 200; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "No changes to commit"; exit 0; fi
+          git commit -m "Deploy go public site (unzip public-go.zip)"
+          git push
