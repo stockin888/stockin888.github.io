@@ -105,7 +105,71 @@ def fetch_all():
     return rows
 
 
+def fetch_taiex_official_5min(date_iso):
+    """gu：證交所官方 MI_5MINS_INDEX（每5秒指數統計，當日全程）聚合
+    成真5分鐘OHLC。Chia 21:45「要K線圖」不要圓點虛線；盤中管線漏跑
+    時盤後由此回補完整54根（09:05~13:30），不編造。09:00:00 為昨收
+    占位 tick，不入OHLC、作 prevClose。"""
+    url = ("https://www.twse.com.tw/exchangeReport/MI_5MINS_INDEX"
+           "?response=json&date=" + date_iso.replace("-", ""))
+    req = urllib.request.Request(url, headers=_HEADERS)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        d = json.load(r)
+    if d.get("stat") != "OK" or not d.get("data"):
+        return None
+    prev, buckets = None, {}
+    for row in d["data"]:
+        t, v = str(row[0]), _num(row[1])
+        if v is None or len(t) < 8:
+            continue
+        if t == "09:00:00":
+            prev = v
+            continue
+        mins = int(t[:2]) * 60 + int(t[3:5]) + (1 if int(t[6:8]) else 0)
+        end = (mins + 4) // 5 * 5  # (09:00,09:05] -> 09:05
+        if end < 545 or end > 810:
+            continue
+        lab = f"{end // 60:02d}:{end % 60:02d}"
+        b = buckets.get(lab)
+        if b is None:
+            buckets[lab] = {"t": lab, "open": v, "high": v, "low": v,
+                            "close": v, "volume": None}
+        else:
+            b["high"] = max(b["high"], v); b["low"] = min(b["low"], v)
+            b["close"] = v
+    points = [buckets[k] for k in sorted(buckets)]
+    # 開盤連續性：每根 open 以前根 close 校正（5秒tick聚合的open即
+    # 該bucket首tick，保留真實值，不校正）
+    return {"date": date_iso, "prevClose": prev, "points": points} if points else None
+
+
+def backfill_taiex_official():
+    now = datetime.now(TAIPEI)
+    if now.weekday() >= 5:
+        return
+    date_iso = now.strftime("%Y-%m-%d")
+    try:
+        off = fetch_taiex_official_5min(date_iso)
+    except Exception as e:
+        print(f"[warn] MI_5MINS_INDEX 回補失敗：{e}", file=sys.stderr)
+        return
+    if not off:
+        return
+    ti = _load("taiex_intraday.json", {})
+    same = ti.get("date") == date_iso
+    if same and len(ti.get("points") or []) >= len(off["points"]):
+        return
+    if not same and (ti.get("date") or "") > date_iso:
+        return
+    off["updatedAt"] = now.strftime("%Y-%m-%d %H:%M:%S")
+    off["delayMinutes"] = 0
+    off["note"] = "證交所官方每5秒指數聚合5分鐘K（MI_5MINS_INDEX）"
+    _save("taiex_intraday.json", off)
+    print(f"[ok] 加權官方5分K回補 {date_iso} 共 {len(off['points'])} 根")
+
+
 def main():
+    backfill_taiex_official()
     _warmup()
     rows = fetch_all()
     if len(rows) < 100:

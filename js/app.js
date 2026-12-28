@@ -1654,7 +1654,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261228gt";
+const APP_VERSION = "20261228gu";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3179,19 +3179,19 @@ function renderIntraday() {
   if (INTRADAY && _mktIdx && isNum(_mktIdx.value) && _mktDate === INTRADAY.date &&
       (!ptsAll.length || ptsAll.at(-1).t < "13:30") &&
       (!ptsAll.length || Math.abs(ptsAll.at(-1).close - _mktIdx.value) > 0.005)) {
-    const _o = ptsAll.length ? ptsAll.at(-1).close : _mktIdx.value - (_mktIdx.change || 0);
-    ptsAll = [...ptsAll, {t: "13:30", open: _o, high: Math.max(_o, _mktIdx.value),
-                           low: Math.min(_o, _mktIdx.value), close: _mktIdx.value}];
+    // gu：合成收盤點 open=close 畫十字星蠟燭，不把整段漲跌塞成巨大實體
+    ptsAll = [...ptsAll, {t: "13:30", open: _mktIdx.value, high: _mktIdx.value,
+                           low: _mktIdx.value, close: _mktIdx.value}];
   }
   if (!ptsAll.length && _mktIdx && isNum(_mktIdx.value) && isNum(_mktIdx.change)) {
     const _pc = _mktIdx.value - _mktIdx.change;
     if (!INTRADAY) INTRADAY = {date: _mktDate, prevClose: _pc, points: []};
     ptsAll = [{t: "09:00", open: _pc, high: _pc, low: _pc, close: _pc},
-              {t: "13:30", open: _pc, high: Math.max(_pc, _mktIdx.value),
-               low: Math.min(_pc, _mktIdx.value), close: _mktIdx.value}];
+              {t: "13:30", open: _mktIdx.value, high: _mktIdx.value,
+               low: _mktIdx.value, close: _mktIdx.value}];
   }
-  if (ptsAll.length && ptsAll.length < 10)
-    sparseNote = "；分時點不足，僅顯示開盤與已取得時間點，中間走勢不推估";
+  if (ptsAll.length && ptsAll.length < 54)
+    sparseNote = `；分時點不足（取得 ${ptsAll.length}/54 根），缺口留空不推估`;
   const _iv = chartView("intraday", ptsAll.length, ptsAll.length);
   const pts = ptsAll.slice(Math.max(0, ptsAll.length - _iv.endOffset - _iv.count),
                            ptsAll.length - _iv.endOffset);
@@ -3202,18 +3202,25 @@ function renderIntraday() {
   const prev = isNum(INTRADAY.prevClose) ? INTRADAY.prevClose : pts[0].close;
   $("#intraday-date").textContent = INTRADAY.date + "（5 分鐘K線）";
   const W = cv.width, H = cv.height, L = 56, R = W - 76, T = 16, B = H - 34;
+  const _mins0 = t => { const [a,b] = t.split(":").map(Number); return a*60+b; };
   const ohlc = pts.map((p, i) => {
+    // gu：真K線蠟燭（Chia「要K線圖」不要圓點）；與前根間隔>5分鐘的
+    // 缺口根 open/high/low 跨未知時段，改十字星（open=close、影線夾
+    // 收盤）仍畫蠟燭，不畫巨大實體、不推估。官方回補齊全時全為真OHLC。
+    const gap = i > 0 && _mins0(p.t) - _mins0(pts[i-1].t) > 5;
+    if (gap) return {t: p.t, o: p.close, h: p.close, l: p.close, c: p.close};
     const o = isNum(p.open) ? p.open : (i ? pts[i-1].close : p.close);
     return {t: p.t, o, h: isNum(p.high) ? Math.max(p.high, o, p.close) : Math.max(o, p.close),
             l: isNum(p.low) ? Math.min(p.low, o, p.close) : Math.min(o, p.close), c: p.close};
   });
   let hi = Math.max(prev, ...ohlc.map(p => p.h)), lo = Math.min(prev, ...ohlc.map(p => p.l));
   const pad = (hi - lo) * .08 || 1; hi += pad; lo -= pad;
-  const mins = t => { const [a,b] = t.split(":").map(Number); return a*60+b; };
-  const _t0 = mins(pts[0].t), _t1 = Math.max(_t0 + 5, mins(pts.at(-1).t));
-  const X = t => L + (mins(t) - _t0 + 2.5) / (_t1 - _t0 + 5) * (R - L);
+  const mins = _mins0;
+  // gu：固定 09:00–13:30 連續軸（54格），燭寬固定，缺口留空
+  const _t0 = 540, _t1 = 810;
+  const X = t => L + (mins(t) - _t0) / (_t1 - _t0) * (R - L);
   const Y = v => T + (hi - v) / (hi - lo) * (B - T);
-  const bw = Math.max(3, Math.min(16, (R - L) / 54 * .68));
+  const bw = Math.max(2, Math.min(14, (R - L) / 54 * .68));
   const infoHTML = i => { const p = ohlc[i], chg = p.c - prev;
     return `<b>${INTRADAY.date} ${p.t}</b>　加權 <b class="${cls(chg)}">${fmt(p.c)}</b> ` +
       `<span class="${cls(chg)}">${signed(chg)}（${signed(prev ? chg/prev*100 : 0)}%）</span>` +
@@ -11818,7 +11825,9 @@ function renderStockIntraday() {
     // 價格線＋填色
     const last = pts.at(-1), col = last.c >= prev ? P.up : P.down;
     ctx.beginPath();
-    pts.forEach((p, i) => i ? ctx.lineTo(X(p.t), Y(p.c)) : ctx.moveTo(X(p.t), Y(p.c)));
+    // gu：間隔>10分鐘缺口斷線，不畫假直線跨未知時段
+    pts.forEach((p, i) => (i && mins(p.t) - mins(pts[i-1].t) <= 10)
+      ? ctx.lineTo(X(p.t), Y(p.c)) : ctx.moveTo(X(p.t), Y(p.c)));
     ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
     ctx.lineTo(X(last.t), Y(prev)); ctx.lineTo(X(pts[0].t), Y(prev)); ctx.closePath();
     ctx.fillStyle = last.c >= prev ? "rgba(244,63,94,.14)" : "rgba(34,197,94,.14)"; ctx.fill();
