@@ -56,7 +56,7 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
 # ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
-PIPELINE_VERSION = "20261228gp"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
+PIPELINE_VERSION = "20261228gv"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
 INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit
@@ -816,6 +816,26 @@ def fetch_dividend_history(stocks, data_date):
     print(f"[ok] 歷年股利 本輪回補 {done} 檔，個股涵蓋 {covered}/{len(cands)}")
 
 
+def _zero_fill_inst(stocks, batch, market, day, eligible):
+    """官方法人清單只列當日有法人買賣的個股：未列入＝當日法人買賣超為 0，
+    不是沒資料。舊版未列入者整組沿用舊日期（博晟生醫 6733 停在 12/23、
+    全市場 212 檔落後）。覆蓋率夠高（清單完整）才補 0，避免殘缺清單誤判；
+    只補價格日期與法人日期相同（當日有交易）者，停牌/價格落後者保留舊標示。"""
+    if not eligible or len(batch) < eligible * 0.75:
+        return 0
+    filled = 0
+    for code, s in stocks.items():
+        if s.get("market") != market or code in batch:
+            continue
+        if s.get("priceDate") not in (None, day.isoformat()):
+            continue
+        s.update({"foreignNet": 0, "trustNet": 0, "dealerNet": 0,
+                  "dealerHedgeNet": 0, "instNet": 0, "instDate": day.isoformat()})
+        filled += 1
+    if filled:
+        print(f"[ok] 三大法人（{market}）未列入官方清單補 0：{filled} 檔（{day}）")
+    return filled
+
 def fetch_institutional(stocks, data_date=None):
     """三大法人買賣超（上市，T86）。以資料日期為準往前找最近已發布交易日，
     避免盤前/假日用「今天」抓到空資料；實際日期寫入 instDate。"""
@@ -858,6 +878,7 @@ def fetch_institutional(stocks, data_date=None):
         eligible=sum(1 for s in stocks.values() if s.get("market")=="上市")
         if applied and (eligible<=200 or applied>=eligible*0.5):
             for code,entry in batch.items(): stocks[code].update(entry)
+            _zero_fill_inst(stocks, batch, "上市", day, eligible)
             print(f"[ok] 三大法人（上市）資料日期 {day}，{applied} 檔")
             return day.isoformat()
         if applied:
@@ -1175,6 +1196,7 @@ def fetch_tpex_institutional(stocks, data_date=None):
         eligible=sum(1 for s in stocks.values() if s.get("market")=="上櫃")
         if applied and (eligible<=200 or applied>=eligible*0.5):
             for code,entry in batch.items(): stocks[code].update(entry)
+            _zero_fill_inst(stocks, batch, "上櫃", day, eligible)
             print(f"[ok] 三大法人（上櫃）資料日期 {day}，{applied} 檔")
             return day.isoformat()
         if applied:
