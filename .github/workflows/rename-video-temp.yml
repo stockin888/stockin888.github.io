@@ -7,10 +7,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - name: Rename video
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main
           git mv -f videos/2b42bf46c8295ed088e297fddcd709f80da26619a056975670c8b9f1e3262423.mp4 videos/custom-20261228.mp4
           git commit -m "Rename video to videos/custom-20261228.mp4"
-          git push
+          git pull --rebase origin main
+          git push origin HEAD:main
