@@ -1,43 +1,11 @@
 {
- "date": "2026-12-27",
+ "date": "2026-12-28",
  "status": "ready",
- "file": "videos/20261227-digest.mp4",
- "title": "1227籌碼放大鏡週末回顧",
- "edition": "weekend",
- "dataDate": "2026-12-24",
- "generatedAt": "2026-12-27 22:30 (Asia/Taipei)",
- "duration": 174.2,
- "weekend": {
-  "weekly": {
-   "thisWeek": [
-    "2026-12-21",
-    "2026-12-22",
-    "2026-12-23",
-    "2026-12-24"
-   ],
-   "prevWeek": [
-    "2026-12-14",
-    "2026-12-15",
-    "2026-12-16",
-    "2026-12-17",
-    "2026-12-18"
-   ],
-   "indexRetThis": -1.0337853412485498,
-   "indexRetPrev": 4.408575016454153,
-   "turnoverAvgThis": 7932,
-   "turnoverAvgPrev": 8652,
-   "instLotsThis": [
-    1312231,
-    -1526604,
-    64575
-   ],
-   "instLotsPrev": [
-    261713,
-    -435293,
-    249133
-   ]
-  },
-  "global": []
- },
+ "file": "videos/20261228-digest.mp4",
+ "title": "1228籌碼放大鏡",
+ "edition": "daily",
+ "dataDate": "2026-12-28",
+ "generatedAt": "2026-12-28 22:51 (Asia/Taipei)",
+ "duration": 216.6,
  "narration": "edge-tts zh-TW"
 }
