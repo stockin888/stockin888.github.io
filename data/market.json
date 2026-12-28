@@ -1,6 +1,6 @@
 {
  "meta": {
-  "pipelineVersion": "20261228gp",
+  "pipelineVersion": "20261228gv",
   "dataDate": "2026-12-28",
   "twseDate": "2026-12-28",
   "tpexDate": "2026-12-28",
@@ -8,7 +8,7 @@
   "marginDate": "2026-12-28",
   "marginDateMin": "2026-12-28",
   "sblDate": "2026-12-28",
-  "updatedAt": "2026-12-28 22:20 (Asia/Taipei)",
+  "updatedAt": "2026-12-28 23:06 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-28",
@@ -150,11 +150,11 @@
    "snapshotDropped": []
   },
   "streakCoverage": {
-   "applied": 1990,
+   "applied": 1996,
    "mainHist": 1990,
    "mainStreak": 1990,
-   "foreignStreak": 1921,
-   "trustStreak": 1921,
+   "foreignStreak": 1996,
+   "trustStreak": 1996,
    "tripleBuy": {
     "主力+投信": 24,
     "主力+外資": 37,
@@ -266,7 +266,7 @@
     "brokerDate": 16,
     "brokerDiffDate": 16,
     "branchTopDate": 39,
-    "instDate": 204,
+    "instDate": 0,
     "marginDate": 120,
     "sblDate": 108
    },
@@ -278,7 +278,7 @@
    "foreignHoldingRatio": 1996,
    "bigHolder400Ratio": 1996,
    "bigHolder400PrevRatio": 1996,
-   "foreignNet": 1921,
+   "foreignNet": 1996,
    "marginBalance": 1876,
    "sblNet": 1888,
    "industry": 1986,
