@@ -6,8 +6,9 @@ on:
   schedule:
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 1-5 * * 1-5"
     - cron: "2 6 * * 1-5"  # 台北14:02 收盤最後一筆（錯開整點）
-    # 台指期夜盤備援（台北 15:00-05:00 = UTC 07:00-21:00，每 15 分鐘；前端另每30秒直抓）
-    - cron: "3,18,33,48 7-21 * * 1-5"
+    # 台指期夜盤（台北 15:00-05:00 = UTC 07:00-21:00，每 5 分鐘；
+    # 原每15分鐘＋排程延遲造成 12/28 夜盤只有四根巨燭，gs 改5分鐘）
+    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 7-21 * * 1-5"
   workflow_dispatch:
 
 concurrency:
@@ -26,11 +27,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python3 scripts/fetch_intraday.py && python3 scripts/fetch_futures.py
-      # 夜盤時段（台北 15:00–05:00）彙整文章同步重產，夜盤數字跟著最新價更新
       - run: |
           H=$(TZ=Asia/Taipei date +%H)
-          if [ "$H" -ge 15 ] || [ "$H" -lt 5 ]; then python3 scripts/make_digest.py; else echo "非夜盤時段，不重產彙整"; fi
+          if [ "$H" -ge 15 ] || [ "$H" -lt 5 ]; then
+            python3 scripts/fetch_futures.py
+          else
+            python3 scripts/fetch_intraday.py && python3 scripts/fetch_futures.py
+          fi
+      # 夜盤時段（台北 15:00–05:00）彙整文章同步重產，夜盤數字跟著最新價更新
+      - run: |
+          H=$(TZ=Asia/Taipei date +%H); M=$(TZ=Asia/Taipei date +%M)
+          if { [ "$H" -ge 15 ] || [ "$H" -lt 5 ]; } && { [ "$M" -lt 10 ] || { [ "$M" -ge 30 ] && [ "$M" -lt 40 ]; }; }; then python3 scripts/make_digest.py; else echo "非夜盤彙整重產時段，略過"; fi
         continue-on-error: true
       - run: |
           git config user.name "tidebot-data-bot"

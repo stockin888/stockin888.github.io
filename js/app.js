@@ -1654,7 +1654,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261228gq";
+const APP_VERSION = "20261228gs";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -3159,11 +3159,39 @@ function updateIndexLive() {
 }
 function renderIntraday() {
   const cv = $("#intraday-chart"); if (!cv) return;
-  const ptsAll = (INTRADAY && INTRADAY.points || []).filter(p => isNum(p.close));
+  let ptsAll = (INTRADAY && INTRADAY.points || []).filter(p => isNum(p.close));
+  // gr：加權當天K線點不足也不空白（Chia 19:02 截圖：線上僅 13:00 一點，
+  // 原前端要求 >=2 點整圖空白）。1 點也畫：首點 open 為當日真實開盤，
+  // 補 09:00 起點；盤後官方收盤（MARKET 加權值，日期相符）補 13:30 收盤點。
+  // 中間缺點不推估，圖下明講點不足。0 點時以昨收→官方收盤畫，不空白。
+  let sparseNote = "";
+  const _mktIdx = ((MARKET && MARKET.indices) || []).find(x => String(x.name || "").includes("加權"));
+  const _series = ((MARKET && MARKET.taiexSeries) || []).filter(x => isNum(x.close));
+  const _mktDate = _series.length ? _series.at(-1).date : "";
+  if (INTRADAY && INTRADAY.date && ptsAll.length && ptsAll[0].t > "09:00" && isNum(ptsAll[0].open)) {
+    ptsAll = [{t: "09:00", open: ptsAll[0].open, high: ptsAll[0].open,
+               low: ptsAll[0].open, close: ptsAll[0].open}, ...ptsAll];
+  }
+  if (INTRADAY && _mktIdx && isNum(_mktIdx.value) && _mktDate === INTRADAY.date &&
+      (!ptsAll.length || ptsAll.at(-1).t < "13:30") &&
+      (!ptsAll.length || Math.abs(ptsAll.at(-1).close - _mktIdx.value) > 0.005)) {
+    const _o = ptsAll.length ? ptsAll.at(-1).close : _mktIdx.value - (_mktIdx.change || 0);
+    ptsAll = [...ptsAll, {t: "13:30", open: _o, high: Math.max(_o, _mktIdx.value),
+                           low: Math.min(_o, _mktIdx.value), close: _mktIdx.value}];
+  }
+  if (!ptsAll.length && _mktIdx && isNum(_mktIdx.value) && isNum(_mktIdx.change)) {
+    const _pc = _mktIdx.value - _mktIdx.change;
+    if (!INTRADAY) INTRADAY = {date: _mktDate, prevClose: _pc, points: []};
+    ptsAll = [{t: "09:00", open: _pc, high: _pc, low: _pc, close: _pc},
+              {t: "13:30", open: _pc, high: Math.max(_pc, _mktIdx.value),
+               low: Math.min(_pc, _mktIdx.value), close: _mktIdx.value}];
+  }
+  if (ptsAll.length && ptsAll.length < 10)
+    sparseNote = "；分時點不足，僅顯示開盤與已取得時間點，中間走勢不推估";
   const _iv = chartView("intraday", ptsAll.length, ptsAll.length);
   const pts = ptsAll.slice(Math.max(0, ptsAll.length - _iv.endOffset - _iv.count),
                            ptsAll.length - _iv.endOffset);
-  if (pts.length < 2) {
+  if (pts.length < 1 || !INTRADAY || !INTRADAY.date) {
     $("#intraday-hint").textContent = "當天K線資料累積中（盤中每 5 分鐘自動更新）。";
     return;
   }
@@ -3221,7 +3249,7 @@ function renderIntraday() {
   $("#intraday-info").innerHTML = infoHTML(ohlc.length-1);
   const delay = isNum(INTRADAY.delayMinutes) ? `行情延遲約 ${INTRADAY.delayMinutes} 分鐘` : "行情約延遲 15-20 分鐘";
   $("#intraday-hint").textContent =
-    `${INTRADAY.date} 當天5分鐘K線，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）`;
+    `${INTRADAY.date} 當天5分鐘K線，最後更新 ${INTRADAY.updatedAt || ""}（盤中每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）${sparseNote}`;
   INTRADAY_STATE = {
     points: ohlc.map((p,i) => ({x: X(p.t), y: Y(p.c),
       html: `<div class="tip-date">${INTRADAY.date} ${p.t}</div>` + infoHTML(i).replace(/^<b>[^<]*<\/b>　/, "")})),
@@ -3266,8 +3294,19 @@ function renderTxf() {
       l:isNum(p.low)?Math.min(p.low,o,p.close):Math.min(o,p.close),c:p.close,vol:p.volume};});
   let hi=Math.max(prev,...ohlc.map(p=>p.h)),lo=Math.min(prev,...ohlc.map(p=>p.l));
   const pad=(hi-lo)*.08||1; hi+=pad; lo-=pad;
-  const X=i=>L+(i+.5)/ohlc.length*(R-L), Y=v=>T+(hi-v)/(hi-lo)*(B-T);
-  const bw=Math.max(3,Math.min(16,(R-L)/ohlc.length*.68));
+  // 連續5分鐘時間軸（gs）：依盤別起訖排格，缺的bucket留空，
+  // 不再把稀疏點等距攤滿全圖變成四根巨大蠟燭（Chia 12/28夜盤截圖）。
+  const night=(TXF.session||"").includes("夜");
+  const mins=t=>{const m=+t.slice(0,2)*60+ +t.slice(3,5);return night&&m<300?m+1440:m;};
+  const sessStart=night?900:525;
+  const firstMin=mins(ohlc[0].t), lastMin=mins(ohlc.at(-1).t);
+  const axisStart=pts.length<ptsAll.length?firstMin:sessStart;
+  const slots=Math.max(1,Math.round((lastMin-axisStart)/5)+1);
+  const slotOf=p=>Math.round((mins(p.t)-axisStart)/5);
+  ohlc.forEach((p,i)=>{p.slot=slotOf(p);
+    p.gap=i===0?p.slot>0:(p.slot-ohlc[i-1].slot)>1;});
+  const X=i=>L+(ohlc[i].slot+.5)/slots*(R-L), Y=v=>T+(hi-v)/(hi-lo)*(B-T);
+  const bw=Math.max(2,Math.min(14,(R-L)/slots*.68));
   const infoHTML=i=>{const p=ohlc[i],chg=p.c-prev;
     return `<b>${TXF.date} ${TXF.session||""} ${p.t}</b>　台指期 <b class="${cls(chg)}">${fmt(p.c,0)}</b> `+
       `<span class="${cls(chg)}">${signed(chg,0)}（${signed(prev?chg/prev*100:0)}%）</span>`+
@@ -3282,8 +3321,15 @@ function renderTxf() {
     ctx.strokeStyle=P.cross;ctx.setLineDash([5,5]);
     ctx.beginPath();ctx.moveTo(L,Y(prev));ctx.lineTo(R,Y(prev));ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle=P.text;ctx.fillText("參考 "+fmt(prev,0),L+4,Y(prev)-5);
+    // 缺口點（與前一根間隔>5分鐘）：開高低跨越未知時段，不畫巨大實體，
+    // 改收盤圓點＋虛線連接前一收盤，缺口留空不推估。
+    ctx.strokeStyle=P.cross;ctx.setLineDash([3,4]);ctx.lineWidth=1;
+    ohlc.forEach((p,i)=>{if(p.gap&&i>0){ctx.beginPath();
+      ctx.moveTo(X(i-1),Y(ohlc[i-1].c));ctx.lineTo(X(i),Y(p.c));ctx.stroke();}});
+    ctx.setLineDash([]);
     ohlc.forEach((p,i)=>{const col=p.c>=p.o?P.up:P.down;
       ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.2;
+      if(p.gap){ctx.beginPath();ctx.arc(X(i),Y(p.c),3.5,0,Math.PI*2);ctx.fill();return;}
       ctx.beginPath();ctx.moveTo(X(i),Y(p.h));ctx.lineTo(X(i),Y(p.l));ctx.stroke();
       const y1=Y(Math.max(p.o,p.c)),y2=Y(Math.min(p.o,p.c));
       ctx.fillRect(X(i)-bw/2,y1,bw,Math.max(2,y2-y1));});
@@ -3291,8 +3337,10 @@ function renderTxf() {
     ctx.strokeStyle=lastP.c>=prev?P.up:P.down;ctx.setLineDash([2,4]);ctx.lineWidth=1;
     ctx.beginPath();ctx.moveTo(L,Y(lastP.c));ctx.lineTo(R,Y(lastP.c));ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle=P.text;
-    const step=Math.max(1,Math.ceil(ohlc.length/6));
-    ohlc.forEach((p,i)=>{if(i%step===0||i===ohlc.length-1)ctx.fillText(p.t,Math.min(R-34,X(i)-14),H-10);});
+    const stepSlots=slots>96?24:12; // 時間標籤每1~2小時一格（依連續軸）
+    for(let sl=0;sl<slots;sl+=stepSlots){const m=(axisStart+sl*5)%1440;
+      const lab=String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+      ctx.fillText(lab,Math.min(R-34,L+(sl+.5)/slots*(R-L)-14),H-10);}
     if(hover>=0&&ohlc[hover]){const hx=X(hover),hy=Y(ohlc[hover].c);
       ctx.strokeStyle=P.cross;ctx.setLineDash([4,4]);ctx.lineWidth=1;
       ctx.beginPath();ctx.moveTo(hx,T);ctx.lineTo(hx,B);ctx.stroke();
@@ -3303,7 +3351,8 @@ function renderTxf() {
   paint(-1);
   $("#txf-info").innerHTML=infoHTML(ohlc.length-1);
   const delay=isNum(TXF.delayMinutes)?`行情延遲約 ${TXF.delayMinutes} 分鐘`:"行情延遲以更新時間為準";
-  $("#txf-hint").textContent=`${TXF.date} ${TXF.session||""} 5分鐘K線，最後更新 ${TXF.updatedAt||""}（每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）`;
+  const sparse=ohlc.length<slots*.6?`；分時點不足（取得 ${ohlc.length}/${slots} 根），缺口留空不推估`:"";
+  $("#txf-hint").textContent=`${TXF.date} ${TXF.session||""} 5分鐘K線，最後更新 ${TXF.updatedAt||""}（每 5 分鐘自動更新，${delay}；滑鼠移到圖上看當時）${sparse}`;
   TXF_INTRADAY_STATE={points:ohlc.map((p,i)=>({x:X(i),y:Y(p.c),
       html:`<div class="tip-date">${TXF.date} ${p.t}</div>`+infoHTML(i).replace(/^<b>[^<]*<\/b>　/,"")})),
     redraw:i=>{paint(i);$("#txf-info").innerHTML=infoHTML(i>=0?i:ohlc.length-1);}};

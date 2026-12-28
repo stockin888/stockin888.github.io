@@ -188,20 +188,31 @@ def main():
         if ti.get("date") != date:
             ti = {"date": date, "prevClose": index_row["y"], "points": []}
         t = index_row["t"]
-        if t and "09:00" <= t <= "13:30":
-            bucket = t[:3] + f"{int(t[3:5]) // 5 * 5:02d}"
+        # gr：盤後輪次 MIS 時間 >13:30 原本整段跳過，收盤點永遠補不進
+        # （12/28 線上只剩 13:00 一點、updatedAt 停 13:13）。盤後夾到
+        # 13:30 收盤點；首輪晚到以真實開盤補 09:00 起點；缺 bucket
+        # 插入排序聯集，永不丟點（比照個股分時 gq）。
+        if t and t >= "09:00":
+            bucket = "13:30" if t > "13:30" else t[:3] + f"{int(t[3:5]) // 5 * 5:02d}"
             p = index_row["p"]
             points = ti.setdefault("points", [])
+            if not points and bucket > "09:00" and index_row.get("o"):
+                o = index_row["o"]
+                points.append({"t": "09:00", "open": o, "high": o,
+                               "low": o, "close": o, "volume": None})
             _hit = next((b for b in points if b["t"] == bucket), None)
             if _hit is not None:
                 _hit["high"] = max(_hit["high"], p)
                 _hit["low"] = min(_hit["low"], p)
                 _hit["close"] = p
-            elif not points or points[-1]["t"] < bucket:
-                prev = points[-1]["close"] if points else (index_row["o"] or p)
-                points.append({"t": bucket, "open": prev, "high": max(prev, p),
-                               "low": min(prev, p), "close": p,
-                               "volume": None})
+            else:
+                _before = [b for b in points if b["t"] < bucket]
+                prev = _before[-1]["close"] if _before else (index_row["o"] or p)
+                row = {"t": bucket, "open": prev, "high": max(prev, p),
+                       "low": min(prev, p), "close": p, "volume": None}
+                _pos = next((i for i, b in enumerate(points)
+                             if b["t"] > bucket), len(points))
+                points.insert(_pos, row)
             ti["prevClose"] = index_row["y"] or ti.get("prevClose")
             ti["updatedAt"] = stamp
             ti["delayMinutes"] = 0

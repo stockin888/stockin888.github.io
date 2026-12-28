@@ -3,7 +3,7 @@
 當前盤別即時 5 分鐘K（期交所 MIS 行情逐輪累積快照）。
 
 官方公開來源。MIS 無 CORS，前端讀 data/txf_intraday.json，
-排程盤中每 5 分鐘、夜盤每 15 分鐘更新。抓不到保留既有檔案標日期。
+排程日盤夜盤皆每 5 分鐘更新（夜盤只跑本檔）。抓不到保留既有檔案標日期。
 
 2026-12-25 修復（Chia 截圖：即時K空白、歷史停 12/23）：
 - 歷史：OpenAPI 會落後（12/25 仍只到 12/23），舊版回補只補 OpenAPI
@@ -273,9 +273,14 @@ def fetch_intraday(hist):
     elif not points or _ord(points[-1]["t"]) < _ord(bucket):
         prev = points[-1]["close"] if points else (
             _num(q.get("COpenPrice") or q.get("OpenPrice")) or price)
+        # 與前一根間隔 >5 分鐘（或首根晚到）標 gap：開高低跨越未知時段，
+        # 前端以圓點+虛線呈現、不畫巨大實體（2026-12-28 夜盤四根巨燭）
+        sess_start = 15 * 60 if night else 8 * 60 + 45
+        gap = (_ord(bucket) - _ord(points[-1]["t"]) > 5) if points else \
+            (_ord(bucket) - sess_start > 5)
         points.append({"t": bucket, "open": prev,
                        "high": max(prev, price), "low": min(prev, price),
-                       "close": price, "volume": vol,
+                       "close": price, "volume": vol, "gap": gap,
                        "ts": int(now.timestamp())})
     else:
         print(f"[warn] 期交所 MIS 報價 {bucket} 早於既有累積 "
