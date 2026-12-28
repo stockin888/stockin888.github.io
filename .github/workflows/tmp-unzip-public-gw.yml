@@ -4,37 +4,24 @@ on:
 permissions:
   contents: write
 jobs:
-  unzip:
+  restore:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip public-gw.zip to repo root
+        with:
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+      - name: Restore workflows from pending-workflows
         run: |
           set -e
-          unzip -l public-gw.zip
-          rm -rf /tmp/stage && mkdir -p /tmp/stage
-          unzip -o public-gw.zip -d /tmp/stage
-          SRC=/tmp/stage
-          if [ ! -e "$SRC/index.html" ] && [ ! -d "$SRC/gw" ] && [ ! -d "$SRC/.github" ]; then
-            DIRS=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l)
-            FILES=$(find "$SRC" -mindepth 1 -maxdepth 1 -type f | wc -l)
-            if [ "$DIRS" = "1" ] && [ "$FILES" = "0" ]; then SRC=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d); fi
-          fi
-          echo "SRC=$SRC"
-          find "$SRC" -type f | sort
-          rm -rf "$SRC/.git" "$SRC/__MACOSX"
-          find "$SRC" -name .DS_Store -delete
+          ls -la pending-workflows
+          for f in pending-workflows/*.txt; do
+            base=$(basename "$f" .txt)
+            echo "=== diff $base ==="
+            diff -u ".github/workflows/$base" "$f" || true
+            cp "$f" ".github/workflows/$base"
+          done
           rm -rf pending-workflows
-          if [ -d "$SRC/.github/workflows" ]; then
-            mkdir -p pending-workflows
-            for f in "$SRC/.github/workflows"/*; do
-              [ -f "$f" ] || continue
-              cp "$f" "pending-workflows/$(basename "$f").txt"
-            done
-            rm -rf "$SRC/.github/workflows"
-          fi
-          cp -a "$SRC"/. .
-          rm -f public-gw.zip
+          rm -f .github/workflows/tmp-unzip-public-gw.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
@@ -42,6 +29,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes"
           else
-            git commit -m "deploy: gw public (unzip public-gw, stage workflows)"
+            git commit -m "deploy: gw restore workflows, remove tmp unzip"
             git push
           fi
