@@ -1,0 +1,61 @@
+name: Temp deploy gp
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/temp-deploy-gp.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: temp-deploy-gp
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip gp, delete zip, restore workflows, commit and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f public-gp.zip
+          rm -rf /tmp/workflows-backup /tmp/gp-extract
+          cp -a .github/workflows /tmp/workflows-backup
+          mkdir -p /tmp/gp-extract
+          unzip -l public-gp.zip
+          unzip -o public-gp.zip -d /tmp/gp-extract
+          src=/tmp/gp-extract
+          if [ ! -f "$src/index.html" ]; then
+            count=$(find "$src" -mindepth 1 -maxdepth 1 -type d | wc -l)
+            files=$(find "$src" -mindepth 1 -maxdepth 1 -type f | wc -l)
+            if [ "$count" -eq 1 ] && [ "$files" -eq 0 ]; then
+              candidate=$(find "$src" -mindepth 1 -maxdepth 1 -type d)
+              if [ -f "$candidate/index.html" ]; then
+                src="$candidate"
+              fi
+            fi
+          fi
+          echo "Deploy source: $src"
+          ls -la "$src"
+          rsync -a --exclude '.git/' "$src"/ ./
+          rm -f public-gp.zip
+          rm -rf .github/workflows
+          mkdir -p .github
+          cp -a /tmp/workflows-backup .github/workflows
+          ls -la .github/workflows
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy gp public (gp ranking fix): unzip public-gp.zip, delete zip, restore workflows"
+          git push origin HEAD:main || (git pull --rebase origin main && git push origin HEAD:main)
