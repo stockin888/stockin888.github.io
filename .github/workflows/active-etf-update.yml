@@ -1,23 +1,34 @@
 name: 主動ETF持股快照重抓驗證
-'on':
+
+# Chia 2026-12-21：「主動式etf快照給你的不一定是對的，你自動重新更新」。
+# 專用通道（台北週一至五 16:42/18:42/20:42/22:42＋隔日07:42）：
+# 向各投信官網重新抓取主動ETF持股，深驗證最近4個揭露日逐日核對，
+# 同日期與已存快照不同時以官網回應覆寫（自動修正錯誤快照）；
+# 疑似殘缺解析不存入、保留舊快照。只更新主動ETF欄位與快照檔，
+# 不跑完整管線。上傳更新包的 push 也立即觸發一次，不等排程；
+# bot 的 data commit 用 GITHUB_TOKEN push 不會再觸發，不會無限迴圈。
+on:
   push:
-    branches:
-    - main
+    branches: [main]
     paths-ignore:
-    - data/**
-    - videos/**
+      - "data/**"
+      - "videos/**"
   schedule:
-  - cron: 42 8 * * 1-5
-  - cron: 42 10 * * 1-5
-  - cron: 42 12 * * 1-5
-  - cron: 42 14 * * 1-5
-  - cron: 42 23 * * 0-4
-  workflow_dispatch: null
+    # 分鐘錯開整點（GitHub 整點排程最容易被延遲或略過）
+    - cron: "42 8 * * 1-5"   # 台北16:42
+    - cron: "42 10 * * 1-5"  # 台北18:42
+    - cron: "42 12 * * 1-5"  # 台北20:42
+    - cron: "42 14 * * 1-5"  # 台北22:42
+    - cron: "42 23 * * 0-4"  # 台北隔日07:42（週一至五早上補晚公布者）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 concurrency:
   group: active-etf-update
   cancel-in-progress: true
-permissions:
-  contents: write
+
 jobs:
   active-etf-update:
     runs-on: ubuntu-latest
@@ -25,16 +36,36 @@ jobs:
     env:
       ACTIVE_ETF_VERIFY: deep
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/checkout@v4
-      with:
-        repository: stockin888/a-plus-secret-lab
-        token: ${{ secrets.PRIVATE_REPO_TOKEN }}
-        path: .private
-    - run: mkdir -p data videos && rm -rf .private/data .private/videos && ln -s ../data .private/data && ln -s ../videos .private/videos
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.12'
-    - run: pip install --quiet requests
-    - run: python3 .private/scripts/fetch_active_etf.py
-    - run: 'bash .private/scripts/commit_data.sh "data: 主動ETF持股快照重抓驗證 $(TZ=Asia/Taipei date +%F)" data/active_etf_history.json data/stocks.json'
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安裝抓取套件（部分投信官網需 requests session）
+        run: pip install --quiet requests
+
+      - name: 重抓驗證主動ETF快照並 commit（無變動不 commit）
+        run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          for i in 1 2 3; do
+            python3 scripts/fetch_active_etf.py
+            git add data/active_etf_history.json data/stocks.json
+            if git diff --cached --quiet; then
+              echo "主動ETF快照無變動，略過 commit"
+              exit 0
+            fi
+            git commit -m "data: 主動ETF持股快照重抓驗證 $(TZ=Asia/Taipei date +%F)"
+            if git pull --rebase && git push; then
+              exit 0
+            fi
+            echo "push 衝突（完整管線同時 commit），以最新版重抓驗證再推"
+            git rebase --abort || true
+            git fetch origin
+            git reset --hard origin/main
+          done
+          echo "主動ETF快照重抓驗證 push 三次皆失敗" >&2
+          exit 1
