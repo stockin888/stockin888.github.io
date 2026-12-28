@@ -10,13 +10,30 @@ MIS 無 CORS，前端不能直抓，改由排程每 5 分鐘抓全市場寫入 d
 前端每 30 秒讀檔。抓不到保留既有檔案並標實際日期時間，不編造。
 MIS 盤中約 5 秒更新；本管線每 5 分鐘一輪，顯示時間以檔案時間戳為準。
 """
+import http.cookiejar
 import json
 import os
 import sys
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
+
+# gm：MIS 對無 cookie 的請求（尤其雲端 IP）常回空 msgArray，先暖機拿 cookie
+_OPENER = urllib.request.build_opener(
+    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+            "Referer": "https://mis.twse.com.tw/stock/index.jsp"}
+
+
+def _warmup():
+    try:
+        req = urllib.request.Request(
+            "https://mis.twse.com.tw/stock/index.jsp", headers=_HEADERS)
+        _OPENER.open(req, timeout=15).read()
+    except Exception as e:
+        print(f"[warn] MIS 暖機失敗：{e}", file=sys.stderr)
 
 TAIPEI = timezone(timedelta(hours=8))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,8 +67,8 @@ def mis_batch(channels):
     ex = "|".join(channels)
     url = ("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch="
            + urllib.parse.quote(ex) + "&json=1&delay=0")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    req = urllib.request.Request(url, headers=_HEADERS)
+    with _OPENER.open(req, timeout=30) as r:
         return json.load(r).get("msgArray") or []
 
 
@@ -60,27 +77,43 @@ def _iso_date(d):
     return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) == 8 and d.isdigit() else None
 
 
+def _fetch_chunk(chunk):
+    for attempt in range(3):
+        try:
+            return mis_batch(chunk)
+        except Exception as e:
+            if attempt == 2:
+                print(f"[warn] MIS 批次 {chunk[0]} 失敗：{e}", file=sys.stderr)
+                return []
+            time.sleep(2 * (attempt + 1))
+    return []
+
+
 def fetch_all():
+    # gq：原本逐批循序抓（47 批×逾時重試）盤中常跑不完被 12 分鐘
+    # timeout 砍掉，12/28 整天只剩 13:13 與 18:32 兩輪、分時只累積
+    # 1~2 點。改 8 線程並行、每批 100 檔，單輪壓到 1~2 分鐘內。
     stocks = _load("stocks.json", {}).get("stocks") or []
     channels = ["tse_t00.tw"] + [
         ("tse_" if s.get("market") == "上市" else "otc_") + s["code"] + ".tw"
         for s in stocks if s.get("code")]
+    chunks = [channels[i:i + 100] for i in range(0, len(channels), 100)]
     rows = []
-    for i in range(0, len(channels), 50):
-        for attempt in range(3):
-            try:
-                rows += mis_batch(channels[i:i + 50])
-                break
-            except Exception as e:
-                if attempt == 2:
-                    print(f"[warn] MIS 批次 {i} 失敗：{e}", file=sys.stderr)
-                time.sleep(2 * (attempt + 1))
-        time.sleep(0.3)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for part in ex.map(_fetch_chunk, chunks):
+            rows += part
     return rows
 
 
 def main():
+    _warmup()
     rows = fetch_all()
+    if len(rows) < 100:
+        print(f"[warn] MIS 回傳僅 {len(rows)} 筆，重新暖機再抓一次",
+              file=sys.stderr)
+        time.sleep(5)
+        _warmup()
+        rows = fetch_all()
     if len(rows) < 100:
         print(f"[warn] MIS 回傳僅 {len(rows)} 筆，保留既有檔案", file=sys.stderr)
         return 0
@@ -109,6 +142,10 @@ def main():
     if (old_q.get("date") or "") > date:
         print("[warn] MIS 日期比既有舊，保留既有檔案", file=sys.stderr)
         return 0
+    if date < now.strftime("%Y-%m-%d") and now.weekday() < 5 and \
+            "09:00" <= now.strftime("%H:%M") <= "13:35":
+        print(f"[warn] MIS 盤中仍回舊日期 {date}（今日 "
+              f"{now.strftime('%Y-%m-%d')}），即時價未更新", file=sys.stderr)
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     _save("live_quotes.json", {"date": date, "updatedAt": stamp,
                                "quotes": quotes})
@@ -125,10 +162,22 @@ def main():
             continue
         bucket = t[:3] + f"{int(t[3:5]) // 5 * 5:02d}"
         lst = pts.setdefault(code, [])
+        # gq：第一輪就晚到（盤中管線失敗、盤後才補）時，以 MIS 開盤價
+        # 補 09:00 起點（真實開盤價、量 0），盤後至少有開→收走勢不空白；
+        # 中間缺點不編造，前端會標示分時點不足。
+        if not lst and bucket > "09:00" and q.get("o"):
+            lst.append(["09:00", q["o"], 0])
         row = [bucket, q["p"], q["v"]]
-        if lst and lst[-1][0] == bucket:
-            lst[-1] = row
-        elif not lst or lst[-1][0] < bucket:
+        # 聯集合併：同 bucket 覆蓋、缺 bucket 插入排序，永不丟既有點
+        # （舊 checkout 的輪次晚完成也不得洗掉已累積的分時）
+        for i, old in enumerate(lst):
+            if old[0] == bucket:
+                lst[i] = row
+                break
+            if old[0] > bucket:
+                lst.insert(i, row)
+                break
+        else:
             lst.append(row)
     si["updatedAt"] = stamp
     _save("stock_intraday.json", si)
@@ -143,11 +192,11 @@ def main():
             bucket = t[:3] + f"{int(t[3:5]) // 5 * 5:02d}"
             p = index_row["p"]
             points = ti.setdefault("points", [])
-            if points and points[-1]["t"] == bucket:
-                b = points[-1]
-                b["high"] = max(b["high"], p)
-                b["low"] = min(b["low"], p)
-                b["close"] = p
+            _hit = next((b for b in points if b["t"] == bucket), None)
+            if _hit is not None:
+                _hit["high"] = max(_hit["high"], p)
+                _hit["low"] = min(_hit["low"], p)
+                _hit["close"] = p
             elif not points or points[-1]["t"] < bucket:
                 prev = points[-1]["close"] if points else (index_row["o"] or p)
                 points.append({"t": bucket, "open": prev, "high": max(prev, p),

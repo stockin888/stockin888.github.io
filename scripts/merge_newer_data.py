@@ -50,6 +50,11 @@ STOCK_GROUPS = [
                     "etfTopHoldings", "etfHoldingsDate", "etfNavDate"]),
     ("priceDate", ["close", "changePct", "volume", "turnoverValue",
                    "open", "high", "low", "priceDate"]),
+    # 連三買/自訂連買（gf）：舊版管線 run 不得把新欄位整批蓋掉
+    ("tripleBuyDate", ["tripleBuyCat", "tripleBuyDate", "mainBuy3"]),
+    ("mainStreakDate", ["mainStreak", "mainStreakDate"]),
+    ("foreignStreakDate", ["foreignStreak", "foreignStreakDate"]),
+    ("trustStreakDate", ["trustStreak", "trustStreakDate"]),
 ]
 
 BROKER_GROUPS = [
@@ -320,6 +325,55 @@ def main():
             shutil.copyfile(opath("txf_intraday.json"),
                             dpath("txf_intraday.json"))
             print("[merge-guard] txf_intraday 保留 origin 較新版")
+
+    # 盤中即時三檔新者勝（gm）：整批 data/ commit 的舊 checkout 不得把
+    # intraday 剛進站的即時報價/分時蓋回前一交易日（庫存顯示舊價根因之一）
+    for name in ("live_quotes.json",):
+        o_v, c_v = load(opath(name)), load(dpath(name))
+        if isinstance(o_v, dict) and isinstance(c_v, dict):
+            o_key = (o_v.get("date") or "", o_v.get("updatedAt") or "")
+            c_key = (c_v.get("date") or "", c_v.get("updatedAt") or "")
+            if o_key > c_key:
+                shutil.copyfile(opath(name), dpath(name))
+                print(f"[merge-guard] {name} 保留 origin 較新版 {o_key}")
+    # gq：分時檔改逐點聯集（同日）：舊 checkout 的輪次 updatedAt 較晚
+    # 整檔新者勝會洗掉已累積的分時點（12/28 只剩 1~2 點根因之一）。
+    # 同 bucket 以 updatedAt 較新的一方為準，缺的點互相補齊；不同日
+    # 以日期新者整檔勝。
+    for name, key in (("stock_intraday.json", "points"),
+                      ("taiex_intraday.json", "points")):
+        o_v, c_v = load(opath(name)), load(dpath(name))
+        if not (isinstance(o_v, dict) and isinstance(c_v, dict)):
+            continue
+        if (o_v.get("date") or "") != (c_v.get("date") or ""):
+            if (o_v.get("date") or "") > (c_v.get("date") or ""):
+                shutil.copyfile(opath(name), dpath(name))
+                print(f"[merge-guard] {name} 保留 origin 較新日 {o_v.get('date')}")
+            continue
+        newer, older = (o_v, c_v) if (o_v.get("updatedAt") or "") >= \
+            (c_v.get("updatedAt") or "") else (c_v, o_v)
+        out = dict(newer)
+        if name == "stock_intraday.json":
+            merged = {}
+            for src in (older.get(key) or {}, newer.get(key) or {}):
+                for code, lst in src.items():
+                    by_t = {r[0]: r for r in merged.get(code, [])}
+                    for r in lst or []:
+                        by_t[r[0]] = r
+                    merged[code] = [by_t[t] for t in sorted(by_t)]
+            out[key] = merged
+        else:
+            by_t = {}
+            for src in (older.get(key) or [], newer.get(key) or []):
+                for r in src:
+                    if isinstance(r, dict) and r.get("t"):
+                        by_t[r["t"]] = r
+            out[key] = [by_t[t] for t in sorted(by_t)]
+        out["updatedAt"] = max(o_v.get("updatedAt") or "",
+                               c_v.get("updatedAt") or "")
+        if out != c_v:
+            save(dpath(name), out, compact=True)
+            print(f"[merge-guard] {name} 分時點聯集合併")
 
     # broker_cache.json 三組新者勝
     o_bc, c_bc = load(opath("broker_cache.json")), load(dpath("broker_cache.json"))

@@ -3,11 +3,10 @@
 
 台北時間 22:00 由 GitHub Actions 執行（.github/workflows/daily-video.yml）。
 產出 videos/<YYYYMMDD>-digest.mp4 與 data/video.json manifest。
-休市日產週末回顧版：本週 vs 上週變化＋週五最新三大策略名單回顧＋
-週五收盤後國際市場重點（講重點＋「A+ 的想法」判讀，不照念），
-不重述週五盤勢細節。每天 22:00 都有新影片。
-容量清理：每次執行刪除超過 7 天的舊影片（自動版 <YYYYMMDD>-digest.mp4
-與管理員自製版 custom-<YYYYMMDD>.mp4），只保留最近 7 天（含當日），
+休市日不產片（Chia 2026-12-26：1225 休市不該有影片）：彙整資料日
+非當日即跳過並寫 skipped manifest，只做容量清理。
+容量清理：每次執行只保留最新 3 支影片（自動版 <YYYYMMDD>-digest.mp4
+與管理員自製版 custom-<YYYYMMDD>.mp4，同一日期算一支），其餘刪除，
 避免 videos/ 在 repo 與 GitHub Pages 無限累積。
 旁白：edge-tts zh-TW（workflow 內 pip 安裝）；數字 1 唸「壹」、宏碁唸「宏機」。
 畫面：PIL 深紫霓虹、安全邊界（內容在 y=210~1600）、紅漲綠跌、非投資建議聲明。
@@ -40,47 +39,46 @@ def write_manifest(manifest, path):
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-KEEP_VIDEO_DAYS = 7
+KEEP_VIDEO_COUNT = 3
 _VIDEO_NAME_RE = re.compile(r"^(?:custom-)?(\d{8})(?:-digest)?\.mp4$")
 
 
-def cleanup_old_videos(out_dir, today, keep_days=KEEP_VIDEO_DAYS):
-    """刪除超過 keep_days 天的舊影片，只保留最近 keep_days 天（含當日）。
+def cleanup_old_videos(out_dir, today, keep_count=KEEP_VIDEO_COUNT):
+    """只保留最新 keep_count 支影片（同一日期自動版+自製版算一支）。
 
     只處理自動版 <YYYYMMDD>-digest.mp4 與自製版 custom-<YYYYMMDD>.mp4，
-    其他檔案（README、.gitkeep、手放的非日期檔名）一律不碰。
-    回傳 (刪除檔名清單, 釋放 MB)。
+    其他檔案一律不碰。回傳 (刪除檔名清單, 釋放 MB)。
     """
     out_dir = Path(out_dir)
     if not out_dir.is_dir():
         return [], 0.0
-    today_d = datetime.strptime(today, "%Y-%m-%d").date()
-    cutoff = today_d - timedelta(days=keep_days - 1)  # 此日（含）之後保留
-    deleted, freed = [], 0
+    by_date = {}
     for f in sorted(out_dir.iterdir()):
         if not f.is_file():
             continue
         m = _VIDEO_NAME_RE.match(f.name)
-        if not m:
-            continue
-        # 檔名須是這兩種格式之一，避免誤刪 20261218.mp4 這類手放檔案
-        if not (f.name.startswith("custom-") or f.name.endswith("-digest.mp4")):
+        if not m or not (f.name.startswith("custom-") or f.name.endswith("-digest.mp4")):
             continue
         try:
             file_date = datetime.strptime(m.group(1), "%Y%m%d").date()
         except ValueError:
             continue
-        if file_date < cutoff:
+        by_date.setdefault(file_date, []).append(f)
+    keep_dates = set(sorted(by_date, reverse=True)[:keep_count])
+    deleted, freed = [], 0
+    for file_date, files in sorted(by_date.items()):
+        if file_date in keep_dates:
+            continue
+        for f in files:
             freed += f.stat().st_size
             f.unlink()
             deleted.append(f.name)
     if deleted:
-        print(f"清理舊影片（保留最近 {keep_days} 天）：刪除 {len(deleted)} 支"
+        print(f"清理舊影片（保留最新 {keep_count} 支）：刪除 {len(deleted)} 支"
               f" {', '.join(deleted)}，釋放 {freed / 1024 / 1024:.1f}MB")
     else:
-        print(f"清理舊影片（保留最近 {keep_days} 天）：無超過 {keep_days} 天的影片")
+        print(f"清理舊影片（保留最新 {keep_count} 支）：無超過 {keep_count} 支的影片")
     return deleted, freed / 1024 / 1024
-
 
 def tts_text(text):
     """旁白文字替換：宏碁唸宏機、數字 1 唸壹（只改 TTS 文字，不改畫面）。"""
@@ -903,11 +901,11 @@ def main():
     ap.add_argument("--digest", default=str(ROOT / "data" / "digest.json"))
     ap.add_argument("--out-dir", default=str(ROOT / "videos"))
     ap.add_argument("--manifest", default=str(ROOT / "data" / "video.json"))
-    ap.add_argument("--allow-stale", action="store_true", help="彙整日期非當日也產片（週末回顧）")
+    ap.add_argument("--allow-stale", action="store_true", help="彙整日期非當日也產片（手動補產用；預設休市不產）")
     ap.add_argument("--date", default="", help="指定產片日期 YYYY-MM-DD（補產用）")
     ap.add_argument("--max-scenes", type=int, default=0, help="測試用：只產前 N 場")
     ap.add_argument("--cleanup-only", action="store_true",
-                    help="只清理超過 7 天的舊影片，不產片、不改 manifest")
+                    help="只清理舊影片至最新 3 支，不產片、不改 manifest")
     args = ap.parse_args()
 
     now = taipei_now()
@@ -928,20 +926,19 @@ def main():
     digest = json.loads(digest_path.read_text(encoding="utf-8"))
     data_date = (digest.get("summary", {}) or {}).get("dataDate") or digest.get("date") or ""
     weekend = data_date != today
-    if weekend:
-        try:
-            gap = (datetime.strptime(today, "%Y-%m-%d")
-                   - datetime.strptime(data_date, "%Y-%m-%d")).days
-        except ValueError:
-            gap = 99
-        if not (1 <= gap <= 4) and not args.allow_stale:
-            write_manifest({"date": today, "status": "skipped", "file": None,
-                            "reason": f"彙整資料日期 {data_date or '不明'} 與當日（{today}）差距過大，不產片",
-                            "generatedAt": stamp}, manifest_path)
-            print(f"跳過：彙整日期 {data_date} 與 {today} 差距 {gap} 天")
-            cleanup_old_videos(args.out_dir, today)
-            return 0
-        print(f"休市日：以最近交易日 {data_date} 彙整產 {today} 週末回顧版")
+    if weekend and not args.allow_stale:
+        # Chia 2026-12-26：休市不產片（1225 誤產週末回顧版）
+        write_manifest({"date": today, "status": "skipped", "file": None,
+                        "reason": f"休市（最近交易日 {data_date or '不明'}），不產新影片",
+                        "dataDate": data_date, "generatedAt": stamp}, manifest_path)
+        print(f"跳過：休市，彙整資料日 {data_date} 非當日 {today}，不產片")
+        # 刪掉休市日誤產的當日影片（如 20261225-digest.mp4），自製版不碰
+        stray = Path(args.out_dir) / f"{today.replace('-', '')}-digest.mp4"
+        if stray.is_file():
+            stray.unlink()
+            print(f"刪除休市日誤產影片 {stray.name}")
+        cleanup_old_videos(args.out_dir, today)
+        return 0
 
     weekend_info = None
     if weekend:

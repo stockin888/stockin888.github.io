@@ -154,11 +154,13 @@ service cloud.firestore {
       allow create, update: if canUseApp()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(
-             ['watchlist', 'holdings', 'updatedAtMs', 'updatedAt', 'syncProbeAt'])
+             ['watchlist', 'holdings', 'paper', 'updatedAtMs', 'updatedAt', 'syncProbeAt'])
         && (!('watchlist' in request.resource.data)
             || request.resource.data.watchlist is list)
         && (!('holdings' in request.resource.data)
-            || request.resource.data.holdings is map);
+            || request.resource.data.holdings is map)
+        && (!('paper' in request.resource.data)
+            || request.resource.data.paper is map);
       allow delete: if isSignedIn() && request.auth.uid == uid;
     }
 
@@ -188,6 +190,28 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['ts'])
         && request.resource.data.ts is number;
       allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // 模擬下單排行榜摘要：paperBoard/{uid}
+    // 本人寫自己的摘要（總資產/獲利/下單分析統計，不含持股明細），
+    // 已核准會員可讀全部排名。數字由前端計算，僅供課程練習排名。
+    match /paperBoard/{uid} {
+      allow get, list: if canUseApp();
+      allow create, update: if canUseApp()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+             ['name', 'total', 'profit', 'ret', 'realized', 'unreal', 'cash',
+              'positions', 'trades', 'winRate', 'buyChg', 'sellChg', 'chase',
+              'panic', 'maxWeight', 'holdDays', 'fees', 'advice', 'updatedAtMs'])
+        && request.resource.data.total is number;
+      allow delete: if isOwner() || (isSignedIn() && request.auth.uid == uid);
+    }
+
+    // 模擬下單課程設定：config/paperSettings（課程結束日，結算＝結束後一個月）
+    match /config/paperSettings {
+      allow get: if canUseApp();
+      allow create, update: if isOwner();
+      allow delete: if isOwner();
     }
 
     // 其他集合一律拒絕（網站資料走 GitHub Pages 的靜態 JSON，不放 Firestore）

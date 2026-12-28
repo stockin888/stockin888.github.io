@@ -10,9 +10,11 @@
     tpex_3insti_qfii（上櫃僑外資及陸資持股比例排行表）
   - 集保結算所 OpenData: getOD.ashx?id=1-5（股權分散表，每週更新）→
     400 張以上（持股分級 12~15）與 1,000 張以上（分級 15）大戶持股比
-  - 持股比例與上個月比較：每日把外資持股比、每週把集保大戶持股比存成
-    快照累積在 data/holdings_history.json（Actions commit 回 repo），
-    再與約一個月前的快照比較（本月% vs 上月%、增減百分點）。
+  - 持股比例每週統計（Chia 2026-12-28）＋與上個月比較：每日把外資
+    持股比、每週把集保大戶持股比存成快照累積在
+    data/holdings_history.json（Actions commit 回 repo），週統計與約
+    7 天前（外資）／上一期集保（400張）比較，月比較與約一個月前
+    快照比較（增減百分點 pp，實際日期一併輸出）。
     外資持股比另可用 MI_QFIIS 帶 date 參數回補上個月（上市）；
     集保只有最新一週，無法回補，累積約 4 週後才有上月比較，
     在此之前前端標示「上月比較累積中」，不編數字。
@@ -54,6 +56,7 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
 # ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
+PIPELINE_VERSION = "20261228gp"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
 INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit
@@ -1615,6 +1618,148 @@ def backfill_foreign_prev_month(history, data_date):
     print("[warn] 外資持股比上月回補未取得，上月比較將靠每日快照累積", file=sys.stderr)
 
 
+def backfill_foreign_prev_week(history, data_date):
+    """外資持股比上週回補（gl 每週統計）：快照缺約7天前那期時，
+    以 MI_QFIIS 指定日期（上市）＋櫃買 insti/qfii（上櫃）回補，
+    之後每日快照自然累積。已有全市場等級快照不抓。"""
+    cur = parse_iso_date(data_date)
+    if not cur:
+        return
+    foreign = history.setdefault("foreign", {})
+    best = None
+    for dstr, snap in foreign.items():
+        d = parse_iso_date(dstr)
+        if d and isinstance(snap, dict) and 4 <= (cur - d).days <= 14:
+            score = abs((cur - d).days - 7)
+            if best is None or score < best[0]:
+                best = (score, dstr, snap)
+    if best:
+        if len(best[2]) >= 1800:
+            return
+        try:
+            _d, otc = fetch_tpex_qfii_history(parse_iso_date(best[1]))
+            best[2].update(otc)
+            print(f"[ok] 外資持股比上週快照補上櫃（{best[1]}，共 {len(best[2])} 檔）")
+        except Exception as e:
+            print(f"[warn] 上櫃外資上週回補失敗：{e}", file=sys.stderr)
+        return
+    for back in (7, 8, 6, 9, 10, 5, 11, 12):
+        target = cur - timedelta(days=back)
+        url = ("https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS"
+               f"?date={target.strftime('%Y%m%d')}&selectType=ALLBUT0999&response=json")
+        try:
+            parsed = parse_qfiis(fetch_json(url))
+        except Exception:
+            continue
+        snap = {code: ratio for code, (ratio, _d) in parsed.items()}
+        snap_date = next((d for _r, d in parsed.values() if d), target.isoformat())
+        if not (4 <= (cur - (parse_iso_date(snap_date) or cur)).days <= 14):
+            continue
+        try:
+            _d, otc = fetch_tpex_qfii_history(target)
+            snap.update(otc)
+        except Exception:
+            pass
+        if len(snap) >= SNAPSHOT_MIN_CODES:
+            foreign.setdefault(snap_date, {}).update(snap)
+            prune_holdings_history(history)
+            print(f"[ok] 外資持股比上週回補（{snap_date}，{len(snap)} 檔）")
+            return
+    print("[warn] 外資持股比上週回補未取得，週比較將靠每日快照累積", file=sys.stderr)
+
+
+def backfill_foreign_prev_day(history, data_date):
+    """外資持股比前一交易日回補（go 每日統計）：快照缺前一交易日
+    （間隔1~7天全市場等級）時，以 MI_QFIIS＋櫃買指定日期往回找
+    最近交易日回補；之後每日快照自然累積。"""
+    cur = parse_iso_date(data_date)
+    if not cur:
+        return
+    foreign = history.setdefault("foreign", {})
+    cands = []
+    for dstr, snap in foreign.items():
+        d = parse_iso_date(dstr)
+        if d and isinstance(snap, dict) and 1 <= (cur - d).days <= 7:
+            cands.append((dstr, snap))
+    if cands:
+        dstr, snap = max(cands, key=lambda x: x[0])
+        if len(snap) >= 1800:
+            return
+        try:
+            _d, otc = fetch_tpex_qfii_history(parse_iso_date(dstr))
+            snap.update(otc)
+            print(f"[ok] 外資持股比前一交易日快照補上櫃（{dstr}，共 {len(snap)} 檔）")
+        except Exception as e:
+            print(f"[warn] 上櫃外資前一交易日回補失敗：{e}", file=sys.stderr)
+        return
+    for back in range(1, 8):
+        target = cur - timedelta(days=back)
+        url = ("https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS"
+               f"?date={target.strftime('%Y%m%d')}&selectType=ALLBUT0999&response=json")
+        try:
+            parsed = parse_qfiis(fetch_json(url))
+        except Exception:
+            continue
+        snap = {code: ratio for code, (ratio, _d) in parsed.items()}
+        snap_date = next((d for _r, d in parsed.values() if d), target.isoformat())
+        sd = parse_iso_date(snap_date)
+        if not sd or not (1 <= (cur - sd).days <= 7):
+            continue
+        try:
+            _d, otc = fetch_tpex_qfii_history(target)
+            snap.update(otc)
+        except Exception:
+            pass
+        if len(snap) >= SNAPSHOT_MIN_CODES:
+            foreign.setdefault(snap_date, {}).update(snap)
+            prune_holdings_history(history)
+            print(f"[ok] 外資持股比前一交易日回補（{snap_date}，{len(snap)} 檔）")
+            return
+    print("[warn] 外資持股比前一交易日回補未取得，日比較將靠每日快照累積", file=sys.stderr)
+
+
+def backfill_foreign_weekly_series(history, data_date, cap=3):
+    """外資每週序列回補（gl 近12週表）：往回 7/14/.../77 天各需一期
+    快照，缺期以 MI_QFIIS＋櫃買指定日期回補，每輪最多 cap 期，
+    幾輪後補齊、之後每日快照自然維持。已有期距3天內快照不抓。"""
+    cur = parse_iso_date(data_date)
+    if not cur:
+        return
+    foreign = history.setdefault("foreign", {})
+    have = [parse_iso_date(d) for d in foreign if parse_iso_date(d)]
+    done = 0
+    for back in range(7, 78, 7):
+        if done >= cap:
+            break
+        target = cur - timedelta(days=back)
+        if any(abs((target - d).days) <= 3 for d in have):
+            continue
+        for delta in (0, 1, 2, 3):
+            day = target - timedelta(days=delta)
+            url = ("https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS"
+                   f"?date={day.strftime('%Y%m%d')}&selectType=ALLBUT0999&response=json")
+            try:
+                parsed = parse_qfiis(fetch_json(url))
+            except Exception:
+                continue
+            snap = {c: r for c, (r, _d) in parsed.items()}
+            snap_date = next((d for _r, d in parsed.values() if d), day.isoformat())
+            if len(snap) < SNAPSHOT_MIN_CODES:
+                continue
+            try:
+                _d, otc = fetch_tpex_qfii_history(day)
+                snap.update(otc)
+            except Exception:
+                pass
+            foreign.setdefault(snap_date, {}).update(snap)
+            have.append(parse_iso_date(snap_date))
+            done += 1
+            print(f"[ok] 外資每週序列回補（{snap_date}，{len(snap)} 檔）")
+            break
+    if done:
+        prune_holdings_history(history)
+
+
 def _prev_snapshot_for_code(snapshots, current_date, code, target_days=30, min_gap=21, max_gap=45):
     """逐檔找含該股的上月快照（快照可能只有上市/上櫃一半，單一快照缺股不代表無資料）。"""
     cur = parse_iso_date(current_date)
@@ -1653,6 +1798,30 @@ def apply_holdings_comparison(stocks, history):
             if s.get("foreignHoldingPrevRatio") is not None:
                 s["foreignHoldingChangePp"] = round(
                     s["foreignHoldingRatio"] - s["foreignHoldingPrevRatio"], 2)
+            # 日增減（go）：前一交易日快照（間隔1~7天取最近一期，
+            # 含週末/連假；超過7天不冒充昨日）
+            d_date, d_snap = _prev_snapshot_for_code(
+                history.get("foreign") or {},
+                s.get("foreignHoldingDate") or "", code,
+                target_days=1, min_gap=1, max_gap=7)
+            # _prev_snapshot_for_code 取最接近 target，gap1~7 中若有
+            # 週快照與昨日快照並存會選昨日；但若只有較舊期仍可能選到，
+            # 故再確認沒有更近的含該股快照被漏掉（target=1 已保證最近優先）
+            if d_snap and d_snap.get(code) is not None:
+                s["foreignHoldingDayPrevRatio"] = d_snap[code]
+                s["foreignHoldingDayPrevDate"] = d_date
+                s["foreignHoldingDayChangePp"] = round(
+                    s["foreignHoldingRatio"] - d_snap[code], 2)
+            # 週增減（gl）：約7天前快照（間隔4~14天取最接近7天者）
+            w_date, w_snap = _prev_snapshot_for_code(
+                history.get("foreign") or {},
+                s.get("foreignHoldingDate") or "", code,
+                target_days=7, min_gap=4, max_gap=14)
+            if w_snap and w_snap.get(code) is not None:
+                s["foreignHoldingWeekPrevRatio"] = w_snap[code]
+                s["foreignHoldingWeekPrevDate"] = w_date
+                s["foreignHoldingWeekChangePp"] = round(
+                    s["foreignHoldingRatio"] - w_snap[code], 2)
         if s.get("bigHolder400Ratio") is not None:
             prev_date, snap = _prev_snapshot_for_code(
                 history.get("holders") or {}, s.get("holderDate") or "", code,
@@ -1681,9 +1850,12 @@ def apply_holdings_comparison(stocks, history):
                     if isinstance(w, (list, tuple)) and w:
                         s["holderWeekPrevDate"] = wd
                         if w[0] is not None:
+                            s["bigHolder400WeekPrevRatio"] = w[0]
                             s["bigHolder400WeekChangePp"] = round(s["bigHolder400Ratio"] - w[0], 2)
-                        if len(w) > 1 and w[1] is not None and s.get("bigHolder1000Ratio") is not None:
-                            s["bigHolder1000WeekChangePp"] = round(s["bigHolder1000Ratio"] - w[1], 2)
+                        if len(w) > 1 and w[1] is not None:
+                            s["bigHolder1000WeekPrevRatio"] = w[1]
+                            if s.get("bigHolder1000Ratio") is not None:
+                                s["bigHolder1000WeekChangePp"] = round(s["bigHolder1000Ratio"] - w[1], 2)
                         if len(w) > 2 and w[2] is not None and s.get("smallHolder10Ratio") is not None:
                             s["smallHolder10WeekChangePp"] = round(s["smallHolder10Ratio"] - w[2], 2)
                         if len(w) > 3 and w[3] is not None and s.get("shareholderCount") is not None:
@@ -1757,6 +1929,11 @@ def apply_branch_fields(stocks, branch_history, data_date):
     main_today = sum(1 for s in stocks.values()
                      if s.get("brokerMainNet") is not None
                      and s.get("brokerDate") == data_date)
+    # 分點名稱榜（branchTopDate）覆蓋另計：2026-12-24 主力/家數差都
+    # 進到當日，但分點榜全市場停在 12/23，舊 coverage 看不出來。
+    branch_covered = sum(1 for s in stocks.values() if s.get("branchTopDate"))
+    branch_today = sum(1 for s in stocks.values()
+                       if s.get("branchTopDate") == data_date)
     return {"covered": covered, "diffCovered": covered,
             "mainCovered": main_covered, "bothCovered": both,
             "total": len(stocks), "date": data_date,
@@ -1764,6 +1941,10 @@ def apply_branch_fields(stocks, branch_history, data_date):
             "mainDate": main_date,
             "diffToday": diff_today, "diffLagging": covered - diff_today,
             "mainToday": main_today, "mainLagging": main_covered - main_today,
+            "branchCovered": branch_covered,
+            "branchDate": _mode_date("branchTopDate"),
+            "branchToday": branch_today,
+            "branchLagging": branch_covered - branch_today,
             "source": "manual" if covered else None}
 
 
@@ -2494,8 +2675,13 @@ def _moneydj_main(code, market=None):
     2026-12-24 實測台積電 12/23：買超合計 6,827、賣超合計 8,678，
     主力 -1,851，與 CMoney mainforceoverbuy -1,855 差 4 張（合計
     截斷誤差），定義一致（前15名買超－前15名賣超）。主力淨額以
-    CMoney 同日值優先，本頁提供分點名稱榜與主力備援。"""
-    # MoneyDJ 連續快速查詢會跳登入牆：全域節流 0.6 秒/檔，只抓策略股分點榜
+    CMoney 同日值優先，本頁提供分點名稱榜與主力備援。
+    2026-12-25 實測：moneydj.com 主站查 2~3 檔即跳登入牆（Actions
+    資料中心 IP 更是整批被擋，12/24 分點榜全市場 0 檔更新、停在
+    12/23）；同一套 MoneyDJ 系統的富邦 ebrokerdj 公開頁節流 0.35 秒
+    連抓 30 檔全成功、日期 12/24，台積電主力 2,818 與主站一致。
+    改以富邦主機為主、moneydj.com 備援，任一主機跳牆就換下一個。"""
+    # 全域節流 0.4 秒/檔（實測 0.35 秒連抓 30 檔無牆，留一點餘裕）
     import threading as _th
     global _MONEYDJ_LOCK, _MONEYDJ_LAST
     try:
@@ -2503,16 +2689,24 @@ def _moneydj_main(code, market=None):
     except NameError:
         lock = _MONEYDJ_LOCK = _th.Lock()
         _MONEYDJ_LAST = 0.0
-    with lock:
-        wait = 0.6 - (_time.time() - _MONEYDJ_LAST)
-        if wait > 0:
-            _time.sleep(wait)
-        _MONEYDJ_LAST = _time.time()
-    text = _fetch_retry(
-        f"https://www.moneydj.com/z/zc/zco/zco_{code}.djhtm",
-        timeout=25, tries=2, encoding="big5")
-    if "sso/signin" in text or "最後更新日" not in text:
-        raise ValueError("MoneyDJ 分點榜未取得（可能限流）")
+    text = None
+    for host in ("fubon-ebrokerdj.fbs.com.tw", "www.moneydj.com"):
+        with lock:
+            wait = 0.4 - (_time.time() - _MONEYDJ_LAST)
+            if wait > 0:
+                _time.sleep(wait)
+            _MONEYDJ_LAST = _time.time()
+        try:
+            t = _fetch_retry(
+                f"https://{host}/z/zc/zco/zco_{code}.djhtm",
+                timeout=25, tries=1, encoding="big5")
+        except Exception:
+            continue
+        if "sso/signin" not in t and "最後更新日" in t:
+            text = t
+            break
+    if text is None:
+        raise ValueError("分點榜未取得（兩主機皆限流/登入牆）")
     m = re.search(r"最後更新日：(\d{4}/\d{2}/\d{2})", text)
     plain = re.sub(r"<script.*?</script>", "", text, flags=re.S)
     plain = re.sub(r"<[^>]+>", "|", plain)
@@ -2594,6 +2788,11 @@ def _cmoney_diff(code):
         if mrows and str(mrows[-1].get("Date")) == date_s \
                 and isinstance(mrows[-1].get("OverBuy"), (int, float)):
             out["_cmoneyMain"] = int(mrows[-1]["OverBuy"])
+            out["_cmoneyMainHist"] = [
+                [f"{str(r['Date'])[:4]}-{str(r['Date'])[4:6]}-{str(r['Date'])[6:8]}",
+                 int(r["OverBuy"])] for r in mrows
+                if isinstance(r.get("OverBuy"), (int, float))
+                and len(str(r.get("Date") or "")) == 8]
     except Exception:
         pass  # 主力有 MoneyDJ 來源，抓不到不擋家數差
     return out
@@ -2687,16 +2886,34 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         need_diff = ((entry.get("brokerBuySellDiff") is None
                       or (entry.get("brokerDiffDate") or "") < data_date)
                      and now - diff_at > diff_retry)
-        # 分點名稱（隔日沖辨識）落後也要抓 MoneyDJ，即使主力已由 CMoney 補齊
-        branch_at = entry.get("branchFetchedAt") or 0
-        # 分點名稱榜來源限流：只抓策略股（隔日沖/囤貨辨識優先），
-        # 其餘保留舊榜並標實際日期，主力淨額仍由 CMoney 全市場更新
-        need_branch = (s["code"] in preset
-                       and (entry.get("branchTopDate") or "") < data_date
-                       and now - branch_at > main_retry)
-        if not (need_main or need_diff or need_branch):
+        # 分點名稱（隔日沖/囤貨辨識）落後也要抓分點榜，即使主力已由
+        # CMoney 補齊。2026-12-25 起擴到全市場（富邦主機節流 0.4 秒、
+        # 16 並行，全市場約 13 分鐘在一輪上限內）；舊版只抓策略股，
+        # 非策略股分點榜永遠停在舊日（華城 1519 停 12/23 被 Chia 抓到）。
+        # 來源尚未更新到當日時以 branchAttemptAt 節流重抓，避免每輪
+        # 排程對全市場重打一遍觸發登入牆。
+        # 主力近10日歷史（mainHist）缺失/落後也要抓 CMoney 同回應補齊：
+        # gg 根因修復——假日/盤後重跑時主力與家數差日期已等於 data_date，
+        # need_main/need_diff 全 False，永遠不呼叫 _cmoney_diff，mainHist
+        # 永遠補不進來，連三買/主力連買恆為空。缺歷史即視為待抓，
+        # 以 mainHistAttemptAt 節流（6 小時）避免來源無歷史時每輪重打。
+        _mh = entry.get("mainHist") or []
+        _mh_max = max((d for d, _v in _mh), default="")
+        need_hist = ((len(_mh) < 3 or _mh_max < (entry.get("brokerDate") or ""))
+                     and now - (entry.get("mainHistAttemptAt") or 0) > 21600)
+        branch_at = entry.get("branchAttemptAt") or entry.get("branchFetchedAt") or 0
+        branch_retry = (0 if s["code"] in priority3
+                        else 900 if s["code"] in preset else 1800)
+        need_branch = ((entry.get("branchTopDate") or "") < data_date
+                       and now - branch_at > branch_retry)
+        if not (need_main or need_diff or need_branch or need_hist):
             continue
         score = (1000 if s["code"] in priority3 else 0) + (100 if s["code"] in preset else 0)
+        # 熱門股（高周轉/爆量）分點榜排在一般股前面
+        if (s.get("turnoverRate") or 0) > 5:
+            score += 50
+        if (s.get("volumeRatio") or 0) > 2:
+            score += 20
         if entry.get("brokerMainNet") is None:
             score += 40
         if entry.get("brokerBuySellDiff") is None:
@@ -2705,12 +2922,12 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
             score += 3
         if (s.get("turnoverRate") or 0) > 8:
             score += 2
-        todo.append((score, s.get("volume") or 0, s, need_main, need_diff, need_branch))
+        todo.append((score, s.get("volume") or 0, s, need_main, need_diff, need_branch, need_hist))
     todo.sort(key=lambda x: (-x[0], -x[1]))
     todo = todo[:cap]
     got_main = got_diff = fail_main = fail_diff = 0
     def _fetch_one(item):
-        _score, _vol, s, need_main, need_diff, need_branch = item
+        _score, _vol, s, need_main, need_diff, need_branch, need_hist = item
         code = s["code"]
         entry = dict(cache.get(code) or {})  # 保留舊值，失敗不清空
         entry["fetchDate"] = data_date
@@ -2719,11 +2936,19 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
         # 來源公布後也補不進來。
         gm = gd = fm = fd = 0
         cm = None
-        if need_diff or need_main:
+        if need_diff or need_main or need_hist:
+            entry["mainHistAttemptAt"] = _time.time()
             try:
                 cm = _cmoney_diff(code)
                 # 只進不退：來源偶爾回舊日期時，不得覆蓋已抓到的較新家數差
                 # （zip 舊快取／排程重跑也不得讓日期倒退）。
+                # mainHist 只進不退合併，不受家數差日期守門影響（來源回舊日
+                # 時歷史仍可補；未來日期剔除不冒充）
+                if cm.get("_cmoneyMainHist"):
+                    _mh = {d: v for d, v in (entry.get("mainHist") or [])}
+                    _mh.update({d: v for d, v in cm["_cmoneyMainHist"]
+                                if d <= data_date})
+                    entry["mainHist"] = sorted(_mh.items())[-10:]
                 if ((cm.get("brokerDiffDate") or "") <= data_date
                         and (cm.get("brokerDiffDate") or "")
                         >= (entry.get("brokerDiffDate") or "")):
@@ -2751,6 +2976,7 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                 fd = 1
                 print(f"[warn] 家數差 {code} 失敗：{e}", file=sys.stderr)
         if (need_main and (entry.get("brokerDate") or "") < data_date) or need_branch:
+            entry["branchAttemptAt"] = _time.time()
             try:
                 ym = _moneydj_main(code, s.get("market"))
                 if (ym.get("brokerDate")
@@ -2829,6 +3055,8 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                     s[k] = entry[k]
             s.pop("brokerDiffManual", None)
         if (entry.get("brokerDate") or "") >= (s.get("brokerDate") or ""):
+            if entry.get("mainHist"):
+                s["mainHist"] = entry["mainHist"]
             for k in ("brokerMainNet", "brokerDate", "brokerSource"):
                 if entry.get(k) is not None:
                     s[k] = entry[k]
@@ -2887,10 +3115,13 @@ def fetch_broker_candidates(stocks, data_date, cap=1600, history=None):
                        if s.get("brokerMainNet") is not None)
     covered_diff = sum(1 for s in stocks.values()
                        if s.get("brokerBuySellDiff") is not None)
+    branch_today = sum(1 for s in stocks.values()
+                       if s.get("branchTopDate") == data_date)
     print(f"[ok] 分點本輪抓 {len(todo)} 檔（三策略 {len(priority3)} 檔最優先、策略選股 {len(preset)} 檔優先），"
           f"新抓主力 {got_main}（失敗 {fail_main}）、家數差 {got_diff}"
           f"（失敗 {fail_diff}），全市場主力涵蓋 {covered_main}／"
-          f"{len(stocks)}、家數差涵蓋 {covered_diff}／{len(stocks)}")
+          f"{len(stocks)}、家數差涵蓋 {covered_diff}／{len(stocks)}、"
+          f"分點榜當日 {branch_today} 檔")
     return covered_main
 
 
@@ -3332,8 +3563,8 @@ def audit_chip_data(stocks, data_date):
        （融資/借券整批落後曾靜默發生，audit 必須看得見）
     異常寫入 s["dataAuditIssue"] 供前端標示，彙總回傳供 meta。"""
     anomalies = []
-    lag = {"brokerDate": 0, "brokerDiffDate": 0, "instDate": 0,
-           "marginDate": 0, "sblDate": 0}
+    lag = {"brokerDate": 0, "brokerDiffDate": 0, "branchTopDate": 0,
+           "instDate": 0, "marginDate": 0, "sblDate": 0}
     for s in stocks.values():
         issues = []
         if is_etf_code(s["code"]):
@@ -3363,7 +3594,8 @@ def audit_chip_data(stocks, data_date):
         else:
             s.pop("dataAuditIssue", None)
     print(f"[audit] 勾稽檢查 {len(stocks)} 檔，異常 {len(anomalies)} 檔，"
-          f"日期落後 主力{lag['brokerDate']} 家數差{lag['brokerDiffDate']} 法人{lag['instDate']} "
+          f"日期落後 主力{lag['brokerDate']} 家數差{lag['brokerDiffDate']} "
+          f"分點榜{lag['branchTopDate']} 法人{lag['instDate']} "
           f"融資{lag['marginDate']} 借券{lag['sblDate']}")
     return {"checked": len(stocks), "anomalyCount": len(anomalies),
             "anomalies": anomalies[:50], "lag": lag, "dataDate": data_date}
@@ -3969,6 +4201,109 @@ def apply_inst_net_5d(stocks):
     print(f"[ok] 三大法人近5日買超 {applied} 檔")
     return applied
 
+def apply_triple_buy(stocks):
+    """連三買：近3個交易日主力/外資/投信每日皆買超（>0）分類。
+    主力歷史來自 CMoney mainforceoverbuy 近10日（mainHist，快取累積）；
+    外資/投信來自 inst_history，最新日以個股欄位覆寫。
+    三方日期必須一致（同3個交易日），缺任一日不判定、不冒充。
+    分類：三方共振（主力+外資+投信）／主力+外資／主力+投信；僅主力不列。"""
+    store = load_json("inst_history.json", {})
+    series = store.get("series") or {}
+    counts = {}
+    for code, s in stocks.items():
+        s["tripleBuyCat"] = None
+        if is_etf_code(code):
+            continue
+        mh = {d: v for d, v in (s.get("mainHist") or [])
+              if isinstance(v, (int, float))}
+        if len(mh) < 3:
+            continue
+        days = sorted(mh)[-3:]
+        if not all(mh[d] > 0 for d in days):
+            continue
+        hist = series.get(code) or {}
+        def _inst(idx, field):
+            vals = {}
+            for d in days:
+                v = hist.get(d)
+                if isinstance(v, list) and len(v) > idx and isinstance(v[idx], (int, float)):
+                    vals[d] = v[idx]
+            if s.get("instDate") in days and isinstance(s.get(field), (int, float)):
+                vals[s["instDate"]] = s[field]
+            return len(vals) == 3 and all(vals[d] > 0 for d in days)
+        f, t = _inst(0, "foreignNet"), _inst(1, "trustNet")
+        cat = ("三方共振" if f and t else "主力+外資" if f
+               else "主力+投信" if t else None)
+        if cat:
+            s["tripleBuyCat"] = cat
+            s["tripleBuyDate"] = days[-1]
+            s["mainBuy3"] = [mh[d] for d in days]
+            counts[cat] = counts.get(cat, 0) + 1
+    print(f"[ok] 連三買 {counts}")
+    return counts
+
+def apply_buy_streaks(stocks):
+    """自訂連買天數（Chia 2026-12-25）：主力/外資/投信各自連續買超天數，
+    供選股器勾選＋天數 1-10 日自由組合。
+    主力用 mainHist（近10日，連買上限以 10 計）；外資/投信用 inst_history
+    （近60日）並以個股最新欄位覆寫最新日。連買須連到各自最新資料日
+    （主力=brokerDate、法人=instDate），最新日非買超或缺資料一律 0/None，
+    不拿舊連買冒充今日。缺任一交易日資料即中斷連買。"""
+    store = load_json("inst_history.json", {})
+    series = store.get("series") or {}
+    idates = sorted(store.get("dates") or [])
+    applied = 0
+    for code, s in stocks.items():
+        for k in ("mainStreak", "foreignStreak", "trustStreak",
+                  "mainStreakDate", "foreignStreakDate", "trustStreakDate"):
+            s[k] = None
+        if is_etf_code(code):
+            continue
+        # 主力：mainHist 由新到舊數連續 >0，須連到 brokerDate
+        mh = {d: v for d, v in (s.get("mainHist") or [])
+              if isinstance(v, (int, float))}
+        if mh and s.get("brokerDate") and max(mh) == s["brokerDate"]:
+            streak = 0
+            for d in sorted(mh, reverse=True):
+                if mh[d] > 0:
+                    streak += 1
+                else:
+                    break
+            s["mainStreak"] = streak
+            s["mainStreakDate"] = s["brokerDate"]
+        # 外資/投信：依 inst_history 交易日曆由新到舊，缺日中斷
+        hist = series.get(code) or {}
+        for idx, field, key, dkey in ((0, "foreignNet", "foreignStreak", "foreignStreakDate"),
+                                      (1, "trustNet", "trustStreak", "trustStreakDate")):
+            if not s.get("instDate"):
+                continue
+            vals = {}
+            for d in idates:
+                v = hist.get(d)
+                if isinstance(v, list) and len(v) > idx and isinstance(v[idx], (int, float)):
+                    vals[d] = v[idx]
+            if isinstance(s.get(field), (int, float)):
+                vals[s["instDate"]] = s[field]
+            if s["instDate"] not in vals:
+                continue
+            cal = [d for d in idates if d <= s["instDate"]]
+            if not cal or cal[-1] != s["instDate"]:
+                cal.append(s["instDate"])
+            streak = 0
+            for d in reversed(cal):
+                if vals.get(d, 0) > 0:
+                    streak += 1
+                else:
+                    break
+            s[key] = streak
+            s[dkey] = s["instDate"]
+        if any(isinstance(s.get(k), int) for k in
+               ("mainStreak", "foreignStreak", "trustStreak")):
+            applied += 1
+    print(f"[ok] 連買天數 {applied} 檔")
+    return applied
+
+
 def apply_revenue_new_high(stocks):
     """月營收是否創近5年新高：最新月營收大於此前59個月全部月份。
     月營收歷史快取涵蓋近60個月；不足12個月資料者留空不判定。"""
@@ -4004,7 +4339,9 @@ def main_inst():
     stocks = {s["code"]: s for s in rows}
     meta = store.get("meta") or {}
     data_date = max(meta.get("dataDate") or "", datetime.now(TPE).strftime("%Y-%m-%d"))
-    extra_fields = ("instNet5d", "instNet5dDate", "revenueNewHigh")
+    extra_fields = ("instNet5d", "instNet5dDate", "revenueNewHigh", "tripleBuyCat", "tripleBuyDate",
+                    "mainStreak", "foreignStreak", "trustStreak",
+                    "mainStreakDate", "foreignStreakDate", "trustStreakDate")
     before = {c: tuple(s.get(k) for k in INST_FIELDS + extra_fields)
               for c, s in stocks.items()}
     for name, fn in [("三大法人（上市）", lambda: fetch_institutional(stocks, data_date)),
@@ -4021,6 +4358,8 @@ def main_inst():
                 s[k] = v
     # 營收動能策略欄位：法人近5日買超＋月營收近5年新高，隨法人公布即更新
     apply_inst_net_5d(stocks)
+    apply_triple_buy(stocks)
+    apply_buy_streaks(stocks)
     apply_revenue_new_high(stocks)
     changed = sum(1 for c, s in stocks.items()
                   if tuple(s.get(k) for k in INST_FIELDS + extra_fields) != before[c])
@@ -4038,6 +4377,7 @@ def main_inst():
         print("inst 模式：法人無新資料，不寫檔")
         return 0
     now = datetime.now(TPE).strftime("%Y-%m-%d %H:%M") + " (Asia/Taipei)"
+    meta["pipelineVersion"] = PIPELINE_VERSION
     meta["instDate"] = max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None)
     meta["instDateMin"] = min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None)
     meta["updatedAt"] = now
@@ -4122,6 +4462,21 @@ def main():
     except Exception as e:  # 回補失敗不中斷，上月比較改靠快照累積
         errors.append(f"外資持股比上月回補: {e}")
         print(f"[warn] 外資持股比上月回補失敗：{e}", file=sys.stderr)
+    try:
+        backfill_foreign_prev_day(holdings_history, data_date)
+    except Exception as e:
+        errors.append(f"外資持股比前一交易日回補: {e}")
+        print(f"[warn] 外資持股比前一交易日回補失敗：{e}", file=sys.stderr)
+    try:
+        backfill_foreign_weekly_series(holdings_history, data_date)
+    except Exception as e:
+        errors.append(f"外資每週序列回補: {e}")
+        print(f"[warn] 外資每週序列回補失敗：{e}", file=sys.stderr)
+    try:
+        backfill_foreign_prev_week(holdings_history, data_date)
+    except Exception as e:  # 回補失敗不中斷，週比較改靠快照累積
+        errors.append(f"外資持股比上週回補: {e}")
+        print(f"[warn] 外資持股比上週回補失敗：{e}", file=sys.stderr)
     save_json_compact("holdings_history.json", holdings_history)
 
     # 全自動欄位：發行股數/借券賣/上櫃融資融券/季財報/月營收歷史
@@ -4178,6 +4533,8 @@ def main():
     save_json_compact("branch_history.json", branch_history)
     # 營收動能策略欄位：法人近5日買超＋月營收近5年新高
     apply_inst_net_5d(stocks)
+    triple_counts = apply_triple_buy(stocks)
+    streak_applied = apply_buy_streaks(stocks)
     apply_revenue_new_high(stocks)
     # 存檔前尾段重抓：上市融資/借券前段抓取時 TWSE 可能尚未公布而退前日，
     # 管線跑到尾段來源多半已公布，落後就各重抓一次再 audit/存檔。
@@ -4193,6 +4550,7 @@ def main():
         s.setdefault("industry", None)
 
     meta = {
+        "pipelineVersion": PIPELINE_VERSION,
         "dataDate": data_date,
         "twseDate": market_dates.get("上市個股"),
         "tpexDate": market_dates.get("上櫃個股"),
@@ -4217,9 +4575,41 @@ def main():
             "foreignSnapshots": len(holdings_history.get("foreign") or {}),
             "holderSnapshots": len(holdings_history.get("holders") or {}),
         },
+        # 每日/每週統計涵蓋（go/gl）：欄位沒進站要能從 meta 直接看出
+        "holdingsDailyCoverage": {
+            "foreignDay": sum(1 for s in stocks.values()
+                              if s.get("foreignHoldingDayChangePp") is not None),
+            "foreignDayPrevDate": max(
+                (s["foreignHoldingDayPrevDate"] for s in stocks.values()
+                 if s.get("foreignHoldingDayPrevDate")), default=None),
+        },
+        "holdingsWeeklyCoverage": {
+            "foreignWeek": sum(1 for s in stocks.values()
+                               if s.get("foreignHoldingWeekChangePp") is not None),
+            "bigHolder400Week": sum(1 for s in stocks.values()
+                                    if s.get("bigHolder400WeekChangePp") is not None),
+            "foreignWeekPrevDate": max(
+                (s["foreignHoldingWeekPrevDate"] for s in stocks.values()
+                 if s.get("foreignHoldingWeekPrevDate")), default=None),
+            "holderWeekPrevDate": max(
+                (s["holderWeekPrevDate"] for s in stocks.values()
+                 if s.get("holderWeekPrevDate")), default=None),
+        },
         # 買賣家數差覆蓋範圍（無公開自動來源，僅手動維護個股；前端據此誠實標示）
         "branchCoverage": branch_coverage,
         "activeEtfCoverage": active_etf_coverage,
+        # 連買/連三買涵蓋（gg：欄位沒進站要能從 meta 直接看出，不再靠猜）
+        "streakCoverage": {
+            "applied": streak_applied,
+            "mainHist": sum(1 for s in stocks.values() if s.get("mainHist")),
+            "mainStreak": sum(1 for s in stocks.values()
+                              if isinstance(s.get("mainStreak"), int)),
+            "foreignStreak": sum(1 for s in stocks.values()
+                                 if isinstance(s.get("foreignStreak"), int)),
+            "trustStreak": sum(1 for s in stocks.values()
+                               if isinstance(s.get("trustStreak"), int)),
+            "tripleBuy": triple_counts,
+        },
         "dataAudit": data_audit,
         "instDate": max((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
         "instDateMin": min((s["instDate"] for s in stocks.values() if s.get("instDate")), default=None),
@@ -4320,4 +4710,5 @@ def main():
 
 
 if __name__ == "__main__":
+    print(f"[pipeline] fetch_data {PIPELINE_VERSION} mode={FETCH_MODE}")
     sys.exit(main_inst() if INST_MODE else main())
