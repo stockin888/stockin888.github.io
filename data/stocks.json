@@ -8,13 +8,13 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-28 20:02 (Asia/Taipei)",
+  "updatedAt": "2026-12-28 20:25 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-28",
   "holderDate": "2026-12-24",
   "holdingsHistory": {
-   "foreignSnapshots": 20,
+   "foreignSnapshots": 23,
    "holderSnapshots": 12
   },
   "holdingsDailyCoverage": {
@@ -51575,13 +51575,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": true,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    570,
-    271,
-    228
-   ]
+   "revenueNewHigh": true
   },
   {
    "code": "1506",
@@ -81796,13 +81790,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    985,
-    265,
-    76
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2028",
@@ -82247,13 +82235,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    15,
-    17,
-    9
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2030",
@@ -88265,13 +88247,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    24,
-    33,
-    20
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2108",
@@ -97263,13 +97239,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    1438,
-    5102,
-    1008
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2327",
@@ -98443,13 +98413,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    118,
-    35,
-    13
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2332",
@@ -101403,13 +101367,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    1211,
-    2372,
-    907
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2354",
@@ -104247,13 +104205,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    69,
-    95,
-    149
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2369",
@@ -107105,13 +107057,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    19,
-    165,
-    291
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2387",
@@ -119292,13 +119238,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    13,
-    8,
-    1
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2464",
@@ -137407,13 +137347,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    330,
-    80,
-    27
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "2642",
@@ -159613,13 +159547,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": true,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    387,
-    547,
-    407
-   ]
+   "revenueNewHigh": true
   },
   {
    "code": "3024",
@@ -167930,13 +167858,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    592,
-    158,
-    67
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "3064",
@@ -172773,13 +172695,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    6,
-    3,
-    1
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "3131",
@@ -178355,13 +178271,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    339,
-    14,
-    35
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "3211",
@@ -205022,13 +204932,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    82,
-    94,
-    3
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "3535",
@@ -208396,13 +208300,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    293,
-    943,
-    169
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "3563",
@@ -213022,13 +212920,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    21,
-    8,
-    45
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "3611",
@@ -221958,13 +221850,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    5964,
-    8175,
-    7452
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "3707",
@@ -240588,13 +240474,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    7,
-    5,
-    4
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "4442",
@@ -244149,13 +244029,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    15,
-    12,
-    1
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "4538",
@@ -257207,13 +257081,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": true,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    116,
-    43,
-    66
-   ]
+   "revenueNewHigh": true
   },
   {
    "code": "4754",
@@ -264712,13 +264580,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    210,
-    23,
-    304
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "4939",
@@ -271731,13 +271593,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    8,
-    49,
-    20
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "5014",
@@ -278287,13 +278143,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    279,
-    163,
-    129
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "5272",
@@ -291808,13 +291658,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    6,
-    7,
-    57
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "5481",
@@ -294330,13 +294174,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    11,
-    14,
-    9
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "5512",
@@ -305377,13 +305215,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    3,
-    2,
-    18
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "6103",
@@ -312803,13 +312635,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    104,
-    14,
-    8
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "6147",
@@ -318866,13 +318692,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    271,
-    21,
-    40
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "6180",
@@ -346863,13 +346683,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    20,
-    16,
-    3
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "6488",
@@ -348825,13 +348639,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    1688,
-    2714,
-    1292
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "6506",
@@ -355445,13 +355253,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    16,
-    50,
-    20
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "6568",
@@ -365975,13 +365777,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    15,
-    11,
-    134
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "6658",
@@ -379467,13 +379263,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": true,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    46,
-    115,
-    52
-   ]
+   "revenueNewHigh": true
   },
   {
    "code": "6785",
@@ -439917,13 +439707,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    558,
-    183,
-    344
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "8341",
@@ -464651,13 +464435,7 @@
    "mainStreakDate": "2026-12-28",
    "foreignStreakDate": "2026-12-28",
    "trustStreakDate": "2026-12-28",
-   "revenueNewHigh": false,
-   "tripleBuyDate": "2026-12-24",
-   "mainBuy3": [
-    1583,
-    151,
-    747
-   ]
+   "revenueNewHigh": false
   },
   {
    "code": "9946",

@@ -8,13 +8,13 @@
   "marginDate": "2026-12-24",
   "marginDateMin": "2026-12-24",
   "sblDate": "2026-12-24",
-  "updatedAt": "2026-12-28 20:02 (Asia/Taipei)",
+  "updatedAt": "2026-12-28 20:25 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-28",
   "holderDate": "2026-12-24",
   "holdingsHistory": {
-   "foreignSnapshots": 20,
+   "foreignSnapshots": 23,
    "holderSnapshots": 12
   },
   "holdingsDailyCoverage": {
