@@ -1,0 +1,75 @@
+name: temp-deploy-site
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/temp-deploy-site.yml'
+permissions:
+  contents: write
+concurrency:
+  group: temp-deploy-site
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip site update, restore workflows, stage pending workflows
+        run: |
+          set -euo pipefail
+          test -f stockin888-site.zip
+          rm -rf /tmp/site-update /tmp/workflows-before
+          mkdir -p /tmp/site-update
+          unzip -q stockin888-site.zip -d /tmp/site-update
+          SRC=/tmp/site-update
+          if [ ! -f "$SRC/index.html" ]; then
+            FOUND=$(find /tmp/site-update -maxdepth 3 -name index.html | head -n 1)
+            test -n "$FOUND"
+            SRC=$(dirname "$FOUND")
+          fi
+          echo "Deploy source: $SRC"
+          find "$SRC" -maxdepth 2 -type f | sort | head -n 100
+          cp -a .github/workflows /tmp/workflows-before
+          rsync -a "$SRC"/ ./
+          rm -rf workflows-pending
+          if [ -d "$SRC/.github/workflows" ]; then
+            mkdir -p workflows-pending
+            cp -a "$SRC/.github/workflows"/. workflows-pending/
+          fi
+          rm -rf .github/workflows
+          mkdir -p .github
+          cp -a /tmp/workflows-before .github/workflows
+          rm -f stockin888-site.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to deploy."
+            exit 0
+          fi
+          git commit -m "Deploy gu site update from stockin888-site.zip, delete zip, restore workflows"
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then break; fi
+            git pull --rebase origin main
+            if [ "$i" = "3" ]; then git push origin HEAD:main; fi
+          done
+      - name: Move pending workflows into place with owner token, delete temp files
+        run: |
+          set -euo pipefail
+          if [ -d workflows-pending ]; then
+            mkdir -p .github/workflows
+            cp -a workflows-pending/. .github/workflows/
+            rm -rf workflows-pending
+          fi
+          rm -f .github/workflows/temp-deploy-site.yml
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No workflow changes to move."
+            exit 0
+          fi
+          git commit -m "gu workflows"
+          git push "https://x-access-token:${PRIVATE_REPO_TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
