@@ -37,7 +37,7 @@
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 26,
+   "covered": 27,
    "total": 41,
    "coveredEtfs": [
     "00401A",
@@ -46,6 +46,7 @@
     "00406A",
     "00407A",
     "00408A",
+    "00409A",
     "00410A",
     "00415A",
     "00416A",
@@ -78,7 +79,6 @@
    "noPrevEtfs": [],
    "staleEtfs": [
     "00402A(2026-12-23)",
-    "00409A(2026-12-23)",
     "00411A(2026-12-23)",
     "00412A(2026-12-23)",
     "00420A(2026-12-23)",
@@ -1433,28 +1433,22 @@
      "code": "2383",
      "name": "台光電",
      "lots": 40000,
-     "weight": 30.06
+     "weight": 36.72
     },
     {
      "code": "3017",
      "name": "奇鋐",
      "lots": 54000,
-     "weight": 29.03
+     "weight": 35.46
     },
     {
      "code": "3653",
      "name": "健策",
      "lots": 20000,
-     "weight": 22.78
-    },
-    {
-     "code": "3661",
-     "name": "世芯-KY",
-     "lots": 19000,
-     "weight": 18.12
+     "weight": 27.82
     }
    ],
-   "etfHoldingsDate": "2026-12-23",
+   "etfHoldingsDate": "2026-12-24",
    "instNet5d": 7755,
    "instNet5dDate": "2026-12-24",
    "tripleBuyCat": null,
@@ -203137,12 +203131,16 @@
    "brokerConcentration": -2.61,
    "chipConcSource": "分點主力",
    "odShare": 2.3,
-   "activeEtfBuyLots": 40.0,
-   "activeEtfAdjLots": 40.1,
+   "activeEtfBuyLots": 21.0,
+   "activeEtfAdjLots": 21.1,
    "activeEtfDetail": [
     {
      "etf": "00403A",
      "lots": 40.0
+    },
+    {
+     "etf": "00409A",
+     "lots": -19.0
     }
    ],
    "activeEtfDate": "2026-12-24",
