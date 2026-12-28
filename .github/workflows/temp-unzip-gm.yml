@@ -1,0 +1,27 @@
+name: Temp unzip gm
+on:
+  push:
+    paths:
+      - '.github/workflows/temp-unzip-gm.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip public-gm.zip and restore workflows
+        run: |
+          set -e
+          cp -a .github/workflows /tmp/workflows-backup
+          unzip -o public-gm.zip
+          rm -f public-gm.zip
+          rm -rf .github/workflows
+          mkdir -p .github
+          cp -a /tmp/workflows-backup .github/workflows
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Deploy gm public site"
+          git push
