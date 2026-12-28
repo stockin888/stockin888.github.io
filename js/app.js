@@ -1654,7 +1654,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261228gs";
+const APP_VERSION = "20261228gt";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1813,13 +1813,17 @@ function renderPreopen() {
     isNum(br.up) ? `上漲 ${fmtInt(br.up)} 檔／下跌 ${fmtInt(br.down)} 檔・漲停 ${fmtInt(br.limitUp)} 檔／跌停 ${fmtInt(br.limitDown)} 檔` : "",
     inst.length ? `三大法人：` + inst.map(x =>
       `${esc(x.name)} <span class="${cls(x.amount)}">${signed(x.amount, 1)} 億</span>`).join("、") : "",
-    isNum(margin.marginChange) ? `融資${margin.marginChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(margin.marginChange))} 張` +
+    isNum(margin.marginChange) ? `融資${margin.date && dataDate && margin.date < dataDate ? `（${margin.date.slice(5).replace("-", "/")}，${dataDate.slice(5).replace("-", "/")} 尚未公布）` : ""}${margin.marginChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(margin.marginChange))} 張` +
       (isNum(margin.shortChange) ? `・融券${margin.shortChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(margin.shortChange))} 張` : "") : "",
     strong ? `強勢產業：${strong}` : "",
     weak ? `弱勢產業：${weak}` : "",
   ].filter(Boolean);
 
-  const watch = ((DIGEST && DIGEST.article && DIGEST.article.watchPoints) || []).slice(0, 4);
+  const watch = ((DIGEST && DIGEST.article && DIGEST.article.watchPoints) || []).slice(0, 4)
+    .map(w => (w.title === "融資動向" && margin.date && DIGEST.date && margin.date < DIGEST.date
+      && !String(w.body).includes("尚未公布"))
+      ? {...w, body: `${DIGEST.date.slice(5).replace("-", "/")} 融資融券官方尚未公布（最新 ${margin.date.slice(5).replace("-", "/")} 個股融資${margin.marginChange >= 0 ? "增加" : "減少"} ${fmtInt(Math.abs(margin.marginChange))} 張、涵蓋 ${fmtInt(margin.covered)} 檔）；公布後自動更新，明日再看散戶動向。`}
+      : w);
   // 策略關注股（Chia 2026-12-21 澄清＋12-22 沒更新修正）：名單自動滾動到
   // 最新一期彙整（前一交易日盤後選出）；表現日是下一個交易日。
   // 資料日已進到表現日（盤中/盤後）就顯示該日漲幅；還沒開盤（例：12/22

@@ -89,6 +89,7 @@ def summarize_market(market, stocks):
         "turnoverNote": turnover_note,
         "breadth": breadth,
         "institutional": flows,
+        "institutionalDate": market.get("institutionalDate"),
         "margin": margin,
         "sectorStrong": industries_sorted[:5],
         "sectorWeak": industries_sorted[-5:][::-1] if industries_sorted else [],
@@ -173,11 +174,19 @@ def tomorrow_watch(summary, stocks):
     margin = summary.get("margin")
     if margin and margin["marginChange"]:
         direction = "增加" if margin["marginChange"] > 0 else "減少"
-        watch.append(f"個股融資{direction} {abs(margin['marginChange']):,} 張"
-                     f"（涵蓋 {margin['covered']} 檔），"
-                     + ("散戶追價進場，明日留意籌碼凌亂的震盪"
-                        if margin["marginChange"] > 0
-                        else "浮額退場，明日觀察籌碼沉澱後的承接"))
+        if margin.get("date") and summary.get("dataDate") and margin["date"] < summary["dataDate"]:
+            # 融資官方公布較晚（12/28 19:07 查證交所/櫃買皆未公布）：
+            # 舊數字不得冒充當日，標實際日期＋尚未公布，晚間管線公布後重產彙整自動換新。
+            watch.append(f"{summary['dataDate'][5:].replace('-','/')} 融資融券官方尚未公布"
+                         f"（最新 {margin['date'][5:].replace('-','/')} 個股融資{direction} "
+                         f"{abs(margin['marginChange']):,} 張、涵蓋 {margin['covered']} 檔），"
+                         "公布後自動更新，明日再看散戶動向")
+        else:
+            watch.append(f"個股融資{direction} {abs(margin['marginChange']):,} 張"
+                         f"（涵蓋 {margin['covered']} 檔），"
+                         + ("散戶追價進場，明日留意籌碼凌亂的震盪"
+                            if margin["marginChange"] > 0
+                            else "浮額退場，明日觀察籌碼沉澱後的承接"))
     if summary["sectorStrong"]:
         names = "、".join(i["name"] for i in summary["sectorStrong"][:3])
         watch.append(f"今日強勢產業：{names}，明日觀察是否續強或輪動")
@@ -1032,13 +1041,22 @@ def build_article(summary, stocks, date_str):
                     + (f"，跌停 {b['limitDown']} 檔" if is_num(b.get("limitDown")) else "")
                     + "；明日看跌停股是否打開、權值股是否止穩。"})
     if margin and margin["marginChange"]:
-        watch.append({
-            "title": "融資動向",
-            "body": f"個股融資{'增加' if margin['marginChange'] > 0 else '減少'} "
-                    f"{abs(margin['marginChange']):,} 張（涵蓋 {margin['covered']} 檔）；"
-                    + ("散戶追價進場，明日留意籌碼凌亂的震盪。"
-                       if margin["marginChange"] > 0
-                       else "浮額退場，明日觀察籌碼沉澱後的承接。")})
+        _dir = '增加' if margin['marginChange'] > 0 else '減少'
+        if margin.get("date") and date_str and margin["date"] < date_str:
+            watch.append({
+                "title": "融資動向",
+                "body": f"{date_str[5:].replace('-','/')} 融資融券官方尚未公布"
+                        f"（最新 {margin['date'][5:].replace('-','/')} 個股融資{_dir} "
+                        f"{abs(margin['marginChange']):,} 張、涵蓋 {margin['covered']} 檔）；"
+                        "公布後自動更新，明日再看散戶動向。"})
+        else:
+            watch.append({
+                "title": "融資動向",
+                "body": f"個股融資{_dir} "
+                        f"{abs(margin['marginChange']):,} 張（涵蓋 {margin['covered']} 檔）；"
+                        + ("散戶追價進場，明日留意籌碼凌亂的震盪。"
+                           if margin["marginChange"] > 0
+                           else "浮額退場，明日觀察籌碼沉澱後的承接。")})
     if strong:
         watch.append({
             "title": "資金輪動",
