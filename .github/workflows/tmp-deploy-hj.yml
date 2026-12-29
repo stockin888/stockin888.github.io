@@ -1,0 +1,31 @@
+name: tmp-deploy-hj
+on:
+  push:
+    paths:
+      - "stockin888-site.zip"
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip package over repo root, stage workflow changes
+        run: |
+          set -e
+          rm -rf /tmp/pkg pending-workflows
+          mkdir -p /tmp/pkg pending-workflows
+          unzip -o stockin888-site.zip -d /tmp/pkg
+          if [ -d /tmp/pkg/.github/workflows ]; then
+            cp -a /tmp/pkg/.github/workflows/. pending-workflows/
+            rm -rf /tmp/pkg/.github/workflows
+          fi
+          if [ -d /tmp/pkg/.github ] && [ -z "$(ls -A /tmp/pkg/.github)" ]; then rmdir /tmp/pkg/.github; fi
+          cp -a /tmp/pkg/. .
+          rm -f stockin888-site.zip
+          if [ -z "$(ls -A pending-workflows)" ]; then rmdir pending-workflows; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy: hj update (unzip; stage workflow changes in pending-workflows)"
+          git push || (git pull --rebase && git push)
