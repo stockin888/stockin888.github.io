@@ -541,7 +541,7 @@ const CONDITIONS = [
   {group: "籌碼", id: "margin_down_short_up", label: "融資減、融券增",
     test: s => isNum(s.marginChange) && isNum(s.shortChange) && s.marginChange < 0 && s.shortChange > 0},
   {group: "籌碼", id: "short_margin_25", label: "券資比 > {v}%", param: {def: 25, step: 1}, test: (s, v) => isNum(s.shortMarginRatio) && s.shortMarginRatio > v},
-  {group: "籌碼", id: "turnover_10", label: "周轉率 > {v}%", param: {def: 10, step: 0.5}, test: (s, v) => isNum(s.turnoverRate) && s.turnoverRate > v},
+  {group: "籌碼", id: "turnover_10", label: "周轉率 > {v}%", param: {def: 10, step: 0.5}, test: (s, v) => { const t = isNum(s.turnoverRate) ? s.turnoverRate : (isNum(s.volume) && isNum(s.sharesOutstanding) && s.sharesOutstanding > 0 ? s.volume / s.sharesOutstanding * 100 : null); return isNum(t) && t > v; }},
   {group: "籌碼", id: "diff_neg", label: "買賣家數差 < {v}（未維護者保留候選）", param: {def: 0, step: 10},
     test: (s, v) => !isNum(s.brokerBuySellDiff) || s.brokerBuySellDiff < v},
   {group: "籌碼", id: "active_etf_buy_400", label: "近1天主動ETF買超 > {v} 張", param: {def: 400, step: 50},
@@ -1654,7 +1654,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261229hj";
+const APP_VERSION = "20261229hk";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {

@@ -56,7 +56,7 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
 # ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
-PIPELINE_VERSION = "20261229hg"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
+PIPELINE_VERSION = "20261229hk"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
 INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit
@@ -1355,9 +1355,20 @@ def parse_tdcc_csv(text):
     return out
 
 
+_TDCC_TEXT = None
+def _tdcc_text():
+    """集保分散表全市場大檔（約2.4MB）：大戶比與發行股數共用同一次下載，
+    避免同輪抓兩次逾時（12/29 兩步皆 timed out，turnoverRate/sharesOutstanding
+    全缺、熱門籌碼變0檔）。逾時拉長至120秒。"""
+    global _TDCC_TEXT
+    if _TDCC_TEXT is None:
+        _TDCC_TEXT = fetch_text("https://opendata.tdcc.com.tw/getOD.ashx?id=1-5", timeout=120)
+    return _TDCC_TEXT
+
+
 def fetch_tdcc_holders(stocks):
     """集保大戶持股比（每週更新；每日排程抓最新一期，日期以資料本身為準）。"""
-    text = fetch_text("https://opendata.tdcc.com.tw/getOD.ashx?id=1-5")
+    text = _tdcc_text()
     for code, entry in parse_tdcc_csv(text).items():
         if code in stocks:
             stocks[code].update(entry)
@@ -2360,7 +2371,7 @@ def fetch_revenue_history(stocks, data_date):
 
 # --- 發行股數：集保庫存總股數（TDCC 分散表加總）→ 周轉率 ---
 def fetch_shares_tdcc(stocks):
-    text = _fetch_retry("https://opendata.tdcc.com.tw/getOD.ashx?id=1-5", timeout=60)
+    text = _tdcc_text()
     totals = {}
     for r in csv.reader(io.StringIO(text)):
         # 分級17=合計；1~15加總會與17重複計算（舊版股數因此變2倍）
@@ -3506,6 +3517,10 @@ def carry_forward_previous(stocks, data_date):
     for code,s in stocks.items():
         old=prev_map.get(code)
         if not old: continue
+        # 發行股數變動慢：集保本輪逾時抓不到時沿用上一版，周轉率以今日量重算，
+        # 不得整欄消失害熱門籌碼（周轉率>10%）變0檔（12/29 事故）。
+        if not s.get("sharesOutstanding") and old.get("sharesOutstanding"):
+            s["sharesOutstanding"]=old["sharesOutstanding"]
         for fields,date_key in groups:
             old_date=old.get(date_key) or prev_meta.get("dataDate") or ""
             cur_date=s.get(date_key) or ""
@@ -4642,7 +4657,8 @@ def main():
                    if not is_etf_code(s["code"]) and s.get(k) is not None)
             for k in ("foreignHoldingRatio", "bigHolder400Ratio", "bigHolder400PrevRatio",
                       "foreignNet", "marginBalance", "sblNet", "industry",
-                      "epsQuarter", "grossMargin", "dividendCashAnnual", "pe")
+                      "epsQuarter", "grossMargin", "dividendCashAnnual", "pe",
+                      "sharesOutstanding", "turnoverRate")
         },
     }
     try:
