@@ -8,7 +8,7 @@
   "marginDate": "2026-12-28",
   "marginDateMin": "2026-12-28",
   "sblDate": "2026-12-28",
-  "updatedAt": "2026-12-29 17:32 (Asia/Taipei)",
+  "updatedAt": "2026-12-29 18:12 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-28",
@@ -30,16 +30,17 @@
    "diffLagging": 24,
    "mainToday": 1983,
    "mainLagging": 24,
-   "branchCovered": 1996,
-   "branchDate": "2026-12-28",
-   "branchToday": 0,
-   "branchLagging": 1996,
+   "branchCovered": 1999,
+   "branchDate": "2026-12-29",
+   "branchToday": 1965,
+   "branchLagging": 34,
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 19,
+   "covered": 22,
    "total": 41,
    "coveredEtfs": [
+    "00401A",
     "00403A",
     "00405A",
     "00406A",
@@ -51,11 +52,13 @@
     "00980A",
     "00981A",
     "00982A",
+    "00984A",
     "00985A",
     "00986A",
     "00987A",
     "00991A",
     "00992A",
+    "00993A",
     "00994A",
     "00995A",
     "00999A"
@@ -70,7 +73,6 @@
    ],
    "noPrevEtfs": [],
    "staleEtfs": [
-    "00401A(2026-12-28)",
     "00402A(2026-12-28)",
     "00409A(2026-12-28)",
     "00411A(2026-12-28)",
@@ -80,10 +82,8 @@
     "00421A(2026-12-28)",
     "00422A(2026-12-28)",
     "00983A(2026-12-28)",
-    "00984A(2026-12-28)",
     "00988A(2026-12-28)",
     "00989A(2026-12-28)",
-    "00993A(2026-12-28)",
     "00997A(2026-12-28)",
     "00998A(2026-12-28)"
    ],
@@ -260,7 +260,7 @@
    "lag": {
     "brokerDate": 16,
     "brokerDiffDate": 16,
-    "branchTopDate": 1999,
+    "branchTopDate": 34,
     "instDate": 197,
     "marginDate": 1999,
     "sblDate": 1999
@@ -3979,27 +3979,27 @@
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 2082.5,
-   "changePct": 5.03
+   "turnoverValue": 2115.3,
+   "changePct": 4.99
   },
   {
    "name": "電子零組件業",
-   "turnoverValue": 1236.2,
+   "turnoverValue": 1236.6,
    "changePct": 6.48
   },
   {
    "name": "通信網路業",
-   "turnoverValue": 609.3,
+   "turnoverValue": 610.1,
    "changePct": 4.3
   },
   {
    "name": "電腦及週邊設備業",
-   "turnoverValue": 482.2,
+   "turnoverValue": 483.6,
    "changePct": 4.11
   },
   {
    "name": "其他電子業",
-   "turnoverValue": 393.0,
+   "turnoverValue": 393.1,
    "changePct": 4.68
   },
   {
@@ -4009,7 +4009,7 @@
   },
   {
    "name": "光電業",
-   "turnoverValue": 239.5,
+   "turnoverValue": 239.8,
    "changePct": 3.89
   },
   {
@@ -4034,7 +4034,7 @@
   },
   {
    "name": "電子通路業",
-   "turnoverValue": 76.6,
+   "turnoverValue": 76.8,
    "changePct": -1.56
   },
   {
@@ -4069,8 +4069,8 @@
   },
   {
    "name": "油電燃氣業",
-   "turnoverValue": 14.1,
-   "changePct": 4.72
+   "turnoverValue": 14.2,
+   "changePct": 4.74
   },
   {
    "name": "鋼鐵工業",
