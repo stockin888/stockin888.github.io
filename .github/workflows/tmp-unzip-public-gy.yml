@@ -1,0 +1,34 @@
+name: tmp-unzip-public-gy
+on:
+  push:
+    paths: ['public-gy.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip public-gy, stage changed workflows, restore workflows
+        run: |
+          cp -r .github/workflows /tmp/wf-bak
+          unzip -o public-gy.zip
+          mkdir -p pending-workflows
+          for f in .github/workflows/*.yml .github/workflows/*.yaml; do
+            [ -e "$f" ] || continue
+            b=$(basename "$f")
+            case "$b" in tmp-unzip-*) continue;; esac
+            if ! cmp -s "$f" "/tmp/wf-bak/$b"; then
+              cp "$f" "pending-workflows/${b%.*}.txt"
+              echo "staged $b"
+            fi
+          done
+          rm -rf .github/workflows
+          cp -r /tmp/wf-bak .github/workflows
+          rm -f public-gy.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy: gy public (unzip public-gy, restore workflows, stage changed workflows)" || echo "nothing to commit"
+          git push
