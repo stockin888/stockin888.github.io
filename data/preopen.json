@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-29 08:01 (Asia/Taipei)",
+ "generatedAt": "2026-12-29 09:44 (Asia/Taipei)",
  "usDate": "2026-12-28",
  "us": [
   {
@@ -18,7 +18,7 @@
    "close": 7418.97,
    "change": -11.96,
    "changePct": -0.16,
-   "source": "Cboe報價"
+   "source": "Cboe"
   },
   {
    "symbol": "^IXIC",
