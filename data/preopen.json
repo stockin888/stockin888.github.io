@@ -1,23 +1,23 @@
 {
- "generatedAt": "2026-12-29 22:55 (Asia/Taipei)",
+ "generatedAt": "2026-12-29 23:54 (Asia/Taipei)",
  "usDate": "2026-12-29",
  "us": [
   {
    "symbol": "^DJI",
    "name": "道瓊工業",
    "date": "2026-12-29",
-   "close": 50495.0,
-   "change": 13.0,
-   "changePct": 0.03,
+   "close": 50458.0,
+   "change": -24.0,
+   "changePct": -0.05,
    "source": "Cboe報價"
   },
   {
    "symbol": "^GSPC",
    "name": "S&P 500",
    "date": "2026-12-29",
-   "close": 7415.89,
-   "change": -3.08,
-   "changePct": -0.04,
+   "close": 7405.42,
+   "change": -13.55,
+   "changePct": -0.18,
    "source": "Cboe報價"
   },
   {
@@ -42,23 +42,23 @@
    "symbol": "TSM",
    "name": "台積電 ADR",
    "date": "2026-12-29",
-   "close": 347.13,
-   "change": -0.9,
-   "changePct": -0.26,
+   "close": 346.36,
+   "change": -1.67,
+   "changePct": -0.48,
    "source": "Cboe報價"
   },
   {
    "symbol": "^VIX",
    "name": "VIX 恐慌指數",
    "date": "2026-12-29",
-   "close": 15.43,
-   "change": 0.0,
-   "changePct": 0.0,
+   "close": 15.56,
+   "change": 0.13,
+   "changePct": 0.84,
    "source": "Cboe報價"
   }
  ],
  "errors": [
-  "那斯達克 本輪未抓到，保留 2026-12-28 數值（CNBC: 日期 2026-12-29 非隔夜收盤，不收；Cboe: HTTP Error 403: Forbidden；FRED: The read operation timed out；Stooq: <urlopen error timed out>；Nasdaq: TimeoutError: The read operation timed out）",
-  "費城半導體 本輪未抓到，保留 2026-12-28 數值（CNBC: 日期 2026-12-29 非隔夜收盤，不收；Cboe: HTTP Error 403: Forbidden；Stooq: <urlopen error timed out>；Nasdaq: TimeoutError: The read operation timed out）"
+  "那斯達克 本輪未抓到，保留 2026-12-28 數值（CNBC: 日期 2026-12-29 非隔夜收盤，不收；Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；FRED: The read operation timed out；Nasdaq: TimeoutError: The read operation timed out）",
+  "費城半導體 本輪未抓到，保留 2026-12-28 數值（CNBC: 日期 2026-12-29 非隔夜收盤，不收；Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；Nasdaq: TimeoutError: The read operation timed out）"
  ]
 }
