@@ -1654,7 +1654,7 @@ async function loadDigest() {
 /* 頁面開著跨日/跨改版（Chia 2026-12-22 06:50 仍看到 12/18 名單：
    線上已 dd、彙整已 12/21，是開著的舊頁面沒換新版）：每 5 分鐘與
    回到前景時重抓彙整、檢查新版並自動重載、跨日重畫開盤前重點。 */
-const APP_VERSION = "20261229hg";
+const APP_VERSION = "20261229hh";
 let lastTaipeiDate = taipeiDateStr();
 async function checkAppVersion() {
   try {
@@ -1875,6 +1875,40 @@ function renderPreopen() {
     if (q && q.date > pickedDate) return liveChangePctOf(cur);
     return closePerfReady && isNum(cur.changePct) ? cur.changePct : null; };
   const today = taipeiDateStr();
+  // 主力+外資低調買超（Chia 2026-12-29 22:28 新規則）：放到開盤前重點的股票
+  // 條件＝(主力買超+外資買超) > 成交量一半、買賣家數差<0、股價還沒漲
+  // （選出日漲幅<=0）；融資減少者另外特別說明。各欄位須同為資料日才入選，
+  // 融資日期落後時標實際日期、不冒充當日。排除ETF，依買超占量比排序。
+  const quietBuy = STOCKS.filter(s =>
+    !String(s.code).startsWith("00") && latestDataDate &&
+    s.brokerDate === latestDataDate && s.brokerDiffDate === latestDataDate &&
+    s.instDate === latestDataDate &&
+    isNum(s.brokerMainNet) && isNum(s.foreignNet) && isNum(s.volume) && s.volume > 0 &&
+    isNum(s.brokerBuySellDiff) && s.brokerBuySellDiff < 0 &&
+    isNum(s.changePct) && s.changePct <= 0 &&
+    (s.brokerMainNet + s.foreignNet) > s.volume / 2)
+    .map(s => ({...s, buySum: s.brokerMainNet + s.foreignNet,
+      buyRatio: (s.brokerMainNet + s.foreignNet) / s.volume * 100}))
+    .sort((a, b) => b.buyRatio - a.buyRatio);
+  const quietMarginDown = quietBuy.filter(s => isNum(s.marginChange) && s.marginChange < 0);
+  const quietBuyHtml = `<h4 class="preopen-sub">主力＋外資低調買超（${esc(latestDataDate)} 盤後選出 ${fmtInt(quietBuy.length)} 檔）</h4>
+      <p class="hint">入選條件：主力買超＋外資買超 &gt; 成交量一半、買賣家數差為負、股價還沒漲（當日漲幅 ≤ 0%）。</p>` +
+    (quietBuy.length
+      ? `<ul class="watch-list">` + quietBuy.map(s =>
+          `<li><span><button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}（${esc(s.code)}）</button> ` +
+          `${pctHtml(s.changePct)}・量 ${fmtInt(s.volume)} 張・主力 ${signed(s.brokerMainNet, 0)} 張＋外資 ${signed(s.foreignNet, 0)} 張` +
+          `＝<b>${fmtInt(s.buySum)} 張（占量 ${fmt(s.buyRatio, 1)}%）</b>・家數差 ${fmtInt(s.brokerBuySellDiff)} 間` +
+          (isNum(s.marginChange) && s.marginChange < 0
+            ? `・<b>⭐ 融資減少 ${fmtInt(Math.abs(s.marginChange))} 張${s.marginDate && s.marginDate !== latestDataDate ? "（" + esc(s.marginDate) + "）" : ""}，散戶退場、籌碼更乾淨</b>`
+            : isNum(s.marginChange)
+              ? `・融資${s.marginChange > 0 ? "增加 " + fmtInt(s.marginChange) : "持平"} 張${s.marginDate && s.marginDate !== latestDataDate ? "（" + esc(s.marginDate) + "）" : ""}`
+              : "") +
+          `</span></li>`).join("") + `</ul>` +
+        (quietMarginDown.length
+          ? `<p class="preopen-group"><b>特別說明：</b>${quietMarginDown.map(s =>
+              `${esc(s.name)}融資減少 ${fmtInt(Math.abs(s.marginChange))} 張`).join("、")}，主力與外資買超同時融資退場，籌碼相對乾淨。</p>`
+          : `<p class="preopen-group"><b>特別說明：</b>本日入選股無融資減少者。</p>`)
+      : `<p class="hint">本日無符合條件的股票。</p>`);
   const exdiv = ((typeof CALENDAR !== "undefined" && CALENDAR && CALENDAR.exdiv) || [])
     .filter(x => x.date === today);
 
@@ -1903,6 +1937,7 @@ function renderPreopen() {
             `<button class="stock-link" data-stock="${esc(s.code)}">${esc(s.name)}</button>${perfReady ? " " + pctHtml(perfPct(s)) : ""}`).join("、") +
           `</p>`).join("")
         : `<h4 class="preopen-sub">策略關注股</h4><p class="hint">前一交易日選股名單累積中（每日盤後自動保存，下一交易日顯示表現）。</p>`}
+      ${quietBuyHtml}
       ${exdiv.length ? `<h4 class="preopen-sub">今日除權息</h4><p class="preopen-group">` +
         exdiv.map(x => `<button class="stock-link" data-stock="${esc(x.code)}">${esc(x.name)}</button> <span class="hint">${esc(x.desc || "")}</span>`).join("、") + `</p>` : ""}
     </div>`;
