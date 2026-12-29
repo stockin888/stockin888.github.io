@@ -4,17 +4,17 @@
   "dataDate": "2026-12-29",
   "twseDate": "2026-12-29",
   "tpexDate": "2026-12-29",
-  "valuationDate": "2026-12-28",
+  "valuationDate": "2026-12-29",
   "marginDate": "2026-12-28",
   "marginDateMin": "2026-12-28",
   "sblDate": "2026-12-28",
-  "updatedAt": "2026-12-29 18:12 (Asia/Taipei)",
+  "updatedAt": "2026-12-29 18:55 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
-  "foreignHoldingDate": "2026-12-28",
+  "foreignHoldingDate": "2026-12-29",
   "holderDate": "2026-12-24",
   "holdingsHistory": {
-   "foreignSnapshots": 23,
+   "foreignSnapshots": 24,
    "holderSnapshots": 12
   },
   "branchCoverage": {
@@ -270,7 +270,7 @@
   "instDate": "2026-12-29",
   "instDateMin": "2026-12-28",
   "blankCoverage": {
-   "foreignHoldingRatio": 1996,
+   "foreignHoldingRatio": 1999,
    "bigHolder400Ratio": 1999,
    "bigHolder400PrevRatio": 1999,
    "foreignNet": 1998,
@@ -280,7 +280,7 @@
    "epsQuarter": 1974,
    "grossMargin": 1952,
    "dividendCashAnnual": 1474,
-   "pe": 1556
+   "pe": 1559
   }
  },
  "indices": [
@@ -3979,7 +3979,7 @@
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 2115.3,
+   "turnoverValue": 2116.1,
    "changePct": 4.99
   },
   {
@@ -3989,7 +3989,7 @@
   },
   {
    "name": "通信網路業",
-   "turnoverValue": 610.1,
+   "turnoverValue": 610.4,
    "changePct": 4.3
   },
   {

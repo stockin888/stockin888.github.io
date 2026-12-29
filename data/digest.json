@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-29 18:32 (Asia/Taipei)",
+ "generatedAt": "2026-12-29 18:55 (Asia/Taipei)",
  "date": "2026-12-29",
  "sample": false,
  "summary": {
@@ -13,7 +13,7 @@
     "changePct": 2.39
    }
   ],
-  "turnover": 6830.7,
+  "turnover": 6831.8,
   "turnoverNote": "上市＋上櫃個股成交值加總",
   "breadth": {
    "up": 1457,
@@ -675,7 +675,7 @@
      "volume": 34523
     }
    ],
-   "updatedAt": "2026-12-29 18:32:17"
+   "updatedAt": "2026-12-29 17:43:08"
   },
   "tomorrowWatch": [
    "漲跌家數比偏多（上漲 1457／下跌 351），明日觀察強勢族群能否延續、追價力道是否降溫",
@@ -687,19 +687,19 @@
   ],
   "headline": "加權指數 38,774.44（▲904.10）；上漲 1457 檔／下跌 351 檔；三大法人買超 378.4 億元",
   "futuresNight": {
-   "value": 38973.0,
-   "change": -106.0,
-   "changePct": -0.2712454259320863,
+   "value": 38958.0,
+   "change": -121.0,
+   "changePct": -0.30962921262058907,
    "prevClose": 39079.0,
-   "time": "18:30",
+   "time": "18:50",
    "date": "2026-12-29",
-   "updatedAt": "2026-12-29 18:32:22"
+   "updatedAt": "2026-12-29 18:55:33"
   }
  },
  "article": {
   "title": "1229籌碼放大鏡",
   "headline": "指數上漲 904 點，外資買超 224.4 億，法人站在買方",
-  "intro": "今天的市場演了一齣「多頭大反攻＋法人站在買方」的重頭戲！台股加權指數上漲 904 點（+2.39%）、收在 38,774.44 點。成交金額 6,830.7 億元。籌碼面三大法人合計買超 378.4 億元，其中外資買超 224.4 億元、投信買超 80.5 億元。",
+  "intro": "今天的市場演了一齣「多頭大反攻＋法人站在買方」的重頭戲！台股加權指數上漲 904 點（+2.39%）、收在 38,774.44 點。成交金額 6,831.8 億元。籌碼面三大法人合計買超 378.4 億元，其中外資買超 224.4 億元、投信買超 80.5 億元。",
   "sections": [
    {
     "key": "taiex",
@@ -707,7 +707,7 @@
     "subtitle": "狂飆 904 點收 38,774 點，上市櫃 90 檔亮燈漲停",
     "paragraphs": [
      "【今日收盤與盤勢結構（12/29）】終場收漲 904 點（+2.39%）、收在 38,774.44 點，站上月線（20日均線 38,742 點）上方。收盤時上漲 1457 家、下跌 351 家，上市櫃合計 90 檔收漲停、1 檔收跌停。",
-     "【量能與權值表現】今日成交金額 6,830.7 億元；權王台積電（2330）盤中高 2,155 元、收在 2,140 元（上漲 0.94%）。綜觀本週，加權指數週線下跌 746 點（-1.89%）。【族群輪動】漲停亮燈以成交值計領先：穩懋、景碩、欣興、中華資安、創意、南電、雙鴻、華城 等 90 檔，資金輪動快速、追價前先看隔日承接。強勢產業以數位雲端、電子零組件業、資訊服務業為主，弱勢則是電子通路業、紡織纖維、生技醫療業。領漲個股：科明（7881）+12.7%、華城（1519）+10.0%、雙鴻（3324）+10.0%。"
+     "【量能與權值表現】今日成交金額 6,831.8 億元；權王台積電（2330）盤中高 2,155 元、收在 2,140 元（上漲 0.94%）。綜觀本週，加權指數週線下跌 746 點（-1.89%）。【族群輪動】漲停亮燈以成交值計領先：穩懋、景碩、欣興、中華資安、創意、南電、雙鴻、華城 等 90 檔，資金輪動快速、追價前先看隔日承接。強勢產業以數位雲端、電子零組件業、資訊服務業為主，弱勢則是電子通路業、紡織纖維、生技醫療業。領漲個股：科明（7881）+12.7%、華城（1519）+10.0%、雙鴻（3324）+10.0%。"
     ],
     "verdict": "今天的台股就像「躲在防空洞裡的部隊一聽到勝利號角，全軍一口氣衝出洞口」——漲跌家數明顯偏多，盤面不是只靠權值股撐，買盤有擴散。不過漲停家數多時短線情緒偏熱，接下來會遇到前波套牢籌碼的解套考驗，追高要留意隔日承接。"
    },
@@ -717,7 +717,7 @@
     "subtitle": "日盤收 39,062 點上漲 1,082 點，期現貨維持正價差 288 點",
     "paragraphs": [
      "【最新期貨日盤收盤數據（12/29）】臺指期終場收在 39,062 點，較前一交易日上漲 1,082 點，盤中高 39,279 點、低 38,301 點，成交量 50,905 口。與加權指數現貨收盤價（38,774.44 點）相比，臺指期維持約 287.56 點的正價差，顯示期貨市場氣氛仍比現貨略微偏多。",
-     "【夜盤最新】台指期夜盤 18:30 報 38,973 點，較日盤收盤下跌 106 點（-0.27%）（夜盤日期 2026-12-29，資料時間 2026-12-29 18:32:22）。"
+     "【夜盤最新】台指期夜盤 18:50 報 38,958 點，較日盤收盤下跌 121 點（-0.31%）（夜盤日期 2026-12-29，資料時間 2026-12-29 18:55:33）。"
     ],
     "verdict": "夜盤偏弱就像隔日開盤先下毛毛雨，留意賣壓，現貨法人方向確認前不要急著接。"
    },
@@ -751,9 +751,9 @@
    {
     "key": "calendar",
     "title": "5. 重大訊息與除權息預告",
-    "subtitle": "重訊 1951 則・除權息預告 9 檔",
+    "subtitle": "重訊 1918 則・除權息預告 9 檔",
     "paragraphs": [
-     "最新重大訊息（共累積 1951 則，更新 2026-12-29 17:55）：2026-12-29 17:54 聯強（2347）聯強國際對子公司新增背書保證金額及餘額達「公開發行公司 資金貸與及背書保證處理準則」第二十五條第一項第三款及 第一項第四款之標準。；2026-12-29 17:53 新零售（3085）公告本公司配合會計師事務所內部職務調整更換簽證會計師；2026-12-29 17:48 晟楠（3631）代子公司晟裕科技股份有限公司現金增資催繳股款相關事宜；2026-12-29 17:45 麗嬰房（2911）本公司受邀參加永豐金證券舉辦之線上法人說明會；2026-12-29 17:44 友霖（4166）公告本公司董事會決議通過116年度 對財團法人弘廬基金會之捐贈案。",
+     "最新重大訊息（共累積 1918 則，更新 2026-12-29 16:59）：2026-12-29 16:51 光耀（3666）公告本公司擬取得大牛牛建設股份 (補充更正115/11/09重大訊息)；2026-12-29 16:50 德勝（8048）公告本公司審計委員會及薪資報酬委員會委員逝世；2026-12-29 16:49 德勝（8048）公告本公司獨立董事逝世；2026-12-29 16:48 志強-KY（6768）代子公司ELEPHANT STEP及FONGYUAN公告增資100% 持有印尼孫公司PT CAN SPORTS INDUSTRIAL INDONESIA；2026-12-29 16:48 中傑-KY（6965）公告本公司董事會決議限制員工權利新股第二次發行 之增資基準日。",
      "近期除權息預告：2026-12-30 葡萄王（1707）除息・現金股利 1.90 元；2026-12-30 汎德永業（2247）除息・現金股利 5.00 元；2026-12-30 邁科（6831）除權・現金增資配股率 0.0592592・認購價 190 元；2026-12-30 聚賢研發-創（7631）除息・現金股利 1.99 元；2026-12-31 全福生技（6885）除權・現金增資配股率 0.293026・認購價 22 元。"
     ],
     "verdict": "重訊與除權息是隔日個股波動的引線，先看有沒有持股在名單上，再決定要不要調整。"
@@ -762,7 +762,7 @@
   "watchPoints": [
    {
     "title": "今晚夜盤與美股續航力",
-    "body": "台指期夜盤最新 38,973 點（-106 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
+    "body": "台指期夜盤最新 38,958 點（-121 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
    },
    {
     "title": "法人是否續買",
@@ -810,9 +810,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 16.39,
+      "foreignHoldingRatio": 18.24,
       "foreignHoldingPrevRatio": 8.97,
-      "foreignHoldingChangePp": 7.42,
+      "foreignHoldingChangePp": 9.27,
       "bigHolder400Ratio": 48.33,
       "bigHolder400PrevRatio": 43.92,
       "bigHolder400ChangePp": 4.41,
@@ -908,9 +908,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 13.89,
+      "foreignHoldingRatio": 13.85,
       "foreignHoldingPrevRatio": 13.39,
-      "foreignHoldingChangePp": 0.5,
+      "foreignHoldingChangePp": 0.46,
       "bigHolder400Ratio": 56.89,
       "bigHolder400PrevRatio": 49.44,
       "bigHolder400ChangePp": 7.45,
@@ -957,9 +957,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 6.74,
+      "foreignHoldingRatio": 7.84,
       "foreignHoldingPrevRatio": 0.72,
-      "foreignHoldingChangePp": 6.02,
+      "foreignHoldingChangePp": 7.12,
       "bigHolder400Ratio": 44.55,
       "bigHolder400PrevRatio": 44.05,
       "bigHolder400ChangePp": 0.5,
@@ -1055,9 +1055,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 21.64,
+      "foreignHoldingRatio": 23.17,
       "foreignHoldingPrevRatio": 13.92,
-      "foreignHoldingChangePp": 7.72,
+      "foreignHoldingChangePp": 9.25,
       "bigHolder400Ratio": 88.55,
       "bigHolder400PrevRatio": 87.19,
       "bigHolder400ChangePp": 1.36,
@@ -1358,9 +1358,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 23.02,
+      "foreignHoldingRatio": 23.17,
       "foreignHoldingPrevRatio": 23.99,
-      "foreignHoldingChangePp": -0.97,
+      "foreignHoldingChangePp": -0.82,
       "bigHolder400Ratio": 17.78,
       "bigHolder400PrevRatio": 19.79,
       "bigHolder400ChangePp": -2.01,
@@ -1924,9 +1924,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 37.93,
+      "foreignHoldingRatio": 38.0,
       "foreignHoldingPrevRatio": 38.22,
-      "foreignHoldingChangePp": -0.29,
+      "foreignHoldingChangePp": -0.22,
       "bigHolder400Ratio": 45.03,
       "bigHolder400PrevRatio": 43.79,
       "bigHolder400ChangePp": 1.24,
@@ -2549,9 +2549,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 42.8,
+      "foreignHoldingRatio": 43.04,
       "foreignHoldingPrevRatio": 44.7,
-      "foreignHoldingChangePp": -1.9,
+      "foreignHoldingChangePp": -1.66,
       "bigHolder400Ratio": 65.79,
       "bigHolder400PrevRatio": 62.34,
       "bigHolder400ChangePp": 3.45,
@@ -3050,9 +3050,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 42.8,
+      "foreignHoldingRatio": 43.04,
       "foreignHoldingPrevRatio": 44.7,
-      "foreignHoldingChangePp": -1.9,
+      "foreignHoldingChangePp": -1.66,
       "bigHolder400Ratio": 65.79,
       "bigHolder400PrevRatio": 62.34,
       "bigHolder400ChangePp": 3.45,
@@ -3439,9 +3439,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 42.8,
+      "foreignHoldingRatio": 43.04,
       "foreignHoldingPrevRatio": 44.7,
-      "foreignHoldingChangePp": -1.9,
+      "foreignHoldingChangePp": -1.66,
       "bigHolder400Ratio": 65.79,
       "bigHolder400PrevRatio": 62.34,
       "bigHolder400ChangePp": 3.45,
@@ -3773,9 +3773,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 24.55,
+      "foreignHoldingRatio": 24.59,
       "foreignHoldingPrevRatio": 26.5,
-      "foreignHoldingChangePp": -1.95,
+      "foreignHoldingChangePp": -1.91,
       "bigHolder400Ratio": 26.46,
       "bigHolder400PrevRatio": 28.99,
       "bigHolder400ChangePp": -2.53,
@@ -3992,9 +3992,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 12.7,
+      "foreignHoldingRatio": 12.65,
       "foreignHoldingPrevRatio": 14.71,
-      "foreignHoldingChangePp": -2.01,
+      "foreignHoldingChangePp": -2.06,
       "bigHolder400Ratio": 42.58,
       "bigHolder400PrevRatio": 48.28,
       "bigHolder400ChangePp": -5.7,
@@ -4398,9 +4398,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-29",
       "brokerSource": "MoneyDJ主力進出",
-      "foreignHoldingRatio": 29.9,
+      "foreignHoldingRatio": 29.86,
       "foreignHoldingPrevRatio": 30.23,
-      "foreignHoldingChangePp": -0.33,
+      "foreignHoldingChangePp": -0.37,
       "bigHolder400Ratio": 81.32,
       "bigHolder400PrevRatio": 82.08,
       "bigHolder400ChangePp": -0.76,
