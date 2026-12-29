@@ -1,15 +1,15 @@
 {
- "generatedAt": "2026-12-29 22:02 (Asia/Taipei)",
+ "generatedAt": "2026-12-29 22:14 (Asia/Taipei)",
  "usDate": "2026-12-28",
  "us": [
   {
    "symbol": "^DJI",
    "name": "道瓊工業",
    "date": "2026-12-28",
-   "close": 50482.0,
-   "change": 0.0,
-   "changePct": 0.0,
-   "source": "Cboe報價"
+   "close": 50481.92,
+   "change": -57.23,
+   "changePct": -0.11,
+   "source": "CNBC"
   },
   {
    "symbol": "^GSPC",
@@ -18,23 +18,25 @@
    "close": 7418.97,
    "change": -11.96,
    "changePct": -0.16,
-   "source": "Cboe"
+   "source": "CNBC"
   },
   {
    "symbol": "^IXIC",
    "name": "那斯達克",
-   "date": "2026-12-23 17:15",
-   "close": 25028.96,
-   "change": 282.98,
-   "changePct": 1.14
+   "date": "2026-12-28",
+   "close": 25090.63,
+   "change": -96.52,
+   "changePct": -0.38,
+   "source": "CNBC"
   },
   {
    "symbol": "^SOX",
    "name": "費城半導體",
-   "date": "2026-12-23 17:15",
-   "close": 9831.26,
-   "change": 168.63,
-   "changePct": 1.75
+   "date": "2026-12-28",
+   "close": 9825.07,
+   "change": 81.82,
+   "changePct": 0.84,
+   "source": "CNBC"
   },
   {
    "symbol": "TSM",
@@ -43,7 +45,7 @@
    "close": 348.03,
    "change": -0.08,
    "changePct": -0.02,
-   "source": "Cboe"
+   "source": "CNBC"
   },
   {
    "symbol": "^VIX",
@@ -55,8 +57,5 @@
    "source": "Cboe"
   }
  ],
- "errors": [
-  "那斯達克 本輪未抓到，保留 2026-12-23 17:15 數值（Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；FRED: <urlopen error _ssl.c:994: The handshake operation timed out>；Nasdaq: TimeoutError: The read operation timed out）",
-  "費城半導體 本輪未抓到，保留 2026-12-23 17:15 數值（Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；Nasdaq: TimeoutError: The read operation timed out）"
- ]
+ "errors": []
 }
