@@ -1,6 +1,6 @@
 {
  "meta": {
-  "pipelineVersion": "20261228gv",
+  "pipelineVersion": "20261225gh",
   "dataDate": "2026-12-28",
   "twseDate": "2026-12-28",
   "tpexDate": "2026-12-28",
@@ -8,7 +8,7 @@
   "marginDate": "2026-12-28",
   "marginDateMin": "2026-12-28",
   "sblDate": "2026-12-28",
-  "updatedAt": "2026-12-29 07:21 (Asia/Taipei)",
+  "updatedAt": "2026-12-29 10:42 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-28",
@@ -16,16 +16,6 @@
   "holdingsHistory": {
    "foreignSnapshots": 23,
    "holderSnapshots": 12
-  },
-  "holdingsDailyCoverage": {
-   "foreignDay": 2004,
-   "foreignDayPrevDate": "2026-12-24"
-  },
-  "holdingsWeeklyCoverage": {
-   "foreignWeek": 2004,
-   "bigHolder400Week": 2327,
-   "foreignWeekPrevDate": "2026-12-24",
-   "holderWeekPrevDate": "2026-12-18"
   },
   "branchCoverage": {
    "covered": 2004,
@@ -47,7 +37,7 @@
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 23,
+   "covered": 29,
    "total": 41,
    "coveredEtfs": [
     "00401A",
@@ -56,22 +46,28 @@
     "00406A",
     "00407A",
     "00408A",
+    "00409A",
     "00410A",
     "00415A",
     "00416A",
     "00418A",
+    "00421A",
+    "00422A",
     "00980A",
     "00981A",
     "00982A",
+    "00983A",
     "00984A",
     "00985A",
     "00986A",
     "00987A",
+    "00989A",
     "00991A",
     "00992A",
     "00993A",
     "00994A",
     "00995A",
+    "00998A",
     "00999A"
    ],
    "missingEtfs": [
@@ -85,17 +81,11 @@
    "noPrevEtfs": [],
    "staleEtfs": [
     "00402A(2026-12-24)",
-    "00409A(2026-12-24)",
     "00411A(2026-12-24)",
     "00412A(2026-12-24)",
     "00420A(2026-12-24)",
-    "00421A(2026-12-24)",
-    "00422A(2026-12-23)",
-    "00983A(2026-12-24)",
     "00988A(2026-12-24)",
-    "00989A(2026-12-24)",
-    "00997A(2026-12-24)",
-    "00998A(2026-12-24)"
+    "00997A(2026-12-24)"
    ],
    "date": "2026-12-28",
    "names": {
