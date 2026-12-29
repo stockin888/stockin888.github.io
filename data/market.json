@@ -1,6 +1,6 @@
 {
  "meta": {
-  "pipelineVersion": "20261225gh",
+  "pipelineVersion": "20261229hk",
   "dataDate": "2026-12-29",
   "twseDate": "2026-12-29",
   "tpexDate": "2026-12-29",
@@ -8,17 +8,24 @@
   "marginDate": "2026-12-29",
   "marginDateMin": "2026-12-29",
   "sblDate": "2026-12-29",
-  "updatedAt": "2026-12-29 22:30 (Asia/Taipei)",
+  "updatedAt": "2026-12-29 23:01 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [
-   "集保大戶持股比（週）: <urlopen error timed out>",
-   "發行股數: <urlopen error timed out>"
-  ],
+  "sourceErrors": [],
   "foreignHoldingDate": "2026-12-29",
-  "holderDate": null,
+  "holderDate": "2026-12-24",
   "holdingsHistory": {
    "foreignSnapshots": 24,
    "holderSnapshots": 12
+  },
+  "holdingsDailyCoverage": {
+   "foreignDay": 2004,
+   "foreignDayPrevDate": "2026-12-28"
+  },
+  "holdingsWeeklyCoverage": {
+   "foreignWeek": 2004,
+   "bigHolder400Week": 2327,
+   "foreignWeekPrevDate": "2026-12-24",
+   "holderWeekPrevDate": "2026-12-18"
   },
   "branchCoverage": {
    "covered": 2007,
@@ -138,12 +145,7 @@
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [
-    "00410A 2026-12-29：覆寫已存快照（1 檔持股不同）",
-    "00416A 2026-12-29：覆寫已存快照（8 檔持股不同）",
-    "00986A 2026-12-29：覆寫已存快照（0 檔持股不同）",
-    "00987A 2026-12-29：覆寫已存快照（0 檔持股不同）"
-   ],
+   "snapshotCorrections": [],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
@@ -151,8 +153,8 @@
    "applied": 1999,
    "mainHist": 1997,
    "mainStreak": 1997,
-   "foreignStreak": 1998,
-   "trustStreak": 1998,
+   "foreignStreak": 1999,
+   "trustStreak": 1999,
    "tripleBuy": {
     "主力+投信": 23,
     "主力+外資": 74,
@@ -269,7 +271,7 @@
     "brokerDate": 16,
     "brokerDiffDate": 11,
     "branchTopDate": 34,
-    "instDate": 197,
+    "instDate": 0,
     "marginDate": 123,
     "sblDate": 111
    },
@@ -279,16 +281,18 @@
   "instDateMin": "2026-12-29",
   "blankCoverage": {
    "foreignHoldingRatio": 1999,
-   "bigHolder400Ratio": 0,
-   "bigHolder400PrevRatio": 0,
-   "foreignNet": 1998,
+   "bigHolder400Ratio": 1999,
+   "bigHolder400PrevRatio": 1999,
+   "foreignNet": 1999,
    "marginBalance": 1876,
    "sblNet": 1888,
    "industry": 1986,
    "epsQuarter": 1974,
    "grossMargin": 1952,
    "dividendCashAnnual": 1474,
-   "pe": 1559
+   "pe": 1559,
+   "sharesOutstanding": 1999,
+   "turnoverRate": 1966
   }
  },
  "indices": [
