@@ -928,16 +928,41 @@ def build_article(summary, stocks, date_str):
     us = [x for x in (pre.get("us") or []) if is_num(x.get("changePct"))]
     if us:
         us_date = max(str(x.get("date") or "") for x in us)
+        # gw：美股落後彙整日 >4 天（連假上限）＝尚未更新，不得稱隔夜
+        # （Chia 12/29 截圖美股停 12/23、彙整仍寫隔夜）。
+        try:
+            us_age = (datetime.strptime(date_str, "%Y-%m-%d")
+                      - datetime.strptime(us_date, "%Y-%m-%d")).days
+        except Exception:
+            us_age = 999
+        us_stale = us_age > 4
+        # hg：混合日期不得全標最新日（Chia 12/29：那指/費半 12/23 被副標
+        # 標成 12/28）。落後者逐檔標實際日期＋尚未更新。
+        def _us_lag(x):
+            return str(x.get("date") or "")[:10] < us_date
+        lagging = [x for x in us if _us_lag(x)]
+        lag_note = ("；" + "、".join(
+            f"{x['name']} {str(x.get('date') or '')[:10]} 尚未更新"
+            for x in lagging)) if lagging else ""
         global_sub = ("・".join(f"{x['name']} {x['changePct']:+.2f}%"
                                 for x in us[:4])
-                      + (f"（{us_date}）" if us_date else ""))
-        global_paras = ["隔夜美股收盤：" + "；".join(
-            f"{x['name']} {x['close']:,.2f}（{x['changePct']:+.2f}%）"
-            if is_num(x.get("close")) else f"{x['name']} {x['changePct']:+.2f}%"
+                      + (f"（{us_date}{lag_note}）" if us_date else "")
+                      + ("・美股尚未更新" if us_stale else ""))
+        global_paras = [(f"美股資料尚未更新（最新 {us_date}，不是隔夜，"
+                         "以下僅供對照）：" if us_stale else "隔夜美股收盤：")
+                        + "；".join(
+            (f"{x['name']} {x['close']:,.2f}（{x['changePct']:+.2f}%）"
+             if is_num(x.get("close")) else f"{x['name']} {x['changePct']:+.2f}%")
+            + (f"（{str(x.get('date') or '')[:10]}，尚未更新）"
+               if _us_lag(x) else "")
             for x in us) + "。"]
         if quad:
             global_paras.append("【四巫日行事曆】" + quad)
-        global_verdict = ("美股方向先看費半與台積電 ADR 是否同向，"
+        global_verdict = (f"美股最新只到 {us_date}、尚未更新，國際面先不判讀，"
+                          "今晚以台指期夜盤與國內籌碼為準；"
+                          "管線多來源修復後自動換新。"
+                          if us_stale else
+                          "美股方向先看費半與台積電 ADR 是否同向，"
                           "隔日外資動向常先反映國際面變化；"
                           "今晚再看台指期夜盤如何接招。")
     else:

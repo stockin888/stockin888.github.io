@@ -529,13 +529,19 @@ def weekly_stats(digest):
             "prevStrategy": _strategy_at(stocks, history, prev_friday)}
 
 
-# 公開來源：Stooq 日線 CSV（指數/原物料/匯率）＋ FRED 官方 CSV（美債殖利率）。
+# 公開來源（gw 修復：Stooq 對腳本回 JS 驗證頁、美股停 12/23）：
+# 指數優先讀管線已抓的 data/preopen.json（Nasdaq/Cboe/FRED 多來源），
+# 其餘用 FRED 官方 CSV；Stooq 只作最後備援且驗證表頭，不繞驗證頁。
+# 落後 edition_date 超過 6 天的項目省略，不把舊資料唸成當晚訊號。
 GLOBAL_SYMBOLS = [
     ("道瓊", "^dji", "{:,.0f}"), ("那斯達克", "^ndq", "{:,.0f}"),
     ("費半", "^sox", "{:,.0f}"), ("美元指數", "^dxy", "{:.2f}"),
     ("WTI原油", "cl.f", "{:.2f}"), ("黃金", "gc.f", "{:,.0f}"),
     ("美元兌台幣", "usdtwd", "{:.3f}"),
 ]
+GLOBAL_FRED = {"美元指數": "DTWEXBGS", "WTI原油": "DCOILWTICO",
+               "美元兌台幣": "DEXTAUS"}
+GLOBAL_PREOPEN = {"道瓊": "^DJI", "那斯達克": "^IXIC", "費半": "^SOX"}
 
 
 def _stooq_rows(sym):
@@ -547,8 +553,13 @@ def _stooq_rows(sym):
             text = r.read().decode("utf-8", "replace")
     except Exception:
         return []
+    lines = text.strip().splitlines()
+    if not lines or not lines[0].startswith("Date,"):
+        print("[warn] Stooq 回應非 CSV（疑似 JS 驗證頁，不繞過）",
+              file=sys.stderr)
+        return []
     out = []
-    for line in text.strip().splitlines()[1:]:
+    for line in lines[1:]:
         parts = line.split(",")
         if len(parts) >= 5:
             try:
@@ -582,10 +593,41 @@ def fetch_global(edition_date):
     """週五收盤後國際市場：只取 edition_date 當日（含）以前最後兩根日線，
     不用未來資料；抓不到的項目省略，不編造。"""
     out = []
-    items = [(name, _stooq_rows(sym), fmt) for name, sym, fmt in GLOBAL_SYMBOLS]
+    pre = {}
+    try:
+        with open(os.path.join(ROOT, "data", "preopen.json"),
+                  encoding="utf-8") as f:
+            pre = {x.get("symbol"): x for x in json.load(f).get("us", [])}
+    except Exception:
+        pre = {}
+
+    def rows_for(name, sym):
+        x = pre.get(GLOBAL_PREOPEN.get(name) or "")
+        if x and _num(x.get("close")) and _num(x.get("change")):
+            prev = x["close"] - x["change"]
+            if prev:
+                return [("", prev), (str(x.get("date") or ""), x["close"])]
+        if name in GLOBAL_FRED:
+            rows = _fred_rows(GLOBAL_FRED[name])
+            if len(rows) >= 2:
+                return rows
+        return _stooq_rows(sym)
+
+    items = [(name, rows_for(name, sym), fmt)
+             for name, sym, fmt in GLOBAL_SYMBOLS]
     items.insert(3, ("美10年債殖利率", _fred_rows("DGS10"), "{:.3f}%"))
     for name, rows, fmt in items:
         pairs = [(d, c) for d, c in rows if d <= edition_date and _num(c)]
+        if pairs:
+            try:
+                age = (date.fromisoformat(edition_date)
+                       - date.fromisoformat(pairs[-1][0])).days
+            except Exception:
+                age = 999
+            if age > 6:
+                print(f"[warn] 國際市場 {name} 最新 {pairs[-1][0]} "
+                      f"落後 {age} 天，省略不冒充當晚", file=sys.stderr)
+                pairs = []
         if len(pairs) >= 2:
             (d0, last), (_, prev) = pairs[-1], pairs[-2]
             if prev:

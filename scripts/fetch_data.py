@@ -56,7 +56,7 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
 # ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
-PIPELINE_VERSION = "20261228gv"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
+PIPELINE_VERSION = "20261229hg"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
 INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit

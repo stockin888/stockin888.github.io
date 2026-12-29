@@ -17,12 +17,21 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import threading
 from datetime import datetime, timezone, timedelta
 
 # gm：MIS 對無 cookie 的請求（尤其雲端 IP）常回空 msgArray，先暖機拿 cookie
-_OPENER = urllib.request.build_opener(
-    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+_JAR = http.cookiejar.CookieJar()
+_LOCAL = threading.local()
+def _opener():
+    # gx：每條線程自己的 opener（共用 cookie jar），避免並行共用 opener 互相干擾
+    op = getattr(_LOCAL, "opener", None)
+    if op is None:
+        op = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(_JAR))
+        _LOCAL.opener = op
+    return op
 _HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
             "Referer": "https://mis.twse.com.tw/stock/index.jsp"}
 
@@ -31,7 +40,7 @@ def _warmup():
     try:
         req = urllib.request.Request(
             "https://mis.twse.com.tw/stock/index.jsp", headers=_HEADERS)
-        _OPENER.open(req, timeout=15).read()
+        _opener().open(req, timeout=8).read()
     except Exception as e:
         print(f"[warn] MIS 暖機失敗：{e}", file=sys.stderr)
 
@@ -68,7 +77,7 @@ def mis_batch(channels):
     url = ("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch="
            + urllib.parse.quote(ex) + "&json=1&delay=0")
     req = urllib.request.Request(url, headers=_HEADERS)
-    with _OPENER.open(req, timeout=30) as r:
+    with _opener().open(req, timeout=12) as r:
         return json.load(r).get("msgArray") or []
 
 
@@ -78,14 +87,16 @@ def _iso_date(d):
 
 
 def _fetch_chunk(chunk):
-    for attempt in range(3):
+    for attempt in range(2):
         try:
-            return mis_batch(chunk)
+            rows = mis_batch(chunk)
+            if rows:
+                return rows
+            print(f"[warn] MIS 批次 {chunk[0]} 回空（第{attempt+1}次）",
+                  file=sys.stderr)
         except Exception as e:
-            if attempt == 2:
-                print(f"[warn] MIS 批次 {chunk[0]} 失敗：{e}", file=sys.stderr)
-                return []
-            time.sleep(2 * (attempt + 1))
+            print(f"[warn] MIS 批次 {chunk[0]} 失敗：{e}", file=sys.stderr)
+        time.sleep(1 + attempt)
     return []
 
 
@@ -97,11 +108,49 @@ def fetch_all():
     channels = ["tse_t00.tw"] + [
         ("tse_" if s.get("market") == "上市" else "otc_") + s["code"] + ".tw"
         for s in stocks if s.get("code")]
-    chunks = [channels[i:i + 100] for i in range(0, len(channels), 100)]
-    rows = []
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        for part in ex.map(_fetch_chunk, chunks):
-            rows += part
+    # gx：50 檔一批、12 線程、整輪 150 秒預算。舊版 100 檔×8 線程×
+    # 30 秒逾時×3 重試最壞拖過 workflow 12 分鐘被砍、整輪無產出
+    # （12/29 09:28 模擬下單仍停昨收）。預算到先交已抓到的部分，
+    # 不讓少數慢批次拖死全市場即時價。
+    chunks = [channels[i:i + 50] for i in range(0, len(channels), 50)]
+    rows, done, missing = [], 0, []
+    ex = ThreadPoolExecutor(max_workers=12)
+    fut_map = {ex.submit(_fetch_chunk, c): c for c in chunks}
+    try:
+        for fut in as_completed(fut_map, timeout=150):
+            done += 1
+            try:
+                got = fut.result()
+                rows += got
+                # hc：批次回空/不全要補抓。11:05 輪只進約百檔、
+                # 和碩4938不在 live_quotes，前端只能顯示昨收89.20。
+                if len(got) < len(fut_map[fut]) * 0.8:
+                    have = {str(m.get("c") or "") for m in got}
+                    missing += [ch for ch in fut_map[fut]
+                                if ch.split("_", 1)[1].split(".")[0] not in have]
+            except Exception as e:
+                missing += fut_map[fut]
+                print(f"[warn] MIS 批次例外：{e}", file=sys.stderr)
+    except TimeoutError:
+        missing += [ch for f, chs in fut_map.items() if not f.done() for ch in chs]
+        print(f"[warn] MIS 整輪逾 150 秒，補抓缺漏"
+              f"（{done}/{len(chunks)} 批、{len(rows)} 筆、缺 {len(missing)}）",
+              file=sys.stderr)
+    ex.shutdown(wait=False, cancel_futures=True)
+    if missing:
+        _warmup()
+        small = [missing[i:i + 25] for i in range(0, len(missing), 25)]
+        ex2 = ThreadPoolExecutor(max_workers=8)
+        futs2 = [ex2.submit(_fetch_chunk, c) for c in small]
+        try:
+            for fut in as_completed(futs2, timeout=120):
+                try: rows += fut.result()
+                except Exception: pass
+        except TimeoutError:
+            print("[warn] MIS 補抓逾 120 秒", file=sys.stderr)
+        ex2.shutdown(wait=False, cancel_futures=True)
+    print(f"[info] MIS 批次完成 {done}/{len(chunks)}，補抓缺漏 {len(missing)}，"
+          f"回傳 {len(rows)} 筆")
     return rows
 
 
@@ -143,33 +192,81 @@ def fetch_taiex_official_5min(date_iso):
     return {"date": date_iso, "prevClose": prev, "points": points} if points else None
 
 
+def fetch_taiex_mis_chart(date_iso):
+    """hd：MIS 圖表端點 getChartOhlc（fqy=5）盤中即有當日全程5分鐘
+    收盤點（12/29 13:00 實測47根09:05~12:55，t×100=epoch秒）。
+    MI_5MINS_INDEX 盤中回「沒有符合條件的資料」、僅盤後公布，
+    故盤中逐輪累積漏跑時只剩5根（Chia 12:59「k線長得太奇怪」）。
+    每根 open=前根 close、high/low 夾 open/close（端點只給收盤，
+    不編造影線）；infoArray 日期須相符。"""
+    url = ("https://mis.twse.com.tw/stock/api/getChartOhlc.jsp"
+           "?ex=tse&ch=t00.tw&fqy=5&delay=0&_=" + str(int(time.time() * 1000)))
+    req = urllib.request.Request(url, headers=_HEADERS)
+    with _opener().open(req, timeout=20) as r:
+        d = json.load(r)
+    info = (d.get("infoArray") or [{}])[0]
+    if _iso_date(info.get("d")) != date_iso or not d.get("ohlcArray"):
+        return None
+    points, prev_c = [], _num(info.get("o"))
+    for row in d["ohlcArray"]:
+        c, t = _num(row.get("c")), row.get("t")
+        if c is None or not str(t).isdigit():
+            continue
+        dt = datetime.fromtimestamp(int(t) * 100, TAIPEI)
+        if dt.strftime("%Y-%m-%d") != date_iso:
+            continue
+        lab = dt.strftime("%H:%M")
+        if lab < "09:05" or lab > "13:30":
+            continue
+        o = prev_c if prev_c is not None else c
+        points.append({"t": lab, "open": o, "high": max(o, c),
+                       "low": min(o, c), "close": c,
+                       "volume": int(_num(row.get("s")) or 0) or None})
+        prev_c = c
+    if not points:
+        return None
+    return {"date": date_iso, "prevClose": _num(info.get("y")),
+            "points": points,
+            "note": "證交所MIS圖表5分鐘收盤點（getChartOhlc）"}
+
+
 def backfill_taiex_official():
     now = datetime.now(TAIPEI)
     if now.weekday() >= 5:
         return
     date_iso = now.strftime("%Y-%m-%d")
-    try:
-        off = fetch_taiex_official_5min(date_iso)
-    except Exception as e:
-        print(f"[warn] MI_5MINS_INDEX 回補失敗：{e}", file=sys.stderr)
+    cands = []
+    for name, fn in (("MIS圖表", fetch_taiex_mis_chart),
+                     ("MI_5MINS_INDEX", fetch_taiex_official_5min)):
+        try:
+            got = fn(date_iso)
+            if got:
+                if name == "MI_5MINS_INDEX":
+                    got["note"] = "證交所官方每5秒指數聚合5分鐘K（MI_5MINS_INDEX）"
+                cands.append(got)
+        except Exception as e:
+            print(f"[warn] 加權5分K回補 {name} 失敗：{e}", file=sys.stderr)
+    if not cands:
         return
-    if not off:
-        return
+    # 根數多者勝；同根數官方真OHLC（後者）勝
+    off = max(cands, key=lambda x: len(x["points"]))
     ti = _load("taiex_intraday.json", {})
     same = ti.get("date") == date_iso
-    if same and len(ti.get("points") or []) >= len(off["points"]):
+    if same and len(ti.get("points") or []) > len(off["points"]):
+        return
+    if same and len(ti.get("points") or []) == len(off["points"]) \
+            and "MI_5MINS" in str(ti.get("note") or ""):
         return
     if not same and (ti.get("date") or "") > date_iso:
         return
     off["updatedAt"] = now.strftime("%Y-%m-%d %H:%M:%S")
     off["delayMinutes"] = 0
-    off["note"] = "證交所官方每5秒指數聚合5分鐘K（MI_5MINS_INDEX）"
     _save("taiex_intraday.json", off)
-    print(f"[ok] 加權官方5分K回補 {date_iso} 共 {len(off['points'])} 根")
+    print(f"[ok] 加權5分K回補 {date_iso} 共 {len(off['points'])} 根"
+          f"（{off['note']}）")
 
 
 def main():
-    backfill_taiex_official()
     _warmup()
     rows = fetch_all()
     if len(rows) < 100:
@@ -180,6 +277,7 @@ def main():
         rows = fetch_all()
     if len(rows) < 100:
         print(f"[warn] MIS 回傳僅 {len(rows)} 筆，保留既有檔案", file=sys.stderr)
+        backfill_taiex_official()
         return 0
     now = datetime.now(TAIPEI)
     quotes, index_row = {}, None
@@ -208,11 +306,24 @@ def main():
         return 0
     if date < now.strftime("%Y-%m-%d") and now.weekday() < 5 and \
             "09:00" <= now.strftime("%H:%M") <= "13:35":
+        # gx：盤中 MIS 仍回舊日期時不覆寫、不刷新 updatedAt，
+        # 免得舊收盤價看起來像剛更新的即時價。
         print(f"[warn] MIS 盤中仍回舊日期 {date}（今日 "
-              f"{now.strftime('%Y-%m-%d')}），即時價未更新", file=sys.stderr)
+              f"{now.strftime('%Y-%m-%d')}），即時價未更新，保留既有檔案",
+              file=sys.stderr)
+        backfill_taiex_official()
+        return 0
+    # hc：部分輪次不得洗掉同日既有報價（缺檔保留上一輪同日價，
+    # 時間較新者勝）；覆蓋率寫入檔案供稽核。
+    if old_q.get("date") == date:
+        for c, q in (old_q.get("quotes") or {}).items():
+            if c not in quotes and q.get("d") == date:
+                quotes[c] = q
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     _save("live_quotes.json", {"date": date, "updatedAt": stamp,
-                               "quotes": quotes})
+                               "source": "TWSE MIS",
+                               "version": "20261229hf",
+                               "coverage": len(quotes), "quotes": quotes})
     print(f"[ok] MIS 即時報價 {date} 共 {len(quotes)} 檔，{stamp}")
 
     # 個股分時：逐輪累積 5 分鐘點（同日續加、換日重置）
@@ -283,6 +394,7 @@ def main():
             ti["note"] = "盤中每 5 分鐘自動更新（證交所即時行情）"
             _save("taiex_intraday.json", ti)
             print(f"[ok] 加權分時 {date} 共 {len(points)} 點，最後 {points[-1]}")
+    backfill_taiex_official()
     return 0
 
 
