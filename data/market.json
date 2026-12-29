@@ -8,7 +8,7 @@
   "marginDate": "2026-12-28",
   "marginDateMin": "2026-12-28",
   "sblDate": "2026-12-28",
-  "updatedAt": "2026-12-29 18:55 (Asia/Taipei)",
+  "updatedAt": "2026-12-29 20:01 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-29",
@@ -37,7 +37,7 @@
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 22,
+   "covered": 23,
    "total": 41,
    "coveredEtfs": [
     "00401A",
@@ -49,6 +49,7 @@
     "00410A",
     "00415A",
     "00416A",
+    "00418A",
     "00980A",
     "00981A",
     "00982A",
@@ -77,7 +78,6 @@
     "00409A(2026-12-28)",
     "00411A(2026-12-28)",
     "00412A(2026-12-28)",
-    "00418A(2026-12-28)",
     "00420A(2026-12-28)",
     "00421A(2026-12-28)",
     "00422A(2026-12-28)",
@@ -3957,7 +3957,7 @@
   },
   {
    "name": "投信",
-   "amount": 80.55
+   "amount": 83.23
   },
   {
    "name": "外資",
@@ -3965,7 +3965,7 @@
   },
   {
    "name": "合計",
-   "amount": 378.42
+   "amount": 381.1
   }
  ],
  "institutionalDate": "2026-12-29",
