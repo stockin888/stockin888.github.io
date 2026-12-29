@@ -8,7 +8,7 @@
   "marginDate": "2026-12-29",
   "marginDateMin": "2026-12-29",
   "sblDate": "2026-12-29",
-  "updatedAt": "2026-12-29 23:01 (Asia/Taipei)",
+  "updatedAt": "2026-12-29 23:48 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-29",
@@ -289,7 +289,7 @@
    "industry": 1986,
    "epsQuarter": 1974,
    "grossMargin": 1952,
-   "dividendCashAnnual": 1474,
+   "dividendCashAnnual": 1475,
    "pe": 1559,
    "sharesOutstanding": 1999,
    "turnoverRate": 1966
