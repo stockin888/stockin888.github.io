@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-29 15:33 (Asia/Taipei)",
+ "generatedAt": "2026-12-29 16:04 (Asia/Taipei)",
  "date": "2026-12-29",
  "sample": false,
  "summary": {
@@ -118,7 +118,7 @@
     "close": 418.0,
     "changePct": 10.0,
     "turnoverValue": 9.84,
-    "instNet": -330
+    "instNet": -237
    },
    {
     "code": "4174",
@@ -126,7 +126,7 @@
     "close": 176.0,
     "changePct": 10.0,
     "turnoverValue": 10.1,
-    "instNet": 114
+    "instNet": 1082
    },
    {
     "code": "7822",
@@ -142,7 +142,7 @@
     "close": 30.8,
     "changePct": 10.0,
     "turnoverValue": 0.19,
-    "instNet": 120
+    "instNet": 108
    }
   ],
   "leadingByTurnover": [
@@ -168,7 +168,7 @@
     "close": 525.0,
     "changePct": -2.23,
     "turnoverValue": 134.55,
-    "instNet": -878
+    "instNet": 912
    },
    {
     "code": "1303",
@@ -675,7 +675,7 @@
      "volume": 34523
     }
    ],
-   "updatedAt": "2026-12-29 14:23:42"
+   "updatedAt": "2026-12-29 16:04:08"
   },
   "tomorrowWatch": [
    "漲跌家數接近（上漲 1109／下跌 689），盤面偏向個股表現，明日觀察資金集中族群",
@@ -688,13 +688,13 @@
   ],
   "headline": "加權指數 38,774.44（▲904.10）；上漲 1109 檔／下跌 689 檔；三大法人買超 378.4 億元",
   "futuresNight": {
-   "value": 39252.0,
-   "change": 173.0,
-   "changePct": 0.4426930064740654,
+   "value": 39178.0,
+   "change": 99.0,
+   "changePct": 0.2533329921441183,
    "prevClose": 39079.0,
-   "time": "15:30",
+   "time": "16:00",
    "date": "2026-12-29",
-   "updatedAt": "2026-12-29 15:33:38"
+   "updatedAt": "2026-12-29 16:04:14"
   }
  },
  "article": {
@@ -718,7 +718,7 @@
     "subtitle": "日盤收 39,062 點上漲 1,082 點，期現貨維持正價差 288 點",
     "paragraphs": [
      "【最新期貨日盤收盤數據（12/29）】臺指期終場收在 39,062 點，較前一交易日上漲 1,082 點，盤中高 39,279 點、低 38,301 點，成交量 50,905 口。與加權指數現貨收盤價（38,774.44 點）相比，臺指期維持約 287.56 點的正價差，顯示期貨市場氣氛仍比現貨略微偏多。",
-     "【夜盤最新】台指期夜盤 15:30 報 39,252 點，較日盤收盤上漲 173 點（+0.44%）（夜盤日期 2026-12-29，資料時間 2026-12-29 15:33:38）。"
+     "【夜盤最新】台指期夜盤 16:00 報 39,178 點，較日盤收盤上漲 99 點（+0.25%）（夜盤日期 2026-12-29，資料時間 2026-12-29 16:04:14）。"
     ],
     "verdict": "台指期就像先幫隔日開盤鋪好紅毯，夜盤偏強代表開盤有機會延續買盤；但夜盤量能薄，紅毯走完還是要看現貨法人是否跟進，今晚最重要的關卡，就是觀察夜盤能不能扛住美股波動。"
    },
@@ -736,7 +736,7 @@
      "買賣家數差最集中：能率亞洲（7777）-305 間、宏碁（2353）-264 間、家登（3680）-219 間（家數差資料 2026-12-28，涵蓋 1980 檔；負值代表籌碼集中）。",
      "借券賣出合計增加 45,774 張（借券資料 2026-12-28，涵蓋 2214 檔）。",
      "主力（三大法人合計）買超領先：元大台灣50正2（00631L）+11,776 張、主動統一升級50（00403A）+11,661 張、復華富時不動產（00712）+10,880 張。",
-     "今日六大策略篩選結果：熱門籌碼 17 檔、轉折策略 4 檔、營收成長+法人佈局 97 檔、毛利率連續增加兩季 392 檔、成長股類型 228 檔、超越大盤選股策略 265 檔、ETF主動出擊 0 檔（逐檔名單見下方策略分組與選股器）。"
+     "今日六大策略篩選結果：熱門籌碼 17 檔、轉折策略 4 檔、營收成長+法人佈局 97 檔、毛利率連續增加兩季 392 檔、成長股類型 228 檔、超越大盤選股策略 265 檔、ETF主動出擊 5 檔（逐檔名單見下方策略分組與選股器）。"
     ],
     "verdict": "指數與外資方向一致，就像順風行船、帆跟槳一起出力，法人站在買方，籌碼沒有明顯背離；接下來看量能能不能跟上，不要只剩價格在跑。"
    },
@@ -752,9 +752,9 @@
    {
     "key": "calendar",
     "title": "5. 重大訊息與除權息預告",
-    "subtitle": "重訊 1801 則・除權息預告 9 檔",
+    "subtitle": "重訊 1857 則・除權息預告 9 檔",
     "paragraphs": [
-     "最新重大訊息（共累積 1801 則，更新 2026-12-29 14:30）：2026-12-29 14:27 中釉（1809）公告本公司第一屆提名委員會委員名單；2026-12-29 14:24 桂田文創（4806）本公司受邀參加康和證券舉辦之線上法人說明會；2026-12-29 14:20 怡華（1456）公告董事會決議通過「台南市下營區大屯寮段」（怡華好美） 新建承攬工程結算（追加）案。；2026-12-29 14:19 怡華（1456）公告董事會決議通過台南玉井區「天外天8期」新建承攬工程結算（追減）案。；2026-12-29 14:18 強生*（4747）公告本公司董事會決議買回庫藏股。",
+     "最新重大訊息（共累積 1857 則，更新 2026-12-29 15:56）：2026-12-29 15:53 科嶠（4542）本公司115/12/29董事會重大決議事項；2026-12-29 15:51 豐祥-KY（5288）代孫公司Vietnam Eurocharm Ways Plastics Company Limited 公告董事會通過辦理解散清算案。；2026-12-29 15:49 振宇五金（2947）公告本公司董事會決議辦理限制員工權利新股收回註銷減資事宜；2026-12-29 15:48 豐祥-KY（5288）公告本公司董事會決議辦理限制員工權利新股收買註銷減資事宜；2026-12-29 15:39 長廣（7795）公告處分關係人之不動產使用權資產(提前終止租約)。",
      "近期除權息預告：2026-12-30 葡萄王（1707）除息・現金股利 1.90 元；2026-12-30 汎德永業（2247）除息・現金股利 5.00 元；2026-12-30 邁科（6831）除權・現金增資配股率 0.0592592・認購價 190 元；2026-12-30 聚賢研發-創（7631）除息・現金股利 1.99 元；2026-12-31 全福生技（6885）除權・現金增資配股率 0.293026・認購價 22 元。"
     ],
     "verdict": "重訊與除權息是隔日個股波動的引線，先看有沒有持股在名單上，再決定要不要調整。"
@@ -763,7 +763,7 @@
   "watchPoints": [
    {
     "title": "今晚夜盤與美股續航力",
-    "body": "台指期夜盤最新 39,252 點（+173 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
+    "body": "台指期夜盤最新 39,178 點（+99 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
    },
    {
     "title": "法人是否續買",
@@ -1285,9 +1285,14 @@
       "rsi1": 100.0,
       "rsi5": 71.0,
       "prevVolume": 625,
-      "activeEtfBuyLots": null,
-      "activeEtfAdjLots": null,
-      "activeEtfDetail": null,
+      "activeEtfBuyLots": 3.0,
+      "activeEtfAdjLots": 3.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00995A",
+        "lots": 3.0
+       }
+      ],
       "activeEtfDate": "2026-12-29"
      },
      {
@@ -1784,9 +1789,14 @@
       "rsi1": 100.0,
       "rsi5": 53.5,
       "prevVolume": 58732,
-      "activeEtfBuyLots": null,
-      "activeEtfAdjLots": null,
-      "activeEtfDetail": null,
+      "activeEtfBuyLots": -163.0,
+      "activeEtfAdjLots": -163.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00995A",
+        "lots": -163.0
+       }
+      ],
       "activeEtfDate": "2026-12-29"
      },
      {
@@ -1796,11 +1806,11 @@
       "close": 136.5,
       "changePct": 9.64,
       "volume": 6331,
-      "foreignNet": 519,
+      "foreignNet": -573,
       "trustNet": 0,
       "dealerNet": 0,
-      "dealerHedgeNet": 13,
-      "instNet": 532,
+      "dealerHedgeNet": -12,
+      "instNet": -586,
       "marginChange": 376,
       "shortChange": 70,
       "shortMarginRatio": 23.6,
@@ -1809,7 +1819,7 @@
       "brokerConcentration": 17.5,
       "chipConcentration": 17.5,
       "brokerDiffDate": "2026-12-28",
-      "instDate": "2026-12-28",
+      "instDate": "2026-12-29",
       "marginDate": "2026-12-28",
       "sblNet": 37,
       "sblDate": "2026-12-28",
@@ -2234,9 +2244,14 @@
       "rsi1": 100.0,
       "rsi5": 53.5,
       "prevVolume": 58732,
-      "activeEtfBuyLots": null,
-      "activeEtfAdjLots": null,
-      "activeEtfDetail": null,
+      "activeEtfBuyLots": -163.0,
+      "activeEtfAdjLots": -163.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00995A",
+        "lots": -163.0
+       }
+      ],
       "activeEtfDate": "2026-12-29"
      },
      {
@@ -2635,9 +2650,14 @@
       "rsi1": 100.0,
       "rsi5": 53.5,
       "prevVolume": 58732,
-      "activeEtfBuyLots": null,
-      "activeEtfAdjLots": null,
-      "activeEtfDetail": null,
+      "activeEtfBuyLots": -163.0,
+      "activeEtfAdjLots": -163.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00995A",
+        "lots": -163.0
+       }
+      ],
       "activeEtfDate": "2026-12-29"
      },
      {
@@ -2745,11 +2765,11 @@
       "close": 47.2,
       "changePct": -5.98,
       "volume": 13773,
-      "foreignNet": 1976,
+      "foreignNet": 748,
       "trustNet": 0,
-      "dealerNet": 2,
-      "dealerHedgeNet": 1,
-      "instNet": 1979,
+      "dealerNet": 1,
+      "dealerHedgeNet": 13,
+      "instNet": 762,
       "marginChange": -259,
       "shortChange": -56,
       "shortMarginRatio": 6.1,
@@ -2758,7 +2778,7 @@
       "brokerConcentration": 5.65,
       "chipConcentration": 5.65,
       "brokerDiffDate": "2026-12-28",
-      "instDate": "2026-12-28",
+      "instDate": "2026-12-29",
       "marginDate": "2026-12-28",
       "sblNet": 39,
       "sblDate": "2026-12-28",
@@ -2843,11 +2863,11 @@
       "close": 1650.0,
       "changePct": 2.48,
       "volume": 3797,
-      "foreignNet": -425,
-      "trustNet": 1319,
-      "dealerNet": -9,
-      "dealerHedgeNet": -88,
-      "instNet": 797,
+      "foreignNet": 144,
+      "trustNet": 1229,
+      "dealerNet": 6,
+      "dealerHedgeNet": -27,
+      "instNet": 1352,
       "marginChange": -76,
       "shortChange": 11,
       "shortMarginRatio": 4.7,
@@ -2856,7 +2876,7 @@
       "brokerConcentration": 18.01,
       "chipConcentration": 18.01,
       "brokerDiffDate": "2026-12-28",
-      "instDate": "2026-12-28",
+      "instDate": "2026-12-29",
       "marginDate": "2026-12-28",
       "sblNet": 44,
       "sblDate": "2026-12-28",
@@ -2892,11 +2912,11 @@
       "close": 418.0,
       "changePct": 10.0,
       "volume": 2430,
-      "foreignNet": -516,
-      "trustNet": 145,
-      "dealerNet": 2,
-      "dealerHedgeNet": 39,
-      "instNet": -330,
+      "foreignNet": -1066,
+      "trustNet": 790,
+      "dealerNet": 57,
+      "dealerHedgeNet": -19,
+      "instNet": -237,
       "marginChange": -94,
       "shortChange": 31,
       "shortMarginRatio": 3.8,
@@ -2905,7 +2925,7 @@
       "brokerConcentration": 23.0,
       "chipConcentration": 23.0,
       "brokerDiffDate": "2026-12-28",
-      "instDate": "2026-12-28",
+      "instDate": "2026-12-29",
       "marginDate": "2026-12-28",
       "sblNet": 7,
       "sblDate": "2026-12-28",
@@ -2939,10 +2959,285 @@
    {
     "name": "ETF主動出擊",
     "desc": "近1天主動ETF[41檔]買超超過400張",
-    "total": 0,
-    "rawTotal": 0,
+    "total": 5,
+    "rawTotal": 5,
     "intro": "近1天被主動ETF經理人合計買超超過400張的股票，是經理人用真金白銀投票的名單；逐檔看買超來自哪幾檔ETF、主力與外資有沒有站在同一邊。",
-    "stocks": []
+    "stocks": [
+     {
+      "code": "1815",
+      "name": "富喬",
+      "industry": "電子零組件業",
+      "close": 84.2,
+      "changePct": -3.11,
+      "volume": 36090,
+      "foreignNet": -309,
+      "trustNet": 1873,
+      "dealerNet": 18,
+      "dealerHedgeNet": 250,
+      "instNet": 1831,
+      "marginChange": -24,
+      "shortChange": -511,
+      "shortMarginRatio": 0.8,
+      "brokerMainNet": -1134,
+      "brokerBuySellDiff": 9,
+      "brokerConcentration": -3.14,
+      "chipConcentration": -3.14,
+      "brokerDiffDate": "2026-12-28",
+      "instDate": "2026-12-29",
+      "marginDate": "2026-12-28",
+      "sblNet": -68,
+      "sblDate": "2026-12-28",
+      "turnoverRate": 5.87,
+      "brokerDiff5d": 74,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-28",
+      "brokerSource": "MoneyDJ主力進出",
+      "foreignHoldingRatio": 12.7,
+      "foreignHoldingPrevRatio": 14.71,
+      "foreignHoldingChangePp": -2.01,
+      "bigHolder400Ratio": 42.58,
+      "bigHolder400PrevRatio": 48.28,
+      "bigHolder400ChangePp": -5.7,
+      "holderDate": "2026-12-24",
+      "ma5": 88.98,
+      "ma20": 105.08,
+      "ma60": 120.39,
+      "ma240": 104.83,
+      "rsi": 28.8,
+      "rsi1": 100.0,
+      "rsi5": 35.7,
+      "prevVolume": 36090,
+      "activeEtfBuyLots": 2200.0,
+      "activeEtfAdjLots": 2200.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00406A",
+        "lots": 2200.0
+       }
+      ],
+      "activeEtfDate": "2026-12-29"
+     },
+     {
+      "code": "2317",
+      "name": "鴻海",
+      "industry": "其他電子業",
+      "close": 229.0,
+      "changePct": 2.69,
+      "volume": 28058,
+      "foreignNet": 2318,
+      "trustNet": -1898,
+      "dealerNet": 43,
+      "dealerHedgeNet": 211,
+      "instNet": 674,
+      "marginChange": -3,
+      "shortChange": -6,
+      "shortMarginRatio": 1.4,
+      "brokerMainNet": 1139,
+      "brokerBuySellDiff": -3,
+      "brokerConcentration": 9.03,
+      "chipConcentration": 9.03,
+      "brokerDiffDate": "2026-12-28",
+      "instDate": "2026-12-28",
+      "marginDate": "2026-12-28",
+      "sblNet": 313,
+      "sblDate": "2026-12-28",
+      "turnoverRate": 0.2,
+      "brokerDiff5d": -176,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-28",
+      "brokerSource": "MoneyDJ主力進出",
+      "foreignHoldingRatio": 39.52,
+      "foreignHoldingPrevRatio": 39.49,
+      "foreignHoldingChangePp": 0.03,
+      "bigHolder400Ratio": 69.42,
+      "bigHolder400PrevRatio": 69.11,
+      "bigHolder400ChangePp": 0.31,
+      "holderDate": "2026-12-24",
+      "ma5": 224.4,
+      "ma20": 219.12,
+      "ma60": 230.99,
+      "ma240": 236.7,
+      "rsi": 59.8,
+      "rsi1": 100.0,
+      "rsi5": 67.2,
+      "prevVolume": 12610,
+      "activeEtfBuyLots": 1800.0,
+      "activeEtfAdjLots": 1800.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00406A",
+        "lots": 1800.0
+       }
+      ],
+      "activeEtfDate": "2026-12-29"
+     },
+     {
+      "code": "1303",
+      "name": "南亞",
+      "industry": "塑膠工業",
+      "close": 190.0,
+      "changePct": 5.26,
+      "volume": 64491,
+      "foreignNet": 415,
+      "trustNet": -2143,
+      "dealerNet": -89,
+      "dealerHedgeNet": 72,
+      "instNet": -1745,
+      "marginChange": -42,
+      "shortChange": -101,
+      "shortMarginRatio": 2.8,
+      "brokerMainNet": 436,
+      "brokerBuySellDiff": 9,
+      "brokerConcentration": 0.88,
+      "chipConcentration": 0.88,
+      "brokerDiffDate": "2026-12-28",
+      "instDate": "2026-12-28",
+      "marginDate": "2026-12-28",
+      "sblNet": -324,
+      "sblDate": "2026-12-28",
+      "turnoverRate": 0.81,
+      "brokerDiff5d": 34,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-28",
+      "brokerSource": "MoneyDJ主力進出",
+      "foreignHoldingRatio": 29.29,
+      "foreignHoldingPrevRatio": 27.88,
+      "foreignHoldingChangePp": 1.41,
+      "bigHolder400Ratio": 84.7,
+      "bigHolder400PrevRatio": 85.28,
+      "bigHolder400ChangePp": -0.58,
+      "holderDate": "2026-12-24",
+      "ma5": 185.7,
+      "ma20": 218.18,
+      "ma60": 260.57,
+      "ma240": 162.78,
+      "rsi": 36.0,
+      "rsi1": 100.0,
+      "rsi5": 44.0,
+      "prevVolume": 49439,
+      "activeEtfBuyLots": 1000.0,
+      "activeEtfAdjLots": 1000.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00406A",
+        "lots": 1000.0
+       }
+      ],
+      "activeEtfDate": "2026-12-29"
+     },
+     {
+      "code": "3711",
+      "name": "日月光投控",
+      "industry": "半導體業",
+      "close": 520.0,
+      "changePct": 4.42,
+      "volume": 9963,
+      "foreignNet": -3714,
+      "trustNet": 717,
+      "dealerNet": -19,
+      "dealerHedgeNet": 2,
+      "instNet": -3014,
+      "marginChange": -122,
+      "shortChange": -36,
+      "shortMarginRatio": 1.1,
+      "brokerMainNet": -925,
+      "brokerBuySellDiff": 108,
+      "brokerConcentration": -6.5,
+      "chipConcentration": -6.5,
+      "brokerDiffDate": "2026-12-28",
+      "instDate": "2026-12-28",
+      "marginDate": "2026-12-28",
+      "sblNet": 31,
+      "sblDate": "2026-12-28",
+      "turnoverRate": 0.22,
+      "brokerDiff5d": 227,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-28",
+      "brokerSource": "MoneyDJ主力進出",
+      "foreignHoldingRatio": 74.42,
+      "foreignHoldingPrevRatio": 74.46,
+      "foreignHoldingChangePp": -0.04,
+      "bigHolder400Ratio": 85.87,
+      "bigHolder400PrevRatio": 85.96,
+      "bigHolder400ChangePp": -0.09,
+      "holderDate": "2026-12-24",
+      "ma5": 510.5,
+      "ma20": 528.7,
+      "ma60": 591.85,
+      "ma240": 523.56,
+      "rsi": 46.8,
+      "rsi1": 100.0,
+      "rsi5": 53.3,
+      "prevVolume": 14234,
+      "activeEtfBuyLots": 950.0,
+      "activeEtfAdjLots": 950.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00406A",
+        "lots": 950.0
+       }
+      ],
+      "activeEtfDate": "2026-12-29"
+     },
+     {
+      "code": "1519",
+      "name": "華城",
+      "industry": "電機機械",
+      "close": 671.0,
+      "changePct": 10.0,
+      "volume": 4545,
+      "foreignNet": 35,
+      "trustNet": -2,
+      "dealerNet": 2,
+      "dealerHedgeNet": 2,
+      "instNet": 37,
+      "marginChange": 1,
+      "shortChange": 2,
+      "shortMarginRatio": 3.9,
+      "brokerMainNet": 56,
+      "brokerBuySellDiff": -8,
+      "brokerConcentration": 5.72,
+      "chipConcentration": 5.72,
+      "brokerDiffDate": "2026-12-28",
+      "instDate": "2026-12-28",
+      "marginDate": "2026-12-28",
+      "sblNet": -120,
+      "sblDate": "2026-12-28",
+      "turnoverRate": 1.31,
+      "brokerDiff5d": -26,
+      "brokerDiffDays": 5,
+      "brokerDate": "2026-12-28",
+      "brokerSource": "MoneyDJ主力進出",
+      "foreignHoldingRatio": 16.57,
+      "foreignHoldingPrevRatio": 16.48,
+      "foreignHoldingChangePp": 0.09,
+      "bigHolder400Ratio": 73.46,
+      "bigHolder400PrevRatio": 72.66,
+      "bigHolder400ChangePp": 0.8,
+      "holderDate": "2026-12-24",
+      "ma5": 617.0,
+      "ma20": 554.38,
+      "ma60": 558.58,
+      "ma240": 725.98,
+      "rsi": 78.6,
+      "rsi1": 100.0,
+      "rsi5": 84.7,
+      "prevVolume": 979,
+      "activeEtfBuyLots": 465.0,
+      "activeEtfAdjLots": 465.0,
+      "activeEtfDetail": [
+       {
+        "etf": "00406A",
+        "lots": 445.0
+       },
+       {
+        "etf": "00995A",
+        "lots": 20.0
+       }
+      ],
+      "activeEtfDate": "2026-12-29"
+     }
+    ]
    }
   ],
   "strategyTotals": {
@@ -2952,7 +3247,7 @@
    "毛利率連續增加兩季": 392,
    "成長股類型": 228,
    "超越大盤選股策略": 265,
-   "ETF主動出擊": 0
+   "ETF主動出擊": 5
   }
  },
  "note": "盤勢彙總與明日觀察依當日公開資料自動產生，僅供研究參考，非投資買賣建議。",
