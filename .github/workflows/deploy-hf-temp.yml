@@ -1,0 +1,35 @@
+name: deploy-hf-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip hf and restore workflows
+        run: |
+          set -e
+          rm -rf /tmp/workflows-backup /tmp/hf_extract
+          mkdir -p /tmp/workflows-backup /tmp/hf_extract
+          if [ -d .github/workflows ]; then cp -a .github/workflows/. /tmp/workflows-backup/; fi
+          unzip -o public-hf.zip -d /tmp/hf_extract
+          SRC=/tmp/hf_extract
+          if [ ! -f "$SRC/index.html" ]; then
+            for d in "$SRC"/*/; do
+              if [ -f "${d}index.html" ]; then SRC="${d%/}"; break; fi
+            done
+          fi
+          echo "source dir: $SRC"
+          ls -la "$SRC"
+          cp -a "$SRC"/. ./
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cp -a /tmp/workflows-backup/. .github/workflows/
+          rm -f public-hf.zip .github/workflows/deploy-hf-temp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "deploy hf 20261229"; git push; fi
