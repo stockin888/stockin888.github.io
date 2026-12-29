@@ -1,0 +1,29 @@
+name: tmp-unzip-public-gz
+on:
+  push:
+    paths:
+      - public-gz.zip
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: unzip public-gz, restore workflows, stage changed workflows
+        run: |
+          set -e
+          rm -rf /tmp/wf-backup && mkdir -p /tmp/wf-backup
+          cp -a .github/workflows/. /tmp/wf-backup/
+          unzip -o public-gz.zip
+          rm -f public-gz.zip
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cp -a /tmp/wf-backup/. .github/workflows/
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A -- . ':(exclude).github/workflows/**'
+          git add -f .github/workflows/*.yml || true
+          git commit -m "deploy gz public: unzip public-gz, restore workflows, stage changed workflows" || echo "nothing to commit"
+          git push
