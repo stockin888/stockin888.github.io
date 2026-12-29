@@ -29,10 +29,10 @@ jobs:
           rm -rf .github/workflows
           mkdir -p .github
           cp -a /tmp/workflows-backup .github/workflows
-          rm -f public-he.zip .github/workflows/deploy-he-temp.yml
+          rm -f public-he.zip
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add -A -- ':!.github/workflows'
           git status --short
           git commit -m "deploy he 20261229"
           git push
