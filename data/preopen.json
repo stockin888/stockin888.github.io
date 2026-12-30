@@ -1,13 +1,13 @@
 {
- "generatedAt": "2026-12-31 05:04 (Asia/Taipei)",
+ "generatedAt": "2026-12-31 05:47 (Asia/Taipei)",
  "usDate": "2026-12-30",
  "us": [
   {
    "symbol": "^DJI",
    "name": "道瓊工業",
    "date": "2026-12-30",
-   "close": 49962.45,
-   "change": -493.49,
+   "close": 49962.51,
+   "change": -493.43,
    "changePct": -0.98,
    "source": "CNBC"
   },
@@ -15,8 +15,8 @@
    "symbol": "^GSPC",
    "name": "S&P 500",
    "date": "2026-12-30",
-   "close": 7331.42,
-   "change": -61.98,
+   "close": 7331.44,
+   "change": -61.96,
    "changePct": -0.84,
    "source": "CNBC"
   },
@@ -51,9 +51,9 @@
    "symbol": "^VIX",
    "name": "VIX 恐慌指數",
    "date": "2026-12-30",
-   "close": 16.83,
-   "change": 1.28,
-   "changePct": 8.23,
+   "close": 16.82,
+   "change": 1.27,
+   "changePct": 8.17,
    "source": "CNBC"
   }
  ],
