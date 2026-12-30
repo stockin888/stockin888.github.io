@@ -8,7 +8,7 @@
   "marginDate": "2026-12-29",
   "marginDateMin": "2026-12-29",
   "sblDate": "2026-12-29",
-  "updatedAt": "2026-12-30 20:07 (Asia/Taipei)",
+  "updatedAt": "2026-12-30 20:12 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-30",
@@ -36,10 +36,10 @@
    "date": "2026-12-30",
    "diffDate": "2026-12-30",
    "mainDate": "2026-12-30",
-   "diffToday": 1488,
-   "diffLagging": 519,
-   "mainToday": 1488,
-   "mainLagging": 519,
+   "diffToday": 1489,
+   "diffLagging": 518,
+   "mainToday": 1489,
+   "mainLagging": 518,
    "branchCovered": 1999,
    "branchDate": "2026-12-29",
    "branchToday": 1,
@@ -162,7 +162,7 @@
   },
   "dataAudit": {
    "checked": 2331,
-   "anomalyCount": 511,
+   "anomalyCount": 510,
    "anomalies": [
     {
      "code": "1108",
@@ -466,8 +466,8 @@
     }
    ],
    "lag": {
-    "brokerDate": 511,
-    "brokerDiffDate": 511,
+    "brokerDate": 510,
+    "brokerDiffDate": 510,
     "branchTopDate": 1998,
     "instDate": 0,
     "marginDate": 1999,
