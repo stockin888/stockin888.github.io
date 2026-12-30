@@ -4,22 +4,22 @@
   "dataDate": "2026-12-30",
   "twseDate": "2026-12-30",
   "tpexDate": "2026-12-30",
-  "valuationDate": "2026-12-29",
+  "valuationDate": "2026-12-30",
   "marginDate": "2026-12-29",
   "marginDateMin": "2026-12-29",
   "sblDate": "2026-12-29",
-  "updatedAt": "2026-12-30 18:12 (Asia/Taipei)",
+  "updatedAt": "2026-12-30 18:45 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
-  "foreignHoldingDate": "2026-12-29",
+  "foreignHoldingDate": "2026-12-30",
   "holderDate": "2026-12-24",
   "holdingsHistory": {
-   "foreignSnapshots": 24,
+   "foreignSnapshots": 25,
    "holderSnapshots": 12
   },
   "holdingsDailyCoverage": {
-   "foreignDay": 2004,
-   "foreignDayPrevDate": "2026-12-28"
+   "foreignDay": 2007,
+   "foreignDayPrevDate": "2026-12-29"
   },
   "holdingsWeeklyCoverage": {
    "foreignWeek": 2004,
@@ -36,10 +36,10 @@
    "date": "2026-12-30",
    "diffDate": "2026-12-30",
    "mainDate": "2026-12-30",
-   "diffToday": 1485,
-   "diffLagging": 522,
-   "mainToday": 1485,
-   "mainLagging": 522,
+   "diffToday": 1488,
+   "diffLagging": 519,
+   "mainToday": 1488,
+   "mainLagging": 519,
    "branchCovered": 1999,
    "branchDate": "2026-12-29",
    "branchToday": 1,
@@ -145,10 +145,7 @@
     "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [
-    "00410A 2026-12-30：覆寫已存快照（2 檔持股不同）",
-    "00416A 2026-12-30：覆寫已存快照（4 檔持股不同）"
-   ],
+   "snapshotCorrections": [],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
@@ -165,7 +162,7 @@
   },
   "dataAudit": {
    "checked": 2331,
-   "anomalyCount": 514,
+   "anomalyCount": 511,
    "anomalies": [
     {
      "code": "1108",
@@ -469,8 +466,8 @@
     }
    ],
    "lag": {
-    "brokerDate": 514,
-    "brokerDiffDate": 514,
+    "brokerDate": 511,
+    "brokerDiffDate": 511,
     "branchTopDate": 1998,
     "instDate": 0,
     "marginDate": 1999,
@@ -4196,7 +4193,7 @@
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 2047.9,
+   "turnoverValue": 2048.6,
    "changePct": 0.31
   },
   {
