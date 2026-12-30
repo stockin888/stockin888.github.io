@@ -4,13 +4,19 @@ name: 加權與台指期即時K線更新
 # 收盤後 14:00 再補最後一筆。GitHub 排程可能延遲數分鐘。
 on:
   schedule:
+    # hm：盤中加錯開備援排程（原每5分鐘一條，12/30 09:02/09:07
+    # 兩輪 GitHub 排程延遲/未啟動，09:10 仍停昨收）。多一條錯開
+    # 2分鐘的 cron，盤中約每2-3分鐘有一次觸發機會；concurrency
+    # 同組排隊只留最新一輪，不會疊跑。08:57 先觸發一輪暖機，
+    # 開盤後第一輪不必等排程延遲。
+    - cron: "57 0 * * 1-5"
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 1-5 * * 1-5"
+    - cron: "4,9,14,19,24,29,34,39,44,49,54,59 1-5 * * 1-5"
     - cron: "2 6 * * 1-5"  # 台北14:02 收盤最後一筆（錯開整點）
     # 台指期夜盤（台北 15:00-05:00 = UTC 07:00-21:00，每 5 分鐘；
     # 原每15分鐘＋排程延遲造成 12/28 夜盤只有四根巨燭，gs 改5分鐘）
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 7-21 * * 1-5"
-    - cron: "57 0 * * 1-5"
-    - cron: "4,9,14,19,24,29,34,39,44,49,54,59 1-5 * * 1-5"
+    - cron: "4,9,14,19,24,29,34,39,44,49,54,59 7-21 * * 1-5"
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +29,7 @@ permissions:
 jobs:
   intraday:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,7 +38,33 @@ jobs:
       - run: |
           H=$(TZ=Asia/Taipei date +%H)
           if [ "$H" -ge 15 ] || [ "$H" -lt 5 ]; then
-            python3 scripts/fetch_futures.py
+            # hp 夜盤連續取樣（Chia 12/30「這不是5分k線」）：GitHub
+            # schedule 夜盤實際約每小時才啟動一輪，逐輪快照只剩稀疏點。
+            # 本輪啟動後連續取樣約55分鐘：每分鐘抓期交所報價累積5分K、
+            # 每5分鐘 commit/push 一次；concurrency 同組排隊只留最新，
+            # 本輪結束下一輪接續，排程延遲被連續取樣吸收。
+            git config user.name "tidebot-data-bot"
+            git config user.email "actions@github.com"
+            python3 scripts/fetch_futures.py || true
+            for i in $(seq 1 55); do
+              H=$(TZ=Asia/Taipei date +%H)
+              if [ "$H" -ge 5 ] && [ "$H" -lt 15 ]; then break; fi
+              TXF_INTRADAY_ONLY=1 python3 scripts/fetch_futures.py || true
+              if [ $((i % 5)) -eq 0 ]; then
+                git add -A -- data/txf_intraday.json data/txf_history.json
+                if ! git diff --cached --quiet; then
+                  git commit -m "data: 台指期夜盤5分K連續取樣" || true
+                  if ! git push; then
+                    git fetch origin && git reset --hard origin/main
+                    TXF_INTRADAY_ONLY=1 python3 scripts/fetch_futures.py || true
+                    git add -A -- data/txf_intraday.json data/txf_history.json
+                    git diff --cached --quiet || git commit -m "data: 台指期夜盤5分K連續取樣"
+                    git push || echo "夜盤取樣 push 失敗，下一輪重試"
+                  fi
+                fi
+              fi
+              sleep 55
+            done
           else
             python3 scripts/fetch_intraday.py && python3 scripts/fetch_futures.py
           fi
