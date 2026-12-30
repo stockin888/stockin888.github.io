@@ -15,6 +15,15 @@
   改為只在實際交易時段接受對應盤別報價、非交易時段保留既有累積；
   CTime 無冒號格式（134500）正規化為 HH:MM（舊版產出 "13450"）；
   夜盤跨午夜以交易日為累積鍵，不因 CDate 翻日清盤。
+
+2026-12-30 hp（Chia 19:28 夜盤只取得6/50根、「這不是5分k線」）：
+GitHub schedule 夜盤實際約每小時才啟動一輪（15:00/15:58/16:47/
+17:34/18:21/19:04），逐輪快照累積必然稀疏。修：日盤每輪以證交所
+MIS futures_chart.txt（1分鐘收盤點，實測300根08:46~13:45）回補整段
+聚合真5分K；夜盤無官方回補端點（TWSE圖表只到日盤、CMoney即時圖
+夜盤空），改 workflow 連續取樣（每分鐘抓報價、每5分鐘commit，
+TXF_INTRADAY_ONLY=1 跳過歷史抓取），排程延遲由連續取樣吸收。
+每根量改單根口數（cumVolume 存累計供差分）。
 """
 import json
 import os
@@ -199,6 +208,57 @@ def _session_of(now):
     return None, None
 
 
+def _twse_day_bars(date_str):
+    """證交所 MIS futures_chart.txt：台指期日盤1分鐘收盤點（frequency=1，
+    實測 2026-12-30 300根 08:46~13:45，t=epoch毫秒、s=該分鐘口數）。
+    聚合為5分K：open=首分鐘收盤、high/low=分鐘收盤極值、close=末分鐘
+    收盤、volume=口數和。夜盤此檔停在日盤收盤，不可用於夜盤。"""
+    url = ("https://mis.twse.com.tw/stock/data/futures_chart.txt?_="
+           + str(int(time.time() * 1000)))
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0",
+        "Referer": "https://mis.twse.com.tw/stock/futures"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        d = json.load(r)
+    info = (d.get("infoArray") or [{}])[0]
+    if str(info.get("d") or "") != date_str.replace("-", ""):
+        return None
+    buckets = {}
+    for row in d.get("ohlcArray") or []:
+        c, t = _num(row.get("c")), row.get("t")
+        if c is None or not str(t).isdigit():
+            continue
+        dt = datetime.fromtimestamp(int(t) / 1000, TAIPEI)
+        if dt.strftime("%Y-%m-%d") != date_str:
+            continue
+        mins = dt.hour * 60 + dt.minute
+        if mins < 8 * 60 + 45 or mins > 13 * 60 + 45:
+            continue
+        # 1分鐘點時間為該分鐘收盤時刻；5分K以結束時刻標示（08:50含08:46~08:50）
+        end = (mins + 4) // 5 * 5
+        lab = f"{end // 60:02d}:{end % 60:02d}"
+        b = buckets.get(lab)
+        vol = int(_num(row.get("s")) or 0)
+        if b is None:
+            buckets[lab] = {"t": lab, "open": c, "high": c, "low": c,
+                            "close": c, "volume": vol}
+        else:
+            b["high"] = max(b["high"], c)
+            b["low"] = min(b["low"], c)
+            b["close"] = c
+            b["volume"] += vol
+    if not buckets:
+        return None
+    points, cum = [], 0
+    for lab in sorted(buckets):
+        b = buckets[lab]
+        cum += b["volume"]
+        b["cumVolume"] = cum
+        b["gap"] = False
+        points.append(b)
+    return points
+
+
 def fetch_intraday(hist):
     now = datetime.now(TAIPEI)
     session, sess_date = _session_of(now)
@@ -257,6 +317,15 @@ def fetch_intraday(hist):
             p = dict(p, t=t)
             fixed[t] = p
     points = [fixed[k] for k in sorted(fixed)]
+    if not night:
+        try:
+            bars = _twse_day_bars(date_str)
+        except Exception as e:
+            bars = None
+            print(f"[warn] 證交所台指期日盤回補失敗：{e}", file=sys.stderr)
+        if bars and len(bars) >= len(points):
+            points = bars
+            old["note"] = "證交所MIS台指期1分鐘收盤點聚合5分K（futures_chart）"
     old["points"] = points
     bucket = hhmm[:3] + f"{int(hhmm[3:5]) // 5 * 5:02d}"
     vol = int(_num(q.get("CTotalVolume") or q.get("TotalVolume")) or 0)
@@ -269,18 +338,26 @@ def fetch_intraday(hist):
         b["high"] = max(b["high"], price)
         b["low"] = min(b["low"], price)
         b["close"] = price
-        b["volume"] = vol
+        prev_cum = points[-2].get("cumVolume") if len(points) > 1 else 0
+        if prev_cum is None:
+            prev_cum = points[-2].get("volume") or 0
+        b["volume"] = max(0, vol - int(prev_cum or 0))
+        b["cumVolume"] = vol
     elif not points or _ord(points[-1]["t"]) < _ord(bucket):
-        prev = points[-1]["close"] if points else (
-            _num(q.get("COpenPrice") or q.get("OpenPrice")) or price)
-        # 與前一根間隔 >5 分鐘（或首根晚到）標 gap：開高低跨越未知時段，
-        # 前端以圓點+虛線呈現、不畫巨大實體（2026-12-28 夜盤四根巨燭）
         sess_start = 15 * 60 if night else 8 * 60 + 45
         gap = (_ord(bucket) - _ord(points[-1]["t"]) > 5) if points else \
             (_ord(bucket) - sess_start > 5)
+        # 連續取樣下新根 open=前根 close；缺口後第一根 open=當下價，
+        # 不跨未知時段畫巨大實體（前端一律畫K棒，不畫點線）
+        prev = price if gap or not points else points[-1]["close"]
+        prev_cum = points[-1].get("cumVolume") if points else 0
+        if prev_cum is None:
+            prev_cum = points[-1].get("volume") or 0
         points.append({"t": bucket, "open": prev,
                        "high": max(prev, price), "low": min(prev, price),
-                       "close": price, "volume": vol, "gap": gap,
+                       "close": price,
+                       "volume": max(0, vol - int(prev_cum or 0)),
+                       "cumVolume": vol, "gap": gap,
                        "ts": int(now.timestamp())})
     else:
         print(f"[warn] 期交所 MIS 報價 {bucket} 早於既有累積 "
@@ -300,6 +377,14 @@ def fetch_intraday(hist):
 
 def main():
     hist = []
+    if os.environ.get("TXF_INTRADAY_ONLY") == "1":
+        # 夜盤連續取樣每分鐘一輪：跳過歷史抓取，只更新即時K
+        hist = _load("txf_history.json", {}).get("rows") or []
+        try:
+            fetch_intraday(hist)
+        except Exception as e:
+            print(f"[warn] 即時失敗保留既有：{e}", file=sys.stderr)
+        return 0
     try:
         hist = fetch_history()
     except Exception as e:
