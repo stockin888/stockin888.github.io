@@ -1,0 +1,56 @@
+name: deploy-hv-temp
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy-hv-temp.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip public-hv and restore protected files
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cp public-hv.zip /tmp/public-hv.zip
+          unzip -l /tmp/public-hv.zip | head -n 100
+          apply_deploy() {
+            rm -rf /tmp/backup
+            mkdir -p /tmp/backup/workflows /tmp/backup/scripts
+            if [ -d .github/workflows ]; then cp -a .github/workflows/. /tmp/backup/workflows/; fi
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+              if [ -f "scripts/$f" ]; then cp -a "scripts/$f" "/tmp/backup/scripts/$f"; fi
+            done
+            unzip -o /tmp/public-hv.zip -d .
+            rm -rf .github/workflows
+            mkdir -p .github/workflows
+            cp -a /tmp/backup/workflows/. .github/workflows/
+            rm -f .github/workflows/deploy-hv-temp.yml
+            mkdir -p scripts
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+              if [ -f "/tmp/backup/scripts/$f" ]; then cp -a "/tmp/backup/scripts/$f" "scripts/$f"; else rm -f "scripts/$f"; fi
+            done
+            rm -f public-hv.zip
+            test -f .github/workflows/margin-update.yml
+            ls -la .github/workflows scripts
+          }
+          for attempt in 1 2 3 4 5; do
+            apply_deploy
+            git add -A
+            git status --short
+            if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
+            git commit -m 'deploy public-hv'
+            if git push origin HEAD:main; then echo 'pushed'; exit 0; fi
+            echo "push conflict on attempt $attempt; fetch/reset and retry"
+            git fetch origin main
+            git reset --hard origin/main
+            sleep 5
+          done
+          echo 'push failed after retries'
+          exit 1
