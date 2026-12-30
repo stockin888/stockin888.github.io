@@ -1,0 +1,65 @@
+name: deploy-hu-tmp
+"on":
+  push:
+    paths:
+      - ".github/workflows/deploy-hu-tmp.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip public-hu and restore preserved files
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          test -f public-hu.zip
+          cp public-hu.zip /tmp/public-hu.zip
+          for attempt in 1 2 3 4 5 6; do
+            echo "=== attempt $attempt ==="
+            rm -rf /tmp/preserve /tmp/extract
+            mkdir -p /tmp/preserve/scripts /tmp/extract
+            cp -a .github/workflows /tmp/preserve/workflows
+            rm -f /tmp/preserve/workflows/deploy-hu-tmp.yml
+            ls -la /tmp/preserve/workflows
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+              if [ -f "scripts/$f" ]; then cp -a "scripts/$f" "/tmp/preserve/scripts/$f"; echo "preserved scripts/$f"; else echo "missing scripts/$f"; fi
+            done
+            unzip -q -o /tmp/public-hu.zip -d /tmp/extract
+            SRC=/tmp/extract
+            if [ ! -f "$SRC/index.html" ]; then
+              for d in /tmp/extract/*/; do
+                if [ -f "${d}index.html" ]; then SRC="${d%/}"; break; fi
+              done
+            fi
+            echo "extract src: $SRC"
+            ls -la "$SRC"
+            cp -a "$SRC"/. ./
+            rm -rf .github/workflows
+            mkdir -p .github
+            cp -a /tmp/preserve/workflows .github/workflows
+            mkdir -p scripts
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+              if [ -f "/tmp/preserve/scripts/$f" ]; then cp -a "/tmp/preserve/scripts/$f" "scripts/$f"; fi
+            done
+            rm -f public-hu.zip .github/workflows/deploy-hu-tmp.yml
+            test -f .github/workflows/margin-update.yml
+            test ! -f public-hu.zip
+            test ! -f .github/workflows/deploy-hu-tmp.yml
+            git add -A
+            git status --short
+            if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+            git commit -m "deploy public-hu (hu notes collapsed)"
+            if git push origin HEAD:main; then echo "push ok"; exit 0; fi
+            echo "push conflict, fetch/reset and retry"
+            git fetch origin main
+            git reset --hard origin/main
+            sleep 5
+          done
+          echo "push failed after retries" >&2
+          exit 1
