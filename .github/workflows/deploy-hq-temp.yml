@@ -1,0 +1,54 @@
+name: deploy-hq-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy-hq-temp
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip public-hq and restore protected files
+        run: |
+          set -euxo pipefail
+          test -f public-hq.zip
+          unzip -l public-hq.zip | head -n 100
+          mkdir -p /tmp/hq-backup
+          cp -a .github/workflows /tmp/hq-backup/workflows
+          cp -a scripts/fetch_intraday.py /tmp/hq-backup/fetch_intraday.py
+          cp -a scripts/fetch_futures.py /tmp/hq-backup/fetch_futures.py
+          mkdir -p /tmp/hq-extract
+          unzip -o public-hq.zip -d /tmp/hq-extract
+          SRC=/tmp/hq-extract
+          if [ ! -f "$SRC/index.html" ]; then
+            TOP=$(find /tmp/hq-extract -mindepth 2 -maxdepth 3 -name index.html | head -n 1 || true)
+            if [ -n "$TOP" ]; then SRC=$(dirname "$TOP"); fi
+          fi
+          echo "Deploy source: $SRC"
+          ls -la "$SRC" | head -n 100
+          cp -a "$SRC"/. .
+          rm -rf .github/workflows
+          mkdir -p .github scripts
+          cp -a /tmp/hq-backup/workflows .github/workflows
+          cp -a /tmp/hq-backup/fetch_intraday.py scripts/fetch_intraday.py
+          cp -a /tmp/hq-backup/fetch_futures.py scripts/fetch_futures.py
+          rm -f public-hq.zip .github/workflows/deploy-hq-temp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "deploy: public-hq (hq foreign holding rank date label)"
+          for i in 1 2 3 4 5 6; do
+            if git push origin HEAD:main; then echo "Pushed on attempt $i"; exit 0; fi
+            echo "Push rejected (attempt $i), fetching and rebasing onto latest main"
+            git fetch origin main
+            git rebase -X ours origin/main || { git rebase --abort || true; git fetch origin main; git reset --soft origin/main; git add -A; git commit -m "deploy: public-hq (hq foreign holding rank date label)" || true; }
+            sleep 5
+          done
+          git push origin HEAD:main
