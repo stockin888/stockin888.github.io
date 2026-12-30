@@ -1,0 +1,60 @@
+name: deploy-hs-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Unpack public-hs.zip with backups and push retry
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5 6; do
+            echo "=== attempt $attempt ==="
+            git fetch origin main
+            git reset --hard origin/main
+            test -f public-hs.zip
+            test -f .github/workflows/margin-update.yml
+            rm -rf /tmp/hs-backup /tmp/hs-extract
+            mkdir -p /tmp/hs-backup/scripts /tmp/hs-extract
+            cp -a .github/workflows /tmp/hs-backup/workflows
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+              if [ -f "scripts/$f" ]; then cp -a "scripts/$f" "/tmp/hs-backup/scripts/$f"; fi
+            done
+            unzip -l public-hs.zip | head -n 100
+            unzip -o -q public-hs.zip -d /tmp/hs-extract
+            SRC=/tmp/hs-extract
+            if [ ! -f "$SRC/index.html" ]; then
+              COUNT=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l)
+              FILES=$(find "$SRC" -mindepth 1 -maxdepth 1 -type f | wc -l)
+              if [ "$COUNT" -eq 1 ] && [ "$FILES" -eq 0 ]; then SRC=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d); fi
+            fi
+            echo "source dir: $SRC"
+            ls -la "$SRC" | head -n 50
+            cp -a "$SRC"/. ./
+            rm -rf .github/workflows
+            mkdir -p .github
+            cp -a /tmp/hs-backup/workflows .github/workflows
+            mkdir -p scripts
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+              if [ -f "/tmp/hs-backup/scripts/$f" ]; then cp -a "/tmp/hs-backup/scripts/$f" "scripts/$f"; fi
+            done
+            rm -f public-hs.zip .github/workflows/deploy-hs-temp.yml
+            test -f .github/workflows/margin-update.yml
+            git add -A
+            git status --short
+            if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+            git commit -m "部署 public-hs（hs融資快速通道）"
+            if git push origin HEAD:main; then echo "push ok"; exit 0; fi
+            echo "push conflict, fetch/reset and retry"
+            sleep 10
+          done
+          echo "push failed after retries"
+          exit 1
