@@ -47,7 +47,7 @@
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 28,
+   "covered": 29,
    "total": 41,
    "coveredEtfs": [
     "00401A",
@@ -56,6 +56,7 @@
     "00406A",
     "00407A",
     "00408A",
+    "00409A",
     "00410A",
     "00415A",
     "00416A",
@@ -90,7 +91,6 @@
    "noPrevEtfs": [],
    "staleEtfs": [
     "00402A(2026-12-28)",
-    "00409A(2026-12-28)",
     "00411A(2026-12-28)",
     "00412A(2026-12-28)",
     "00420A(2026-12-28)",
@@ -1465,7 +1465,7 @@
      "weight": 44.87
     }
    ],
-   "etfHoldingsDate": "2026-12-28",
+   "etfHoldingsDate": "2026-12-29",
    "instNet5d": 4014,
    "instNet5dDate": "2026-12-29",
    "tripleBuyCat": null,
