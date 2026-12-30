@@ -1,24 +1,24 @@
 {
- "generatedAt": "2026-12-30 22:03 (Asia/Taipei)",
- "usDate": "2026-12-29",
+ "generatedAt": "2026-12-30 22:57 (Asia/Taipei)",
+ "usDate": "2026-12-30",
  "us": [
   {
    "symbol": "^DJI",
    "name": "道瓊工業",
-   "date": "2026-12-29",
-   "close": 50455.94,
-   "change": -25.98,
-   "changePct": -0.05,
-   "source": "CNBC"
+   "date": "2026-12-30",
+   "close": 50468.0,
+   "change": 12.0,
+   "changePct": 0.02,
+   "source": "Cboe報價"
   },
   {
    "symbol": "^GSPC",
    "name": "S&P 500",
-   "date": "2026-12-29",
-   "close": 7393.4,
-   "change": -25.57,
-   "changePct": -0.34,
-   "source": "CNBC"
+   "date": "2026-12-30",
+   "close": 7392.98,
+   "change": -0.42,
+   "changePct": -0.01,
+   "source": "Cboe報價"
   },
   {
    "symbol": "^IXIC",
@@ -41,21 +41,24 @@
   {
    "symbol": "TSM",
    "name": "台積電 ADR",
-   "date": "2026-12-29",
-   "close": 342.59,
-   "change": -5.44,
-   "changePct": -1.56,
-   "source": "CNBC"
+   "date": "2026-12-30",
+   "close": 346.54,
+   "change": 3.95,
+   "changePct": 1.15,
+   "source": "Cboe報價"
   },
   {
    "symbol": "^VIX",
    "name": "VIX 恐慌指數",
-   "date": "2026-12-29",
-   "close": 15.55,
-   "change": 0.12,
-   "changePct": 0.78,
-   "source": "Cboe"
+   "date": "2026-12-30",
+   "close": 15.62,
+   "change": 0.07,
+   "changePct": 0.45,
+   "source": "Cboe報價"
   }
  ],
- "errors": []
+ "errors": [
+  "那斯達克 本輪未抓到，保留 2026-12-29 數值（CNBC: 日期 2026-12-30 非隔夜收盤，不收；Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；FRED: The read operation timed out；Nasdaq: TimeoutError: The read operation timed out）",
+  "費城半導體 本輪未抓到，保留 2026-12-29 數值（CNBC: 日期 2026-12-30 非隔夜收盤，不收；Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；Nasdaq: TimeoutError: The read operation timed out）"
+ ]
 }
