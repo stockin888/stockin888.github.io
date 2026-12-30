@@ -33,13 +33,15 @@ def _opener():
         _LOCAL.opener = op
     return op
 _HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-            "Referer": "https://mis.twse.com.tw/stock/index.jsp"}
+            "Referer": "https://mis.twse.com.tw/stock/"}
 
 
 def _warmup():
+    # hn：舊暖機網址 /stock/index.jsp 已回 404（12/30 本地實測），
+    # 改 /stock/（200），cookie 才拿得到。
     try:
         req = urllib.request.Request(
-            "https://mis.twse.com.tw/stock/index.jsp", headers=_HEADERS)
+            "https://mis.twse.com.tw/stock/", headers=_HEADERS)
         _opener().open(req, timeout=8).read()
     except Exception as e:
         print(f"[warn] MIS 暖機失敗：{e}", file=sys.stderr)
@@ -84,6 +86,42 @@ def mis_batch(channels):
 def _iso_date(d):
     d = str(d or "")
     return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) == 8 and d.isdigit() else None
+
+
+def _row_price_time(m):
+    """hn：MIS 盤中 z（成交價）多數回 '-'，實際最後成交在
+    trade.z/trade.t（12/30 09:27 本地實測：4938/2330/0050 的
+    z/pz 皆 '-'，trade.z=94.0/2135/89.9；10 檔批次 z 僅 2 檔、
+    trade.z 有 7 檔，餘 3 檔 trade 為空＝今日尚無成交）。
+    舊版只讀 z/pz，hm 手動輪 coverage 只剩 164、4938 不在檔內，
+    不是批次沒抓到（批次回傳完整），是價格被解析丟掉。
+    依序取 z→pz→trade.z；用 trade.z 時時間取 trade.t。"""
+    price = _num(m.get("z")) or _num(m.get("pz"))
+    if price is not None:
+        return price, str(m.get("t") or "")[:5]
+    trade = m.get("trade") or {}
+    price = _num(trade.get("z"))
+    if price is not None:
+        return price, str(trade.get("t") or m.get("t") or "")[:5]
+    return None, str(m.get("t") or "")[:5]
+
+
+def _merge_quotes(new_q, old_file, date):
+    """hn 防縮水聯集：同日既有報價與本輪聯集，缺檔保留上一輪
+    同日價；同檔取時間較新者（晚完成的舊輪不可洗掉較新價）。
+    本輪 coverage 明顯低於同日既有（例如 164 vs 1,974）時，
+    結果不縮水、只更新有抓到的檔。舊檔非同日不併入（昨收不
+    冒充今日即時）。"""
+    merged = {}
+    if (old_file or {}).get("date") == date:
+        for c, q in ((old_file or {}).get("quotes") or {}).items():
+            if q.get("d") == date:
+                merged[c] = q
+    for c, q in (new_q or {}).items():
+        old = merged.get(c)
+        if old is None or (q.get("t") or "") >= (old.get("t") or ""):
+            merged[c] = q
+    return merged
 
 
 def _fetch_chunk(chunk):
@@ -299,13 +337,13 @@ def main():
     for m in rows:
         code = str(m.get("c") or "")
         date = _iso_date(m.get("d"))
-        price = _num(m.get("z")) or _num(m.get("pz"))
+        price, qtime = _row_price_time(m)
         if not code or not date or price is None:
             continue
         q = {"p": price, "y": _num(m.get("y")), "o": _num(m.get("o")),
              "h": _num(m.get("h")), "l": _num(m.get("l")),
              "v": int(_num(m.get("v")) or 0), "d": date,
-             "t": str(m.get("t") or "")[:5]}
+             "t": qtime}
         if code == "t00":
             index_row = q
         else:
@@ -329,16 +367,17 @@ def main():
               f"{now.strftime('%Y-%m-%d')}，不覆寫即時檔、"
               f"不刷新 updatedAt，保留既有檔案", file=sys.stderr)
         return 0
-    # hc：部分輪次不得洗掉同日既有報價（缺檔保留上一輪同日價，
-    # 時間較新者勝）；覆蓋率寫入檔案供稽核。
-    if old_q.get("date") == date:
-        for c, q in (old_q.get("quotes") or {}).items():
-            if c not in quotes and q.get("d") == date:
-                quotes[c] = q
+    # hc/hn：部分輪次不得洗掉同日既有報價（防縮水聯集，見
+    # _merge_quotes）；覆蓋率寫入檔案供稽核。
+    fetched = len(quotes)
+    quotes = _merge_quotes(quotes, old_q, date)
+    if len(quotes) > fetched:
+        print(f"[info] 同日聯集合併：本輪 {fetched} 檔＋既有同日"
+              f"保留 {len(quotes) - fetched} 檔＝{len(quotes)} 檔")
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     _save("live_quotes.json", {"date": date, "updatedAt": stamp,
                                "source": "TWSE MIS",
-                               "version": "20261230hm",
+                               "version": "20261230hn",
                                "coverage": len(quotes), "quotes": quotes})
     print(f"[ok] MIS 即時報價 {date} 共 {len(quotes)} 檔，{stamp}")
 
