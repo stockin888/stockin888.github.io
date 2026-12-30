@@ -1,64 +1,61 @@
 {
- "generatedAt": "2026-12-30 23:54 (Asia/Taipei)",
+ "generatedAt": "2026-12-31 00:52 (Asia/Taipei)",
  "usDate": "2026-12-30",
  "us": [
   {
    "symbol": "^DJI",
    "name": "道瓊工業",
    "date": "2026-12-30",
-   "close": 50247.0,
-   "change": -209.0,
-   "changePct": -0.41,
-   "source": "Cboe報價"
+   "close": 50097.07,
+   "change": -358.87,
+   "changePct": -0.71,
+   "source": "CNBC"
   },
   {
    "symbol": "^GSPC",
    "name": "S&P 500",
    "date": "2026-12-30",
-   "close": 7367.58,
-   "change": -25.82,
-   "changePct": -0.35,
-   "source": "Cboe報價"
+   "close": 7347.67,
+   "change": -45.73,
+   "changePct": -0.62,
+   "source": "CNBC"
   },
   {
    "symbol": "^IXIC",
    "name": "那斯達克",
-   "date": "2026-12-29",
-   "close": 24936.33,
-   "change": -154.3,
-   "changePct": -0.61,
+   "date": "2026-12-30",
+   "close": 24759.32,
+   "change": -177.02,
+   "changePct": -0.71,
    "source": "CNBC"
   },
   {
    "symbol": "^SOX",
    "name": "費城半導體",
-   "date": "2026-12-29",
-   "close": 9634.8,
-   "change": -190.28,
-   "changePct": -1.94,
+   "date": "2026-12-30",
+   "close": 9526.4,
+   "change": -108.4,
+   "changePct": -1.13,
    "source": "CNBC"
   },
   {
    "symbol": "TSM",
    "name": "台積電 ADR",
    "date": "2026-12-30",
-   "close": 343.14,
-   "change": 0.55,
-   "changePct": 0.16,
-   "source": "Cboe報價"
+   "close": 342.45,
+   "change": -0.14,
+   "changePct": -0.04,
+   "source": "CNBC"
   },
   {
    "symbol": "^VIX",
    "name": "VIX 恐慌指數",
    "date": "2026-12-30",
-   "close": 16.16,
-   "change": 0.61,
-   "changePct": 3.92,
-   "source": "Cboe報價"
+   "close": 16.43,
+   "change": 0.88,
+   "changePct": 5.66,
+   "source": "CNBC"
   }
  ],
- "errors": [
-  "那斯達克 本輪未抓到，保留 2026-12-29 數值（CNBC: 日期 2026-12-30 非隔夜收盤，不收；Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；FRED: The read operation timed out；Nasdaq: TimeoutError: The read operation timed out）",
-  "費城半導體 本輪未抓到，保留 2026-12-29 數值（CNBC: 日期 2026-12-30 非隔夜收盤，不收；Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；Nasdaq: TimeoutError: The read operation timed out）"
- ]
+ "errors": []
 }
