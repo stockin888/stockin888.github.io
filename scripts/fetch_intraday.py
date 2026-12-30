@@ -87,17 +87,23 @@ def _iso_date(d):
 
 
 def _fetch_chunk(chunk):
+    # hm：批次回傳不全（<80%）也重試並聯集合併，舊版只要有回傳就
+    # 接受，缺的檔永遠不補（coverage 卡在約85%）。
+    merged = {}
     for attempt in range(2):
         try:
             rows = mis_batch(chunk)
-            if rows:
-                return rows
-            print(f"[warn] MIS 批次 {chunk[0]} 回空（第{attempt+1}次）",
-                  file=sys.stderr)
+            for m in rows:
+                if m.get("c"):
+                    merged[str(m["c"])] = m
+            if len(merged) >= len(chunk) * 0.8:
+                return list(merged.values())
+            print(f"[warn] MIS 批次 {chunk[0]} 回傳 {len(merged)}/{len(chunk)}"
+                  f"（第{attempt+1}次）", file=sys.stderr)
         except Exception as e:
             print(f"[warn] MIS 批次 {chunk[0]} 失敗：{e}", file=sys.stderr)
         time.sleep(1 + attempt)
-    return []
+    return list(merged.values())
 
 
 def fetch_all():
@@ -113,44 +119,53 @@ def fetch_all():
     # （12/29 09:28 模擬下單仍停昨收）。預算到先交已抓到的部分，
     # 不讓少數慢批次拖死全市場即時價。
     chunks = [channels[i:i + 50] for i in range(0, len(channels), 50)]
-    rows, done, missing = [], 0, []
+    rows_by_code, done = {}, 0
     ex = ThreadPoolExecutor(max_workers=12)
     fut_map = {ex.submit(_fetch_chunk, c): c for c in chunks}
     try:
         for fut in as_completed(fut_map, timeout=150):
             done += 1
             try:
-                got = fut.result()
-                rows += got
-                # hc：批次回空/不全要補抓。11:05 輪只進約百檔、
-                # 和碩4938不在 live_quotes，前端只能顯示昨收89.20。
-                if len(got) < len(fut_map[fut]) * 0.8:
-                    have = {str(m.get("c") or "") for m in got}
-                    missing += [ch for ch in fut_map[fut]
-                                if ch.split("_", 1)[1].split(".")[0] not in have]
+                for m in fut.result():
+                    if m.get("c"):
+                        rows_by_code[str(m["c"])] = m
             except Exception as e:
-                missing += fut_map[fut]
                 print(f"[warn] MIS 批次例外：{e}", file=sys.stderr)
     except TimeoutError:
-        missing += [ch for f, chs in fut_map.items() if not f.done() for ch in chs]
         print(f"[warn] MIS 整輪逾 150 秒，補抓缺漏"
-              f"（{done}/{len(chunks)} 批、{len(rows)} 筆、缺 {len(missing)}）",
+              f"（{done}/{len(chunks)} 批、已收 {len(rows_by_code)} 檔）",
               file=sys.stderr)
     ex.shutdown(wait=False, cancel_futures=True)
-    if missing:
+    # hm：缺漏以「全市場代號－實際收到代號」計算（舊版只補回傳
+    # <80% 的批次，回傳九成的批次缺的那一成永遠不補，coverage
+    # 卡約1,974/2,327）；補抓兩輪、批次逐輪縮小（25→10檔），
+    # 每輪重新暖機。總預算 150+120+90 秒，workflow timeout 12 分鐘內。
+    for round_no, (size, budget) in enumerate(((25, 120), (10, 90)), 1):
+        missing = [ch for ch in channels
+                   if ch.split("_", 1)[1].split(".")[0] not in rows_by_code]
+        if not missing:
+            break
+        print(f"[info] MIS 補抓第{round_no}輪：缺 {len(missing)} 檔，"
+              f"{size} 檔一批")
         _warmup()
-        small = [missing[i:i + 25] for i in range(0, len(missing), 25)]
+        small = [missing[i:i + size] for i in range(0, len(missing), size)]
         ex2 = ThreadPoolExecutor(max_workers=8)
         futs2 = [ex2.submit(_fetch_chunk, c) for c in small]
         try:
-            for fut in as_completed(futs2, timeout=120):
-                try: rows += fut.result()
-                except Exception: pass
+            for fut in as_completed(futs2, timeout=budget):
+                try:
+                    for m in fut.result():
+                        if m.get("c"):
+                            rows_by_code[str(m["c"])] = m
+                except Exception:
+                    pass
         except TimeoutError:
-            print("[warn] MIS 補抓逾 120 秒", file=sys.stderr)
+            print(f"[warn] MIS 補抓第{round_no}輪逾 {budget} 秒",
+                  file=sys.stderr)
         ex2.shutdown(wait=False, cancel_futures=True)
-    print(f"[info] MIS 批次完成 {done}/{len(chunks)}，補抓缺漏 {len(missing)}，"
-          f"回傳 {len(rows)} 筆")
+    rows = list(rows_by_code.values())
+    print(f"[info] MIS 批次完成 {done}/{len(chunks)}，"
+          f"回傳 {len(rows)} 檔（全市場 {len(channels)}）")
     return rows
 
 
@@ -304,14 +319,15 @@ def main():
     if (old_q.get("date") or "") > date:
         print("[warn] MIS 日期比既有舊，保留既有檔案", file=sys.stderr)
         return 0
-    if date < now.strftime("%Y-%m-%d") and now.weekday() < 5 and \
-            "09:00" <= now.strftime("%H:%M") <= "13:35":
-        # gx：盤中 MIS 仍回舊日期時不覆寫、不刷新 updatedAt，
-        # 免得舊收盤價看起來像剛更新的即時價。
-        print(f"[warn] MIS 盤中仍回舊日期 {date}（今日 "
-              f"{now.strftime('%Y-%m-%d')}），即時價未更新，保留既有檔案",
-              file=sys.stderr)
-        backfill_taiex_official()
+    if date < now.strftime("%Y-%m-%d"):
+        # hm：MIS 日期不是今天（盤前/清晨夜盤延遲輪次回昨收）一律
+        # 不覆寫、不刷新 updatedAt。舊版只擋盤中 09:00-13:35，
+        # 12/30 06:03 夜盤排程延遲輪把 12/29 收盤寫入並把
+        # updatedAt 刷成 06:03，前端警告顯示「最後06:03」誤導。
+        # 昨收前端本來就用站上收盤資料，不需靠即時檔重寫。
+        print(f"[warn] MIS 日期 {date} 非今日 "
+              f"{now.strftime('%Y-%m-%d')}，不覆寫即時檔、"
+              f"不刷新 updatedAt，保留既有檔案", file=sys.stderr)
         return 0
     # hc：部分輪次不得洗掉同日既有報價（缺檔保留上一輪同日價，
     # 時間較新者勝）；覆蓋率寫入檔案供稽核。
@@ -322,7 +338,7 @@ def main():
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     _save("live_quotes.json", {"date": date, "updatedAt": stamp,
                                "source": "TWSE MIS",
-                               "version": "20261229hf",
+                               "version": "20261230hm",
                                "coverage": len(quotes), "quotes": quotes})
     print(f"[ok] MIS 即時報價 {date} 共 {len(quotes)} 檔，{stamp}")
 
