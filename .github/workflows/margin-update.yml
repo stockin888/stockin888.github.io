@@ -1,0 +1,69 @@
+name: 融資快速更新
+
+# 融資快速通道（台灣時間週一至五 19:32-22:57 每5分鐘）：
+# 只抓上市 MI_MARGN＋上櫃 margin/balance 融資融券欄位，約1-2分鐘 commit，
+# 上市/上櫃分開判斷、先公布先進站，未公布市場保留舊值舊日期。
+# 根因（2026-12-30 Chia「更新時間可以提早嗎」）：上市融資20:42才公布、
+# 上櫃更晚，完整管線一輪35-60分鐘且排隊，融資要21:40-22:00才進站。
+# 官方未公布時抓到前一交易日、與既有相同，快速退出不 commit。
+on:
+  schedule:
+    # 分鐘錯開整5分（GitHub 整5分排程最容易被延遲或略過），台北19:32-22:57每5分鐘
+    - cron: "32,37,42,47,52,57 11 * * 1-5"
+    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 12-14 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: margin-update
+  cancel-in-progress: true
+
+jobs:
+  margin-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FETCH_MODE: margin
+    steps:
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 只抓融資融券並 commit（無新資料不 commit）
+        run: |
+          git config user.name "tidebot-data-bot"
+          git config user.email "actions@github.com"
+          for i in 1 2 3; do
+            python3 scripts/fetch_data.py
+            if git diff --quiet -- data/stocks.json; then
+              echo "融資無新資料（官方尚未公布或已最新），略過 commit"
+              exit 0
+            fi
+            # 當日彙整已產生才重產（融資段換新）；未產生不搶先產彙整
+            TODAY=$(TZ=Asia/Taipei date +%F)
+            DIGEST_DATE=$(python3 -c "import json;print(json.load(open('data/digest.json')).get('date',''))" 2>/dev/null || echo "")
+            if [ "$DIGEST_DATE" = "$TODAY" ]; then
+              python3 scripts/make_digest.py || echo "彙整重產失敗，融資欄位照常進站，下一輪管線重產"
+            fi
+            git add data/stocks.json data/digest.json
+            if git diff --cached --quiet; then
+              echo "融資無新資料，略過 commit"
+              exit 0
+            fi
+            git commit -m "data: 融資快速更新 $(TZ=Asia/Taipei date +%F)"
+            if git pull --rebase && git push; then
+              exit 0
+            fi
+            echo "push 衝突（完整管線同時 commit），以最新版重抓融資再推"
+            git rebase --abort || true
+            git fetch origin
+            git reset --hard origin/main
+          done
+          echo "融資快速更新 push 三次皆失敗" >&2
+          exit 1
