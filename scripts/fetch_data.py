@@ -56,10 +56,11 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
 # ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
-PIPELINE_VERSION = "20261229hk"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
+PIPELINE_VERSION = "20261230hs"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
 INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit
+MARGIN_MODE = FETCH_MODE == "margin"  # 融資快速通道：只抓上市/上櫃融資融券，公布即進站
 
 def _cap(name, daily, backfill):
     """每輪上限：環境變數有指定就用指定值，否則依 daily/backfill 模式。"""
@@ -4432,6 +4433,60 @@ def main_inst():
     return 0
 
 
+MARGIN_FIELDS = ("marginChange", "shortChange", "marginBalance",
+                 "shortBalance", "shortMarginRatio", "marginDate")
+
+def main_margin():
+    """融資快速通道（交易日晚間每5分鐘）：只更新上市/上櫃融資融券欄位。
+    根因（2026-12-30 Chia「更新時間可以提早嗎」）：上市融資20:42才公布、
+    上櫃更晚，完整管線一輪35-60分鐘且concurrency排隊，融資要21:40-22:00
+    才進站。本模式讀既有 stocks.json 只改融資欄位，上市/上櫃分開判斷、
+    先公布先進站，未公布市場保留舊值與舊日期（不冒充當日）；官方未公布
+    時抓到的是前一交易日、與既有相同，無變化不寫檔、不 commit，快速退出。"""
+    store = load_json("stocks.json", {})
+    rows = store.get("stocks") or []
+    if not rows:
+        print("margin 模式：stocks.json 無資料，略過", file=sys.stderr)
+        return 1
+    stocks = {s["code"]: s for s in rows}
+    meta = store.get("meta") or {}
+    data_date = max(meta.get("dataDate") or "", datetime.now(TPE).strftime("%Y-%m-%d"))
+    before = {c: tuple(s.get(k) for k in MARGIN_FIELDS) for c, s in stocks.items()}
+    for name, fn in [("融資融券（上市）", lambda: fetch_margin(stocks, data_date)),
+                     ("融資融券（上櫃）", lambda: fetch_tpex_margin(stocks, data_date))]:
+        try:
+            fn(); print(f"[ok] {name}")
+        except Exception as e:
+            print(f"[warn] {name} 失敗：{e}", file=sys.stderr)
+    # 日期只進不退：抓到較舊日期（官方未公布退前日）不得覆蓋較新融資欄位
+    for c, s in stocks.items():
+        old = before[c]
+        if old[5] and (not s.get("marginDate") or s["marginDate"] < old[5]):
+            for k, v in zip(MARGIN_FIELDS, old):
+                s[k] = v
+    changed = sum(1 for c, s in stocks.items()
+                  if tuple(s.get(k) for k in MARGIN_FIELDS) != before[c])
+    if not changed:
+        print("margin 模式：融資無新資料（官方尚未公布或已是最新），不寫檔")
+        return 0
+    now = datetime.now(TPE).strftime("%Y-%m-%d %H:%M") + " (Asia/Taipei)"
+    meta["pipelineVersion"] = PIPELINE_VERSION
+    meta["marginDate"] = max((s["marginDate"] for s in stocks.values()
+                              if s.get("marginDate")), default=None)
+    meta["marginDateMin"] = min((s["marginDate"] for s in stocks.values()
+                                 if s.get("marginDate")), default=None)
+    meta["marginDateTwse"] = max((s["marginDate"] for s in stocks.values()
+                                  if s.get("marginDate") and s.get("market") == "上市"), default=None)
+    meta["marginDateTpex"] = max((s["marginDate"] for s in stocks.values()
+                                  if s.get("marginDate") and s.get("market") == "上櫃"), default=None)
+    meta["updatedAt"] = now
+    store["meta"] = meta
+    save_json("stocks.json", store)
+    print(f"margin 模式完成：融資變更 {changed} 檔，"
+          f"上市融資日 {meta['marginDateTwse']}、上櫃融資日 {meta['marginDateTpex']}")
+    return 0
+
+
 def main():
     stocks = {}
     errors = []
@@ -4597,6 +4652,11 @@ def main():
                            if s.get("marginDate")), default=None),
         "marginDateMin": min((s["marginDate"] for s in stocks.values()
                               if s.get("marginDate")), default=None),
+        # 上市/上櫃融資公布時間不同（2026-12-30 上市20:42才公布、上櫃更晚），分開標日期
+        "marginDateTwse": max((s["marginDate"] for s in stocks.values()
+                               if s.get("marginDate") and s.get("market") == "上市"), default=None),
+        "marginDateTpex": max((s["marginDate"] for s in stocks.values()
+                               if s.get("marginDate") and s.get("market") == "上櫃"), default=None),
         "sblDate": max((s["sblDate"] for s in stocks.values()
                         if s.get("sblDate")), default=None),
         "updatedAt": datetime.now(TPE).strftime("%Y-%m-%d %H:%M") + " (Asia/Taipei)",
@@ -4749,4 +4809,4 @@ def main():
 
 if __name__ == "__main__":
     print(f"[pipeline] fetch_data {PIPELINE_VERSION} mode={FETCH_MODE}")
-    sys.exit(main_inst() if INST_MODE else main())
+    sys.exit(main_inst() if INST_MODE else main_margin() if MARGIN_MODE else main())

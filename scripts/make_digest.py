@@ -60,7 +60,15 @@ def summarize_market(market, stocks):
     margin = None
     if margin_rows:
         _mdates = [s["marginDate"] for s in margin_rows if s.get("marginDate")]
+        def _mkt(mkt):
+            r = [x for x in margin_rows if x.get("market") == mkt]
+            d = [x["marginDate"] for x in r if x.get("marginDate")]
+            return {"covered": len(r), "date": max(d) if d else None,
+                    "marginChange": sum(x["marginChange"] for x in r),
+                    "shortChange": sum(x.get("shortChange") or 0 for x in r
+                                       if is_num(x.get("shortChange")))} if r else None
         margin = {
+            "byMarket": {"上市": _mkt("上市"), "上櫃": _mkt("上櫃")},
             "covered": len(margin_rows),
             "date": max(_mdates) if _mdates else None,
             "dateMin": min(_mdates) if _mdates else None,
@@ -134,6 +142,16 @@ def headline(summary):
     return "；".join(parts) or "盤勢資料未提供"
 
 
+
+def margin_date_label(margin):
+    """上市/上櫃融資日期不同時分開標（上市先公布先進站，上櫃舊值不冒充當日）。"""
+    bm = (margin or {}).get("byMarket") or {}
+    tw, tp = (bm.get("上市") or {}).get("date"), (bm.get("上櫃") or {}).get("date")
+    if tw and tp and tw != tp:
+        return f"上市{tw[5:].replace('-','/')}・上櫃{tp[5:].replace('-','/')}"
+    d = (margin or {}).get("date")
+    return d[5:].replace('-','/') if d else ""
+
 def tomorrow_watch(summary, stocks):
     """依當日資料規則產生的明日觀察要點（非預測，僅整理當日訊號）。"""
     watch = []
@@ -174,7 +192,14 @@ def tomorrow_watch(summary, stocks):
     margin = summary.get("margin")
     if margin and margin["marginChange"]:
         direction = "增加" if margin["marginChange"] > 0 else "減少"
-        if margin.get("date") and summary.get("dataDate") and margin["date"] < summary["dataDate"]:
+        _bm = margin.get("byMarket") or {}
+        _split = (_bm.get("上市") or {}).get("date") and (_bm.get("上櫃") or {}).get("date") \
+            and _bm["上市"]["date"] != _bm["上櫃"]["date"]
+        if _split:
+            watch.append(f"個股融資{direction} {abs(margin['marginChange']):,} 張"
+                         f"（融資 {margin_date_label(margin)}，涵蓋 {margin['covered']} 檔，"
+                         "未公布市場為前一交易日），公布齊全後自動更新")
+        elif margin.get("date") and summary.get("dataDate") and margin["date"] < summary["dataDate"]:
             # 融資官方公布較晚（12/28 19:07 查證交所/櫃買皆未公布）：
             # 舊數字不得冒充當日，標實際日期＋尚未公布，晚間管線公布後重產彙整自動換新。
             watch.append(f"{summary['dataDate'][5:].replace('-','/')} 融資融券官方尚未公布"
@@ -862,9 +887,8 @@ def build_article(summary, stocks, date_str):
             f"個股融資{'增加' if margin['marginChange'] >= 0 else '減少'} "
             f"{abs(margin['marginChange']):,} 張"
             f"（餘額 {margin['marginBalance']:,} 張，涵蓋 {margin['covered']} 檔"
-            + (f"，融資券資料 {margin['dateMin']}～{margin['date']}"
-               if margin.get("date") and margin.get("dateMin") != margin["date"]
-               else f"，融資券資料 {margin['date']}" if margin.get("date") else "")
+            + (f"，融資券資料 {margin_date_label(margin)}"
+               if margin.get("date") else "")
             + "），"
             f"融券{'增加' if margin['shortChange'] >= 0 else '減少'} "
             f"{abs(margin['shortChange']):,} 張"
@@ -1075,7 +1099,15 @@ def build_article(summary, stocks, date_str):
                     + "；明日看跌停股是否打開、權值股是否止穩。"})
     if margin and margin["marginChange"]:
         _dir = '增加' if margin['marginChange'] > 0 else '減少'
-        if margin.get("date") and date_str and margin["date"] < date_str:
+        _bm2 = margin.get("byMarket") or {}
+        if (_bm2.get("上市") or {}).get("date") and (_bm2.get("上櫃") or {}).get("date") \
+                and _bm2["上市"]["date"] != _bm2["上櫃"]["date"]:
+            watch.append({
+                "title": "融資動向",
+                "body": f"個股融資{_dir} {abs(margin['marginChange']):,} 張"
+                        f"（融資 {margin_date_label(margin)}、涵蓋 {margin['covered']} 檔，"
+                        "未公布市場為前一交易日）；公布齊全後自動更新，明日再看散戶動向。"})
+        elif margin.get("date") and date_str and margin["date"] < date_str:
             watch.append({
                 "title": "融資動向",
                 "body": f"{date_str[5:].replace('-','/')} 融資融券官方尚未公布"
