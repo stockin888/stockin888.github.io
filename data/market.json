@@ -5,10 +5,10 @@
   "twseDate": "2026-12-30",
   "tpexDate": "2026-12-30",
   "valuationDate": "2026-12-30",
-  "marginDate": "2026-12-29",
+  "marginDate": "2026-12-30",
   "marginDateMin": "2026-12-29",
-  "sblDate": "2026-12-29",
-  "updatedAt": "2026-12-30 20:49 (Asia/Taipei)",
+  "sblDate": "2026-12-30",
+  "updatedAt": "2026-12-30 20:50 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-30",
@@ -36,10 +36,10 @@
    "date": "2026-12-30",
    "diffDate": "2026-12-30",
    "mainDate": "2026-12-30",
-   "diffToday": 1489,
-   "diffLagging": 518,
-   "mainToday": 1489,
-   "mainLagging": 518,
+   "diffToday": 1488,
+   "diffLagging": 519,
+   "mainToday": 1488,
+   "mainLagging": 519,
    "branchCovered": 1999,
    "branchDate": "2026-12-29",
    "branchToday": 1,
@@ -162,7 +162,7 @@
   },
   "dataAudit": {
    "checked": 2331,
-   "anomalyCount": 510,
+   "anomalyCount": 511,
    "anomalies": [
     {
      "code": "1108",
@@ -466,12 +466,12 @@
     }
    ],
    "lag": {
-    "brokerDate": 510,
-    "brokerDiffDate": 510,
+    "brokerDate": 511,
+    "brokerDiffDate": 511,
     "branchTopDate": 1998,
     "instDate": 0,
-    "marginDate": 1999,
-    "sblDate": 1999
+    "marginDate": 936,
+    "sblDate": 111
    },
    "dataDate": "2026-12-30"
   },
