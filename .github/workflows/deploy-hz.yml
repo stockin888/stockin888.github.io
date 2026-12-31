@@ -1,0 +1,51 @@
+name: deploy-hz
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy-hz
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: deploy public-hz.zip
+        run: |
+          set -eux
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            test -f public-hz.zip
+            unzip -l public-hz.zip | tail -5
+            rm -rf /tmp/hz-backup /tmp/hz-x
+            mkdir -p /tmp/hz-backup/scripts /tmp/hz-x
+            cp -a .github/workflows /tmp/hz-backup/workflows
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do cp -a "scripts/$f" "/tmp/hz-backup/scripts/$f"; done
+            unzip -o public-hz.zip -d /tmp/hz-x
+            ls -la /tmp/hz-x
+            SRC=/tmp/hz-x
+            if [ ! -f "$SRC/index.html" ]; then for d in /tmp/hz-x/*/; do if [ -f "${d}index.html" ]; then SRC="${d%/}"; break; fi; done; fi
+            cp -a "$SRC"/. .
+            rm -rf __MACOSX .DS_Store
+            rm -rf .github/workflows
+            mkdir -p .github scripts
+            cp -a /tmp/hz-backup/workflows .github/workflows
+            for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do cp -a "/tmp/hz-backup/scripts/$f" "scripts/$f"; done
+            rm -f public-hz.zip .github/workflows/deploy-hz.yml
+            git add -A
+            git status --short
+            git diff --cached --stat | tail -20
+            if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+            git commit -m "hz: deploy YTD return ranking (public)"
+            if git push origin HEAD:main; then echo "pushed attempt $i"; exit 0; fi
+            echo "push conflict, fetch/reset retry $i"
+            sleep 5
+          done
+          exit 1
