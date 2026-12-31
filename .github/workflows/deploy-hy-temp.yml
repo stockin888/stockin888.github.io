@@ -1,0 +1,63 @@
+name: deploy-hy-temp
+on:
+  push:
+    paths: [".github/workflows/deploy-hy-temp.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: deploy-hy-temp
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Deploy public-hy
+        run: |
+          set -euo pipefail
+          test -f public-hy.zip
+          mkdir -p /tmp/bak/workflows /tmp/bak/scripts /tmp/unz
+          cp -a .github/workflows/. /tmp/bak/workflows/
+          for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+            if [ -f "scripts/$f" ]; then cp -a "scripts/$f" /tmp/bak/scripts/; fi
+          done
+          unzip -q -o public-hy.zip -d /tmp/unz
+          rm -rf /tmp/unz/__MACOSX
+          SRC=/tmp/unz
+          entries=$(find /tmp/unz -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$entries" = "1" ]; then
+            only=$(find /tmp/unz -mindepth 1 -maxdepth 1)
+            if [ -d "$only" ] && [ ! -f /tmp/unz/index.html ]; then SRC="$only"; fi
+          fi
+          echo "Deploying from $SRC"
+          ls -la "$SRC"
+          cp -a "$SRC"/. ./
+          rm -rf .github/workflows
+          mkdir -p .github/workflows scripts
+          cp -a /tmp/bak/workflows/. .github/workflows/
+          rm -f .github/workflows/deploy-hy-temp.yml
+          test -f .github/workflows/margin-update.yml
+          test -f .github/workflows/intraday.yml
+          for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+            if [ -f "/tmp/bak/scripts/$f" ]; then cp -a "/tmp/bak/scripts/$f" scripts/; fi
+          done
+          rm -f public-hy.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "hy: deploy public-hy"
+          for i in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "push conflict, fetch/reset retry $i"
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              git reset --soft origin/main
+              git add -A
+              git diff --cached --quiet || git commit -m "hy: deploy public-hy"
+            fi
+            sleep 5
+          done
+          exit 1
