@@ -7,24 +7,24 @@
   "ytdCoverage": 1935,
   "twseDate": "2026-12-31",
   "tpexDate": "2026-12-31",
-  "valuationDate": "2026-12-30",
+  "valuationDate": "2026-12-31",
   "marginDate": "2026-12-30",
   "marginDateMin": "2026-12-30",
   "marginDateTwse": "2026-12-30",
   "marginDateTpex": "2026-12-30",
   "sblDate": "2026-12-30",
-  "updatedAt": "2026-12-31 18:23 (Asia/Taipei)",
+  "updatedAt": "2026-12-31 18:50 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
-  "foreignHoldingDate": "2026-12-30",
+  "foreignHoldingDate": "2026-12-31",
   "holderDate": "2026-12-24",
   "holdingsHistory": {
-   "foreignSnapshots": 25,
+   "foreignSnapshots": 26,
    "holderSnapshots": 12
   },
   "holdingsDailyCoverage": {
    "foreignDay": 2007,
-   "foreignDayPrevDate": "2026-12-29"
+   "foreignDayPrevDate": "2026-12-30"
   },
   "holdingsWeeklyCoverage": {
    "foreignWeek": 2004,
@@ -47,16 +47,17 @@
    "mainLagging": 524,
    "branchCovered": 1999,
    "branchDate": "2026-12-29",
-   "branchToday": 0,
-   "branchLagging": 1999,
+   "branchToday": 1,
+   "branchLagging": 1998,
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
-   "covered": 22,
+   "covered": 23,
    "total": 41,
    "coveredEtfs": [
     "00401A",
     "00403A",
+    "00405A",
     "00406A",
     "00407A",
     "00408A",
@@ -89,7 +90,6 @@
    "noPrevEtfs": [],
    "staleEtfs": [
     "00402A(2026-12-30)",
-    "00405A(2026-12-30)",
     "00409A(2026-12-30)",
     "00411A(2026-12-30)",
     "00412A(2026-12-30)",
@@ -151,17 +151,14 @@
     "00405A": "('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))",
     "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
-   "snapshotCorrections": [
-    "00410A 2026-12-31：覆寫已存快照（1 檔持股不同）",
-    "00416A 2026-12-31：覆寫已存快照（3 檔持股不同）"
-   ],
+   "snapshotCorrections": [],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
   "streakCoverage": {
    "applied": 1999,
    "mainHist": 1997,
-   "mainStreak": 1997,
+   "mainStreak": 1996,
    "foreignStreak": 1999,
    "trustStreak": 1999,
    "tripleBuy": {
@@ -478,7 +475,7 @@
    "lag": {
     "brokerDate": 516,
     "brokerDiffDate": 516,
-    "branchTopDate": 1999,
+    "branchTopDate": 1998,
     "instDate": 0,
     "marginDate": 1999,
     "sblDate": 1999
@@ -4207,8 +4204,8 @@
  "industries": [
   {
    "name": "半導體業",
-   "turnoverValue": 2094.4,
-   "changePct": 0.64
+   "turnoverValue": 2095.3,
+   "changePct": 0.65
   },
   {
    "name": "電子零組件業",
@@ -4217,7 +4214,7 @@
   },
   {
    "name": "通信網路業",
-   "turnoverValue": 747.4,
+   "turnoverValue": 747.6,
    "changePct": 2.76
   },
   {
@@ -4227,8 +4224,8 @@
   },
   {
    "name": "其他電子業",
-   "turnoverValue": 401.8,
-   "changePct": 1.35
+   "turnoverValue": 402.2,
+   "changePct": 1.34
   },
   {
    "name": "金融保險業",
