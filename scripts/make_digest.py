@@ -20,6 +20,44 @@ DATA = os.path.join(ROOT, "data")
 TPE = timezone(timedelta(hours=8))
 UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily digest)"}
 ARCHIVE_CAP = 30
+# ia：下個交易日（Chia 2026-12-31 16:53「沒更新」）：封關後接元旦+週末，
+# 下個交易日 2027-01-04，觀察重點寫「明日」是錯的，改實際日期。
+# 休市表與前端 PAPER_NO_SETTLE 同步，再加僅辦交割的無交易日。
+MARKET_HOLIDAYS = {
+    "2026-12-25",
+    "2027-01-01", "2027-02-02", "2027-02-03", "2027-02-04", "2027-02-05",
+    "2027-02-08", "2027-02-09", "2027-02-10", "2027-03-01", "2027-04-05",
+    "2027-04-06", "2027-04-30", "2027-06-09", "2027-09-15", "2027-09-28",
+    "2027-10-11", "2027-10-25", "2027-12-24", "2027-12-31"}
+
+
+def next_trading_day(from_str):
+    try:
+        d = datetime.strptime(str(from_str)[:10], "%Y-%m-%d")
+    except Exception:
+        return ""
+    for _ in range(30):
+        d += timedelta(days=1)
+        ds = d.strftime("%Y-%m-%d")
+        if d.weekday() < 5 and ds not in MARKET_HOLIDAYS:
+            return ds
+    return ""
+
+
+def next_day_word(from_str):
+    """明日就是下個交易日時寫「明日」，假日落差時寫實際日期。"""
+    nd = next_trading_day(from_str)
+    if not nd:
+        return "明日"
+    try:
+        base = datetime.strptime(str(from_str)[:10], "%Y-%m-%d")
+        if (base + timedelta(days=1)).strftime("%Y-%m-%d") == nd:
+            return "明日"
+    except Exception:
+        return "明日"
+    return f"下個交易日（{int(nd[5:7])}/{int(nd[8:10])}）"
+
+
 def load_json(name, default):
     try:
         with open(os.path.join(DATA, name), encoding="utf-8") as f:
@@ -1149,6 +1187,10 @@ def build_article(summary, stocks, date_str):
         if all(w["title"] != fb["title"] for w in watch):
             watch.append(fb)
 
+    _ndw = next_day_word(date_str)
+    if _ndw != "明日":
+        for _w in watch:
+            _w["body"] = str(_w.get("body") or "").replace("明日", _ndw)
     return {
         "title": f"{mmdd}籌碼放大鏡",
         "headline": headline,
