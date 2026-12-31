@@ -13,7 +13,7 @@
   "marginDateTwse": "2026-12-30",
   "marginDateTpex": "2026-12-30",
   "sblDate": "2026-12-30",
-  "updatedAt": "2026-12-31 16:58 (Asia/Taipei)",
+  "updatedAt": "2026-12-31 17:43 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-30",
@@ -41,14 +41,14 @@
    "date": "2026-12-31",
    "diffDate": "2026-12-31",
    "mainDate": "2026-12-31",
-   "diffToday": 1483,
-   "diffLagging": 524,
-   "mainToday": 1483,
-   "mainLagging": 524,
+   "diffToday": 1482,
+   "diffLagging": 525,
+   "mainToday": 1482,
+   "mainLagging": 525,
    "branchCovered": 1999,
    "branchDate": "2026-12-29",
-   "branchToday": 0,
-   "branchLagging": 1999,
+   "branchToday": 1,
+   "branchLagging": 1998,
    "source": "CMoney主力/家數差＋MoneyDJ分點榜（全市場續抓）"
   },
   "activeEtfCoverage": {
@@ -171,7 +171,7 @@
   },
   "dataAudit": {
    "checked": 2331,
-   "anomalyCount": 516,
+   "anomalyCount": 517,
    "anomalies": [
     {
      "code": "1108",
@@ -475,9 +475,9 @@
     }
    ],
    "lag": {
-    "brokerDate": 516,
-    "brokerDiffDate": 516,
-    "branchTopDate": 1999,
+    "brokerDate": 517,
+    "brokerDiffDate": 517,
+    "branchTopDate": 1998,
     "instDate": 0,
     "marginDate": 1999,
     "sblDate": 1999
@@ -20059,11 +20059,11 @@
    "low": 28.89,
    "priceDate": "2026-12-31",
    "dividendCash": 2.0,
-   "dividendPayDate": "2026-11-13",
+   "dividendPayDate": "2027-02-23",
    "dividendCashAnnual": 5.73,
    "dividendFreq": "季配",
    "dividendYieldCalc": 19.44,
-   "exDividendDate": "2026-10-19",
+   "exDividendDate": "2027-01-19",
    "foreignNet": -618,
    "trustNet": 0,
    "dealerNet": -3,
@@ -99128,10 +99128,10 @@
    "bigHolder400PrevRatio": 86.85,
    "bigHolder1000PrevRatio": 84.09,
    "holderPrevDate": "2026-11-27",
-   "brokerMainNet": -1314,
-   "brokerConcentration": -7.4,
+   "brokerMainNet": -1319,
+   "brokerConcentration": -7.43,
    "brokerDate": "2026-12-31",
-   "brokerSource": "CMoney主力",
+   "brokerSource": "MoneyDJ主力進出",
    "foreignHoldingChangePp": -0.18,
    "foreignHoldingDayPrevRatio": 67.38,
    "foreignHoldingDayPrevDate": "2026-12-29",
@@ -99166,7 +99166,7 @@
    "macdHist": 13.82,
    "macdGolden": false,
    "volumeRatio": 0.93,
-   "chipConcentration": -7.4,
+   "chipConcentration": -7.43,
    "turnoverRate": 0.07,
    "ytdBaseClose": 1550.0,
    "ytdBaseDate": "2025-12-31",
@@ -99217,61 +99217,78 @@
      -1314
     ]
    ],
-   "branchTopDate": "2026-12-30",
+   "branchTopDate": "2026-12-31",
+   "odBuy": [
+    {
+     "n": "永豐金匯立",
+     "net": 446
+    },
+    {
+     "n": "凱基台北",
+     "net": 187
+    }
+   ],
+   "odBuyNet": 633,
    "odFlip": [
     {
-     "n": "富邦證券",
-     "prevNet": 456,
-     "sellNet": -260
+     "n": "花旗環球",
+     "prevNet": 1076,
+     "sellNet": -640
     },
     {
-     "n": "凱基台南",
-     "prevNet": 98,
-     "sellNet": -92
+     "n": "元大證券",
+     "prevNet": 520,
+     "sellNet": -268
     },
     {
-     "n": "富邦高雄",
-     "prevNet": 94,
+     "n": "新加坡商瑞銀",
+     "prevNet": 339,
+     "sellNet": -1427
+    },
+    {
+     "n": "玉山證券",
+     "prevNet": 46,
      "sellNet": -97
     }
    ],
-   "odFlipPrevDate": "2026-12-29",
+   "odFlipPrevDate": "2026-12-30",
    "accBuy": [
     {
-     "n": "元大證券",
-     "days": 2,
-     "net": 1015,
-     "todayNet": 520,
-     "strong": false,
-     "from": "2026-12-29",
-     "to": "2026-12-30",
-     "sharePct": 0.0,
-     "avgPrice": 2157.93
-    },
-    {
      "n": "永豐金證券",
-     "days": 2,
-     "net": 902,
-     "todayNet": 410,
-     "strong": false,
+     "days": 3,
+     "net": 1588,
+     "todayNet": 686,
+     "strong": true,
      "from": "2026-12-29",
-     "to": "2026-12-30",
-     "sharePct": 0.0,
-     "avgPrice": 2155.91
+     "to": "2026-12-31",
+     "sharePct": 0.01,
+     "avgPrice": 2153.36
     },
     {
      "n": "台灣摩根士丹利",
-     "days": 2,
-     "net": 546,
-     "todayNet": 223,
-     "strong": false,
+     "days": 3,
+     "net": 669,
+     "todayNet": 123,
+     "strong": true,
      "from": "2026-12-29",
-     "to": "2026-12-30",
+     "to": "2026-12-31",
      "sharePct": 0.0,
-     "avgPrice": 2154.29
+     "avgPrice": 2153.51
+    },
+    {
+     "n": "群益金鼎",
+     "days": 2,
+     "net": 449,
+     "todayNet": 303,
+     "strong": false,
+     "from": "2026-12-30",
+     "to": "2026-12-31",
+     "sharePct": 0.0,
+     "avgPrice": 2158.13
     }
    ],
    "chipConcSource": "分點主力",
+   "odShare": 3.6,
    "activeEtfBuyLots": 500.0,
    "activeEtfAdjLots": 434.5,
    "activeEtfDetail": [
@@ -213448,7 +213465,7 @@
    "macdHist": 0.59,
    "macdGolden": false,
    "volumeRatio": 0.93,
-   "chipConcentration": 0.0,
+   "chipConcentration": -7.46,
    "turnoverRate": 0.11,
    "ytdBaseClose": 64.9,
    "ytdBaseDate": "2025-12-31",
@@ -213458,6 +213475,10 @@
    "brokerDiff5d": 5,
    "brokerDiffDays": 5,
    "mainHist": [
+    [
+     "2026-12-16",
+     11
+    ],
     [
      "2026-12-17",
      26
@@ -213493,10 +213514,6 @@
     [
      "2026-12-30",
      -5
-    ],
-    [
-     "2026-12-31",
-     0
     ]
    ],
    "brokerMainNet": 0,
@@ -213578,7 +213595,8 @@
    "mainStreakDate": "2026-12-31",
    "foreignStreakDate": "2026-12-31",
    "trustStreakDate": "2026-12-31",
-   "revenueNewHigh": false
+   "revenueNewHigh": false,
+   "dataAuditIssue": "主力為2026-12-30資料"
   },
   {
    "code": "3580",
