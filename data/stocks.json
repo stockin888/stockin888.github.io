@@ -13,7 +13,7 @@
   "marginDateTwse": "2026-12-31",
   "marginDateTpex": "2026-12-31",
   "sblDate": "2026-12-31",
-  "updatedAt": "2026-12-31 21:59 (Asia/Taipei)",
+  "updatedAt": "2026-12-31 22:09 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
@@ -41,8 +41,8 @@
    "date": "2026-12-31",
    "diffDate": "2026-12-31",
    "mainDate": "2026-12-31",
-   "diffToday": 1983,
-   "diffLagging": 24,
+   "diffToday": 1986,
+   "diffLagging": 21,
    "mainToday": 1983,
    "mainLagging": 24,
    "branchCovered": 1999,
@@ -186,7 +186,8 @@
     {
      "code": "2712",
      "issues": [
-      "主力為2026-12-30資料"
+      "主力為2026-12-30資料",
+      "主力2026-12-30與家數差2026-12-31日期不一致"
      ]
     },
     {
@@ -210,7 +211,8 @@
     {
      "code": "8482",
      "issues": [
-      "主力為2026-12-30資料"
+      "主力為2026-12-30資料",
+      "主力2026-12-30與家數差2026-12-31日期不一致"
      ]
     },
     {
@@ -240,7 +242,8 @@
     {
      "code": "6210",
      "issues": [
-      "主力為2026-12-30資料"
+      "主力為2026-12-30資料",
+      "主力2026-12-30與家數差2026-12-31日期不一致"
      ]
     },
     {
@@ -270,7 +273,7 @@
    ],
    "lag": {
     "brokerDate": 16,
-    "brokerDiffDate": 16,
+    "brokerDiffDate": 13,
     "branchTopDate": 1998,
     "instDate": 0,
     "marginDate": 123,
@@ -53459,7 +53462,7 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 866,
+   "instNet5d": 873,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 0,
@@ -58124,7 +58127,7 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 180,
+   "instNet5d": 58,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 0,
@@ -107076,7 +107079,7 @@
     }
    ],
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 2197,
+   "instNet5d": 2617,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 1,
@@ -141404,9 +141407,7 @@
    "macdGolden": false,
    "volumeRatio": 0.83,
    "brokerBuySellDiff": 1,
-   "brokerDiffDate": "2026-12-30",
-   "brokerDiff5d": 2,
-   "brokerDiffDays": 5,
+   "brokerDiffDate": "2026-12-31",
    "mainHist": [
     [
      "2026-12-16",
@@ -141471,6 +141472,8 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
+   "brokerDiff5d": 3,
+   "brokerDiffDays": 5,
    "instNet5d": 6,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
@@ -141481,7 +141484,7 @@
    "foreignStreakDate": "2026-12-31",
    "trustStreakDate": "2026-12-31",
    "revenueNewHigh": false,
-   "dataAuditIssue": "主力為2026-12-30資料"
+   "dataAuditIssue": "主力為2026-12-30資料；主力2026-12-30與家數差2026-12-31日期不一致"
   },
   {
    "code": "2718",
@@ -158442,7 +158445,7 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 6722,
+   "instNet5d": 6273,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": "主力+投信",
    "tripleBuyDate": "2026-12-31",
@@ -285827,7 +285830,7 @@
     }
    ],
    "activeEtfDate": "2026-12-31",
-   "instNet5d": -385,
+   "instNet5d": -391,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 1,
@@ -331182,9 +331185,7 @@
    "macdGolden": false,
    "volumeRatio": 1.05,
    "brokerBuySellDiff": 0,
-   "brokerDiffDate": "2026-12-30",
-   "brokerDiff5d": 1,
-   "brokerDiffDays": 5,
+   "brokerDiffDate": "2026-12-31",
    "mainHist": [
     [
      "2026-12-16",
@@ -331238,6 +331239,8 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
+   "brokerDiff5d": 4,
+   "brokerDiffDays": 5,
    "instNet5d": 5,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
@@ -331248,7 +331251,7 @@
    "foreignStreakDate": "2026-12-31",
    "trustStreakDate": "2026-12-31",
    "revenueNewHigh": false,
-   "dataAuditIssue": "主力為2026-12-30資料"
+   "dataAuditIssue": "主力為2026-12-30資料；主力2026-12-30與家數差2026-12-31日期不一致"
   },
   {
    "code": "6212",
@@ -333942,7 +333945,7 @@
     }
    ],
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 142,
+   "instNet5d": 106,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 1,
@@ -346479,7 +346482,7 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 3123,
+   "instNet5d": 3996,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 0,
@@ -413694,12 +413697,12 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 21,
+   "instNet5d": 60,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 0,
    "foreignStreak": 1,
-   "trustStreak": 1,
+   "trustStreak": 2,
    "mainStreakDate": "2026-12-31",
    "foreignStreakDate": "2026-12-31",
    "trustStreakDate": "2026-12-31",
@@ -432413,7 +432416,7 @@
     }
    ],
    "activeEtfDate": "2026-12-31",
-   "instNet5d": 1612,
+   "instNet5d": 1630,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
    "mainStreak": 0,
@@ -459253,9 +459256,7 @@
    "macdGolden": false,
    "volumeRatio": 0.48,
    "brokerBuySellDiff": 0,
-   "brokerDiffDate": "2026-12-30",
-   "brokerDiff5d": -2,
-   "brokerDiffDays": 5,
+   "brokerDiffDate": "2026-12-31",
    "mainHist": [
     [
      "2026-12-16",
@@ -459309,6 +459310,8 @@
    "activeEtfAdjLots": null,
    "activeEtfDetail": null,
    "activeEtfDate": "2026-12-31",
+   "brokerDiff5d": -2,
+   "brokerDiffDays": 5,
    "instNet5d": 3,
    "instNet5dDate": "2026-12-31",
    "tripleBuyCat": null,
@@ -459319,7 +459322,7 @@
    "foreignStreakDate": "2026-12-31",
    "trustStreakDate": "2026-12-31",
    "revenueNewHigh": false,
-   "dataAuditIssue": "主力為2026-12-30資料"
+   "dataAuditIssue": "主力為2026-12-30資料；主力2026-12-30與家數差2026-12-31日期不一致"
   },
   {
    "code": "8487",

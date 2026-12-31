@@ -13,7 +13,7 @@
   "marginDateTwse": "2026-12-31",
   "marginDateTpex": "2026-12-31",
   "sblDate": "2026-12-31",
-  "updatedAt": "2026-12-31 21:59 (Asia/Taipei)",
+  "updatedAt": "2026-12-31 22:09 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
@@ -41,8 +41,8 @@
    "date": "2026-12-31",
    "diffDate": "2026-12-31",
    "mainDate": "2026-12-31",
-   "diffToday": 1983,
-   "diffLagging": 24,
+   "diffToday": 1986,
+   "diffLagging": 21,
    "mainToday": 1983,
    "mainLagging": 24,
    "branchCovered": 1999,
@@ -147,9 +147,9 @@
     "00999A": "主動野村臺灣高息"
    },
    "errors": {
-    "00400A": "HTTP Error 403: Forbidden",
-    "00405A": "<urlopen error [Errno 104] Connection reset by peer>",
-    "00996A": "HTTP Error 403: Forbidden"
+    "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
+    "00405A": "('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))",
+    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
    },
    "snapshotCorrections": [],
    "snapshotRejected": [],
@@ -186,7 +186,8 @@
     {
      "code": "2712",
      "issues": [
-      "主力為2026-12-30資料"
+      "主力為2026-12-30資料",
+      "主力2026-12-30與家數差2026-12-31日期不一致"
      ]
     },
     {
@@ -210,7 +211,8 @@
     {
      "code": "8482",
      "issues": [
-      "主力為2026-12-30資料"
+      "主力為2026-12-30資料",
+      "主力2026-12-30與家數差2026-12-31日期不一致"
      ]
     },
     {
@@ -240,7 +242,8 @@
     {
      "code": "6210",
      "issues": [
-      "主力為2026-12-30資料"
+      "主力為2026-12-30資料",
+      "主力2026-12-30與家數差2026-12-31日期不一致"
      ]
     },
     {
@@ -270,7 +273,7 @@
    ],
    "lag": {
     "brokerDate": 16,
-    "brokerDiffDate": 16,
+    "brokerDiffDate": 13,
     "branchTopDate": 1998,
     "instDate": 0,
     "marginDate": 123,
