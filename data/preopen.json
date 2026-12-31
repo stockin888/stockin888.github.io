@@ -1,64 +1,61 @@
 {
- "generatedAt": "2026-12-31 23:53 (Asia/Taipei)",
+ "generatedAt": "2027-01-01 00:41 (Asia/Taipei)",
  "usDate": "2026-12-31",
  "us": [
   {
    "symbol": "^DJI",
    "name": "道瓊工業",
    "date": "2026-12-31",
-   "close": 49538.0,
-   "change": -425.0,
-   "changePct": -0.85,
-   "source": "Cboe報價"
+   "close": 49415.39,
+   "change": -547.12,
+   "changePct": -1.1,
+   "source": "CNBC"
   },
   {
    "symbol": "^GSPC",
    "name": "S&P 500",
    "date": "2026-12-31",
-   "close": 7266.13,
-   "change": -65.31,
-   "changePct": -0.89,
-   "source": "Cboe報價"
+   "close": 7243.8,
+   "change": -87.64,
+   "changePct": -1.2,
+   "source": "CNBC"
   },
   {
    "symbol": "^IXIC",
    "name": "那斯達克",
-   "date": "2026-12-30",
-   "close": 24729.82,
-   "change": -206.51,
-   "changePct": -0.83,
+   "date": "2026-12-31",
+   "close": 24370.87,
+   "change": -358.94,
+   "changePct": -1.45,
    "source": "CNBC"
   },
   {
    "symbol": "^SOX",
    "name": "費城半導體",
-   "date": "2026-12-30",
-   "close": 9491.35,
-   "change": -143.45,
-   "changePct": -1.49,
+   "date": "2026-12-31",
+   "close": 9321.62,
+   "change": -169.73,
+   "changePct": -1.79,
    "source": "CNBC"
   },
   {
    "symbol": "TSM",
    "name": "台積電 ADR",
    "date": "2026-12-31",
-   "close": 340.33,
-   "change": -1.05,
-   "changePct": -0.31,
-   "source": "Cboe報價"
+   "close": 338.6,
+   "change": -2.78,
+   "changePct": -0.81,
+   "source": "CNBC"
   },
   {
    "symbol": "^VIX",
    "name": "VIX 恐慌指數",
    "date": "2026-12-31",
-   "close": 18.38,
-   "change": 1.56,
-   "changePct": 9.27,
-   "source": "Cboe報價"
+   "close": 18.68,
+   "change": 1.86,
+   "changePct": 11.06,
+   "source": "CNBC"
   }
  ],
- "errors": [
-  "那斯達克 本輪未抓到，保留 2026-12-30 數值（CNBC: 日期 2026-12-31 非隔夜收盤，不收；Cboe: HTTP Error 403: Forbidden；FRED: The read operation timed out；Stooq: <urlopen error timed out>；Nasdaq: TimeoutError: The read operation timed out）",
-  "費城半導體 本輪未抓到，保留 2026-12-30 數值（CNBC: 日期 2026-12-31 非隔夜收盤，不收；Cboe: HTTP Error 403: Forbidden；Stooq: <urlopen error timed out>；Nasdaq: TimeoutError: The read operation timed out）"
- ]
+ "errors": []
 }
