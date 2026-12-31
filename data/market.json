@@ -13,7 +13,7 @@
   "marginDateTwse": "2026-12-30",
   "marginDateTpex": "2026-12-30",
   "sblDate": "2026-12-30",
-  "updatedAt": "2026-12-31 18:50 (Asia/Taipei)",
+  "updatedAt": "2026-12-31 20:13 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
@@ -4182,7 +4182,7 @@
   },
   {
    "name": "投信",
-   "amount": -18.74
+   "amount": -3.95
   },
   {
    "name": "外資",
@@ -4190,7 +4190,7 @@
   },
   {
    "name": "合計",
-   "amount": -214.15
+   "amount": -199.35
   }
  ],
  "institutionalDate": "2026-12-31",
