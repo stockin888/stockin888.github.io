@@ -13,9 +13,11 @@
   "marginDateTwse": "2026-12-31",
   "marginDateTpex": "2026-12-31",
   "sblDate": "2026-12-31",
-  "updatedAt": "2027-01-01 02:36 (Asia/Taipei)",
+  "updatedAt": "2027-01-01 04:38 (Asia/Taipei)",
   "sample": false,
-  "sourceErrors": [],
+  "sourceErrors": [
+   "外資持股比（上市）: HTTP Error 307: Temporary Redirect"
+  ],
   "foreignHoldingDate": "2026-12-31",
   "holderDate": "2026-12-24",
   "holdingsHistory": {
@@ -23,11 +25,11 @@
    "holderSnapshots": 12
   },
   "holdingsDailyCoverage": {
-   "foreignDay": 2007,
+   "foreignDay": 904,
    "foreignDayPrevDate": "2026-12-30"
   },
   "holdingsWeeklyCoverage": {
-   "foreignWeek": 2004,
+   "foreignWeek": 901,
    "bigHolder400Week": 2327,
    "foreignWeekPrevDate": "2026-12-24",
    "holderWeekPrevDate": "2026-12-18"
@@ -147,9 +149,9 @@
     "00999A": "主動野村臺灣高息"
    },
    "errors": {
-    "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
-    "00405A": "('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))",
-    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
+    "00400A": "HTTP Error 403: Forbidden",
+    "00405A": "<urlopen error [Errno 104] Connection reset by peer>",
+    "00996A": "HTTP Error 403: Forbidden"
    },
    "snapshotCorrections": [
     "00416A 2026-12-31：覆寫已存快照（3 檔持股不同）"
@@ -286,7 +288,7 @@
   "instDate": "2026-12-31",
   "instDateMin": "2026-12-31",
   "blankCoverage": {
-   "foreignHoldingRatio": 1999,
+   "foreignHoldingRatio": 904,
    "bigHolder400Ratio": 1999,
    "bigHolder400PrevRatio": 1999,
    "foreignNet": 1999,
@@ -295,7 +297,7 @@
    "industry": 1986,
    "epsQuarter": 1974,
    "grossMargin": 1952,
-   "dividendCashAnnual": 1475,
+   "dividendCashAnnual": 853,
    "pe": 1559,
    "sharesOutstanding": 1999,
    "turnoverRate": 1954
