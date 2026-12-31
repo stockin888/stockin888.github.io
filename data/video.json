@@ -1,11 +1,11 @@
 {
- "date": "2026-12-30",
+ "date": "2026-12-31",
  "status": "ready",
- "file": "videos/20261230-digest.mp4",
- "title": "1230籌碼放大鏡",
+ "file": "videos/20261231-digest.mp4",
+ "title": "1231籌碼放大鏡",
  "edition": "daily",
- "dataDate": "2026-12-30",
- "generatedAt": "2026-12-30 22:49 (Asia/Taipei)",
- "duration": 242.8,
+ "dataDate": "2026-12-31",
+ "generatedAt": "2026-12-31 22:50 (Asia/Taipei)",
+ "duration": 124.1,
  "narration": "edge-tts zh-TW"
 }
