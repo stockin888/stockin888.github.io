@@ -9,7 +9,10 @@
 與管理員自製版 custom-<YYYYMMDD>.mp4，同一日期算一支），其餘刪除，
 避免 videos/ 在 repo 與 GitHub Pages 無限累積。
 旁白：edge-tts zh-TW（workflow 內 pip 安裝）；數字 1 唸「壹」、宏碁唸「宏機」。
-畫面：PIL 深紫霓虹、安全邊界（內容在 y=210~1600）、紅漲綠跌、非投資建議聲明。
+畫面：PIL 深藍卡片（Chia 2026-12-30 上傳 1229 影片樣式：深藍底、左對齊標題、
+數據卡＋長條、吉祥物＋黃框對話框）、安全邊界、紅漲綠跌、非投資建議聲明。
+旁白台灣男生（edge-tts zh-TW-YunJheNeural）白話說明；結尾照上傳影片原樣
+（致富軌跡＋888機器人，Chia 2026-12-30 更正「結尾不用改」）。
 """
 import argparse, collections, json, os, re, statistics, subprocess, sys, tempfile
 import urllib.parse
@@ -24,10 +27,12 @@ ROOT = Path(__file__).resolve().parent.parent
 TAIPEI = ZoneInfo("Asia/Taipei")
 W, H = 1080, 1920
 SAFE_TOP, SAFE_BOT = 210, 1600
-BG_TOP, BG_BOT = (38, 16, 72), (16, 6, 36)
+BG_TOP, BG_BOT = (7, 14, 32), (4, 8, 20)  # 深藍底（1229 影片樣式）
 PINK, YELLOW, CYAN, RED, GREEN, WHITE, MUTED = (
-    (255, 92, 168), (255, 214, 64), (80, 220, 255),
-    (255, 82, 82), (64, 220, 140), (255, 255, 255), (200, 190, 225))
+    (255, 92, 120), (255, 176, 32), (120, 200, 255),
+    (255, 82, 82), (64, 220, 140), (255, 255, 255), (170, 182, 205))
+CARD = (16, 26, 51)      # 數據卡深藍
+CARD_LINE = (38, 54, 92)
 
 
 def taipei_now():
@@ -166,6 +171,12 @@ def _mascot(d, cx, cy, expr, F):
         d.ellipse([cx - 14, cy + 22, cx + 14, cy + 54], fill=(120, 50, 60))
     else:
         d.arc([cx - 22, cy + 4, cx + 22, cy + 44], 20, 160, fill=(20, 40, 40), width=6)
+    if expr % 5 == 3:  # 擔心：汗滴
+        d.polygon([(cx + r - 6, cy - r - 34), (cx + r - 26, cy - r + 6),
+                   (cx + r + 14, cy - r + 6)], fill=(120, 200, 255))
+    if expr % 5 == 4:  # 愛心眼
+        for ex in (-38, 38):
+            d.text((cx + ex, cy - 18), "♥", font=F(44), fill=(255, 92, 120), anchor="mm")
     d.ellipse([cx - 30, cy + r - 34, cx + 30, cy + r + 14], fill=YELLOW, outline=(120, 90, 0), width=3)
     d.text((cx, cy + r - 10), "A+", font=F(30), fill=(90, 60, 0), anchor="mm")
 
@@ -182,73 +193,138 @@ def split_sentences(text):
             out.append(x)
     return out or [""]
 
+def _card_height(card):
+    kind = card.get("kind", "big")
+    if kind == "bars":
+        return 64 + 74 * len(card.get("rows") or [])
+    if kind == "rows":
+        return 56 + 58 * len(card.get("rows") or [])
+    if kind == "note":
+        return 150
+    return 210 if card.get("sub") else 176
+
+
+def _roll_text(card, reveal):
+    """數字滾動：big 卡帶 roll=(值, 格式) 時依揭露進度由 0 滾到目標。"""
+    roll = card.get("roll")
+    if not roll:
+        return str(card.get("big", ""))
+    val, fmt = roll
+    eased = 1 - (1 - min(1.0, reveal)) ** 3
+    return fmt.format(val * eased)
+
+
 def scene_frame(tag, pill, title_lines, cards, dialogue, progress=1.0, expr=0, ending=False):
-    """深紫霓虹模板（同文章版）：膠囊/粉框三行標題/編號段落面板/霓虹數據卡
-    依旁白進度依序揭露/吉祥物＋黃色對話框字幕/安全邊距/聲明。"""
+    """深藍卡片模板（Chia 2026-12-30 上傳 1229 影片樣式）：
+    深藍底、黃色小標＋左對齊大標題、深藍數據卡（大數字滾動/長條/列）、
+    吉祥物左下＋黃框對話框、非投資建議聲明、安全邊界內。"""
     from PIL import ImageDraw, ImageFont
     img = _bg()
     d = ImageDraw.Draw(img, "RGBA")
     fp = find_font()
     F = lambda s: ImageFont.truetype(fp, s) if fp else ImageFont.load_default()
-    # 頂部膠囊：左標題、右品牌
-    d.rounded_rectangle([60, SAFE_TOP, 500, SAFE_TOP + 62], 31, outline=CYAN, width=3)
-    d.text((280, SAFE_TOP + 31), pill, font=F(33), fill=CYAN, anchor="mm")
-    d.rounded_rectangle([640, SAFE_TOP, 1020, SAFE_TOP + 62], 31, outline=YELLOW, width=3)
-    d.text((830, SAFE_TOP + 31), "A+ 致富軌跡", font=F(33), fill=YELLOW, anchor="mm")
-    y = SAFE_TOP + 88
+    # 舊 tuple 卡片轉 dict（週末回顧共用渲染）
+    norm = []
+    for c in cards or []:
+        if isinstance(c, dict):
+            norm.append(c)
+        else:
+            label, big, sub, color = (list(c) + ["", "", WHITE])[:4]
+            norm.append({"kind": "big", "label": label, "big": big,
+                         "sub": sub, "color": color})
+    cards = norm
     if ending:
-        d.text((W // 2, 620), "致富軌跡", font=F(120), fill=WHITE, anchor="mm")
-        for i, (line, color) in enumerate(title_lines):
-            d.text((W // 2, 790 + i * 110), line, font=F(72), fill=color, anchor="mm")
+        # 結尾照上傳影片原樣：A+觀點聲明＋追蹤致富軌跡＋卡片（888機器人）
+        d.text((W // 2, 560), "A+觀點，不是投資建議", font=F(46), fill=WHITE, anchor="mm")
+        d.text((W // 2, 800), "如果想知道更多", font=F(54), fill=WHITE, anchor="mm")
+        d.text((W // 2, 890), "歡迎追蹤「致富軌跡」", font=F(62), fill=YELLOW, anchor="mm")
+        d.rounded_rectangle([190, 1010, 890, 1180], 24, fill=CARD, outline=CARD_LINE, width=3)
+        d.text((W // 2, 1062), title_lines[0][0] if title_lines else pill,
+               font=F(50), fill=WHITE, anchor="mm")
+        d.text((W // 2, 1132), "888機器人", font=F(44), fill=YELLOW, anchor="mm")
+    elif tag == "logo":
+        # A+ logo 動畫頁（上傳影片結尾）：大 A+ 隨進度放大
+        scale = 0.82 + 0.18 * min(1.0, progress * 2)
+        fs = int(430 * scale)
+        d.text((W // 2, 860), "A+", font=F(fs), fill=WHITE, anchor="mm",
+               stroke_width=10, stroke_fill=(200, 40, 60))
+        d.line([140, 1080, 940, 1080], fill=RED, width=10)
+        d.text((W // 2, 1160), "致富軌跡", font=F(56), fill=YELLOW, anchor="mm")
     else:
-        th = 86 * len(title_lines) + 34
-        d.rounded_rectangle([60, y, 1020, y + th], 26, fill=(20, 8, 44, 235), outline=PINK, width=4)
-        for i, (line, color) in enumerate(title_lines):
-            fs = 60
-            while fs > 30 and d.textlength(line, font=F(fs)) > 880:
+        x = 72
+        y = 238
+        d.rectangle([x, y, x + 58, y + 9], fill=YELLOW)
+        d.text((x, y + 44), tag, font=F(36), fill=YELLOW, anchor="lm")
+        y += 92
+        for line, color in title_lines:
+            fs = 76
+            while fs > 40 and d.textlength(line, font=F(fs)) > 920:
                 fs -= 4
-            d.text((W // 2, y + 62 + i * 86), line, font=F(fs), fill=color, anchor="mm")
-        y += th + 40
-        panel_bot = SAFE_BOT - 300
-        d.rounded_rectangle([60, y, 1020, panel_bot], 26, fill=(18, 8, 42, 220),
-                            outline=(150, 90, 220), width=3)
-        tw = d.textlength(tag, font=F(32)) + 56
-        d.rounded_rectangle([84, y - 26, 84 + tw, y + 28], 27, fill=(40, 16, 80), outline=YELLOW, width=3)
-        d.text((84 + tw / 2, y + 1), tag, font=F(32), fill=YELLOW, anchor="mm")
-        cards = cards[:3]
-        ch = min(240, (panel_bot - y - 90) // max(1, len(cards)) - 24)
-        cy = y + 56
-        for i, (label, big, sub, color) in enumerate(cards):
-            reveal = min(1.0, max(0.0, progress * (len(cards) + 0.6) - i))
+            d.text((x, y + fs // 2), line, font=F(fs), fill=color, anchor="lm")
+            y += fs + 22
+        y += 26
+        for i, card in enumerate(cards[:4]):
+            ch = _card_height(card)
+            if y + ch > 1400:
+                break
+            reveal = min(1.0, max(0.0, progress * (len(cards) + 0.8) - i))
             if reveal <= 0:
-                cy += ch + 24; continue
-            slide = int((1 - reveal) * 46)
-            alpha = int(235 * reveal)
-            d.rounded_rectangle([110 + slide, cy, 970 + slide, cy + ch], 22,
-                                fill=(10, 10, 40, alpha), outline=color + (alpha,), width=4)
-            d.text((W // 2 + slide, cy + 34), label, font=F(36),
-                   fill=WHITE + (alpha,), anchor="mm")
-            bfs = 62 if len(str(big)) <= 15 else 46 if len(str(big)) <= 30 else 38
-            big_lines = wrap(d, big, F(bfs), 800)[:2]
-            for j, bl in enumerate(big_lines):
-                d.text((W // 2 + slide, cy + ch * 0.46 + j * (bfs + 8)), bl, font=F(bfs),
-                       fill=color + (alpha,), anchor="mm")
-            if sub:
-                d.text((W // 2 + slide, cy + ch - 36), wrap(d, sub, F(32), 800)[0],
-                       font=F(32), fill=YELLOW + (alpha,), anchor="mm")
-            cy += ch + 24
-        for sx in (105, 975):
-            d.text((sx, panel_bot - 34), "★", font=F(34), fill=YELLOW, anchor="mm")
-    # 吉祥物左下＋黃色對話框（字幕，隨旁白逐句切換）
-    dy = SAFE_BOT - 236
+                y += ch + 26
+                continue
+            alpha = int(255 * reveal)
+            slide = int((1 - reveal) * 40)
+            x0, x1 = x + slide, 1008 + slide
+            d.rounded_rectangle([x0, y, x1, y + ch], 24,
+                                fill=CARD + (alpha,), outline=CARD_LINE + (alpha,), width=3)
+            kind = card.get("kind", "big")
+            if card.get("label"):
+                d.text((x0 + 36, y + 38), card["label"], font=F(34),
+                       fill=MUTED + (alpha,), anchor="lm")
+            if kind == "bars":
+                rows = card.get("rows") or []
+                mx = max([abs(r[2]) for r in rows] + [1e-9])
+                ry = y + (76 if card.get("label") else 34)
+                for name, val_text, val, color in rows:
+                    d.text((x0 + 36, ry + 20), name, font=F(38),
+                           fill=WHITE + (alpha,), anchor="lm")
+                    d.text((x1 - 36, ry + 20), val_text, font=F(40),
+                           fill=color + (alpha,), anchor="rm")
+                    bw = int(560 * min(1.0, abs(val) / mx) * reveal)
+                    d.rounded_rectangle([x0 + 36, ry + 46, x0 + 36 + max(bw, 14), ry + 64],
+                                        9, fill=color + (alpha,))
+                    ry += 74
+            elif kind == "rows":
+                ry = y + (82 if card.get("label") else 44)
+                for left, right, color in card.get("rows") or []:
+                    d.text((x0 + 36, ry), left, font=F(40),
+                           fill=WHITE + (alpha,), anchor="lm")
+                    d.text((x1 - 36, ry), right, font=F(40),
+                           fill=color + (alpha,), anchor="rm")
+                    ry += 58
+            elif kind == "note":
+                for j, line in enumerate(wrap(d, card.get("big", ""), F(42), 840)[:2]):
+                    d.text((W // 2 + slide, y + ch // 2 - 28 + j * 56), line,
+                           font=F(42), fill=card.get("color", WHITE) + (alpha,), anchor="mm")
+            else:
+                big = _roll_text(card, reveal)
+                bfs = 84 if len(big) <= 12 else 62 if len(big) <= 20 else 48
+                d.text((W // 2 + slide, y + (ch // 2 + 16 if card.get("label") else ch // 2)),
+                       big, font=F(bfs), fill=card.get("color", WHITE) + (alpha,), anchor="mm")
+                if card.get("sub"):
+                    d.text((W // 2 + slide, y + ch - 38), card["sub"], font=F(34),
+                           fill=MUTED + (alpha,), anchor="mm")
+            y += ch + 26
+    # 吉祥物左下＋黃框對話框（上傳影片樣式：深藍框、黃邊、置中字）
+    dy = 1446
     bob = int(6 * abs(progress * 6 % 2 - 1))
-    _mascot(d, 150, dy + 96 - bob, expr, F)
-    d.rounded_rectangle([272, dy, 1020, dy + 196], 24, fill=(24, 18, 6, 242),
+    _mascot(d, 172, dy + 92 - bob, expr, F)
+    d.rounded_rectangle([300, dy, 1008, dy + 184], 24, fill=(10, 18, 40, 245),
                         outline=YELLOW, width=4)
-    d.polygon([(272, dy + 78), (238, dy + 104), (272, dy + 130)], fill=YELLOW)
-    for i, line in enumerate(wrap(d, dialogue, F(42), 680)[:3]):
-        d.text((306, dy + 46 + i * 56), line, font=F(42), fill=WHITE, anchor="lm")
-    d.text((W // 2, SAFE_BOT + 30), "非投資買賣建議，請勿以此為買賣依據",
+    lines = wrap(d, dialogue, F(46), 640)[:2]
+    for i, line in enumerate(lines):
+        d.text((654, dy + 92 + (i - (len(lines) - 1) / 2) * 60), line,
+               font=F(46), fill=WHITE, anchor="mm")
+    d.text((W // 2, 1696), "非投資建議，請勿以此為買賣依據",
            font=F(30), fill=MUTED, anchor="mm")
     return img
 
@@ -400,6 +476,283 @@ def build_scenes(digest, edition_date=None, weekend=False):
     })
     return scenes, title
 
+
+
+
+# ---------------- 每日版段落（1229 影片方式，Chia 2026-12-30） ----------------
+# 段落順序照上傳影片：封面→大盤→資金面（三大法人/台指期/夜盤）→隔夜美股
+# →法人買什麼→籌碼集中股→強勢股漲停焦點→A+觀點看三件事→結尾→A+ logo。
+# 資料全取當日 digest；夜盤/美股/融資標實際日期，舊資料不冒充當日；缺資料略卡。
+
+def _sec(digest, key):
+    for sec in (digest.get("article", {}) or {}).get("sections") or []:
+        if sec.get("key") == key:
+            return sec
+    return {}
+
+
+def _find(pat, text, cast=float):
+    m = re.search(pat, text or "")
+    if not m:
+        return None
+    try:
+        return cast(m.group(1).replace(",", ""))
+    except Exception:
+        return None
+
+
+def _top_list(text, label):
+    """從籌碼段「外資買超前五（以張數計）：華南金（2880）+14,900 張、…」解析。"""
+    m = re.search(label + r"[^：:]*[：:]([^。]+)", text or "")
+    if not m:
+        return []
+    return [(n, int(v.replace(",", ""))) for n, v in
+            re.findall(r"([^\s、（(]+)[（(]\d+[）)]\s*\+?([\d,]+)\s*張", m.group(1))][:5]
+
+
+def build_scenes_v2(digest, edition_date=None):
+    s, a = digest.get("summary", {}), digest.get("article", {}) or {}
+    date = s.get("dataDate") or digest.get("date") or ""
+    mmdd = date[5:].replace("-", "") if len(date) >= 10 else ""
+    title = f"{mmdd}籌碼放大鏡"
+    idx = next((i for i in s.get("indices", []) if "加權" in str(i.get("name", ""))), {})
+    inst = {f.get("name"): f.get("amount") for f in s.get("institutional", [])}
+    b = s.get("breadth", {}) or {}
+    headline = a.get("headline") or s.get("headline") or "今日盤勢重點"
+    up = isinstance(idx.get("change"), (int, float)) and idx["change"] >= 0
+
+    def col(v):
+        return RED if isinstance(v, (int, float)) and v >= 0 else GREEN
+
+    def signed(v, unit=" 億", dec=1):
+        if not isinstance(v, (int, float)):
+            return "—"
+        return f"{v:+,.{dec}f}{unit}"
+
+    scenes = []
+    # ① 封面
+    scenes.append({
+        "tag": f"A+ 分析觀點・{date.replace('-', '/')}", "pill": title,
+        "title": [(mmdd, YELLOW), ("籌碼放大鏡", WHITE),
+                  (headline.split("，")[0][:16], RED if up else GREEN),
+                  ("錢跑去哪？", YELLOW)],
+        "cards": [],
+        "dialogue": "A+ 帶你看籌碼！",
+        "narration": f"{title}。{headline}。錢跑去哪，A加帶你看籌碼。",
+        "expr": 1,
+    })
+    # ② 大盤
+    taiex = _sec(digest, "taiex")
+    ttext = " ".join(taiex.get("paragraphs") or [])
+    ma20 = _find(r"20日均線\s*([\d,]+)", ttext)
+    above_ma = ma20 and isinstance(idx.get("value"), (int, float)) and idx["value"] > ma20
+    tsmc = next((x for x in s.get("leadingByTurnover") or [] if x.get("code") == "2330"), None)
+    rows = [("漲停／跌停", f"{b.get('limitUp', '—')}／{b.get('limitDown', '—')} 家", RED),
+            ("成交金額", f"{s.get('turnover', 0):,.1f} 億" if s.get("turnover") else "—", YELLOW)]
+    if tsmc:
+        rows.append((f"台積電 {tsmc['code']}",
+                     f"{tsmc['close']:,.0f}（{tsmc['changePct']:+.2f}%）", col(tsmc["changePct"])))
+    scenes.append({
+        "tag": "大盤", "pill": title,
+        "title": [("站上月線" if above_ma else "月線之下" if ma20 else "今日大盤", WHITE),
+                  (f"{'大漲' if up else '下跌'} {abs(idx.get('change') or 0):,.0f} 點", RED if up else GREEN)],
+        "cards": [
+            {"kind": "big", "label": "加權指數收盤", "big": f"{idx.get('value', 0):,.2f}",
+             "roll": (idx.get("value") or 0, "{:,.2f}"), "color": col(idx.get("change")),
+             "sub": f"{signed(idx.get('change'), ' 點', 0)}（{idx.get('changePct', 0):+.2f}%）"
+                    + (f"｜月線 {ma20:,.0f}" if ma20 else "")},
+            {"kind": "bars", "rows": [("上漲家數", f"{b.get('up', 0):,} 家", b.get("up") or 0, RED),
+                                      ("下跌家數", f"{b.get('down', 0):,} 家", b.get("down") or 0, GREEN)]},
+            {"kind": "rows", "rows": rows},
+        ],
+        "dialogue": "大反攻啦！" if up else "今天先防守",
+        "narration": (f"先看大盤。加權指數收在{idx.get('value', 0):,.0f}點，"
+                      f"{'上漲' if up else '下跌'}{abs(idx.get('change') or 0):,.0f}點"
+                      + (f"，站上月線{ma20:,.0f}點" if above_ma else "")
+                      + f"。上漲{b.get('up', '—')}家、下跌{b.get('down', '—')}家，"
+                        f"漲停{b.get('limitUp', '—')}家，成交金額{s.get('turnover', 0):,.0f}億元。"),
+        "expr": 1 if up else 3,
+    })
+    # ③ 資金面：三大法人＋台指期＋夜盤（標實際日期時間）
+    fut = _sec(digest, "futures")
+    ftext = " ".join(fut.get("paragraphs") or [])
+    fut_close = _find(r"臺指期終場收在\s*([\d,]+)", ftext)
+    fut_chg = _find(r"較前一交易日(?:上漲|下跌)\s*([\d,]+)", ftext)
+    if fut_chg is not None and "較前一交易日下跌" in ftext:
+        fut_chg = -fut_chg
+    night = s.get("futuresNight") or {}
+    cards = [{"kind": "bars", "label": f"三大法人買賣超（{s.get('institutionalDate') or date}）",
+              "rows": [(n, signed(inst.get(n)), inst.get(n) or 0, col(inst.get(n)))
+                       for n in ("外資", "投信", "自營商", "合計")]}]
+    if fut_close:
+        cards.append({"kind": "big", "label": "台指期收盤", "big": f"{fut_close:,.0f}",
+                      "roll": (fut_close, "{:,.0f}"), "color": col(fut_chg),
+                      "sub": signed(fut_chg, " 點", 0) if fut_chg is not None else ""})
+    night_note = ""
+    if isinstance(night.get("value"), (int, float)):
+        ndate = night.get("date") or ""
+        same = ndate == date
+        cards.append({"kind": "big",
+                      "label": f"夜盤{'最新' if same else '資料'}（{ndate[5:].replace('-', '/')} {night.get('time', '')}）",
+                      "big": f"{night['value']:,.0f}", "roll": (night["value"], "{:,.0f}"),
+                      "color": col(night.get("change")),
+                      "sub": f"{signed(night.get('change'), ' 點', 0)}（{night.get('changePct', 0):+.2f}%）"})
+        night_note = (f"夜盤{night.get('time', '')}報{night['value']:,.0f}點，"
+                      f"{'上漲' if (night.get('change') or 0) >= 0 else '下跌'}"
+                      f"{abs(night.get('change') or 0):,.0f}點。" if same else
+                      f"夜盤最新資料是{ndate}，還沒更新，不拿來判斷方向。")
+    total = inst.get("合計")
+    scenes.append({
+        "tag": "資金面", "pill": title,
+        "title": [("三大法人", WHITE),
+                  (f"{'買超' if (total or 0) >= 0 else '賣超'} {abs(total or 0):,.1f} 億", col(total))],
+        "cards": cards,
+        "dialogue": "法人回來買了" if (total or 0) >= 0 else "法人站在賣方",
+        "narration": (f"資金面。三大法人合計{'買超' if (total or 0) >= 0 else '賣超'}"
+                      f"{abs(total or 0):,.1f}億元，外資{signed(inst.get('外資'))}、"
+                      f"投信{signed(inst.get('投信'))}、自營商{signed(inst.get('自營商'))}。"
+                      + (f"台指期收{fut_close:,.0f}點。" if fut_close else "") + night_note),
+        "expr": 1 if (total or 0) >= 0 else 3,
+    })
+    # ④ 隔夜美股（標實際日期）
+    glob = _sec(digest, "global")
+    gtext = " ".join(glob.get("paragraphs") or [])
+    gdate = (re.search(r"（(\d{4}-\d{2}-\d{2})）", glob.get("subtitle") or "") or [None, ""])[1]
+    us = []
+    for name in ("道瓊工業", "S&P 500", "那斯達克", "費城半導體", "台積電 ADR", "VIX 恐慌指數"):
+        m = re.search(re.escape(name) + r"\s*([\d,]+\.?\d*)\s*（([+-][\d.]+)%）", gtext)
+        if m:
+            us.append((name, float(m.group(1).replace(",", "")), float(m.group(2))))
+    if us:
+        downs = sum(1 for _, _, p in us[:4] if p < 0)
+        scenes.append({
+            "tag": f"隔夜美股 {gdate[5:].replace('-', '/')}" if gdate else "隔夜美股",
+            "pill": title,
+            "title": [("四大指數", WHITE),
+                      ("全部收黑" if downs == 4 else "全部收紅" if downs == 0 else "漲跌互見",
+                       GREEN if downs >= 3 else RED if downs <= 1 else YELLOW)],
+            "cards": [{"kind": "rows", "rows": [
+                (n, f"{v:,.2f}（{p:+.2f}%）", col(p)) for n, v, p in us]}],
+            "dialogue": "美股收黑，要小心" if downs >= 3 else "美股給了順風",
+            "narration": (f"隔夜美股{gdate[5:].replace('-', '月') + '日' if gdate else ''}收盤，"
+                          + "、".join(f"{n}{p:+.2f}%" for n, _, p in us[:4])
+                          + ("。費半和台積電ADR是隔天外資動向的風向球。"
+                             if len(us) > 4 else "。")),
+            "expr": 3 if downs >= 3 else 1,
+        })
+    # ⑤ 法人買什麼
+    chips = _sec(digest, "chips")
+    ctext = " ".join(chips.get("paragraphs") or [])
+    foreign_top = _top_list(ctext, "外資買超前五")
+    trust_top = _top_list(ctext, "投信買超前五")
+    if foreign_top or trust_top:
+        cards = []
+        if foreign_top:
+            cards.append({"kind": "rows", "label": "外資大買",
+                          "rows": [(n, f"+{v:,} 張", RED) for n, v in foreign_top[:4]]})
+        if trust_top:
+            cards.append({"kind": "rows", "label": "投信大買",
+                          "rows": [(n, f"+{v:,} 張", RED) for n, v in trust_top[:4]]})
+        scenes.append({
+            "tag": "法人買什麼", "pill": title,
+            "title": [("看看大戶", WHITE), ("買什麼", YELLOW)],
+            "cards": cards,
+            "dialogue": "看看大戶買什麼",
+            "narration": ("法人買什麼？"
+                          + (f"外資買最多的是{foreign_top[0][0]}，{foreign_top[0][1]:,}張。"
+                             if foreign_top else "")
+                          + (f"投信買最多的是{trust_top[0][0]}，{trust_top[0][1]:,}張。"
+                             if trust_top else "")
+                          + "名單在畫面上，截圖慢慢看。"),
+            "expr": 0,
+        })
+    # ⑥ 籌碼集中股＋融資（標日期）
+    conc = [(n, int(v)) for n, v in
+            re.findall(r"([^\s、（(]+)[（(]\d+[）)]\s*(-\d+)\s*間", ctext)][:4]
+    margin = s.get("margin") or {}
+    cards = []
+    if conc:
+        cards.append({"kind": "rows", "label": f"買賣家數差最集中（{date[5:].replace('-', '/')}）",
+                      "rows": [(n, f"{v} 間", GREEN) for n, v in conc]})
+    if isinstance(margin.get("marginChange"), (int, float)):
+        mdate = margin.get("date") or ""
+        cards.append({"kind": "big",
+                      "label": f"融資增減（{mdate[5:].replace('-', '/')}）",
+                      "big": f"{margin['marginChange']:+,.0f} 張",
+                      "roll": (margin["marginChange"], "{:+,.0f} 張"),
+                      "color": RED if margin["marginChange"] >= 0 else GREEN,
+                      "sub": "散戶追價" if margin["marginChange"] > 0 else "散戶退場，籌碼較乾淨"})
+    if cards:
+        scenes.append({
+            "tag": "籌碼集中", "pill": title,
+            "title": [("籌碼集中股", WHITE), ("家數差看這裡", YELLOW)],
+            "cards": cards,
+            "dialogue": "籌碼很集中喔",
+            "narration": ("籌碼集中股看家數差，負越多代表籌碼越集中在少數人手上。"
+                          + (f"最集中是{conc[0][0]}，{conc[0][1]}間。" if conc else "")
+                          + (f"融資{margin.get('date', '')[5:].replace('-', '月')}日"
+                             f"{'增加' if margin['marginChange'] > 0 else '減少'}"
+                             f"{abs(margin['marginChange']):,.0f}張。"
+                             if isinstance(margin.get("marginChange"), (int, float)) else "")),
+            "expr": 0,
+        })
+    # ⑦ 強勢股漲停焦點＋策略名單
+    groups = _signal_filtered_groups(digest)
+    main_groups = [g for g in groups if g.get("name") in
+                   ("熱門籌碼", "轉折策略", "營收成長+法人佈局")]
+    lead = s.get("leadingByChange") or []
+    cards = [{"kind": "big", "label": "今日漲停家數",
+              "big": f"{b.get('limitUp', 0)} 家", "roll": (b.get("limitUp") or 0, "{:.0f} 家"),
+              "color": RED,
+              "sub": "、".join(x.get("name", "") for x in lead[:4])}]
+    if main_groups:
+        cards.append({"kind": "rows", "label": "三大策略名單",
+                      "rows": [(g.get("name", ""), f"{g.get('total', 0)} 檔", CYAN)
+                               for g in main_groups]})
+    scenes.append({
+        "tag": "強勢股", "pill": title,
+        "title": [("漲停焦點", WHITE), (f"{b.get('limitUp', 0)} 家亮燈", RED)],
+        "cards": cards,
+        "dialogue": "警報漲停！",
+        "narration": (f"強勢股焦點，今天{b.get('limitUp', 0)}家漲停，"
+                      + ("領漲有" + "、".join(x.get("name", "") for x in lead[:3]) + "。"
+                         if lead else "")
+                      + ("三大策略名單：" + "、".join(
+                          f"{g.get('name')} {g.get('total', 0)}檔" for g in main_groups)
+                         + "，完整名單在網站每日彙整。" if main_groups else "")),
+        "expr": 1,
+    })
+    # ⑧ A+ 觀點看三件事
+    wp = a.get("watchPoints") or []
+    if wp:
+        scenes.append({
+            "tag": "A+ 觀點", "pill": title,
+            "title": [("短線看三件事", WHITE), ("別追太快", YELLOW)],
+            "cards": [{"kind": "rows", "rows": [
+                (f"{i + 1}. {w.get('title', '')[:14]}", "", CYAN)
+                for i, w in enumerate(wp[:3])]}],
+            "dialogue": "別追太快，看清楚再說",
+            "narration": ("A加觀點，下一個交易日看三件事。"
+                          + "；".join(w.get("title", "") for w in wp[:3])
+                          + "。看清楚再說，不要追太快。"),
+            "expr": 3,
+        })
+    # ⑨ 結尾（照上傳影片原樣，含 888機器人）＋ ⑩ A+ logo
+    scenes.append({
+        "tag": title, "pill": title, "ending": True,
+        "title": [(title, WHITE)],
+        "cards": [],
+        "dialogue": "歡迎追蹤致富軌跡！",
+        "narration": f"如果想知道更多，歡迎追蹤致富軌跡，{title}。",
+        "expr": 4,
+    })
+    scenes.append({
+        "tag": "logo", "pill": title, "title": [], "cards": [],
+        "dialogue": "A+ 致富軌跡",
+        "narration": "",
+        "expr": 4,
+    })
+    return scenes, title
 
 
 # ---------------- 週末回顧：本週 vs 上週＋週五收盤後國際市場 ----------------
@@ -907,7 +1260,7 @@ def build_weekend_scenes(digest, edition_date):
     return scenes, title, info
 
 
-def synth_tts(text, out_mp3, voice="zh-TW-HsiaoChenNeural"):
+def synth_tts(text, out_mp3, voice="zh-TW-YunJheNeural"):  # 台灣男生（Chia 2026-12-24）
     """edge-tts 合成；不可用時回 False（呼叫端改用靜音，誠實標示）。"""
     try:
         import edge_tts, asyncio
@@ -988,7 +1341,7 @@ def main():
         if not scenes:
             scenes, title = build_scenes(digest, edition_date=today, weekend=True)
     else:
-        scenes, title = build_scenes(digest, edition_date=today, weekend=False)
+        scenes, title = build_scenes_v2(digest, edition_date=today)
     if args.max_scenes:
         scenes = scenes[:args.max_scenes]
     out_dir = Path(args.out_dir)
@@ -1000,11 +1353,11 @@ def main():
         segments = []
         for i, sc in enumerate(scenes):
             mp3, seg = td / f"s{i}.mp3", td / f"s{i}.mp4"
-            tts_src = synth_tts(sc["narration"], mp3)
-            if tts_src != "edge":
+            tts_src = synth_tts(sc["narration"], mp3) if sc["narration"].strip() else "silent"
+            if tts_src not in ("edge", "silent"):
                 tts_ok = tts_src or False
-            if not tts_src:
-                dur = max(4.0, len(sc["narration"]) / 6.0)
+            if tts_src in (False, "silent"):
+                dur = 3.5 if tts_src == "silent" else max(4.0, len(sc["narration"]) / 6.0)
                 subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
                                 "-i", "anullsrc=r=44100:cl=stereo", "-t", str(dur),
                                 "-q:a", "9", str(mp3)], check=True)
@@ -1017,7 +1370,7 @@ def main():
                  "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-i", str(mp3),
                  "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "ultrafast",
                  "-pix_fmt", "yuv420p", "-crf", "24", "-r", "30",
-                 "-c:a", "aac", "-b:a", "128k", "-af", "apad=pad_dur=0.35",
+                 "-c:a", "aac", "-b:a", "128k", "-af", f"aresample=48000,apad=pad_dur=0.35,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS",
                  "-shortest", str(seg)], stdin=subprocess.PIPE)
             total = max(1, int(dur * fps))
             for fi in range(total):
@@ -1025,7 +1378,7 @@ def main():
                 si = min(len(sentences) - 1, int(prog * len(sentences)))
                 frame = scene_frame(sc["tag"], sc.get("pill", sc["tag"]), sc["title"],
                                     sc["cards"], sentences[si], progress=prog,
-                                    expr=i + si, ending=bool(sc.get("ending")))
+                                    expr=sc.get("expr", i + si), ending=bool(sc.get("ending")))
                 proc.stdin.write(frame.tobytes())
             proc.stdin.close()
             if proc.wait() != 0:
@@ -1033,8 +1386,11 @@ def main():
             segments.append(seg)
         lst = td / "list.txt"
         lst.write_text("".join(f"file '{s}'\n" for s in segments), encoding="utf-8")
+        # 音軌重編碼：concat copy 曾出現音軌時長翻倍（2026-12-30 樣片實測
+        # 影122s/音224s），影 copy、音 aac 重編避免時間戳錯位
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0",
-                        "-i", str(lst), "-c", "copy", str(out_mp4)], check=True)
+                        "-i", str(lst), "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+                        str(out_mp4)], check=True)
     duration = round(probe_duration(out_mp4), 1)
     rel = f"videos/{out_mp4.name}"
     write_manifest({"date": today, "status": "ready", "file": rel, "title": title,

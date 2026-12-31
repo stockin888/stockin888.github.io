@@ -408,7 +408,7 @@ def main():
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     _save("live_quotes.json", {"date": date, "updatedAt": stamp,
                                "source": "TWSE MIS",
-                               "version": "20261231hw",
+                               "version": "20261231ia",
                                "coverage": len(quotes), "quotes": quotes})
     print(f"[ok] MIS 即時報價 {date} 共 {len(quotes)} 檔，{stamp}")
 

@@ -56,11 +56,12 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
 # ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
-PIPELINE_VERSION = "20261231hz"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
+PIPELINE_VERSION = "20261231ic"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
 INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit
 MARGIN_MODE = FETCH_MODE == "margin"  # 融資快速通道：只抓上市/上櫃融資融券，公布即進站
+HOLDERS_MODE = FETCH_MODE == "holders"  # 集保快速通道：週末只抓集保大戶持股比，公布即進站
 
 def _cap(name, daily, backfill):
     """每輪上限：環境變數有指定就用指定值，否則依 daily/backfill 模式。"""
@@ -4532,6 +4533,56 @@ def main_margin():
     return 0
 
 
+def main_holders():
+    """集保大戶持股比快速通道（週五晚/週末）：只更新集保欄位。
+
+    根因（2026-12-31 Chia 截圖「還沒更新」）：集保股權分散表每週一期、
+    資料日為當週最後交易日（本週 12/31 封關），官方通常週五晚或週六
+    才公布；完整管線排程只有週一至五，週六公布的新一期要等週一早上
+    才進站，400張週增排行整個週末停在上一期。本模式讀既有 stocks.json
+    只抓集保分散表：官方未公布（資料日未前進）快速退出不寫檔；公布後
+    更新大戶欄位、存快照、重算週增/月增比較，約1-2分鐘 commit。
+    日期只進不退，舊期不得覆蓋新期。"""
+    store = load_json("stocks.json", {})
+    rows = store.get("stocks") or []
+    if not rows:
+        print("holders 模式：stocks.json 無資料，略過", file=sys.stderr)
+        return 1
+    stocks = {s["code"]: s for s in rows}
+    meta = store.get("meta") or {}
+    old_date = max((s["holderDate"] for s in stocks.values()
+                    if s.get("holderDate")), default=None)
+    try:
+        entries = parse_tdcc_csv(_tdcc_text())
+    except Exception as e:
+        print(f"[warn] 集保股權分散表失敗：{e}", file=sys.stderr)
+        return 1
+    new_date = max((e["holderDate"] for e in entries.values()
+                    if e.get("holderDate")), default=None)
+    if not new_date or (old_date and new_date <= old_date):
+        print(f"holders 模式：集保最新一期 {new_date}（站上 {old_date}），"
+              "官方尚未公布新一期，不寫檔")
+        return 0
+    changed = 0
+    for code, entry in entries.items():
+        if code in stocks and entry.get("holderDate") == new_date:
+            stocks[code].update(entry)
+            changed += 1
+    history = load_json("holdings_history.json", {})
+    record_holdings_snapshot(stocks, history, meta.get("dataDate") or new_date)
+    save_json_compact("holdings_history.json", history)
+    apply_holdings_comparison(stocks, history)
+    meta["pipelineVersion"] = PIPELINE_VERSION
+    meta["holderDate"] = new_date
+    meta["updatedAt"] = (datetime.now(TPE).strftime("%Y-%m-%d %H:%M")
+                         + " (Asia/Taipei)")
+    store["meta"] = meta
+    save_json("stocks.json", store)
+    print(f"holders 模式完成：集保新一期 {new_date}，更新 {changed} 檔"
+          f"（上一期 {old_date}）")
+    return 0
+
+
 def main():
     stocks = {}
     errors = []
@@ -4861,4 +4912,5 @@ def main():
 
 if __name__ == "__main__":
     print(f"[pipeline] fetch_data {PIPELINE_VERSION} mode={FETCH_MODE}")
-    sys.exit(main_inst() if INST_MODE else main_margin() if MARGIN_MODE else main())
+    sys.exit(main_inst() if INST_MODE else main_margin() if MARGIN_MODE
+             else main_holders() if HOLDERS_MODE else main())
