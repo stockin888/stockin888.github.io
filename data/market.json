@@ -9,11 +9,11 @@
   "tpexDate": "2026-12-31",
   "valuationDate": "2026-12-31",
   "marginDate": "2026-12-31",
-  "marginDateMin": "2026-12-30",
+  "marginDateMin": "2026-12-31",
   "marginDateTwse": "2026-12-31",
-  "marginDateTpex": "2026-12-30",
+  "marginDateTpex": "2026-12-31",
   "sblDate": "2026-12-31",
-  "updatedAt": "2026-12-31 20:48 (Asia/Taipei)",
+  "updatedAt": "2026-12-31 21:19 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
@@ -41,10 +41,10 @@
    "date": "2026-12-31",
    "diffDate": "2026-12-31",
    "mainDate": "2026-12-31",
-   "diffToday": 1483,
-   "diffLagging": 524,
-   "mainToday": 1483,
-   "mainLagging": 524,
+   "diffToday": 1983,
+   "diffLagging": 24,
+   "mainToday": 1983,
+   "mainLagging": 24,
    "branchCovered": 1999,
    "branchDate": "2026-12-29",
    "branchToday": 1,
@@ -147,9 +147,9 @@
     "00999A": "主動野村臺灣高息"
    },
    "errors": {
-    "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
-    "00405A": "('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))",
-    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
+    "00400A": "HTTP Error 403: Forbidden",
+    "00405A": "<urlopen error [Errno 104] Connection reset by peer>",
+    "00996A": "HTTP Error 403: Forbidden"
    },
    "snapshotCorrections": [],
    "snapshotRejected": [],
@@ -158,7 +158,7 @@
   "streakCoverage": {
    "applied": 1999,
    "mainHist": 1997,
-   "mainStreak": 1996,
+   "mainStreak": 1997,
    "foreignStreak": 1999,
    "trustStreak": 1999,
    "tripleBuy": {
@@ -169,162 +169,12 @@
   },
   "dataAudit": {
    "checked": 2331,
-   "anomalyCount": 516,
+   "anomalyCount": 16,
    "anomalies": [
-    {
-     "code": "1108",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1109",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1203",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
     {
      "code": "1213",
      "issues": [
       "主力為2026-12-29資料"
-     ]
-    },
-    {
-     "code": "1233",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1235",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1236",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1315",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1338",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1341",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1342",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1410",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1413",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1417",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1419",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1423",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1432",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1435",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1439",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1443",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1451",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1454",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1456",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1463",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1465",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1468",
-     "issues": [
-      "主力為2026-12-30資料"
      ]
     },
     {
@@ -334,151 +184,97 @@
      ]
     },
     {
-     "code": "1472",
+     "code": "2712",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1473",
+     "code": "4440",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1475",
+     "code": "5906",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1506",
+     "code": "6921",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1512",
+     "code": "8482",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1516",
+     "code": "8488",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1521",
+     "code": "2073",
+     "issues": [
+      "主力為2026-12-18資料"
+     ]
+    },
+    {
+     "code": "3064",
+     "issues": [
+      "主力為2026-12-29資料"
+     ]
+    },
+    {
+     "code": "4304",
+     "issues": [
+      "主力為2026-12-28資料"
+     ]
+    },
+    {
+     "code": "6210",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1525",
+     "code": "6212",
+     "issues": [
+      "主力為2026-12-21資料"
+     ]
+    },
+    {
+     "code": "7743",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1526",
+     "code": "8917",
      "issues": [
       "主力為2026-12-30資料"
      ]
     },
     {
-     "code": "1535",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1538",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1539",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1541",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1558",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1598",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1626",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1702",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1713",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1725",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1726",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1730",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1731",
-     "issues": [
-      "主力為2026-12-30資料"
-     ]
-    },
-    {
-     "code": "1735",
+     "code": "8923",
      "issues": [
       "主力為2026-12-30資料"
      ]
     }
    ],
    "lag": {
-    "brokerDate": 516,
-    "brokerDiffDate": 516,
+    "brokerDate": 16,
+    "brokerDiffDate": 16,
     "branchTopDate": 1998,
     "instDate": 0,
-    "marginDate": 936,
-    "sblDate": 1176
+    "marginDate": 123,
+    "sblDate": 111
    },
    "dataDate": "2026-12-31"
   },
