@@ -1,0 +1,75 @@
+name: deploy-hx-temp
+on:
+  push:
+    paths:
+      - 'public-hx.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy-hx-temp
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unzip public-hx and restore preserved files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f public-hx.zip
+          rm -rf /tmp/backup /tmp/unzip
+          mkdir -p /tmp/backup/workflows /tmp/backup/scripts /tmp/unzip
+          if [ -d .github/workflows ]; then cp -a .github/workflows/. /tmp/backup/workflows/; fi
+          rm -f /tmp/backup/workflows/deploy-hx-temp.yml
+          for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+            if [ -f "scripts/$f" ]; then cp -a "scripts/$f" "/tmp/backup/scripts/$f"; fi
+          done
+          unzip -o public-hx.zip -d /tmp/unzip
+          SRC=/tmp/unzip
+          if [ ! -f "$SRC/index.html" ]; then
+            COUNT=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l)
+            if [ "$COUNT" = "1" ]; then
+              ONLY=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d)
+              if [ -f "$ONLY/index.html" ]; then SRC="$ONLY"; fi
+            fi
+          fi
+          cp -a "$SRC"/. ./
+          rm -f public-hx.zip
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cp -a /tmp/backup/workflows/. .github/workflows/
+          rm -f .github/workflows/deploy-hx-temp.yml
+          mkdir -p scripts
+          for f in fetch_intraday.py fetch_futures.py fetch_data.py make_digest.py; do
+            if [ -f "/tmp/backup/scripts/$f" ]; then cp -a "/tmp/backup/scripts/$f" "scripts/$f"; fi
+          done
+          test -f .github/workflows/margin-update.yml
+          test -f .github/workflows/intraday.yml
+          test ! -f public-hx.zip
+          test ! -f .github/workflows/deploy-hx-temp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "hx: deploy public-hx"
+          for i in $(seq 1 30); do
+            if git push origin HEAD:main; then echo "Pushed on attempt $i"; exit 0; fi
+            echo "Push conflict, fetch/reset and retry $i"
+            git fetch origin main
+            if git rebase origin/main; then
+              echo "Rebased onto latest main"
+            else
+              git rebase --abort || true
+              git reset --soft origin/main
+              git add -A
+              if git diff --cached --quiet; then echo "No changes after reset"; exit 0; fi
+              git commit -m "hx: deploy public-hx"
+            fi
+            sleep 5
+          done
+          echo "Push failed after retries" >&2
+          exit 1
