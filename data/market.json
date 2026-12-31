@@ -13,7 +13,7 @@
   "marginDateTwse": "2026-12-31",
   "marginDateTpex": "2026-12-31",
   "sblDate": "2026-12-31",
-  "updatedAt": "2027-01-01 00:08 (Asia/Taipei)",
+  "updatedAt": "2027-01-01 00:48 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
@@ -279,7 +279,7 @@
     "branchTopDate": 1998,
     "instDate": 0,
     "marginDate": 123,
-    "sblDate": 111
+    "sblDate": 110
    },
    "dataDate": "2026-12-31"
   },
@@ -291,7 +291,7 @@
    "bigHolder400PrevRatio": 1999,
    "foreignNet": 1999,
    "marginBalance": 1876,
-   "sblNet": 1888,
+   "sblNet": 1889,
    "industry": 1986,
    "epsQuarter": 1974,
    "grossMargin": 1952,
