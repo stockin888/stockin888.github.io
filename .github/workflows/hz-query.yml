@@ -1,0 +1,46 @@
+name: hz-query
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  query:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: query and self-delete
+        run: |
+          set -eux
+          git fetch origin main
+          git reset --hard origin/main
+          ls data/meta.json || echo "NO data/meta.json"
+          python3 - <<'PY'
+          import json,os
+          d=json.load(open('data/stocks.json'))
+          m=d.get('meta',{})
+          print('META', {k:m.get(k) for k in ('pipelineVersion','dataDate','updatedAt','ytdYear','ytdBaseDate','ytdCoverage')})
+          print('MARKET_META', {k:json.load(open('data/market.json')).get('meta',{}).get(k) for k in ('pipelineVersion','dataDate','ytdYear','ytdBaseDate','ytdCoverage')})
+          rows=[s for s in d['stocks'] if s.get('ytdReturnPct') is not None]
+          print('STOCKS',len(d['stocks']),'YTD_ROWS',len(rows))
+          for i,s in enumerate(sorted(rows,key=lambda x:x['ytdReturnPct'],reverse=True)[:10],1):
+              print('TOP',i,s.get('name'),s.get('code'),s.get('ytdReturnPct'),s.get('close'),s.get('ytdBaseClose'),s.get('ytdBaseDate'))
+          for code in ('2330','5904'):
+              s=next((x for x in d['stocks'] if str(x.get('code'))==code),{})
+              print('CHECK',s.get('name'),s.get('code'),s.get('ytdReturnPct'),s.get('close'),s.get('ytdBaseClose'),s.get('ytdBaseDate'))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            rm -f .github/workflows/hz-query.yml
+            git add -A
+            if git diff --cached --quiet; then echo "already deleted"; exit 0; fi
+            git commit -m "hz: remove temporary query workflow"
+            if git push origin HEAD:main; then echo "pushed attempt $i"; exit 0; fi
+            echo "push conflict retry $i"; sleep 5
+          done
+          exit 1
