@@ -1,6 +1,6 @@
 {
  "meta": {
-  "pipelineVersion": "20261231hz",
+  "pipelineVersion": "20261231ic",
   "dataDate": "2026-12-31",
   "ytdYear": 2026,
   "ytdBaseDate": "2025-12-31",
@@ -13,7 +13,7 @@
   "marginDateTwse": "2026-12-31",
   "marginDateTpex": "2026-12-31",
   "sblDate": "2026-12-31",
-  "updatedAt": "2026-12-31 22:41 (Asia/Taipei)",
+  "updatedAt": "2026-12-31 23:27 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
