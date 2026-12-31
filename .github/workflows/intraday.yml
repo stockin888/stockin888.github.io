@@ -9,7 +9,11 @@ on:
     # 2分鐘的 cron，盤中約每2-3分鐘有一次觸發機會；concurrency
     # 同組排隊只留最新一輪，不會疊跑。08:57 先觸發一輪暖機，
     # 開盤後第一輪不必等排程延遲。
-    - cron: "57 0 * * 1-5"
+    # hw：再加 08:32/08:42/08:52 暖機（12/31 09:01 截圖：08:57 與
+    # 09:02 排程都還沒啟動，開盤第一分鐘價格停昨收 94.5、台新已
+    # 成交 94.10）。任一輪在開盤前啟動就連續取樣跨過開盤，排程
+    # 延遲被吸收；concurrency 同組排隊只留最新，不疊跑。
+    - cron: "32,42,52,57 0 * * 1-5"
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 1-5 * * 1-5"
     - cron: "4,9,14,19,24,29,34,39,44,49,54,59 1-5 * * 1-5"
     - cron: "2 6 * * 1-5"  # 台北14:02 收盤最後一筆（錯開整點）
@@ -66,7 +70,42 @@ jobs:
               sleep 55
             done
           else
-            python3 scripts/fetch_intraday.py && python3 scripts/fetch_futures.py
+            # hw 盤中連續取樣（比照 hp 夜盤期貨）：GitHub schedule
+            # 開盤時段常延遲/未啟動（12/30 09:02/09:07、12/31 08:57/
+            # 09:02 都沒啟動），逐輪排程吸收不了。本輪啟動後連續約
+            # 55 分鐘：每輪抓全市場即時價（含五檔）＋期貨、commit，
+            # 週期約 4 分鐘；concurrency 排隊的下一輪接續，整天盤中
+            # 不靠每一輪排程準時。開盤前啟動先短睡等 09:00，第一輪
+            # 開盤即抓（fetch_intraday 盤前快速返回不覆寫昨收）。
+            git config user.name "tidebot-data-bot"
+            git config user.email "actions@github.com"
+            START=$(date +%s)
+            while :; do
+              NOW=$(TZ=Asia/Taipei date +%H%M)
+              ELAPSED=$(( $(date +%s) - START ))
+              if [ "$ELAPSED" -ge 3300 ]; then break; fi
+              if [ "$NOW" -lt 0825 ]; then break; fi
+              if [ "$NOW" -lt 0900 ]; then sleep 20; continue; fi
+              python3 scripts/fetch_intraday.py || true
+              python3 scripts/fetch_futures.py || true
+              git add -A -- data/live_quotes.json data/stock_intraday.json data/taiex_intraday.json data/txf_intraday.json data/txf_history.json
+              if ! git diff --cached --quiet; then
+                git commit -m "data: 盤中即時價連續取樣" || true
+                if ! git push; then
+                  git fetch origin && git reset --hard origin/main
+                  python3 scripts/fetch_intraday.py || true
+                  git add -A -- data/live_quotes.json data/stock_intraday.json data/taiex_intraday.json
+                  git diff --cached --quiet || git commit -m "data: 盤中即時價連續取樣"
+                  git push || echo "盤中取樣 push 失敗，下一輪重試"
+                fi
+              fi
+              NOW=$(TZ=Asia/Taipei date +%H%M)
+              if [ "$NOW" -ge 1340 ]; then break; fi
+              # 週期約4分鐘：抓取本身1-3分鐘，補睡到約240秒一輪
+              CYCLE=$(( $(date +%s) - START - ELAPSED ))
+              REST=$(( 240 - CYCLE ))
+              if [ "$REST" -gt 0 ]; then sleep "$REST"; fi
+            done
           fi
       # 夜盤時段（台北 15:00–05:00）彙整文章同步重產，夜盤數字跟著最新價更新
       - run: |
