@@ -56,7 +56,7 @@ UA = {"User-Agent": "Mozilla/5.0 (tidebot-public daily data fetch)"}
 # 2026-12-20 手動更新跑滿 GitHub 6 小時上限被取消：每日盤後只跑當日資料
 # ＋少量輪替回補（有時間上限，保證能 commit），大量歷史回補改由
 # backfill.yml 週末/手動以 FETCH_MODE=backfill 分開跑，不拖住盤後更新。
-PIPELINE_VERSION = "20261230hs"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
+PIPELINE_VERSION = "20261231hz"  # 管線自報版本：meta.pipelineVersion，稽核實際執行版號
 FETCH_MODE = os.environ.get("FETCH_MODE", "daily").strip().lower()
 BACKFILL_MODE = FETCH_MODE == "backfill"
 INST_MODE = FETCH_MODE == "inst"  # 法人快速通道：只抓三大法人金額＋個股法人，1-2 分鐘 commit
@@ -1440,6 +1440,51 @@ def macd_series(closes, fast=12, slow=26, signal=9):
     dif = [a - b for a, b in zip(ema(closes, fast), ema(closes, slow))]
     sig = ema(dif, signal)
     return [(round(a, 2), round(b, 2), round(a - b, 2)) for a, b in zip(dif, sig)]
+
+
+def apply_ytd_return(stocks, history, data_date):
+    """今年以來報酬（hz）：年初基準＝去年最後交易日收盤（history 累積
+    官方收盤），基準年自動跟 data_date 年份走、明年自動換基準。
+    口徑：價格漲幅，未含現金股息/除權還原（頁面明標）；面額分割
+    （SPLIT_ADJ＋splits.json）生效日在基準日之後者，基準價除以倍數
+    換算現行股數基準，不算出假報酬。今年新掛牌無基準價者不列入
+    （欄位留空），基準日距去年底超過 15 天（長期停牌/資料斷檔）
+    亦不列入，避免拿舊價冒充年初價。"""
+    year = int(data_date[:4])
+    cutoff = f"{year - 1}-12-31"
+    cutoff_d = parse_iso_date(cutoff)
+    splits_map = get_split_adj()
+    covered = 0
+    for code, s in stocks.items():
+        s.pop("ytdReturnPct", None)
+        s.pop("ytdBaseClose", None)
+        s.pop("ytdBaseDate", None)
+        close = s.get("close")
+        if not close or close <= 0:
+            continue
+        base = None
+        for h in history.get(code) or []:
+            d = h.get("date")
+            if d and d <= cutoff and h.get("close"):
+                if base is None or d > base[0]:
+                    base = (d, h["close"])
+        if not base:
+            continue
+        base_d = parse_iso_date(base[0])
+        if not base_d or (cutoff_d - base_d).days > 15:
+            continue
+        base_close = base[1]
+        for split_date, factor, _fr, _dt in splits_map.get(code) or []:
+            if base[0] < split_date <= data_date and factor:
+                base_close = base_close / factor
+        if base_close <= 0:
+            continue
+        s["ytdBaseClose"] = round(base_close, 4)
+        s["ytdBaseDate"] = base[0]
+        s["ytdReturnPct"] = round((close / base_close - 1) * 100, 2)
+        covered += 1
+    print(f"[ok] 今年以來報酬 {year} 年基準 {cutoff} 前最後收盤，涵蓋 {covered}/{len(stocks)} 檔")
+    return covered
 
 
 def compute_indicators(stocks, history, data_date):
@@ -4597,6 +4642,7 @@ def main():
         errors.append(f"歷史K回補: {e}")
         print(f"[warn] 歷史K回補失敗：{e}", file=sys.stderr)
     compute_indicators(stocks, history, data_date)
+    apply_ytd_return(stocks, history, data_date)
     save_json_compact("history.json", history)
     export_kline(history)
     try:
@@ -4644,6 +4690,12 @@ def main():
     meta = {
         "pipelineVersion": PIPELINE_VERSION,
         "dataDate": data_date,
+        # 今年以來報酬基準（hz）：基準年/基準日/涵蓋，欄位沒進站可從 meta 看出
+        "ytdYear": int(data_date[:4]),
+        "ytdBaseDate": max((s["ytdBaseDate"] for s in stocks.values()
+                            if s.get("ytdBaseDate")), default=None),
+        "ytdCoverage": sum(1 for s in stocks.values()
+                           if s.get("ytdReturnPct") is not None),
         "twseDate": market_dates.get("上市個股"),
         "tpexDate": market_dates.get("上櫃個股"),
         "valuationDate": max((s["valuationDate"] for s in stocks.values()
