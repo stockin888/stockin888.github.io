@@ -8,12 +8,12 @@
   "twseDate": "2026-12-31",
   "tpexDate": "2026-12-31",
   "valuationDate": "2026-12-31",
-  "marginDate": "2026-12-30",
+  "marginDate": "2026-12-31",
   "marginDateMin": "2026-12-30",
-  "marginDateTwse": "2026-12-30",
+  "marginDateTwse": "2026-12-31",
   "marginDateTpex": "2026-12-30",
-  "sblDate": "2026-12-30",
-  "updatedAt": "2026-12-31 20:13 (Asia/Taipei)",
+  "sblDate": "2026-12-31",
+  "updatedAt": "2026-12-31 20:48 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
@@ -477,8 +477,8 @@
     "brokerDiffDate": 516,
     "branchTopDate": 1998,
     "instDate": 0,
-    "marginDate": 1999,
-    "sblDate": 1999
+    "marginDate": 936,
+    "sblDate": 1176
    },
    "dataDate": "2026-12-31"
   },
