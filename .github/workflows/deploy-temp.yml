@@ -1,0 +1,34 @@
+name: deploy-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and deploy ic package
+        run: |
+          set -e
+          rm -rf _deploy_tmp _pending_workflows
+          mkdir -p _deploy_tmp _pending_workflows
+          unzip -o stockin888-site.zip -d _deploy_tmp
+          if [ -d _deploy_tmp/.github/workflows ]; then
+            for f in _deploy_tmp/.github/workflows/*; do
+              [ -f "$f" ] || continue
+              b=$(basename "$f")
+              if [ ! -f ".github/workflows/$b" ] || ! cmp -s "$f" ".github/workflows/$b"; then
+                cp -a "$f" "_pending_workflows/$b"
+                echo "staged workflow change: $b"
+              fi
+            done
+          fi
+          find _deploy_tmp -mindepth 1 -maxdepth 1 ! -name .github -exec cp -a {} . \;
+          rm -rf _deploy_tmp stockin888-site.zip
+          rmdir _pending_workflows 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "ic: deploy update package (stage workflow changes, remove zip)" || echo "nothing to commit"
+          git push
