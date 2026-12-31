@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31 22:09 (Asia/Taipei)",
+ "generatedAt": "2026-12-31 22:41 (Asia/Taipei)",
  "date": "2026-12-31",
  "sample": false,
  "summary": {
@@ -694,13 +694,13 @@
   ],
   "headline": "加權指數 38,835.27（▼240.64）；上漲 1055 檔／下跌 697 檔；三大法人賣超 199.3 億元",
   "futuresNight": {
-   "value": 38897.0,
-   "change": 22.0,
-   "changePct": 0.05659163987138263,
+   "value": 38769.0,
+   "change": -106.0,
+   "changePct": -0.27266881028938905,
    "prevClose": 38875.0,
-   "time": "22:05",
+   "time": "22:40",
    "date": "2026-12-31",
-   "updatedAt": "2026-12-31 22:09:32"
+   "updatedAt": "2026-12-31 22:41:31"
   }
  },
  "article": {
@@ -724,9 +724,9 @@
     "subtitle": "日盤收 38,870 點下跌 335 點，期現貨維持正價差 35 點",
     "paragraphs": [
      "【最新期貨日盤收盤數據（12/31）】臺指期終場收在 38,870 點，較前一交易日下跌 335 點，盤中高 39,205 點、低 38,424 點，成交量 38,445 口。與加權指數現貨收盤價（38,835.27 點）相比，臺指期維持約 34.73 點的正價差，顯示期貨市場氣氛仍比現貨略微偏多。",
-     "【夜盤最新】台指期夜盤 22:05 報 38,897 點，較日盤收盤上漲 22 點（+0.06%）（夜盤日期 2026-12-31，資料時間 2026-12-31 22:09:32）。"
+     "【夜盤最新】台指期夜盤 22:40 報 38,769 點，較日盤收盤下跌 106 點（-0.27%）（夜盤日期 2026-12-31，資料時間 2026-12-31 22:41:31）。"
     ],
-    "verdict": "台指期就像先幫隔日開盤鋪好紅毯，夜盤偏強代表開盤有機會延續買盤；但夜盤量能薄，紅毯走完還是要看現貨法人是否跟進，今晚最重要的關卡，就是觀察夜盤能不能扛住美股波動。"
+    "verdict": "夜盤偏弱就像隔日開盤先下毛毛雨，留意賣壓，現貨法人方向確認前不要急著接。"
    },
    {
     "key": "chips",
@@ -769,7 +769,7 @@
   "watchPoints": [
    {
     "title": "今晚夜盤與美股續航力",
-    "body": "台指期夜盤最新 38,897 點（+22 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
+    "body": "台指期夜盤最新 38,769 點（-106 點）；觀察美股晶片股能否穩住戰果，不讓夜盤吐回今日漲幅，尾盤爆量與劇烈震盪時更要留意。"
    },
    {
     "title": "法人賣壓是否收斂",
@@ -1018,9 +1018,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 2.22,
+      "foreignHoldingRatio": 2.26,
       "foreignHoldingPrevRatio": 0.52,
-      "foreignHoldingChangePp": 1.7,
+      "foreignHoldingChangePp": 1.74,
       "bigHolder400Ratio": 55.68,
       "bigHolder400PrevRatio": 67.13,
       "bigHolder400ChangePp": -11.45,
@@ -1116,9 +1116,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 24.64,
+      "foreignHoldingRatio": 24.67,
       "foreignHoldingPrevRatio": 17.17,
-      "foreignHoldingChangePp": 7.47,
+      "foreignHoldingChangePp": 7.5,
       "bigHolder400Ratio": 44.17,
       "bigHolder400PrevRatio": 42.97,
       "bigHolder400ChangePp": 1.2,
@@ -1165,9 +1165,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 8.07,
+      "foreignHoldingRatio": 8.11,
       "foreignHoldingPrevRatio": 8.25,
-      "foreignHoldingChangePp": -0.18,
+      "foreignHoldingChangePp": -0.14,
       "bigHolder400Ratio": 63.81,
       "bigHolder400PrevRatio": 61.21,
       "bigHolder400ChangePp": 2.6,
@@ -1214,9 +1214,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 5.07,
+      "foreignHoldingRatio": 5.11,
       "foreignHoldingPrevRatio": 6.51,
-      "foreignHoldingChangePp": -1.44,
+      "foreignHoldingChangePp": -1.4,
       "bigHolder400Ratio": 81.43,
       "bigHolder400PrevRatio": 83.22,
       "bigHolder400ChangePp": -1.79,
@@ -1727,9 +1727,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 24.64,
+      "foreignHoldingRatio": 24.67,
       "foreignHoldingPrevRatio": 17.17,
-      "foreignHoldingChangePp": 7.47,
+      "foreignHoldingChangePp": 7.5,
       "bigHolder400Ratio": 44.17,
       "bigHolder400PrevRatio": 42.97,
       "bigHolder400ChangePp": 1.2,
@@ -1825,9 +1825,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 4.39,
+      "foreignHoldingRatio": 4.4,
       "foreignHoldingPrevRatio": 4.1,
-      "foreignHoldingChangePp": 0.29,
+      "foreignHoldingChangePp": 0.3,
       "bigHolder400Ratio": 59.19,
       "bigHolder400PrevRatio": 58.4,
       "bigHolder400ChangePp": 0.79,
@@ -1874,9 +1874,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 7.62,
+      "foreignHoldingRatio": 7.63,
       "foreignHoldingPrevRatio": 7.79,
-      "foreignHoldingChangePp": -0.17,
+      "foreignHoldingChangePp": -0.16,
       "bigHolder400Ratio": 62.23,
       "bigHolder400PrevRatio": 63.0,
       "bigHolder400ChangePp": -0.77,
@@ -3244,9 +3244,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 44.85,
+      "foreignHoldingRatio": 44.86,
       "foreignHoldingPrevRatio": 43.81,
-      "foreignHoldingChangePp": 1.04,
+      "foreignHoldingChangePp": 1.05,
       "bigHolder400Ratio": 39.99,
       "bigHolder400PrevRatio": 40.45,
       "bigHolder400ChangePp": -0.46,
@@ -3543,9 +3543,9 @@
       "brokerDiffDays": 5,
       "brokerDate": "2026-12-31",
       "brokerSource": "CMoney主力",
-      "foreignHoldingRatio": 24.64,
+      "foreignHoldingRatio": 24.67,
       "foreignHoldingPrevRatio": 17.17,
-      "foreignHoldingChangePp": 7.47,
+      "foreignHoldingChangePp": 7.5,
       "bigHolder400Ratio": 44.17,
       "bigHolder400PrevRatio": 42.97,
       "bigHolder400ChangePp": 1.2,
