@@ -106,6 +106,24 @@ def _row_price_time(m):
     return None, str(m.get("t") or "")[:5]
 
 
+def _five_levels(m):
+    """hw：MIS 最佳五檔——b=買價、g=買量、a=賣價、f=賣量，
+    皆為底線分隔（例 b="93.90_93.80_..."、g="6_12_..."，量單位張）。
+    下單彈窗五檔區用；欄位缺/為"-"回空清單，前端顯示「-」不編造。"""
+    def pairs(prices, vols):
+        ps = str(prices or "").split("_")
+        vs = str(vols or "").split("_")
+        out = []
+        for i, pv in enumerate(ps[:5]):
+            price = _num(pv)
+            if price is None:
+                continue
+            vol = _num(vs[i]) if i < len(vs) else None
+            out.append([price, int(vol) if vol else 0])
+        return out
+    return pairs(m.get("b"), m.get("g")), pairs(m.get("a"), m.get("f"))
+
+
 def _merge_quotes(new_q, old_file, date):
     """hn 防縮水聯集：同日既有報價與本輪聯集，缺檔保留上一輪
     同日價；同檔取時間較新者（晚完成的舊輪不可洗掉較新價）。
@@ -320,6 +338,14 @@ def backfill_taiex_official():
 
 
 def main():
+    # hw：盤前（09:00前）不抓全市場——MIS 回昨收、日期閘門本來就
+    # 不覆寫，抓完整輪只是拖慢開盤第一輪（連續取樣輪在開盤前
+    # 啟動時，靠這裡快速返回＋workflow 短睡等到09:00立刻抓）。
+    _now = datetime.now(TAIPEI)
+    if _now.weekday() < 5 and _now.strftime("%H:%M") < "09:00" \
+            and _now.hour >= 5:
+        print("[info] 盤前未開盤，跳過即時抓取（不覆寫昨收）")
+        return 0
     _warmup()
     rows = fetch_all()
     if len(rows) < 100:
@@ -340,10 +366,15 @@ def main():
         price, qtime = _row_price_time(m)
         if not code or not date or price is None:
             continue
+        bid5, ask5 = _five_levels(m)
         q = {"p": price, "y": _num(m.get("y")), "o": _num(m.get("o")),
              "h": _num(m.get("h")), "l": _num(m.get("l")),
              "v": int(_num(m.get("v")) or 0), "d": date,
-             "t": qtime}
+             "t": qtime,
+             # hw：五檔與最近一筆成交（tv=當盤成交量張、tt=成交時間含秒）
+             "b5": bid5, "a5": ask5,
+             "tv": int(_num(m.get("tv")) or 0),
+             "tt": str(m.get("t") or "")[:8]}
         if code == "t00":
             index_row = q
         else:
@@ -377,7 +408,7 @@ def main():
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     _save("live_quotes.json", {"date": date, "updatedAt": stamp,
                                "source": "TWSE MIS",
-                               "version": "20261230hn",
+                               "version": "20261231hw",
                                "coverage": len(quotes), "quotes": quotes})
     print(f"[ok] MIS 即時報價 {date} 共 {len(quotes)} 檔，{stamp}")
 
