@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-01 08:58 (Asia/Taipei)",
+ "generatedAt": "2027-01-01 21:59 (Asia/Taipei)",
  "usDate": "2026-12-31",
  "us": [
   {
@@ -54,7 +54,7 @@
    "close": 17.69,
    "change": 0.87,
    "changePct": 5.17,
-   "source": "CNBC"
+   "source": "Cboe"
   }
  ],
  "errors": []
