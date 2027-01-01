@@ -1,11 +1,8 @@
 {
- "date": "2026-12-31",
- "status": "ready",
- "file": "videos/20261231-digest.mp4",
- "title": "1231籌碼放大鏡",
- "edition": "daily",
+ "date": "2027-01-01",
+ "status": "skipped",
+ "file": null,
+ "reason": "休市（最近交易日 2026-12-31），不產新影片",
  "dataDate": "2026-12-31",
- "generatedAt": "2026-12-31 22:50 (Asia/Taipei)",
- "duration": 124.1,
- "narration": "edge-tts zh-TW"
+ "generatedAt": "2027-01-01 22:47 (Asia/Taipei)"
 }
