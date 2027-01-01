@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-01 23:52 (Asia/Taipei)",
+ "generatedAt": "2027-01-02 00:39 (Asia/Taipei)",
  "usDate": "2026-12-31",
  "us": [
   {
@@ -58,6 +58,6 @@
   }
  ],
  "errors": [
-  "費城半導體 本輪未抓到，保留 2026-12-31 數值（CNBC: could not convert string to float: 'UNCH'；Stooq: 回應非 CSV（疑似 JS 驗證頁，不繞過）；Cboe: HTTP Error 403: Forbidden；Nasdaq: TimeoutError: The read operation timed out）"
+  "費城半導體 本輪未抓到，保留 2026-12-31 數值（CNBC: could not convert string to float: 'UNCH'；Cboe: HTTP Error 403: Forbidden；Stooq: <urlopen error timed out>；Nasdaq: TimeoutError: The read operation timed out）"
  ]
 }
