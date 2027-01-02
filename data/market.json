@@ -13,7 +13,7 @@
   "marginDateTwse": "2026-12-31",
   "marginDateTpex": "2026-12-31",
   "sblDate": "2026-12-31",
-  "updatedAt": "2027-01-02 07:29 (Asia/Taipei)",
+  "updatedAt": "2027-01-02 21:14 (Asia/Taipei)",
   "sample": false,
   "sourceErrors": [],
   "foreignHoldingDate": "2026-12-31",
@@ -147,11 +147,13 @@
     "00999A": "主動野村臺灣高息"
    },
    "errors": {
-    "00400A": "403 Client Error: Forbidden for url: https://cwapi.cathaysite.com.tw/api/ETF/GetETFList?Keyword=00400A&status=1",
-    "00405A": "('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))",
-    "00996A": "403 Client Error: Forbidden for url: https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
+    "00400A": "HTTP Error 403: Forbidden",
+    "00405A": "<urlopen error [Errno 104] Connection reset by peer>",
+    "00996A": "HTTP Error 403: Forbidden"
    },
-   "snapshotCorrections": [],
+   "snapshotCorrections": [
+    "00416A 2026-12-31：覆寫已存快照（3 檔持股不同）"
+   ],
    "snapshotRejected": [],
    "snapshotDropped": []
   },
